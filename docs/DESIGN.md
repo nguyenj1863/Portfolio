@@ -33,7 +33,7 @@ Source: the Awwwards clip supplied with the brief ([video](https://assets.awwwar
 - **The previous version of this site.** Next.js 15, the illustrated homepage, Last.fm "now playing", favourite albums and a recommendation form, all kept. Problems fixed in passing:
   - the custom fonts never loaded (the browser reported no loaded font faces);
   - `/api/lastfm` returned 500 in production;
-  - the GreenShift and FinSight links were swapped;
+  - GreenShift's links pointed at a different project;
   - large unoptimised images (a 362 KB favicon, 100 KB+ tech icons).
 - **The experimental repo** (`nguyenj1863/website`, Vite + React Three Fiber; used read-only). It tried a 3D homepage with name write-on colours, glowing disc rims, a tree model and a dev placement tool for models. The placement-tool idea is kept, as the dev-only stage tools. The tree is not: the brief rules out a realistic tree and giant 3D environments.
 - **The character references:** the original listening illustration, which stays as the fallback and the first frame anyone sees, and John's character base sheet, which set the proportions.
