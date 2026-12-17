@@ -1,15 +1,17 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
-  content: [
-    "./src/app/**/*.{js,ts,jsx,tsx}",
-    "./src/components/**/*.{js,ts,jsx,tsx}",
-  ],
+  content: ['./src/app/**/*.{js,ts,jsx,tsx}', './src/components/**/*.{js,ts,jsx,tsx}', './src/content/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
+      colors: {
+        primary: 'var(--primary)',
+        muted: 'var(--muted)',
+        accent: 'var(--accent)',
+      },
       fontFamily: {
-        body: ['Manrope'],
-        heading: ['Manrope'],
-        title: ['TT-Carvist-Trial-Bold']
+        body: ['var(--font-manrope)', 'system-ui', 'sans-serif'],
+        heading: ['var(--font-manrope)', 'system-ui', 'sans-serif'],
+        mono: ['var(--font-dm-mono)', 'ui-monospace', 'monospace'],
       },
       fontWeight: {
         light: 300,
@@ -25,4 +27,4 @@ module.exports = {
     },
   },
   plugins: [],
-}
+};
