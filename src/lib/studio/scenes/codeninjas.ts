@@ -331,6 +331,7 @@ class Classroom extends Set {
   private idleFor = 1.6;
   private glanceT = 5;
   private lastFace = '';
+  private stilled = false;
   /** 0: FOREVER faces out, 1: REPEAT 3 */
   flipped = 0;
   /** the tile is off the board, in his hand */
@@ -580,6 +581,11 @@ class Classroom extends Set {
       this.still(s, dt);
       return;
     }
+    if (this.stilled) {
+      // reduced motion was switched off mid-visit: start the story over
+      this.stilled = false;
+      this.reset(s);
+    }
 
     const A = this.kidA;
     const B = this.kidB;
@@ -773,6 +779,7 @@ class Classroom extends Set {
 
   /** reduced motion: the fixed program, the students cheering */
   private still(s: Studio, dt: number) {
+    this.stilled = true;
     const d = s.deck!;
     d.motor = false;
     this.held = false;

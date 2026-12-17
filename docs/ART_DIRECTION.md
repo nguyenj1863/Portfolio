@@ -281,6 +281,16 @@ original: round heads, one with a bowl cut and one with two buns, and no brand i
 
 The app's mascot is a third-party character (Chiikawa, by Nagano), so it never appears.
 
+**As built.** The record is the countdown: a ring of orange ticks round the label runs down while the
+app's timer window floats beside him, racing from 25:00 to zero in about seven seconds. John types,
+slows, catches himself twice and nods off with his head lolling to one side, and black Zs drift up.
+The record winds down with him. At zero the window turns orange (TIME'S UP), the alarm clock on the
+deck rattles and rings, the record surges and the lettering jumps. He jolts awake, eyes wide, hands
+off the keys, and slaps the clock quiet. Then he types as if nothing happened, while the window turns
+into a study plan ("made on this computer") and its rows tick off in orange. Halfway through he gives
+you a flat look. On every second loop he only hits snooze and goes straight back to sleep, and the
+clock rings again, harder. The window shows only the study tools.
+
 ### Aasha (accent: warm orange, never a joke about patients)
 
 | Concept | Score |

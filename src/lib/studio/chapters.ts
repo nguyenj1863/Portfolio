@@ -7,6 +7,7 @@ import { factory, karbonEnter, karbonExit, KARBON_WIDE, KARBON_COMPACT } from '.
 import { line, kalEnter, kalExit, KAL_WIDE, KAL_COMPACT } from './scenes/kal';
 import { desk, guelphEnter, guelphExit, GUELPH_WIDE, GUELPH_COMPACT } from './scenes/guelph';
 import { classroom, cnEnter, cnExit, CN_WIDE, CN_COMPACT } from './scenes/codeninjas';
+import { studyDesk, studyEnter, studyExit, STUDY_WIDE, STUDY_COMPACT } from './scenes/studypet';
 import { THEMES } from '@/content/themes';
 
 export type { ThemeName } from '@/content/themes';
@@ -157,7 +158,20 @@ export const CHAPTERS: Record<ChapterId, Chapter> = {
       cnExit(s);
     },
   },
-  studypet: placeholder('studypet', 'STUDY PET', 1, 'TRACK 03 · B1'),
+  studypet: {
+    id: 'studypet',
+    theme: themeValue('studypet'),
+    title: 'STUDY PET',
+    label: label('STUDY PET', 'TRACK 03 · B1'),
+    camera: { wide: STUDY_WIDE, compact: STUDY_COMPACT },
+    props: studyDesk,
+    enter(s, _from, instant) {
+      studyEnter(s, instant ?? false);
+    },
+    exit(s) {
+      studyExit(s);
+    },
+  },
   aasha: placeholder('aasha', 'AASHA', 0, 'TRACK 03 · B2'),
   chromaticity: placeholder('chromaticity', 'CHROMATICITY', 1, 'TRACK 03 · B3'),
   greenshift: placeholder('greenshift', 'GREENSHIFT', 0, 'TRACK 03 · B4'),

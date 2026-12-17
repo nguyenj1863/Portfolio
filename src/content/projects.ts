@@ -53,7 +53,7 @@ export const PROJECTS: Project[] = [
     chapter: 'studypet',
     track: 'B1',
     name: 'Desktop Study Pet',
-    scene: 'John dozes off at his desk until the orange timer rings him awake, and he types like nothing happened.',
+    scene: 'The record becomes a study timer: John nods off as the countdown runs out, the alarm clock rings him awake, and he types as if nothing happened, ticking off a study plan made on his own computer.',
     tagline: 'A desktop study assistant whose AI runs on your own computer.',
     context: 'Personal project',
     date: '2026',
