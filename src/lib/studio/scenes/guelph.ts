@@ -16,7 +16,7 @@ import { curve, env, placeHand, v3, DOWN } from './common';
  * while the ticket printer spits the call out as a ticket. The record carries
  * the queue round to him and he stamps each ticket RESOLVED (the orange ink)
  * and flicks it onto the paper spike, phone still at his ear when it has to
- * be. Every fourth call is a password reset: the printer shudders out a giant
+ * be. Every third call is a password reset: the printer shudders out a giant
  * ticket, the queue stops when it reaches him, and he turns, very slowly, to
  * look at you. Then the stamp grows to match, the thump bounces the lettering,
  * and the queue moves on. The monitor keeps the queue and the satisfaction
@@ -654,7 +654,7 @@ class Desk extends Set {
       const giantBusy = this.giant.phase !== 'idle' && this.giant.phase !== 'spiked';
       if (this.callT <= 0 && this.live && inFlight < 3 && !giantBusy && !this.holding) {
         this.calls++;
-        this.giantCall = this.calls % 4 === 3;
+        this.giantCall = this.calls % 3 === 0;
         this.go('ring');
       }
     } else if (this.phone === 'ring' && this.phoneT > 0.95) this.go('reach');

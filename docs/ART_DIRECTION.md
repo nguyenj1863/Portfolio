@@ -259,6 +259,18 @@ bezel asks whether you tried turning it off and on again.
 | B. A dojo with belts (too close to the brand's own imagery) | 26 |
 | C. Students program a robot puppet he operates | 34 |
 
+**As built.** A small code board stands at the back of the deck, in reach of John's left hand: RUN,
+then a FOREVER tile on its loop bracket with PLAY inside. One student hops onto the big run button,
+which sinks and lights orange, and the program starts. The FOREVER tile lights up, each pass plays a
+note off the record, and the PLAY block copies itself, doubling every pass (1, 2, 4, 8) as the record
+speeds up and the pile on it rattles. The students put their hands to their cheeks. The first time,
+John does a double take. He reaches over and pulls the tile, and every copy pops away. He holds the
+tile up, turns it over to REPEAT 3, gives you a knowing look and slots it back with a nod. The
+student runs it again: three orange notes, the record stops, both students jump and cheer, and John
+claps. A few seconds later, while John looks pleased with himself, the student tiptoes back and turns
+the tile to FOREVER again. He sighs, deadpan, and is quicker the next time. The students are
+original: round heads, one with a bowl cut and one with two buns, and no brand imagery.
+
 ### Desktop Study Pet (accent: timer, notifications)
 
 | Concept | Score |

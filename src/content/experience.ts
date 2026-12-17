@@ -101,7 +101,7 @@ export const EXPERIENCE: Experience[] = [
     ],
     tech: ['python', 'javascript', 'java', 'c'],
     techLabel: 'Languages taught',
-    scene: 'A classroom of code blocks: a student’s loop runs away with itself until John pulls out the bad block.',
+    scene: 'A classroom on the turntable: two tiny students run a FOREVER loop that piles copies of their PLAY block onto the speeding record, until John turns the block over to REPEAT 3.',
   },
 ];
 
