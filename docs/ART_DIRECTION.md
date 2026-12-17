@@ -240,6 +240,17 @@ lips together, trying not to laugh, and the duck stays peeking out of the bin.
 When the giant password-reset ticket arrives he pauses, turns slowly to the visitor, stamps it and
 carries on.
 
+**As built.** The phone rings (orange ring arcs, the handset rattling on its cradle). John lifts the
+handset on its coiled cord and tucks it against his headphone cup, head tilted into it, while the
+printer turns the call into a ticket. The record carries the queue round to him and he stamps each
+ticket RESOLVED in orange, with or without the phone at his ear, and flicks it onto a paper spike.
+Every third call is a password reset: the call drags, his face goes flat, and the printer shudders
+out a giant ticket. When it reaches him the queue stops and the ticket pops up like a sign facing
+you. He turns to you, slowly, and holds the look. The stamp grows to match, slams the sign flat,
+bounces the lettering and kicks the camera. He flicks it onto the spike and smiles. The monitor keeps
+the queue, a typing cursor and the 4.8 / 5 satisfaction score from his résumé. A sticky note on the
+bezel asks whether you tried turning it off and on again.
+
 ### Code Ninjas: the instructor (accent: blocks, loop piece)
 
 | Concept | Score |

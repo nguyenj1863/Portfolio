@@ -12,6 +12,7 @@ import { CHAPTERS, type ChapterId, type Chapter } from './chapters';
 import { HOME_CLIPS, dropTheNeedle } from './scenes/home';
 import { KARBON_CLIPS } from './scenes/karbon';
 import { KAL_CLIPS } from './scenes/kal';
+import { GUELPH_CLIPS } from './scenes/guelph';
 import { Intro, INTRO_POSE } from './intro';
 import type { CameraPose } from './camera';
 
@@ -286,7 +287,7 @@ export class Studio {
   /** development: play a named clip ("needleDrop" restarts the record first) */
   debugPlay(name: string) {
     if (name === 'needleDrop') return dropTheNeedle(this);
-    const c = HOME_CLIPS[name] ?? KARBON_CLIPS[name] ?? KAL_CLIPS[name];
+    const c = HOME_CLIPS[name] ?? KARBON_CLIPS[name] ?? KAL_CLIPS[name] ?? GUELPH_CLIPS[name];
     if (c && this.actor) this.actor.play(c, { restart: true });
   }
 

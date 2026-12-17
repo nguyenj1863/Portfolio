@@ -5,6 +5,7 @@ import { djStance } from './scenes/common';
 import { homeEnter, homeUpdate } from './scenes/home';
 import { factory, karbonEnter, karbonExit, KARBON_WIDE, KARBON_COMPACT } from './scenes/karbon';
 import { line, kalEnter, kalExit, KAL_WIDE, KAL_COMPACT } from './scenes/kal';
+import { desk, guelphEnter, guelphExit, GUELPH_WIDE, GUELPH_COMPACT } from './scenes/guelph';
 import { THEMES } from '@/content/themes';
 
 export type { ThemeName } from '@/content/themes';
@@ -127,7 +128,20 @@ export const CHAPTERS: Record<ChapterId, Chapter> = {
       kalExit(s);
     },
   },
-  guelph: placeholder('guelph', 'U OF GUELPH', 1, 'TRACK 02 · A3'),
+  guelph: {
+    id: 'guelph',
+    theme: themeValue('guelph'),
+    title: 'U OF GUELPH',
+    label: label('U OF GUELPH', 'TRACK 02 · A3'),
+    camera: { wide: GUELPH_WIDE, compact: GUELPH_COMPACT },
+    props: desk,
+    enter(s, _from, instant) {
+      guelphEnter(s, instant ?? false);
+    },
+    exit(s) {
+      guelphExit(s);
+    },
+  },
   codeninjas: placeholder('codeninjas', 'CODE NINJAS', 0, 'TRACK 02 · A4'),
   studypet: placeholder('studypet', 'STUDY PET', 1, 'TRACK 03 · B1'),
   aasha: placeholder('aasha', 'AASHA', 0, 'TRACK 03 · B2'),
