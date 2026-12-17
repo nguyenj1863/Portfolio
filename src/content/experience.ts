@@ -68,7 +68,7 @@ export const EXPERIENCE: Experience[] = [
       { value: '$150K / yr', label: 'projected savings in the waste-reduction proposal the classifier supported' },
     ],
     tech: ['python', 'flask', 'react', 'postgresql', 'pandas', 'pytorch', 'pytest'],
-    scene: 'A toy conveyor line: John in an orange hard hat watches the pellets and pulls an oversized lever when an odd one rolls by.',
+    scene: 'A toy recycling line: a camera boxes anything odd among the plastic flakes, and John, in an oversized hard hat, checks his clipboard and yanks the lever that knocks it into the reject bin.',
   },
   {
     id: 'guelph',

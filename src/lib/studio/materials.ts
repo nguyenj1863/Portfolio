@@ -495,6 +495,45 @@ export function part(geo: THREE.BufferGeometry, style: string, opts: { outline?:
   return mesh;
 }
 
+/**
+ * Many copies of one procedural part in two draw calls: the body and its
+ * outline hull share one set of instance matrices. Write the matrices with
+ * setMatrixAt and set `count` on the returned mesh; the hull follows.
+ */
+export function instancedPart(
+  geo: THREE.BufferGeometry,
+  style: string,
+  max: number,
+  opts: { outline?: number; cast?: boolean; look?: Partial<Style> } = {},
+) {
+  const base = STYLES[style] ?? { color: '#888888' };
+  const mat = createMaterial(style, opts.look ? { style: { ...base, ...opts.look } } : {});
+  const mesh = new THREE.InstancedMesh(geo, mat, max);
+  mesh.castShadow = opts.cast ?? true;
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  mesh.count = 0;
+  const w = opts.outline ?? (base.outline ? 1.4 : 0);
+  if (w > 0) {
+    addOutlineNormals(geo);
+    const hull = new THREE.InstancedMesh(geo, createOutline({ smoothNormals: true, width: w }), max);
+    hull.instanceMatrix = mesh.instanceMatrix;
+    hull.frustumCulled = false;
+    linkOutline(mesh, hull);
+    mesh.add(hull);
+    // keep the hull's count in step with the body's
+    let n = 0;
+    Object.defineProperty(mesh, 'count', {
+      get: () => n,
+      set: (v: number) => {
+        n = v;
+        hull.count = v;
+      },
+    });
+  }
+  return mesh;
+}
+
 export function createOutline(opts: { skinned?: boolean; smoothNormals?: boolean; width?: number } = {}) {
   return new THREE.ShaderMaterial({
     name: 'studio:outline',

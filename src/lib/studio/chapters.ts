@@ -4,6 +4,7 @@ import type { Studio } from './studio';
 import { djStance } from './scenes/common';
 import { homeEnter, homeUpdate } from './scenes/home';
 import { factory, karbonEnter, karbonExit, KARBON_WIDE, KARBON_COMPACT } from './scenes/karbon';
+import { line, kalEnter, kalExit, KAL_WIDE, KAL_COMPACT } from './scenes/kal';
 import { THEMES } from '@/content/themes';
 
 export type { ThemeName } from '@/content/themes';
@@ -112,7 +113,20 @@ export const CHAPTERS: Record<ChapterId, Chapter> = {
       karbonExit(s);
     },
   },
-  kal: placeholder('kal', 'KAL-POLYMERS', 0, 'TRACK 02 · A2'),
+  kal: {
+    id: 'kal',
+    theme: themeValue('kal'),
+    title: 'KAL-POLYMERS',
+    label: label('KAL-POLYMERS', 'TRACK 02 · A2'),
+    camera: { wide: KAL_WIDE, compact: KAL_COMPACT },
+    props: line,
+    enter(s, _from, instant) {
+      kalEnter(s, instant ?? false);
+    },
+    exit(s) {
+      kalExit(s);
+    },
+  },
   guelph: placeholder('guelph', 'U OF GUELPH', 1, 'TRACK 02 · A3'),
   codeninjas: placeholder('codeninjas', 'CODE NINJAS', 0, 'TRACK 02 · A4'),
   studypet: placeholder('studypet', 'STUDY PET', 1, 'TRACK 03 · B1'),

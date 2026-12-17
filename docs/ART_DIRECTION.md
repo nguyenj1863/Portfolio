@@ -216,6 +216,19 @@ the next scene":
 - The camera only flags a suspicious piece. He reads the clipboard and pulls the lever himself. This
   keeps the metaphor honest, because the classifier was a prototype.
 
+**As built.** A belt and hopper feed plastic flakes onto the record, which turns at a quarter speed as
+a sorting table. A camera on a gooseneck blinks a grey box round every flake it looks at. When a piece
+doesn't belong (a ribbed bottle cap, or now and then a rubber duck) the box turns orange and a "?"
+hangs over it. John lifts his clipboard (the spec sheet lists FLAKE ✓, CAP ✗, DUCK ?), realises, and
+yanks the oversized lever across his body. The linked gate swings over the ring and knocks the piece
+into the reject bin, whose label flashes. Good flakes ride round to the sack. If he ever reaches the
+lever late, the line waits for him: nothing is rejected without his hand on the lever. The small
+screen shows the nine production lines. The hard hat is white (prompt 2's selective colour wins over
+the earlier orange): orange travels from the camera's box to the lever knob to the bin label. The
+first yank shakes the hat loose and it slides over his eyes a beat later; puffing at the brim fails
+and a toss of the head pops it back, and he looks pleased with himself. After a duck he presses his
+lips together, trying not to laugh, and the duck stays peeking out of the bin.
+
 ### University of Guelph: the IT firefighter (accent: phone, ticket lights, stamp)
 
 | Concept | Score |
