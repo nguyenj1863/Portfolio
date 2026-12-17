@@ -42,3 +42,13 @@ next-env.d.ts
 
 # blender backups
 *.blend1
+
+# extra build directories (NEXT_DIST_DIR)
+/.next-*/
+
+# reference screen recordings kept locally, never committed
+/Screen Recording *.mp4
+
+# python bytecode from the Blender build scripts
+__pycache__/
+*.pyc
