@@ -1,0 +1,296 @@
+import * as THREE from 'three';
+import { Engine, type TierName } from './engine';
+import { loadModel, MODELS } from './assets';
+import { Deck } from './deck';
+import { Actor } from './actor';
+import { Lettering } from './letters';
+import { Cable } from './cable';
+import { Notes } from './props/notes';
+import { SHARED } from './materials';
+import { Spring } from '../motion/spring';
+import { CHAPTERS, type ChapterId, type Chapter } from './chapters';
+import { HOME_CLIPS, dropTheNeedle } from './scenes/home';
+import { KARBON_CLIPS } from './scenes/karbon';
+import { Intro, INTRO_POSE } from './intro';
+import type { CameraPose } from './camera';
+
+/**
+ * The studio: the persistent cast (turntable, John, the lettering, the
+ * headphone cable) plus the chapter currently on stage. Chapters are small
+ * scene definitions; switching between them is always interruptible, and a
+ * chapter's own props load only when it is about to appear.
+ */
+
+export type Listener = () => void;
+
+/** John is modelled at 1 m; on stage he is a little larger than life next to the deck */
+export const ACTOR_SCALE = 1.15;
+
+export class Studio {
+  readonly engine: Engine;
+  deck: Deck | null = null;
+  actor: Actor | null = null;
+  letters: Lettering | null = null;
+  cable: Cable | null = null;
+  notes: Notes | null = null;
+  readonly stage = new THREE.Group();
+  readonly deckHolder = new THREE.Group();
+  chapter: Chapter = CHAPTERS.home;
+  private previous: Chapter | null = null;
+  private pending: Chapter | null = null;
+  private anticipation = 0;
+  /** 0..1: the record surges and its grooves print as halftone (transition anticipation) */
+  readonly surge = new Spring(0, { frequency: 3, damping: 1 });
+  /** scene props currently on stage (arriving, present or leaving) */
+  private live: NonNullable<Chapter['props']>[] = [];
+  private listeners = new Set<Listener>();
+  readonly theme = new Spring(0, { frequency: 0.9, damping: 1 });
+  compact = false;
+  ready = false;
+  /** true while the opening sequence plays (the DOM holds its UI back) */
+  introPlaying = false;
+  reduced = false;
+  /** seconds since the current chapter became active */
+  chapterTime = 0;
+  /** scene-owned state, keyed by chapter */
+  readonly state = new Map<ChapterId, Record<string, unknown>>();
+  private pointerWorld = new THREE.Vector3(0, 0.8, 3);
+  readonly visitor = new THREE.Vector3();
+  readonly navPoint = new THREE.Vector3();
+  private navHover = -1;
+  private raycaster = new THREE.Raycaster();
+
+  intro: Intro | null = null;
+
+  constructor(canvas: HTMLCanvasElement, opts: { tier?: TierName; intro?: boolean } = {}) {
+    this.compact = window.matchMedia('(max-width: 1023.98px)').matches;
+    this.engine = new Engine(canvas, this.poseFor(CHAPTERS.home), opts.tier);
+    this.engine.scene.add(this.stage);
+    this.stage.add(this.deckHolder);
+    this.engine.add({ order: 0, update: (dt) => this.update(dt) });
+    if (opts.intro) this.startIntro();
+  }
+
+  /** begin the opening sequence; the particles need no models, so it starts at once */
+  private startIntro() {
+    this.intro = new Intro(this, this.engine.tier.particles);
+    this.engine.scene.add(this.intro.points);
+    this.introPlaying = true;
+    this.engine.cam.jump(this.compact ? { ...INTRO_POSE, shift: [0, 0.2], frac: [0.9, 0.5] } : INTRO_POSE);
+    this.engine.room.uniforms.uReveal.value = 0.18;
+    if (this.ready) this.intro.prepare();
+  }
+
+  skipIntro() {
+    this.intro?.finish();
+  }
+
+  replayIntro() {
+    if (!this.ready || this.chapter.id !== 'home' || this.reduced) return;
+    this.intro?.finish();
+    this.letters?.clear();
+    this.startIntro();
+    const d = this.deck!;
+    d.motor = false;
+    d.armYaw.snap(0);
+    d.stylusColor.snap(0);
+    d.labelColor.snap(0);
+    this.actor!.nod.snap(0);
+    this.emitChange();
+  }
+
+  emitChange() {
+    this.emit();
+  }
+
+  subscribe(fn: Listener) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private emit() {
+    for (const l of this.listeners) l();
+  }
+
+  poseFor(ch: Chapter): CameraPose {
+    return this.compact ? ch.camera.compact : ch.camera.wide;
+  }
+
+  async load() {
+    const [john, deck, letters] = await Promise.all([loadModel(MODELS.john), loadModel(MODELS.deck), loadModel(MODELS.letters)]);
+    this.deck = new Deck(deck.scene);
+    this.deckHolder.add(this.deck.root);
+    this.actor = new Actor(john.scene);
+    this.actor.root.position.set(0, 0, -0.52);
+    this.actor.root.scale.setScalar(ACTOR_SCALE);
+    this.stage.add(this.actor.root);
+    const ledge = this.deck.sockets.socket_letters;
+    this.letters = new Lettering(letters.scene, 0);
+    ledge.add(this.letters.group);
+    this.cable = new Cable();
+    this.stage.add(this.cable.mesh);
+    this.notes = new Notes();
+    this.stage.add(this.notes.group);
+    this.actor.ctx = this;
+    // the cable may not pass through the deck or his chest
+    this.cable.boxes.push(new THREE.Box3(new THREE.Vector3(-0.72, 0, -0.35), new THREE.Vector3(0.72, 0.405, 0.35)));
+    this.cable.colliders.push({ c: new THREE.Vector3(), r: 0.11 }, { c: new THREE.Vector3(), r: 0.06 });
+    this.ready = true;
+    this.chapter.enter(this, null, true);
+    if (this.intro && !this.intro.done) this.intro.prepare();
+    else this.engine.cam.jump(this.poseFor(this.chapter));
+    this.emit();
+  }
+
+  /**
+   * Change chapter. A short anticipation (he glances, the record surges and
+   * its grooves turn to halftone) leads into a halftone wipe from the record;
+   * under the wipe the old props sink into the deck, the lettering flips,
+   * the theme turns and the new props rise. A new request during the
+   * anticipation simply retargets it; asking for the current chapter cancels.
+   */
+  go(id: ChapterId, opts: { instant?: boolean } = {}) {
+    const next = CHAPTERS[id];
+    if (!next) return;
+    if (this.introPlaying && next.id !== 'home') this.intro?.finish();
+    if (this.pending) {
+      this.pending = next === this.chapter ? null : next;
+      if (!this.pending) this.surge.target = 0;
+      return;
+    }
+    if (next === this.chapter) return;
+    if (opts.instant || !this.ready) {
+      this.swap(next, true);
+      return;
+    }
+    if (this.reduced) {
+      this.engine.captureWipe('fade');
+      this.swap(next, true);
+      return;
+    }
+    this.pending = next;
+    this.anticipation = 0.16;
+    this.surge.target = 1;
+    this.chapter.anticipate?.(this, next.id);
+  }
+
+  private swap(next: Chapter, instant: boolean) {
+    const prev = this.chapter;
+    if (this.ready) {
+      prev.exit?.(this, next.id);
+      if (prev.props && prev.props !== next.props) prev.props.leave(this, instant);
+    }
+    this.previous = prev;
+    this.chapter = next;
+    this.chapterTime = 0;
+    if (this.ready) {
+      if (next.props) {
+        if (!this.live.includes(next.props)) this.live.push(next.props);
+        next.props.arrive(this, instant);
+      }
+      next.enter(this, prev.id, instant);
+    }
+    const pose = this.poseFor(next);
+    if (instant) this.engine.cam.jump(pose);
+    else this.engine.cam.go(pose, next.cameraHz ?? 0.85);
+    this.theme.target = next.theme;
+    if (instant) this.theme.snap(next.theme);
+    this.emit();
+  }
+
+  setCompact(c: boolean) {
+    if (c === this.compact) return;
+    this.compact = c;
+    this.engine.cam.go(this.poseFor(this.chapter), 1.4);
+  }
+
+  /** pointer in NDC; feeds parallax and his attention */
+  setPointer(x: number, y: number) {
+    this.engine.cam.setPointer(x, y);
+    this.raycaster.setFromCamera(new THREE.Vector2(x, y), this.engine.cam.camera);
+    // a point on a plane a little in front of him
+    const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -0.6);
+    this.raycaster.ray.intersectPlane(plane, this.pointerWorld);
+  }
+
+  get pointer() {
+    return this.pointerWorld;
+  }
+
+  /** the nav item under the pointer (or -1) so he can glance at it */
+  setNavHover(i: number) {
+    this.navHover = i;
+  }
+
+  get hoveredNav() {
+    return this.navHover;
+  }
+
+  setReduced(r: boolean) {
+    this.reduced = r;
+    this.engine.reduced = r;
+    this.engine.cam.parallaxAmount = r ? 0 : 1;
+    if (this.actor) this.actor.reduced = r;
+  }
+
+  setPaused(p: boolean) {
+    this.engine.paused = p;
+  }
+
+  private update(dt: number) {
+    if (this.intro && !this.intro.done) this.intro.update(dt);
+    if (!this.ready) return;
+    this.chapterTime += dt;
+    // transition anticipation -> wipe + swap
+    if (this.pending) {
+      this.anticipation -= dt;
+      if (this.anticipation <= 0) {
+        const n = this.pending;
+        this.pending = null;
+        const o = this.deck!.recordFixed(0, 0, new THREE.Vector3()).project(this.engine.cam.camera);
+        this.engine.captureWipe('dots');
+        this.engine.setWipeOrigin(o.x * 0.5 + 0.5, o.y * 0.5 + 0.5);
+        this.swap(n, false);
+        this.surge.target = 0;
+      }
+    }
+    this.surge.step(dt);
+    this.deck!.surge = this.surge.value;
+    for (const p of this.live) p.update(this, dt);
+    this.live = this.live.filter((p) => !p.gone);
+    this.theme.step(dt);
+    SHARED.uTheme.value = this.theme.value;
+    this.engine.renderer.setClearColor(new THREE.Color('#0d0d0d').lerp(new THREE.Color('#f3f2ee'), this.theme.value));
+    const cam = this.engine.cam.camera;
+    this.visitor.copy(cam.position);
+    // a point just under the bottom edge of the screen, where the nav lives
+    this.navPoint.set(0, -0.92, 0.5).unproject(cam);
+    this.chapter.update?.(this, dt);
+    this.actor!.step(dt);
+    this.deck!.update(dt);
+    this.notes!.update(dt);
+    this.actor!.animate(dt);
+    for (const p of this.live) p.late?.(this);
+    this.letters!.update(dt);
+    // cable from the left cup to the jack on the back of the deck
+    const a = this.actor!.socket('socket_cable', new THREE.Vector3());
+    const b = this.deck!.socket('socket_cable', new THREE.Vector3());
+    const rig = this.actor!.rig;
+    rig.worldPos('chest', this.cable!.colliders[0].c);
+    this.cable!.colliders[0].c.y += 0.06;
+    rig.worldPos('upperarm_L', this.cable!.colliders[1].c);
+    this.cable!.update(dt, a, b);
+  }
+
+  /** development: play a named clip ("needleDrop" restarts the record first) */
+  debugPlay(name: string) {
+    if (name === 'needleDrop') return dropTheNeedle(this);
+    const c = HOME_CLIPS[name] ?? KARBON_CLIPS[name];
+    if (c && this.actor) this.actor.play(c, { restart: true });
+  }
+
+  dispose() {
+    this.engine.dispose();
+    this.listeners.clear();
+  }
+}

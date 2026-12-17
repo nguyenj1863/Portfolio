@@ -1,0 +1,371 @@
+# Art direction: the record-player studio
+
+This document records the research behind the redesign, separates what was observed from what was
+assumed, and explains the concept chosen for each scene. It is a working document; sections marked
+*decision* are what the build follows.
+
+## 1. Research
+
+### 1.1 Reference recordings (in the repo root, never committed)
+
+| File | Identified content |
+| --- | --- |
+| `Screen Recording 2026-12-17 114530.mp4` (5.1 s) | Intro of andreysol.in after a reload |
+| `Screen Recording 2026-12-17 115512.mp4` (31.6 s) | A full tour of andreysol.in (the brief calls it "115529") |
+| `Screen Recording 2026-12-17 115717.mp4` (37.5 s) | The previous build of this site (`feat/3d-portfolio`) |
+| `Screen Recording 2026-12-17 120409.mp4` (9.8 s) | The "12 Digital" scene of andreysol.in: character acting and colour use |
+
+Frames were extracted with FFmpeg at 2–30 fps and read as contact sheets; the character was also
+cropped and studied frame by frame at 15 fps.
+
+### 1.2 Verified observations (from frames, with timestamps)
+
+**Intro (114530).**
+- 0.0–1.3 s: black page with only the top bar. There is no loader, percentage or spinner.
+- 1.3–2.9 s: one luminous five-lobed knot fades in inside a faint spherical field of particles. It
+  refolds continuously; the silhouette stays readable at all times.
+- 2.9–3.3 s: the knot slowly shrinks, then contracts with acceleration (its size roughly halves every
+  two frames from 3.33 s). At 3.53 s a single bright point holds for one frame. That held frame is the
+  "tension".
+- 3.57 s: release. A soft radial glow fills the screen and particles fountain upward. Shoulders form
+  first, then a column above them resolves into the head (3.6–4.2 s).
+- From 3.87 s: grid lines of the room fade in; extruded letters rise one at a time (about two frames
+  apart, left to right), tilted at first and settling upright.
+- 4.5–4.8 s: interface text and the timeline settle. The whole intro is about 3.5 s of content.
+
+**Site tour (115512).**
+- Chapters alternate light and dark. Each is a small diorama on one shared round platform, with
+  the chapter name extruded along the platform's front edge.
+- On a chapter change (for example 26.53 → 27.40 s), the outgoing model scatters into stipple. A
+  halftone dot field sweeps in from one screen edge and flips the theme, the old name rotates away
+  around the drum while the new one arrives, and the new model assembles from particles. The heading
+  then types in, the paragraph fades up, and small tags fly in on curved paths. The total is about
+  0.9 s.
+- Orange marks one thing at a time: a brush stroke (16–20 s), a single tag that turns orange
+  (19.6 s), the hammer in the character scene.
+- The bottom timeline lists every stop with years; the current stop is boxed, with a progress line and
+  dot. "Next: <stop> ↓" sits above it.
+- The live site: one page, 9,540 px tall at a 900 px viewport (about 1.2 viewports per stop), native
+  scrolling, a single canvas, `prefers-reduced-motion` CSS present, `<h3>` per stop and a
+  `nav[aria-label="Career stops"]` of buttons. A plain-HTML version of the content exists (shown at
+  30 s in the recording).
+
+**Character acting (120409, 0–9.8 s).**
+- A stippled toddler sits on letter blocks holding a wrench (left hand) and an orange hammer (right).
+- Idle: the hammer arm swings in an arc between about −30° and +25° on a roughly 1.3 s period. The
+  wrench arm moves on its own, slower rhythm, so the two never mirror.
+- Occasional gags: the HTML blocks shift, tilt and settle when struck (2.4–2.8 s, 7.3–7.5 s). The
+  body bobs on contact (squash), then follows through. Tags drift on slow curved paths at several
+  depths and pass in front of and behind him. One tag is hit, briefly turns orange and spins away
+  (5.0–5.9 s).
+- Colour: 95%+ greyscale. Orange appears only on the hammer and on the tag currently being acted on.
+
+**Previous build (115717).** The camera never moves and the character is small at the bottom left
+of a fixed sidebar. Point clouds sit inside cards, with text-heavy columns and a mostly flat
+composition. This matches the problems listed in the brief.
+
+### 1.3 Other references (principles only)
+
+- Bruno Simon's portfolio (Awwwards Site of the Year 2020): play is the navigation, yet the
+  content is always one click away.
+- Igloo Inc (Awwwards Site of the Year 2024, abeto): an immersive 3D experience that still scrolls
+  natively.
+- The Awwwards entry for Andrey Solin describes its element as "Point cloud that rebuilds into a
+  new model". This is the signature to avoid copying.
+
+### 1.4 Assumptions (not verified)
+
+- How the reference builds its stipple, whether it uses render targets or particles for the halftone
+  sweep, and how it authors its animation are inferred from frames only. No source was read.
+- Frame timings come from screen recordings at 30 fps and may be off by ±1 frame.
+
+### 1.5 What is taken, and what is not
+
+Taken as **principles**:
+- a short, continuous intro with no loader and a held moment of tension;
+- one persistent stage that every chapter reuses;
+- theme flips by halftone;
+- monochrome with a single travelling accent;
+- a timeline that shows every stop.
+
+**Not** taken:
+- the round platform with a name around its drum;
+- chip-shaped tags;
+- stippled scanline rendering;
+- the bust;
+- the text-panel layout;
+- any copy, model, code or branding.
+
+## 2. Concept (*decision*)
+
+**Everything is pressed from the same record.** The studio's oversized turntable is the one stage.
+Each section of the site is a track on the record:
+- When a track changes, the deck itself transforms into that job's or project's machine.
+- John, who lives behind the deck, performs in it.
+- The name display on the deck's front flips to the new title.
+- Particles do not scatter randomly. They are pulled into the record's groove, spiral around the
+  spindle, and are pressed into the next object.
+
+The bottom navigation is the record's progress bar, with previous and next track buttons and a
+pause button that genuinely stops the record (and pauses every animation, which also covers WCAG
+2.2.2).
+
+### Palette
+
+- Near black `#0B0B0B`, charcoal `#202020`, medium grey `#777777`, light grey `#D6D6D6`, warm
+  off-white `#F3F2EE`. Orange `#FF681C` (primary) and `#FF914D` (secondary).
+- 90–97% of every frame is greyscale. Orange marks one thing: the object being manipulated, the active
+  mechanism, the joke, or the selected navigation item. It travels:
+  1. stylus;
+  2. groove ripple;
+  3. playhead;
+  4. the next scene's prop.
+- Colour is never the only signal; the selected item is also boxed and `aria-current`.
+- Chromaticity may use controlled cyan, magenta and yellow; GreenShift uses green instead of
+  orange; album sleeves bring natural colour into About.
+- Orange is never used for text on light backgrounds (2.7:1). Secondary text uses `#5c5c5c` on light
+  and `#a3a3a3` on dark, so every text pair passes WCAG AA.
+
+### Typography
+
+- Archivo (UI, variable width) and IBM Plex Mono (track numbers, dates, small labels): both OFL.
+- The 3D lettering is Archivo Black, extruded with bevels in Blender. It ships as meshes, so the font
+  is not shipped.
+
+### Rendering
+
+Dimensional first:
+- one key light with soft shadow maps;
+- ambient occlusion baked into vertex colours;
+- real bevels;
+- separate materials for skin, hair, fabric, leather cushions, vinyl, satin plastic and brushed metal.
+
+Then illustrative, on top:
+- a stepped terminator that dissolves into screen-space halftone;
+- rim light on dark materials;
+- selective inked outlines (inverted hull) on characters and key props;
+- light film grain.
+
+With effects off (low tier or reduced motion) the scene is still lit, shadowed and outlined.
+
+## 3. Scene concepts
+
+Each scene was scored 1–5 on originality, clarity, relevance to the work, expressiveness,
+animation potential, dimensionality, colour, recruiter fit and performance (max 45). The pick is
+bold.
+
+### Home: the DJ (accent: label, stylus, some notes)
+
+| Concept | Score |
+| --- | --- |
+| **A. DJ behind an oversized deck: adjusts headphones, cues the tonearm, nods** | **41** |
+| B. Listening room: armchair, side table, flipping records | 31 |
+| C. Rides a giant record like a skateboard | 27 |
+
+Occasional events:
+- a scratch rocks the lettering backwards;
+- the record runs too fast, so he slows it and glances at you;
+- he lifts one ear cup and leans in;
+- a note escapes and he catches it and puts it back;
+- he nudges the pitch slider and the lettering bounces.
+
+Visitors can tap the record (it scratches), the headphones (he adjusts them) or the pitch slider.
+None of it is needed to navigate.
+
+### Karbon Digital: the document factory (accent: scan beam, highlights, answer)
+
+| Concept | Score |
+| --- | --- |
+| **A. Document factory: rollers feed pages under a scan beam; highlighted fragments lift out; one small answer card pops out** | **42** |
+| B. Card catalogue: searches a giant drawer with a magnifier | 33 |
+| C. Kitchen: documents into a blender, answer smoothie | 28 |
+
+- Hidden detail: a gauge on the machine's side reads 85.
+- Occasional event: a paper jam. He gives it a confused look, taps the housing twice, and it shudders
+  and resumes.
+
+**As built.** A separate machine on the deck did not work: John's arms reach about 0.29 m from the
+shoulder, so only the back strip of the deck is within reach, and a machine there hid his hands and
+torso. The turntable itself became the factory instead, which also matches "the turntable becomes
+the next scene":
+
+- **Rollers.** A feeder on the left of the plinth rolls each page onto the record, which turns slowly
+  (a quarter of 33⅓) as a conveyor.
+- **Scan beam.** The tonearm hovers with a scan bar on its head.
+- **Highlighted fragments.** The lines that matter light up as they pass under the beam, lift off and
+  stack over the spindle.
+- **One answer.** The spent page spirals into the label like a groove being played. The fragments fold
+  into one answer card, which pops out to John; he catches it, reads it, nods and files it.
+- **Paper jam (every third page).** The page buckles into an accordion under the bar, the record
+  stalls and the gauge sags. He startles, tilts his head at it, gives you a flat look, knocks twice on
+  the bar and is pleased with himself.
+- **The gauge.** It sits on the feeder's front face and reads 85, with a grey mark at 60 where the
+  figure started.
+- **Colour.** Orange moves from the label and stylus at home to the beam, the fragments and the
+  answer's bar; the label goes grey and flashes when a page drains into it.
+
+### Kal-Polymers: the factory operator (accent: helmet, lever, indicator)
+
+| Concept | Score |
+| --- | --- |
+| **A. Conveyor with flakes passing a camera; small floor displays update; clipboard; an oversized lever** | **40** |
+| B. Sorting pellets by hand into bins | 32 |
+| C. Control room wall of nine screens | 33 |
+
+- He wears an oversized helmet and his headphones hang around his neck.
+- The camera only flags a suspicious piece. He reads the clipboard and pulls the lever himself. This
+  keeps the metaphor honest, because the classifier was a prototype.
+
+### University of Guelph: the IT firefighter (accent: phone, ticket lights, stamp)
+
+| Concept | Score |
+| --- | --- |
+| **A. Help desk: printer spits tickets, he answers, types and stamps; a giant password-reset ticket** | **42** |
+| B. Whack-a-mole with tickets | 30 |
+| C. Air-traffic control for tickets | 29 |
+
+When the giant password-reset ticket arrives he pauses, turns slowly to the visitor, stamps it and
+carries on.
+
+### Code Ninjas: the instructor (accent: blocks, loop piece)
+
+| Concept | Score |
+| --- | --- |
+| **A. Two small original students build with physical code blocks; one makes an infinite loop that multiplies blocks; he removes the bad block; the student celebrates** | **41** |
+| B. A dojo with belts (too close to the brand's own imagery) | 26 |
+| C. Students program a robot puppet he operates | 34 |
+
+### Desktop Study Pet (accent: timer, notifications)
+
+| Concept | Score |
+| --- | --- |
+| **A. He dozes at a workstation; the timer rings; he jolts up and types; notifications and a study plan slide out** | **40** |
+| B. A desktop creature pokes him awake (risks resembling the third-party character) | 30 |
+| C. A ticking tomato timer | 27 |
+
+The app's mascot is a third-party character (Chiikawa, by Nagano), so it never appears.
+
+### Aasha (accent: warm orange, never a joke about patients)
+
+| Concept | Score |
+| --- | --- |
+| **A. A basic phone sends a text envelope that passes two lit sources (guidelines, history) and lands on a dashboard map where one home rises to the top of the visit list** | **40** |
+| B. Paper planes over a village map | 35 |
+| C. A balance scale weighing a message | 29 |
+
+He is the builder adjusting the pipeline, never a patient. Any humour comes from the envelope
+being too big for the slot, so he folds it neatly. All data shown is synthetic.
+
+### Chromaticity (accent: controlled CMY)
+
+| Concept | Score |
+| --- | --- |
+| **A. Arcade cabinet with a webcam: he jumps in a sweatband, a keypoint skeleton on screen mirrors him, the game character jumps; sometimes he misses and looks embarrassed; a third-place trophy** | **42** |
+| B. He is a pixel sprite inside the game | 31 |
+| C. A skipping rope with a keypoint overlay | 30 |
+
+### GreenShift Toronto (accent: green)
+
+| Concept | Score |
+| --- | --- |
+| A. He rearranges roads and grows greenery | 34 (implies features the project does not have) |
+| **B. Miniature, not-to-scale Toronto on a 500 m grid; he slides the four indicator levers (green space, rent, permits, data) and cells lift and shade by risk** | **40** |
+| C. He waters the city | 26 |
+
+Occasional event: a crane pops up, a cell turns high-risk, and he flags it.
+
+### This website (accent: label)
+
+| Concept | Score |
+| --- | --- |
+| **A. A monitor shows the live homepage in miniature; the mini John waves, he waves back, the mini John scratches and he glances at you; looking closer dives back into the intro** | **41** |
+| B. A drafting table | 28 |
+| C. A mirror showing the old flat illustration | 33 |
+
+The old 2D illustration appears on a sticky note on the monitor ("where it started").
+
+### About Me: crate digging (natural colour from album art)
+
+| Concept | Score |
+| --- | --- |
+| **A. Record crates and a sleeve wall: he flips through a crate and pulls a sleeve; real covers bring the only full colour on the site; the now-playing record sits on the deck** | **40** |
+| B. Jukebox | 31 |
+| C. Listening armchair | 30 |
+
+### Contact: the B-side (accent: label buttons)
+
+| Concept | Score |
+| --- | --- |
+| **A. The tonearm reaches the run-out groove; he lifts it, flips the record to side B, and the contact links sit on the label; the request line takes song recommendations** | **39** |
+| B. A mailbox | 30 |
+| C. A telephone request line | 34 |
+
+## 4. Transitions (*decision*)
+
+Each step of the choreography, in time order:
+
+- **0–150 ms:** anticipation. The character glances toward the destination and the tonearm lifts.
+- **100–450 ms:**
+  - The record accelerates.
+  - The outgoing props are pulled into the groove spiral.
+  - Halftone dots grow out of the stylus, or out of a scene-specific source (the document that flies
+    at the camera on Experience → Projects), and flip the theme.
+- **250–700 ms:**
+  - The old title tips back into the deck's slot and the new title flips up out of it with overshoot.
+  - The camera glides.
+- **450–1000 ms:** the next prop is pressed out of the spiral, the character lands in the new pose, and
+  the panel text settles in a stagger.
+
+Every channel is a spring or a time function of its own target, so a new navigation retargets from
+the current state. Rapid and reverse navigation never snaps or queues. Reduced motion replaces all of
+this with a 200 ms crossfade.
+
+**As built (home → Karbon).**
+
+- **Anticipation (160 ms).** The record surges five times faster and its vinyl prints as halftone.
+- **The wipe (800 ms).** The frame is frozen and dissolved by a ring of halftone dots travelling out
+  from the record centre. Each pixel takes about a quarter of the wipe, and the ring reaches the
+  farthest corner exactly at the end.
+- **Under the wipe.** The theme turns, the lettering flips, the camera glides, and the scene's pieces
+  spring up out of the deck in a ripple from the record. On leave they sink back from the outside in.
+- **Interruptions.** A new request during the anticipation retargets it, and asking for the current
+  chapter cancels it.
+
+## 5. Intro (*decision*)
+
+The intro is 5 s, one continuous choreography, evaluated as a pure function of time so it can be
+skipped at any frame:
+
+- **A, 0–0.5 s:** near-black screen with the bar, links and a faint grid. A soft white cluster sits at
+  the centre.
+- **B, 0.5–2.5 s:** a ribbon of particles follows a torus knot whose lobes breathe and
+  periodically flatten towards a record groove spiral. It sits inside a faint particle sphere and
+  depth controls brightness.
+- **C, 2.5–3.0 s:** accelerating contraction, then a three-frame hold with a slight tremor.
+- **D, 3.0–3.8 s:** release onto sampled surface points of the final character and deck, in order:
+  1. silhouette;
+  2. head;
+  3. hair;
+  4. headphones;
+  5. face;
+  6. clothing;
+  7. arms and hands;
+  8. turntable;
+  9. lettering slot.
+
+  Each part materialises through a noise dissolve as its particles land. There is no crossfade.
+- **E, 3.4–4.2 s:** the grid grows from the centre into floor, walls and ceiling; the camera arrives;
+  shadows fade in.
+- **F, 3.7–4.5 s:** letters rise out of the slot, rotated at first, then overshoot and settle; each
+  lands with a small bump.
+- **G, 4.0–4.8 s:** he adjusts his headphones and cues the tonearm. The record spins up and the label
+  turns orange, the first colour on the page. Nodding begins.
+- **H, 4.2–5.0 s:** intro text, nav and playhead settle.
+
+Rules:
+- The intro plays once per session.
+- Deep links, internal navigation and reduced motion skip it.
+- Any key, click, scroll or the Skip button finishes it.
+- "Replay intro" sits in the footer.
+- Particle count scales with the device tier.
+- No sound plays, ever, unless the visitor asks.

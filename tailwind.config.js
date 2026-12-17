@@ -4,14 +4,14 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        primary: 'var(--primary)',
-        muted: 'var(--muted)',
-        accent: 'var(--accent)',
+        primary: 'var(--fg)',
+        muted: 'var(--fg2)',
+        accent: 'var(--orange)',
       },
       fontFamily: {
-        body: ['var(--font-manrope)', 'system-ui', 'sans-serif'],
-        heading: ['var(--font-manrope)', 'system-ui', 'sans-serif'],
-        mono: ['var(--font-dm-mono)', 'ui-monospace', 'monospace'],
+        body: ['var(--font-archivo)', 'system-ui', 'sans-serif'],
+        heading: ['var(--font-archivo)', 'system-ui', 'sans-serif'],
+        mono: ['var(--font-plex-mono)', 'ui-monospace', 'monospace'],
       },
       fontWeight: {
         light: 300,

@@ -1,0 +1,125 @@
+import type { CameraPose } from './camera';
+import type { LabelSpec } from './deck';
+import type { Studio } from './studio';
+import { djStance } from './scenes/common';
+import { homeEnter, homeUpdate } from './scenes/home';
+import { factory, karbonEnter, karbonExit, KARBON_WIDE, KARBON_COMPACT } from './scenes/karbon';
+import { THEMES } from '@/content/themes';
+
+export type { ThemeName } from '@/content/themes';
+
+/**
+ * Chapter definitions: what is on stage for each track of the site, how the
+ * camera frames it, which way the light goes (dark/light alternate), the
+ * word on the deck and the record label. Behaviour lives in ./scenes.
+ */
+
+export type ChapterId =
+  | 'home'
+  | 'karbon'
+  | 'kal'
+  | 'guelph'
+  | 'codeninjas'
+  | 'studypet'
+  | 'aasha'
+  | 'chromaticity'
+  | 'greenshift'
+  | 'website'
+  | 'about'
+  | 'contact';
+
+export interface Chapter {
+  id: ChapterId;
+  theme: number;
+  title: string;
+  label: LabelSpec;
+  camera: { wide: CameraPose; compact: CameraPose };
+  cameraHz?: number;
+  enter(s: Studio, from: ChapterId | null, instant?: boolean): void;
+  exit?(s: Studio, to: ChapterId): void;
+  update?(s: Studio, dt: number): void;
+  /** first ~160 ms of a transition away from this chapter */
+  anticipate?(s: Studio, to: ChapterId): void;
+  /** the chapter's own props (built on first use, kept while they animate out) */
+  props?: Props;
+}
+
+/** A chapter's set: rises out of the deck on arrival and sinks back on leave. */
+export interface Props {
+  readonly gone: boolean;
+  arrive(s: Studio, instant: boolean): void;
+  leave(s: Studio, instant: boolean): void;
+  update(s: Studio, dt: number): void;
+  /** after the actor is posed (things held in hands) */
+  late?(s: Studio): void;
+}
+
+const themeValue = (id: ChapterId) => ((THEMES[id] as string) === 'light' ? 1 : 0);
+
+const pose = (o: Partial<CameraPose> & Pick<CameraPose, 'target'>): CameraPose => ({
+  az: 0,
+  el: 14,
+  fov: 28,
+  fit: [1.7, 1.2],
+  frac: [0.62, 0.8],
+  shift: [0, 0],
+  ...o,
+});
+
+const HOME_WIDE = pose({ target: [0, 0.56, -0.1], az: 10, el: 14, fit: [1.62, 1.22], frac: [0.55, 0.8], shift: [0.29, 0.03] });
+const HOME_COMPACT = pose({ target: [0, 0.5, -0.08], az: 6, el: 15, fit: [1.55, 1.1], frac: [0.98, 0.5], shift: [0, 0.18] });
+
+const label = (title: string, side: string): LabelSpec => ({ title, side, color: '#ff681c', ink: '#0b0b0b' });
+
+const placeholder = (id: ChapterId, title: string, _theme: number, side: string): Chapter => ({
+  id,
+  theme: themeValue(id),
+  title,
+  label: label(title, side),
+  camera: { wide: HOME_WIDE, compact: HOME_COMPACT },
+  enter(s) {
+    s.letters?.show(title);
+    s.deck?.paintLabel(label(title, side));
+    if (s.actor) s.actor.stance = (p, a) => djStance(p, a, s);
+  },
+});
+
+export const CHAPTERS: Record<ChapterId, Chapter> = {
+  home: {
+    id: 'home',
+    theme: themeValue('home'),
+    title: 'JOHN NGUYEN',
+    label: label('JOHN NGUYEN', 'SIDE A · 01'),
+    camera: { wide: HOME_WIDE, compact: HOME_COMPACT },
+    enter(s, _from, instant) {
+      homeEnter(this, s, instant ?? false);
+    },
+    update(s, dt) {
+      homeUpdate(s, dt);
+    },
+  },
+  karbon: {
+    id: 'karbon',
+    theme: themeValue('karbon'),
+    title: 'KARBON',
+    label: label('KARBON', 'TRACK 02 · A1'),
+    camera: { wide: KARBON_WIDE, compact: KARBON_COMPACT },
+    props: factory,
+    enter(s, _from, instant) {
+      karbonEnter(s, instant ?? false);
+    },
+    exit(s) {
+      karbonExit(s);
+    },
+  },
+  kal: placeholder('kal', 'KAL-POLYMERS', 0, 'TRACK 02 · A2'),
+  guelph: placeholder('guelph', 'U OF GUELPH', 1, 'TRACK 02 · A3'),
+  codeninjas: placeholder('codeninjas', 'CODE NINJAS', 0, 'TRACK 02 · A4'),
+  studypet: placeholder('studypet', 'STUDY PET', 1, 'TRACK 03 · B1'),
+  aasha: placeholder('aasha', 'AASHA', 0, 'TRACK 03 · B2'),
+  chromaticity: placeholder('chromaticity', 'CHROMATICITY', 1, 'TRACK 03 · B3'),
+  greenshift: placeholder('greenshift', 'GREENSHIFT', 0, 'TRACK 03 · B4'),
+  website: placeholder('website', 'THIS SITE', 1, 'TRACK 03 · B5'),
+  about: placeholder('about', 'ABOUT ME', 0, 'TRACK 04'),
+  contact: placeholder('contact', 'SAY HI', 1, 'TRACK 05'),
+};

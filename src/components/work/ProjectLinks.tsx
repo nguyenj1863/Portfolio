@@ -3,7 +3,7 @@ import { LuExternalLink } from 'react-icons/lu';
 import { SiDevpost } from 'react-icons/si';
 import type { Project } from '@/content/projects';
 
-/** External links for a project, as quiet pills. Each opens in a new tab. */
+/** External links for a project. Each opens in a new tab. */
 export function ProjectLinks({ project }: { project: Project }) {
   const { github, demo, devpost, video } = project.links;
   const links = [
@@ -22,14 +22,14 @@ export function ProjectLinks({ project }: { project: Project }) {
           href={href}
           target="_blank"
           rel="noopener noreferrer"
-          className="pill pill--quiet"
+          className="btn btn-ghost btn-sm"
           aria-label={`${project.name} on ${label} (opens in a new tab)`}
         >
           <Icon aria-hidden="true" />
           {label}
         </a>
       ))}
-      {project.linkNote && <span className="self-center text-sm font-light text-muted">{project.linkNote}</span>}
+      {project.linkNote && <span className="link-note">{project.linkNote}</span>}
     </>
   );
 }

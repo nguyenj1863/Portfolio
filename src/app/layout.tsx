@@ -1,15 +1,18 @@
 import type { Metadata, Viewport } from 'next';
-import { DM_Mono, Manrope } from 'next/font/google';
+import { Archivo, IBM_Plex_Mono } from 'next/font/google';
 import '../styles/globals.css';
 import { SITE } from '@/content/site';
-import { StageProvider } from '@/components/stage/StageProvider';
-import { Shell } from '@/components/shell/Shell';
-import { DevTools } from '@/components/dev/DevTools';
+import { StudioProvider } from '@/components/studio/StudioProvider';
+import { Director } from '@/components/studio/Director';
+import { TopBar, TrackNav } from '@/components/studio/Chrome';
 
-// The original design declared these families but never loaded them, so
-// visitors saw Times New Roman / Consolas. They are now self-hosted.
-const manrope = Manrope({ subsets: ['latin'], weight: ['300', '400', '500', '700', '800'], variable: '--font-manrope', display: 'swap' });
-const dmMono = DM_Mono({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-dm-mono', display: 'swap' });
+const archivo = Archivo({
+  subsets: ['latin'],
+  axes: ['wdth'],
+  variable: '--font-archivo',
+  display: 'swap',
+});
+const plexMono = IBM_Plex_Mono({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-plex-mono', display: 'swap' });
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
@@ -20,18 +23,33 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#1e1e1e',
-  colorScheme: 'dark',
+  themeColor: '#0b0b0b',
+  colorScheme: 'dark light',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${manrope.variable} ${dmMono.variable}`}>
+    <html lang="en" className={`${archivo.variable} ${plexMono.variable}`} data-studio="off" suppressHydrationWarning>
+      <head>
+        {/* hold the intro copy back before first paint when the opening sequence will play */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{var h=document.documentElement;if(location.pathname==='/'&&!location.hash&&!sessionStorage.getItem('studio-intro')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/[?&](nogl|nointro)/.test(location.search)&&window.WebGL2RenderingContext)h.dataset.intro='pending'}catch(e){}",
+          }}
+        />
+      </head>
       <body>
-        <StageProvider>
-          <Shell>{children}</Shell>
-        </StageProvider>
-        {process.env.NODE_ENV !== 'production' && <DevTools />}
+        <a className="skip-link" href="#main">
+          Skip to content
+        </a>
+        <StudioProvider>
+          <Director>
+            <TopBar />
+            <main id="main">{children}</main>
+            <TrackNav />
+          </Director>
+        </StudioProvider>
       </body>
     </html>
   );
