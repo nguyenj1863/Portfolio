@@ -9,6 +9,11 @@ import type { StudioMaterial } from '../materials';
  * in a ripple that starts at the record (matching the halftone wipe), and
  * on leave they sink back from the outside in. Moving parts (pages, cards)
  * wait until the pieces are up, then shrink away in place on leave.
+ *
+ * By the time a set starts to leave, its chapter has handed the deck, John,
+ * the lettering and the camera to the next chapter. The set keeps ticking
+ * while it fades, but hushed (Studio.hushed): it can move and fade its own
+ * things, and anything it does to the shared ones is ignored or undone.
  */
 
 interface Piece {
@@ -123,7 +128,9 @@ export abstract class Set implements Props {
     this.fade = this.leaving ? (reduced ? 0 : sinkOut(this.clock, 0.3)) : 1;
     this.dynamic.visible = this.fade > 0.002 && (this.leaving || this.live);
     if (this.live) this.time += dt;
-    if (!this.leaving || this.fade > 0.002) this.tick(s, dt);
+    // once its chapter has gone, the set only finishes its own animation (see Studio.hushed)
+    if (!this.leaving) this.tick(s, dt);
+    else if (this.fade > 0.002) s.hushed(() => this.tick(s, dt));
     if (this.leaving && up <= 0.002 && this.fade <= 0.002) {
       this.gone = true;
       this.group.removeFromParent();

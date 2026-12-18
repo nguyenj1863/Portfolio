@@ -50,6 +50,8 @@ class Letter {
 }
 
 export class Lettering {
+  /** set while a set that is leaving ticks: the word now belongs to the next chapter */
+  hushed = false;
   readonly group = new THREE.Group();
   private glyphs = new Map<string, Glyph>();
   private words: { letters: Letter[]; text: string; leaving: boolean; age: number }[] = [];
@@ -116,6 +118,7 @@ export class Lettering {
    * new ones flip up, staggered from the centre outward (or left to right).
    */
   show(text: string, opts: { stagger?: number; from?: 'left' | 'center'; spin?: number; delay?: number; instant?: boolean } = {}) {
+    if (this.hushed) return;
     const current = this.words.find((w) => !w.leaving);
     if (current && current.text === text) return;
     for (const w of this.words) {
@@ -175,6 +178,7 @@ export class Lettering {
 
   /** a bounce travelling along the word; optional accent flash */
   bounce(strength = 1, accent = false, from = 0) {
+    if (this.hushed) return;
     const w = this.words.find((x) => !x.leaving);
     if (!w) return;
     const n = w.letters.length;
@@ -193,6 +197,7 @@ export class Lettering {
 
   /** tint one letter (used when the character points at the typography) */
   highlight(i: number, v: number) {
+    if (this.hushed) return;
     const w = this.words.find((x) => !x.leaving);
     const L = w?.letters[i];
     if (L) L.color.target = v;

@@ -38,6 +38,8 @@ interface Track {
   t: number;
   w: number;
   out: boolean;
+  /** stopped from outside: it fades out but fires no more events (its onEnd clean-up still runs) */
+  quiet?: boolean;
 }
 
 export interface Look {
@@ -66,6 +68,12 @@ export const EXPRESSIONS: Record<string, Expression> = {
 const tmp = new THREE.Vector3();
 
 export class Actor {
+  /**
+   * Set while a set that is leaving the stage ticks (see Studio.hushed): it can
+   * still move its own things, but no longer start clips, change his face or
+   * turn his head in the chapter that replaced it.
+   */
+  hushed = false;
   readonly root = new THREE.Group();
   readonly rig: Rig;
   readonly pose = new Pose();
@@ -134,6 +142,7 @@ export class Actor {
   }
 
   express(name: keyof typeof EXPRESSIONS | Expression, speed = 2.4) {
+    if (this.hushed) return;
     const e = typeof name === 'string' ? EXPRESSIONS[name] : name;
     for (const c of FACE_CHANNELS) {
       const s = this.face[c];
@@ -142,7 +151,9 @@ export class Actor {
     }
   }
 
-  play(clip: Clip, opts: { restart?: boolean } = {}) {
+  play(clip: Clip, opts: { restart?: boolean } = {}): Track {
+    // an inert track nobody plays: callers that keep the track still get one
+    if (this.hushed) return { clip, t: 0, w: 0, out: true, quiet: true };
     const lead = this.tracks.find((t) => !t.out);
     if (lead && lead.clip === clip && !opts.restart) return lead;
     for (const t of this.tracks) t.out = true;
@@ -152,7 +163,12 @@ export class Actor {
   }
 
   stop(clip?: Clip) {
-    for (const t of this.tracks) if (!clip || t.clip === clip) t.out = true;
+    if (this.hushed) return;
+    for (const t of this.tracks)
+      if (!clip || t.clip === clip) {
+        t.out = true;
+        t.quiet = true;
+      }
   }
 
   get current() {
@@ -165,6 +181,7 @@ export class Actor {
 
   /** look at a world point (or keep following it if the vector is updated by the caller) */
   lookAt(point: THREE.Vector3, priority = 1, hold = Infinity, weight = 1) {
+    if (this.hushed) return;
     const ex = this.looks.find((l) => l.priority === priority);
     if (ex) {
       ex.point = point;
@@ -202,7 +219,7 @@ export class Actor {
       const fo = c.fadeOut ?? 0.3;
       if (!tr.out && tr.t >= c.duration) tr.out = true;
       tr.w = tr.out ? Math.max(0, tr.w - dt / fo) : Math.min(1, tr.w + dt / fi);
-      if (!tr.out || tr.w > 0) c.events?.(Math.min(tr.t, c.duration), Math.min(prev, c.duration), this);
+      if (!tr.quiet && (!tr.out || tr.w > 0)) c.events?.(Math.min(tr.t, c.duration), Math.min(prev, c.duration), this);
     }
     for (const tr of this.tracks) if (tr.out && tr.w <= 0) tr.clip.onEnd?.(this);
     this.tracks = this.tracks.filter((tr) => !(tr.out && tr.w <= 0));

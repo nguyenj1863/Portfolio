@@ -56,6 +56,8 @@ interface Note {
 }
 
 export class Notes {
+  /** set while a set that is leaving ticks */
+  hushed = false;
   readonly group = new THREE.Group();
   private pool: Note[] = [];
   private mats: { white: StudioMaterial; orange: StudioMaterial };
@@ -77,6 +79,7 @@ export class Notes {
 
   /** release a note at `from` (world) drifting with `vel`; returns it so a clip can take it over */
   spawn(from: THREE.Vector3, vel: THREE.Vector3, opts: { orange?: boolean; life?: number } = {}) {
+    if (this.hushed) return null;
     let n = this.pool.find((x) => !x.active && (opts.orange === undefined || (x.mesh.material === this.mats.orange) === opts.orange));
     if (!n) n = this.pool.find((x) => !x.active);
     if (!n) return null;

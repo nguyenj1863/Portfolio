@@ -276,6 +276,53 @@ export class Studio {
     this.engine.paused = p;
   }
 
+  /**
+   * Run a leaving set's tick. Its chapter has already handed the deck, John,
+   * the lettering and the camera to the next one, so whatever the tick does to
+   * them is undone or ignored: it can only move and fade its own things.
+   */
+  hushed(fn: () => void) {
+    const d = this.deck;
+    const a = this.actor;
+    const l = this.letters;
+    const n = this.notes;
+    const cam = this.engine.cam;
+    const kept = d && {
+      motor: d.motor,
+      hold: d.hold,
+      pitch: d.pitch,
+      rpm: d.rpm,
+      speed: d.speed,
+      armYaw: d.armYaw.target,
+      armLift: d.armLift.target,
+      labelColor: d.labelColor.target,
+      stylusColor: d.stylusColor.target,
+    };
+    if (a) a.hushed = true;
+    if (l) l.hushed = true;
+    if (n) n.hushed = true;
+    cam.hushed = true;
+    try {
+      fn();
+    } finally {
+      if (a) a.hushed = false;
+      if (l) l.hushed = false;
+      if (n) n.hushed = false;
+      cam.hushed = false;
+      if (d && kept) {
+        d.motor = kept.motor;
+        d.hold = kept.hold;
+        d.pitch = kept.pitch;
+        d.rpm = kept.rpm;
+        d.speed = kept.speed;
+        d.armYaw.target = kept.armYaw;
+        d.armLift.target = kept.armLift;
+        d.labelColor.target = kept.labelColor;
+        d.stylusColor.target = kept.stylusColor;
+      }
+    }
+  }
+
   private update(dt: number) {
     if (this.intro && !this.intro.done) this.intro.update(dt);
     if (!this.ready) return;

@@ -29,6 +29,8 @@ const K = { tx: 0, ty: 1, tz: 2, az: 3, el: 4, fov: 5, fw: 6, fh: 7, rw: 8, rh: 
 const N = 13;
 
 export class CameraRig {
+  /** set while a set that is leaving ticks: it may not shake the next chapter's camera */
+  hushed = false;
   readonly camera: THREE.PerspectiveCamera;
   private s: SpringVec;
   private parallax = new SpringVec(2, { frequency: 1.1, damping: 0.9 });
@@ -68,6 +70,7 @@ export class CameraRig {
   }
 
   kick(amount = 1) {
+    if (this.hushed) return;
     this.shake.velocity += amount * 2.2;
   }
 
