@@ -14,6 +14,8 @@ import { Spring } from '../motion/spring';
 const NAMES: Record<string, string> = { '-': 'dash', '&': 'amp', "'": 'apos', '.': 'dot', '!': 'excl', '?': 'quest' };
 const TRACK = 0.07;
 const SPACE = 0.3;
+const SHADE = new THREE.Color('#8e8d8b');
+const SHADE_LIT = new THREE.Color('#c4420c');
 
 interface Glyph {
   geo: THREE.BufferGeometry;
@@ -75,6 +77,24 @@ export class Lettering {
     });
     // clip everything below the ledge top (world plane updated in update())
     this.clip = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    // One letter of each kind, never shown. Words are built as they are shown, so without these
+    // the studio's precompile (Engine.precompile) would find no letters, and a word's first
+    // appearance would wait for its shaders; these also keep the shaders alive between words.
+    const kinds = new Map<string, Glyph>();
+    for (const g of this.glyphs.values()) kinds.set(Object.keys(g.geo.attributes).sort().join(), g);
+    for (const g of kinds.values()) {
+      const probe = this.letter(g, 0, g.advance);
+      probe.group.visible = false;
+      this.group.add(probe.group);
+    }
+  }
+
+  private letter(g: Glyph, x: number, w: number) {
+    const mat = createMaterial('Letter', { ao: !!g.geo.getAttribute('aoAttr') });
+    mat.clippingPlanes = [this.clip];
+    const ol = createOutline({ smoothNormals: true, width: 1.5 });
+    ol.clippingPlanes = [this.clip];
+    return new Letter(g, mat, ol, x, w);
   }
 
   private glyph(ch: string) {
@@ -100,11 +120,7 @@ export class Lettering {
     const letters: Letter[] = [];
     for (const it of items) {
       if (!it.g) continue;
-      const mat = createMaterial('Letter', { ao: !!it.g.geo.getAttribute('aoAttr') });
-      mat.clippingPlanes = [this.clip];
-      const ol = createOutline({ smoothNormals: true, width: 1.5 });
-      ol.clippingPlanes = [this.clip];
-      const L = new Letter(it.g, mat, ol, it.x, it.w);
+      const L = this.letter(it.g, it.x, it.w);
       L.group.position.x = (it.x + it.w / 2 - width / 2) * scale;
       L.group.scale.setScalar(scale);
       this.group.add(L.group);
@@ -241,7 +257,7 @@ export class Lettering {
         L.group.rotation.set(L.tip.value * (1 - Math.min(1, r)) + L.tip.value * 0.25, L.spin.value * Math.PI * 2, 0);
         const c = L.color.value;
         L.mat.uniforms.uColor.value.copy(this.base).lerp(this.accent, c);
-        L.mat.uniforms.uShade.value.set('#8e8d8b').lerp(new THREE.Color('#c4420c'), c);
+        L.mat.uniforms.uShade.value.copy(SHADE).lerp(SHADE_LIT, c);
         L.group.visible = this.visible && (r > -0.05 || L.queued !== null);
         if (!w.leaving || r > 0.01 || L.delay > 0) alive = true;
       }

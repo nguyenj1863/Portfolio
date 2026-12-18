@@ -56,6 +56,12 @@ export interface Chapter {
 /** A chapter's set: rises out of the deck on arrival and sinks back on leave. */
 export interface Props {
   readonly gone: boolean;
+  /** built already (by an earlier visit, or ahead of this one: prepare) */
+  readonly prepared?: boolean;
+  /** build ahead of the first visit and compile its shaders; resolves when it can be drawn without a stall */
+  prepare?(s: Studio): Promise<void>;
+  /** arrived, but holding back until its shaders are ready */
+  readonly waiting?: boolean;
   arrive(s: Studio, instant: boolean): void;
   leave(s: Studio, instant: boolean): void;
   update(s: Studio, dt: number): void;

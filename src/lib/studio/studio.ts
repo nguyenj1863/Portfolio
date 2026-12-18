@@ -27,6 +27,11 @@ import { EXPERIENCE } from '@/content/experience';
 import { PROJECTS } from '@/content/projects';
 import type { CameraPose } from './camera';
 
+const ORDER = Object.keys(CHAPTERS) as ChapterId[];
+const DARK_BG = new THREE.Color('#0d0d0d');
+const LIGHT_BG = new THREE.Color('#f3f2ee');
+const _bg = new THREE.Color();
+
 /**
  * The studio: the persistent cast (turntable, John, the lettering, the
  * headphone cable) plus the chapter currently on stage. Chapters are small
@@ -86,6 +91,8 @@ export class Studio {
   readonly navPoint = new THREE.Vector3();
   private navHover = -1;
   private raycaster = new THREE.Raycaster();
+  private warmTimer: ReturnType<typeof setTimeout> | null = null;
+  private disposed = false;
 
   intro: Intro | null = null;
   /** the canvas, for its size (it is as tall as the large viewport, so a browser's bars coming and going do not change it) */
@@ -183,6 +190,14 @@ export class Studio {
     // the cable may not pass through the deck or his chest
     this.cable.boxes.push(new THREE.Box3(new THREE.Vector3(-0.72, 0, -0.35), new THREE.Vector3(0.72, 0.405, 0.35)));
     this.cable.colliders.push({ c: new THREE.Vector3(), r: 0.11 }, { c: new THREE.Vector3(), r: 0.06 });
+    // compile everything new before it is first drawn (Engine.precompile); meanwhile the stage stays
+    // hidden, the opening sequence keeps its knot and the page stays responsive. A deep link may have
+    // chosen a chapter already: its set is built now and compiled with the rest.
+    this.stage.updateMatrixWorld(true);
+    this.stage.visible = false;
+    await Promise.all([this.engine.warmUp(), this.chapter.props?.prepare?.(this)]);
+    if (this.disposed) return;
+    this.stage.visible = true;
     this.ready = true;
     // a deep link chose the chapter before there was a stage: its set comes up with it now
     const props = this.chapter.props;
@@ -194,6 +209,33 @@ export class Studio {
     if (this.intro && !this.intro.done) this.intro.prepare();
     else this.engine.cam.jump(this.poseFor(this.chapter));
     this.emit();
+    this.warmNext();
+  }
+
+  /**
+   * While the visitor reads, build the sets of the chapters nearest ahead (and the one behind) and
+   * compile their shaders, one at a time once the current chapter has settled, so that a first visit
+   * doesn't stall its transition (Set.prepare). Chapters further off are built when they come up.
+   */
+  private warmNext() {
+    if (this.warmTimer !== null || this.disposed) return;
+    this.warmTimer = setTimeout(() => {
+      this.warmTimer = null;
+      if (this.disposed || !this.ready) return;
+      if (this.introPlaying || this.pending || this.transitions.busy || this.chapterTime < 1.2) {
+        this.warmNext();
+        return;
+      }
+      const i = ORDER.indexOf(this.chapter.id);
+      const near = [ORDER[i + 1], ORDER[i + 2], ORDER[i - 1]];
+      const set = near.map((id) => (id ? CHAPTERS[id].props : undefined)).find((p) => p?.prepare && !p.prepared);
+      if (!set) return;
+      const build = () => {
+        if (!this.disposed) void set.prepare!(this).then(() => this.warmNext());
+      };
+      if ('requestIdleCallback' in window) requestIdleCallback(build, { timeout: 1000 });
+      else build();
+    }, 600);
   }
 
   /**
@@ -259,6 +301,7 @@ export class Studio {
         next.props.arrive(this, instant);
       }
       next.enter(this, prev.id, instant);
+      this.warmNext();
     }
     const pose = this.poseFor(next);
     if (instant) this.engine.cam.jump(pose);
@@ -414,7 +457,7 @@ export class Studio {
     this.live = this.live.filter((p) => !p.gone);
     this.theme.step(dt);
     SHARED.uTheme.value = this.theme.value;
-    this.engine.renderer.setClearColor(new THREE.Color('#0d0d0d').lerp(new THREE.Color('#f3f2ee'), this.theme.value));
+    this.engine.renderer.setClearColor(_bg.lerpColors(DARK_BG, LIGHT_BG, this.theme.value));
     const cam = this.engine.cam.camera;
     this.visitor.copy(cam.position);
     // a point just under the bottom edge of the screen, where the nav lives
@@ -424,7 +467,7 @@ export class Studio {
     this.deck!.update(dt);
     this.notes!.update(dt);
     this.actor!.animate(dt);
-    for (const p of this.live) p.late?.(this);
+    for (const p of this.live) if (!p.waiting) p.late?.(this);
     this.letters!.update(dt);
     // cable from the left cup to the jack on the back of the deck
     const a = this.actor!.socket('socket_cable', new THREE.Vector3());
@@ -444,6 +487,8 @@ export class Studio {
   }
 
   dispose() {
+    this.disposed = true;
+    if (this.warmTimer !== null) clearTimeout(this.warmTimer);
     this.transitions.dispose();
     this.engine.dispose();
     this.listeners.clear();

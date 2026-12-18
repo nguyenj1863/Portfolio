@@ -552,28 +552,58 @@ export function createOutline(opts: { skinned?: boolean; smoothNormals?: boolean
   });
 }
 
-/** Average normals of coincident vertices so inverted hulls don't crack on hard edges. */
+/**
+ * Average normals of coincident vertices (to 0.1 mm) so inverted hulls don't crack on hard edges.
+ * Positions are welded through a numeric hash with linear probing (string keys made this the
+ * slowest step of building John).
+ */
 export function addOutlineNormals(geo: THREE.BufferGeometry) {
   const pos = geo.getAttribute('position');
   const nrm = geo.getAttribute('normal');
   if (!pos || !nrm) return;
-  const map = new Map<string, number[]>();
-  const key = (i: number) => `${Math.round(pos.getX(i) * 1e4)},${Math.round(pos.getY(i) * 1e4)},${Math.round(pos.getZ(i) * 1e4)}`;
-  for (let i = 0; i < pos.count; i++) {
-    const k = key(i);
-    let acc = map.get(k);
-    if (!acc) map.set(k, (acc = [0, 0, 0]));
-    acc[0] += nrm.getX(i);
-    acc[1] += nrm.getY(i);
-    acc[2] += nrm.getZ(i);
+  const n = pos.count;
+  const q = new Int32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    q[i * 3] = Math.round(pos.getX(i) * 1e4);
+    q[i * 3 + 1] = Math.round(pos.getY(i) * 1e4);
+    q[i * 3 + 2] = Math.round(pos.getZ(i) * 1e4);
   }
-  const out = new Float32Array(pos.count * 3);
-  for (let i = 0; i < pos.count; i++) {
-    const a = map.get(key(i))!;
-    const l = Math.hypot(a[0], a[1], a[2]) || 1;
-    out[i * 3] = a[0] / l;
-    out[i * 3 + 1] = a[1] / l;
-    out[i * 3 + 2] = a[2] / l;
+  // each vertex's group: the first vertex at its position
+  const group = new Int32Array(n);
+  const slots = new Map<number, number>();
+  for (let i = 0; i < n; i++) {
+    const x = q[i * 3];
+    const y = q[i * 3 + 1];
+    const z = q[i * 3 + 2];
+    let h = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) >>> 0;
+    for (;;) {
+      const j = slots.get(h);
+      if (j === undefined) {
+        slots.set(h, i);
+        group[i] = i;
+        break;
+      }
+      if (q[j * 3] === x && q[j * 3 + 1] === y && q[j * 3 + 2] === z) {
+        group[i] = j;
+        break;
+      }
+      h = (h + 1) >>> 0;
+    }
+  }
+  const acc = new Float64Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const g = group[i] * 3;
+    acc[g] += nrm.getX(i);
+    acc[g + 1] += nrm.getY(i);
+    acc[g + 2] += nrm.getZ(i);
+  }
+  const out = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const g = group[i] * 3;
+    const l = Math.hypot(acc[g], acc[g + 1], acc[g + 2]) || 1;
+    out[i * 3] = acc[g] / l;
+    out[i * 3 + 1] = acc[g + 1] / l;
+    out[i * 3 + 2] = acc[g + 2] / l;
   }
   geo.setAttribute('outlineNormal', new THREE.BufferAttribute(out, 3));
 }

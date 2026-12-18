@@ -26,6 +26,9 @@ export const TIERS: Record<TierName, Tier> = {
   high: { name: 'high', maxDpr: 2, shadow: 2048, antialias: true, particles: 40000, effects: true },
 };
 
+/** stands in for a material's own clipping planes while its shaders are compiled (Engine.precompile) */
+const PLANE = new THREE.Plane();
+
 export function pickTier(): TierName {
   if (typeof window === 'undefined') return 'medium';
   const forced = new URLSearchParams(window.location.search).get('quality');
@@ -85,6 +88,8 @@ export class Engine {
   private overlayScene: THREE.Scene | null = null;
   private overlayCam: THREE.OrthographicCamera | null = null;
   private snapshot: THREE.WebGLRenderTarget | null = null;
+  /** stands in for the snapshot while shaders are compiled for it (see precompile) */
+  private warmTarget: THREE.WebGLRenderTarget | null = null;
   readonly wipe = { value: 0 };
   /** counts captures, so whoever started a wipe can tell whether it is still theirs */
   wipeId = 0;
@@ -109,6 +114,9 @@ export class Engine {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.localClippingEnabled = true;
+    // reading back every shader's logs on first use costs a few round trips to the GPU each; the
+    // shaders are checked in development
+    this.renderer.debug.checkShaderErrors = process.env.NODE_ENV !== 'production';
     this.renderer.setClearColor('#0b0b0b');
     this.stats = { fps: 0, frameMs: 0, dpr: 1, tier: this.tier.name, calls: 0, triangles: 0 };
 
@@ -170,8 +178,60 @@ export class Engine {
     SHARED.uEffects.value = on ? 1 : 0;
   }
 
-  /** freeze the current frame into a texture and dissolve it away over the new scene */
-  captureWipe(mode: 'dots' | 'fade' | 'edge' = 'dots', dir = 1) {
+  /**
+   * Compile the shaders `objs` will need before they are first drawn, without blocking. A
+   * program's first use otherwise stalls the page until the driver has built it: about a second
+   * for the studio on a Windows desktop, more on a phone. Most need two variants, one for the
+   * screen and one for the wipe's snapshot, which renders to a target (linear output). `scene` is
+   * where they will be drawn (its lights are part of each program). Where the browser can't
+   * compile in parallel (no KHR_parallel_shader_compile) this resolves at once and the first
+   * draw waits, as it would have anyway.
+   */
+  async precompile(objs: THREE.Object3D[], scene: THREE.Scene = this.scene, snapshot = true) {
+    const r = this.renderer;
+    const cam = this.cam.camera;
+    // A material's own clipping planes are applied per draw, out of compile()'s sight, yet how many
+    // there are is part of its program: those are compiled again with as many planes set on the
+    // renderer, which builds the same program.
+    const clipped = new Map<number, THREE.Object3D[]>();
+    for (const o of objs)
+      o.traverse((m) => {
+        const mat = (m as THREE.Mesh).material;
+        const n = mat && !Array.isArray(mat) && !mat.clipIntersection ? (mat.clippingPlanes?.length ?? 0) : 0;
+        if (n > 0) clipped.set(n, [...(clipped.get(n) ?? []), m]);
+      });
+    const pass = () => {
+      const all = objs.map((o) => r.compileAsync(o, cam, scene));
+      const own = r.clippingPlanes;
+      for (const [n, list] of clipped) {
+        r.clippingPlanes = Array.from({ length: n }, () => PLANE);
+        for (const m of list) all.push(r.compileAsync(m, cam, scene));
+      }
+      r.clippingPlanes = own;
+      return Promise.all(all);
+    };
+    await pass();
+    if (!snapshot) return;
+    this.warmTarget ??= new THREE.WebGLRenderTarget(1, 1);
+    const prev = r.getRenderTarget();
+    r.setRenderTarget(this.warmTarget);
+    const done = pass();
+    r.setRenderTarget(prev);
+    await done;
+  }
+
+  /** everything there is to draw so far, and the wipe, compiled ahead of first use */
+  warmUp() {
+    this.ensureWipe();
+    return Promise.all([
+      this.precompile([this.scene]),
+      this.precompile([this.fore], this.fore, false),
+      this.precompile([this.overlayScene!], this.overlayScene!, false),
+    ]);
+  }
+
+  /** the snapshot and the overlay that dissolves it; nothing is allocated on the GPU until first use */
+  private ensureWipe() {
     const r = this.renderer;
     const dpr = r.getPixelRatio();
     if (!this.snapshot) {
@@ -227,6 +287,12 @@ export class Engine {
       this.overlay.frustumCulled = false;
       this.overlayScene.add(this.overlay);
     }
+  }
+
+  /** freeze the current frame into a texture and dissolve it away over the new scene */
+  captureWipe(mode: 'dots' | 'fade' | 'edge' = 'dots', dir = 1) {
+    const r = this.renderer;
+    this.ensureWipe();
     r.setRenderTarget(this.snapshot);
     r.render(this.scene, this.cam.camera);
     r.setRenderTarget(null);
@@ -322,6 +388,7 @@ export class Engine {
     for (const u of this.units) u.dispose?.();
     this.units.length = 0;
     this.snapshot?.dispose();
+    this.warmTarget?.dispose();
     this.renderer.dispose();
   }
 }

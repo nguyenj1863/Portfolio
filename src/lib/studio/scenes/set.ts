@@ -46,6 +46,10 @@ export abstract class Set implements Props {
   readonly dynamic = new THREE.Group();
   private pieces: Piece[] = [];
   private built = false;
+  private warm: Promise<void> | null = null;
+  private warmed = false;
+  /** arrived before its shaders were ready: it waits, hidden, rather than stall the page */
+  private compiling = false;
   private leaving = false;
   private clock = 0;
   private lastDelay = 0;
@@ -87,10 +91,40 @@ export abstract class Set implements Props {
     return this.leaving;
   }
 
-  arrive(s: Studio, instant: boolean) {
+  get prepared() {
+    return this.built;
+  }
+
+  get waiting() {
+    return this.compiling;
+  }
+
+  /**
+   * Build the set and compile its shaders: ahead of its first visit when there is a quiet moment
+   * (Studio.warmNext), else on arrival. Resolves when it can be drawn without stalling the page.
+   */
+  prepare(s: Studio) {
     if (!this.built) {
       this.build(s);
       this.built = true;
+    }
+    this.warm ??= s.engine
+      .precompile([this.group])
+      .catch(() => undefined)
+      .then(() => {
+        this.warmed = true;
+      });
+    return this.warm;
+  }
+
+  arrive(s: Studio, instant: boolean) {
+    const warm = this.prepare(s);
+    if (!this.warmed) {
+      this.compiling = true;
+      this.group.visible = false;
+      void warm.then(() => {
+        this.compiling = false;
+      });
     }
     if (!this.group.parent) s.stage.add(this.group);
     this.leaving = false;
@@ -109,6 +143,9 @@ export abstract class Set implements Props {
 
   update(s: Studio, dt: number) {
     if (this.gone) return;
+    // its pieces come up (and its scene starts) once its shaders are ready
+    this.group.visible = !this.compiling;
+    if (this.compiling) return;
     this.clock += dt;
     const reduced = s.reduced;
     let up = 0;

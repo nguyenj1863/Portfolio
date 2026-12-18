@@ -67,6 +67,25 @@ export const EXPRESSIONS: Record<string, Expression> = {
 
 const tmp = new THREE.Vector3();
 
+/**
+ * glTF stores joint indices as small integers; three's shaders read them as floats. Fed integers,
+ * Direct3D (ANGLE: Chrome and Edge on Windows) needs a converting variant of every skinned shader,
+ * and builds it at the first draw, which stalls the page (and comes too late for a precompile).
+ * As floats they fit the shaders as they are, for 1 MB more of vertex data.
+ */
+function floatJoints(g: THREE.BufferGeometry) {
+  const a = g.getAttribute('skinIndex');
+  if (!a || a.array instanceof Float32Array) return;
+  const f = new Float32Array(a.count * 4);
+  for (let i = 0; i < a.count; i++) {
+    f[i * 4] = a.getX(i);
+    f[i * 4 + 1] = a.getY(i);
+    f[i * 4 + 2] = a.getZ(i);
+    f[i * 4 + 3] = a.getW(i);
+  }
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(f, 4));
+}
+
 export class Actor {
   /**
    * Set while a set that is leaving the stage ticks (see Studio.hushed): it can
@@ -113,6 +132,7 @@ export class Actor {
       if ((o as THREE.Mesh).isMesh) {
         const m = o as THREE.Mesh;
         m.frustumCulled = false;
+        floatJoints(m.geometry);
         this.meshes.push(m);
       }
       if (o.name.startsWith('socket_')) this.sockets.set(o.name, o);
@@ -121,6 +141,14 @@ export class Actor {
     for (const m of this.meshes) {
       const ol = m.userData.outline as THREE.Mesh | undefined;
       if (ol) ol.frustumCulled = false;
+      // he isn't culled, but three still orders draws by each mesh's bounds, which for a skinned
+      // mesh it would work out by skinning every vertex on the first frame; the bind pose's will do
+      for (const o of ol ? [m, ol] : [m]) {
+        const sk = o as THREE.SkinnedMesh;
+        if (!sk.isSkinnedMesh) continue;
+        if (!sk.geometry.boundingSphere) sk.geometry.computeBoundingSphere();
+        sk.boundingSphere = sk.geometry.boundingSphere!.clone();
+      }
     }
     this.rig = new Rig(this.root);
     this.face = Object.fromEntries(FACE_CHANNELS.map((c) => [c, new Spring(0, { frequency: 2.4, damping: 1 })])) as Record<
