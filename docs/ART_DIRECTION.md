@@ -393,6 +393,33 @@ frame from 321 to 252 draw calls at 1440 × 900.
 
 The old 2D illustration appears on a sticky note on the monitor ("where it started").
 
+**As built.** A chunky desk computer of no particular make stands on a swivel at the back right of
+the deck, with a keyboard (one orange Enter key) in front of it. A second camera renders the studio
+into a ring of twenty 320 × 240 targets at 30 Hz (eleven at 240 × 180 and 15 Hz on the low tier,
+which touch screens and small machines get), and the
+screen draws one of them under the homepage's own masthead, intro, button, nav and name. It is
+rendered dark, as the introduction is, and plain (no halftone or grain, which at that size is only
+noise), with the 3D lettering hidden so the name can be drawn as on the homepage. The record plays
+as it does on the homepage and the camera comes in from a little to the left, so the screen faces
+you when it is turned out. He types with the monitor facing him, slams Enter (the label and
+stylus light up, as on the homepage) and swivels it round with a "ta-da". He peeks round to admire
+it, but the feed runs 0.6 s behind: the small John is still showing it off. A double take, a
+suspicious squint, a wave, the small John waving back late while he has already stopped, a deadpan
+look at you. He types the fix (the screen shows the editor, the `LAG` line highlighted, then
+changed to 0), hits Enter, the screen tears and catches up, and the corner stamp turns from FEED
+0.6 s BEHIND to LIVE with the real frame time and draw calls. They wave in step; then the
+screen's camera dives into the screen inside the screen, a tunnel of homepages, and pulls back out,
+and he turns the monitor back to himself. That dive is the controlled recursive camera: the inner
+screen always shows an older frame of the ring, never the one being drawn, so the recursion is
+bounded by the ring and the feed rate rather than by anything the page does, and nothing renders
+the site's HTML. The wave is his right hand: on the left his huge head and headphones hid it.
+Hidden discoveries: the sticky note on the bezel, a doodle of the first site's illustration
+(headphones, eyes shut, a turntable in his hands, "v1"); a record sticker on the computer's back;
+and during the lag, each screen further in is another 0.6 s in the past. With reduced motion it
+holds one frame, the monitor turned out and both Johns waving at you, and the feed updates at 4 Hz.
+The feed costs about 96 draw calls a frame at 30 Hz on top of the 181 of the main pass, with
+shadows reused from the main pass.
+
 ### About Me: crate digging (natural colour from album art)
 
 | Concept | Score |

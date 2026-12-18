@@ -242,7 +242,8 @@ export const PROJECTS: Project[] = [
     chapter: 'website',
     track: 'B5',
     name: 'This Website',
-    scene: 'John looks at a monitor showing John looking at a monitor; both of them notice.',
+    scene:
+      'John types at a small computer, hits Enter and turns the monitor round to show you: it is this homepage, live, with a small John at a small turntable. The feed runs behind, so when he waves, the small John waves back late; he types a fix, they wave in step, and the screen dives into the screen inside it, a tunnel of homepages.',
     tagline: 'A hand-built 3D record-player studio where every section is a track.',
     context: 'Personal project',
     date: '2026',
@@ -268,6 +269,7 @@ export const PROJECTS: Project[] = [
         'Rendering: one persistent three.js canvas with a custom material family (stepped light with halftone terminators, rim light, inked outlines, real shadow maps) and a perspective grid room; it still reads cleanly with effects off.',
         'Animation: poses authored in character space, two-bone IK so hands stay on what they touch, spring bones for hair and headphones, a rope-simulated cable, and a layered state machine for primary, secondary, idle and occasional actions.',
         'Performance and access: models load per chapter, resolution adapts to frame time, everything pauses in background tabs, and reduced motion, a pause control, keyboard navigation and a no-WebGL view are built in.',
+        'Recursion: this project’s own scene renders the studio again from a second camera into a ring of small render targets, so the monitor in it shows the homepage live, and the screen inside that screen shows an older frame, never the one being drawn. That keeps the recursion bounded, and lets the feed run behind on purpose.',
       ],
       reflection:
         'The hardest part was restraint: letting the studio be playful while making sure a recruiter can find who I am, what I do and how to reach me in a few seconds.',

@@ -11,6 +11,7 @@ import { studyDesk, studyEnter, studyExit, STUDY_WIDE, STUDY_COMPACT } from './s
 import { triageDesk, aashaEnter, aashaExit, AASHA_WIDE, AASHA_COMPACT } from './scenes/aasha';
 import { arcade, chromaEnter, chromaExit, CHROMA_WIDE, CHROMA_COMPACT } from './scenes/chromaticity';
 import { town, gsEnter, gsExit, GREEN_WIDE, GREEN_COMPACT } from './scenes/greenshift';
+import { site, webEnter, webExit, WEB_WIDE, WEB_COMPACT } from './scenes/website';
 import { THEMES } from '@/content/themes';
 
 export type { ThemeName } from '@/content/themes';
@@ -217,7 +218,20 @@ export const CHAPTERS: Record<ChapterId, Chapter> = {
       gsExit(s);
     },
   },
-  website: placeholder('website', 'THIS SITE', 1, 'TRACK 03 · B5'),
+  website: {
+    id: 'website',
+    theme: themeValue('website'),
+    title: 'THIS SITE',
+    label: label('THIS SITE', 'TRACK 03 · B5'),
+    camera: { wide: WEB_WIDE, compact: WEB_COMPACT },
+    props: site,
+    enter(s, _from, instant) {
+      webEnter(s, instant ?? false);
+    },
+    exit(s) {
+      webExit(s);
+    },
+  },
   about: placeholder('about', 'ABOUT ME', 0, 'TRACK 04'),
   contact: placeholder('contact', 'SAY HI', 1, 'TRACK 05'),
 };

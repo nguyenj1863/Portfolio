@@ -18,6 +18,7 @@ import { STUDY_CLIPS } from './scenes/studypet';
 import { AASHA_CLIPS } from './scenes/aasha';
 import { CHROMA_CLIPS } from './scenes/chromaticity';
 import { GS_CLIPS } from './scenes/greenshift';
+import { WEB_CLIPS } from './scenes/website';
 import { Intro, INTRO_POSE } from './intro';
 import { Transitions } from './transitions';
 import { EXPERIENCE } from '@/content/experience';
@@ -403,7 +404,7 @@ export class Studio {
   /** development: play a named clip ("needleDrop" restarts the record first) */
   debugPlay(name: string) {
     if (name === 'needleDrop') return dropTheNeedle(this);
-    const c = HOME_CLIPS[name] ?? KARBON_CLIPS[name] ?? KAL_CLIPS[name] ?? GUELPH_CLIPS[name] ?? CN_CLIPS[name] ?? STUDY_CLIPS[name] ?? AASHA_CLIPS[name] ?? CHROMA_CLIPS[name] ?? GS_CLIPS[name];
+    const c = HOME_CLIPS[name] ?? KARBON_CLIPS[name] ?? KAL_CLIPS[name] ?? GUELPH_CLIPS[name] ?? CN_CLIPS[name] ?? STUDY_CLIPS[name] ?? AASHA_CLIPS[name] ?? CHROMA_CLIPS[name] ?? GS_CLIPS[name] ?? WEB_CLIPS[name];
     if (c && this.actor) this.actor.play(c, { restart: true });
   }
 
