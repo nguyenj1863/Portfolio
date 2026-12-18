@@ -158,6 +158,12 @@ export class Studio {
     this.cable.boxes.push(new THREE.Box3(new THREE.Vector3(-0.72, 0, -0.35), new THREE.Vector3(0.72, 0.405, 0.35)));
     this.cable.colliders.push({ c: new THREE.Vector3(), r: 0.11 }, { c: new THREE.Vector3(), r: 0.06 });
     this.ready = true;
+    // a deep link chose the chapter before there was a stage: its set comes up with it now
+    const props = this.chapter.props;
+    if (props) {
+      if (!this.live.includes(props)) this.live.push(props);
+      props.arrive(this, true);
+    }
     this.chapter.enter(this, null, true);
     if (this.intro && !this.intro.done) this.intro.prepare();
     else this.engine.cam.jump(this.poseFor(this.chapter));
