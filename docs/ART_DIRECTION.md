@@ -302,6 +302,21 @@ clock rings again, harder. The window shows only the study tools.
 He is the builder adjusting the pipeline, never a patient. Any humour comes from the envelope
 being too big for the slot, so he folds it neatly. All data shown is synthetic.
 
+**As built.** A basic phone leans on a stand at the front left of the deck with one bar of signal,
+which is enough for a text. It buzzes (CHECK-IN, SENDING...), squats and spits out an envelope far
+bigger than itself, which arcs over, lands on the record and rides round to John. The triage box
+stands at the back right, in reach of his left hand: a slot on top with an orange rim, two reading
+lamps over it and two plates on the front (GUIDELINES, HISTORY). The first time, he tries the envelope
+as it is. It buckles, the rim flashes, the box rattles and the record stalls. He looks at it, then at
+you, folds it neatly in half, runs a finger down the crease and posts it, and the box gulps it down.
+The lamps read it in turn while the record picks up, and a card (HOME n, VISIT FIRST) rises out of the
+box and flies into the dashboard window behind him: that home moves to the top of the VISIT ORDER
+list, a pin drops on its house, a tiny health worker walks the route from the flag at the base, and
+the lettering flashes orange. On every second loop he folds it before trying. Homes are numbers, the
+footer reads SYNTHETIC DEMO DATA, and there is no medical content. With reduced motion it holds one
+frame: the folded envelope half in the slot, both lamps lit, the list already re-sorted and the phone
+reading SENT.
+
 ### Chromaticity (accent: controlled CMY)
 
 | Concept | Score |

@@ -8,6 +8,7 @@ import { line, kalEnter, kalExit, KAL_WIDE, KAL_COMPACT } from './scenes/kal';
 import { desk, guelphEnter, guelphExit, GUELPH_WIDE, GUELPH_COMPACT } from './scenes/guelph';
 import { classroom, cnEnter, cnExit, CN_WIDE, CN_COMPACT } from './scenes/codeninjas';
 import { studyDesk, studyEnter, studyExit, STUDY_WIDE, STUDY_COMPACT } from './scenes/studypet';
+import { triageDesk, aashaEnter, aashaExit, AASHA_WIDE, AASHA_COMPACT } from './scenes/aasha';
 import { THEMES } from '@/content/themes';
 
 export type { ThemeName } from '@/content/themes';
@@ -172,7 +173,20 @@ export const CHAPTERS: Record<ChapterId, Chapter> = {
       studyExit(s);
     },
   },
-  aasha: placeholder('aasha', 'AASHA', 0, 'TRACK 03 · B2'),
+  aasha: {
+    id: 'aasha',
+    theme: themeValue('aasha'),
+    title: 'AASHA',
+    label: label('AASHA', 'TRACK 03 · B2'),
+    camera: { wide: AASHA_WIDE, compact: AASHA_COMPACT },
+    props: triageDesk,
+    enter(s, _from, instant) {
+      aashaEnter(s, instant ?? false);
+    },
+    exit(s) {
+      aashaExit(s);
+    },
+  },
   chromaticity: placeholder('chromaticity', 'CHROMATICITY', 1, 'TRACK 03 · B3'),
   greenshift: placeholder('greenshift', 'GREENSHIFT', 0, 'TRACK 03 · B4'),
   website: placeholder('website', 'THIS SITE', 1, 'TRACK 03 · B5'),

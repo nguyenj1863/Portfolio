@@ -85,7 +85,7 @@ export const PROJECTS: Project[] = [
     chapter: 'aasha',
     track: 'B2',
     name: 'Aasha',
-    scene: 'Text messages travel from a basic phone through a small processing machine to a health worker’s dashboard (synthetic data).',
+    scene: 'A basic phone sends a check-in as an envelope too big for the slot of a small triage box. John folds it and posts it, two lamps read it (guidelines, then history), and that home moves to the top of a health worker’s visit list. All data shown is synthetic.',
     tagline: 'SMS-based maternal health triage for places without reliable internet.',
     context: 'GenAI Genesis 2026',
     date: '2026',
