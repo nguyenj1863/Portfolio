@@ -462,6 +462,34 @@ deck by 39–78 px. At 1440 × 900 the chapter draws 164–175 calls and about 5
 | B. A mailbox | 30 |
 | C. A telephone request line | 34 |
 
+**As built.** You arrive at the end of side A, the orange label with his name and tracks 01 to 04.
+The needle runs into the run-out groove and sticks there, ticking: four ticks, a gap, two, which
+is HI in Morse, and each tick leaves an orange dot hanging over the record (the hidden discovery).
+The label goes grey and John stops nodding, looks at the arm, gives you a deadpan look and winces.
+The arm lifts and goes home by itself. He leans in, takes the record by its back edge and flicks it
+over, and overdoes it: it goes straight up out of the picture and stays gone. He watches the sky,
+looks at you, looks up again and braces with his hands over his headphones. It comes down still
+spinning, slams onto the spindle side B up and rolls round on its edge like a coin before it lies
+flat, while the lettering jumps and the camera shakes. Side B is paper where side A is orange, so
+which side is up reads from across the room. Its orange SAY HI sits in the near half of the label,
+where the spindle cannot stand in front of it, over the small print EMAIL, LINKEDIN, GITHUB. The
+links themselves stay in the panel, where they can be read, clicked and reached by keyboard. He
+presents it palm up, waves, and the needle drops on side B, which plays for longer. Turning it
+back, he flips it a little too well: it turns over twice and lands B up again, a double take, and
+a smaller flip puts A up. Side B is up about 11 seconds after you arrive; the whole round takes
+about 35. The record in the air stands in for the deck's own: the same vinyl and label shapes, with
+a label on each face carrying the art the deck's label has and will have, so the hand-over at
+either end does not show (a frame diff across it finds only sub-pixel shimmer in the grooves).
+Leaving mid-flight gives the deck its record back within 0.2 s, and the set is gone within 0.7 s.
+With reduced motion it holds one frame: side B up and square to you, John delighted with a hand
+raised.
+
+The camera looks down more steeply than on the home page (22° against 14°) so the face of the
+record shows, and it follows the column's edge on wide screens, as About's does. From 1280 to 2560 px
+wide the nearest line of text (the email address, at the narrow end) clears the deck by
+91–218 px. At 1440 × 900 the chapter draws 150 calls and about 529k triangles at 60 fps; in a
+390 × 844 phone emulation it runs on the low tier at 60 fps.
+
 ## 4. Transitions (*decision*)
 
 Each step of the choreography, in time order:

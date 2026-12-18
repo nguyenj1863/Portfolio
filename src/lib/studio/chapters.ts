@@ -1,7 +1,6 @@
 import type { CameraPose } from './camera';
 import type { LabelSpec } from './deck';
 import type { Studio } from './studio';
-import { djStance } from './scenes/common';
 import { homeEnter, homeUpdate } from './scenes/home';
 import { factory, karbonEnter, karbonExit, KARBON_WIDE, KARBON_COMPACT } from './scenes/karbon';
 import { line, kalEnter, kalExit, KAL_WIDE, KAL_COMPACT } from './scenes/kal';
@@ -13,6 +12,7 @@ import { arcade, chromaEnter, chromaExit, CHROMA_WIDE, CHROMA_COMPACT } from './
 import { town, gsEnter, gsExit, GREEN_WIDE, GREEN_COMPACT } from './scenes/greenshift';
 import { site, webEnter, webExit, WEB_WIDE, WEB_COMPACT } from './scenes/website';
 import { crate, aboutEnter, aboutExit, ABOUT_WIDE, ABOUT_COMPACT } from './scenes/about';
+import { bside, contactEnter, contactExit, CONTACT_WIDE, CONTACT_COMPACT } from './scenes/contact';
 import { THEMES } from '@/content/themes';
 
 export type { ThemeName } from '@/content/themes';
@@ -79,19 +79,6 @@ const HOME_WIDE = pose({ target: [0, 0.56, -0.1], az: 10, el: 14, fit: [1.62, 1.
 const HOME_COMPACT = pose({ target: [0, 0.5, -0.08], az: 6, el: 15, fit: [1.55, 1.1], frac: [0.98, 0.5], shift: [0, 0.18] });
 
 const label = (title: string, side: string): LabelSpec => ({ title, side, color: '#ff681c', ink: '#0b0b0b' });
-
-const placeholder = (id: ChapterId, title: string, _theme: number, side: string): Chapter => ({
-  id,
-  theme: themeValue(id),
-  title,
-  label: label(title, side),
-  camera: { wide: HOME_WIDE, compact: HOME_COMPACT },
-  enter(s, _from, instant) {
-    s.letters?.show(title, { instant });
-    s.deck?.paintLabel(label(title, side));
-    if (s.actor) s.actor.stance = (p, a) => djStance(p, a, s);
-  },
-});
 
 export const CHAPTERS: Record<ChapterId, Chapter> = {
   home: {
@@ -247,5 +234,18 @@ export const CHAPTERS: Record<ChapterId, Chapter> = {
       aboutExit(s);
     },
   },
-  contact: placeholder('contact', 'SAY HI', 1, 'TRACK 05'),
+  contact: {
+    id: 'contact',
+    theme: themeValue('contact'),
+    title: 'SAY HI',
+    label: label('SAY HI', 'TRACK 05 · SIDE B'),
+    camera: { wide: CONTACT_WIDE, compact: CONTACT_COMPACT },
+    props: bside,
+    enter(s, _from, instant) {
+      contactEnter(s, instant ?? false);
+    },
+    exit(s) {
+      contactExit(s);
+    },
+  },
 };

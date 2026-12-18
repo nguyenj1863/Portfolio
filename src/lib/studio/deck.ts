@@ -25,6 +25,53 @@ export interface LabelSpec {
   ink: string;
 }
 
+/** a chapter's label (colour, title on an arc, side and small print), drawn on a square canvas of size S */
+export function drawLabelArt(g: CanvasRenderingContext2D, S: number, spec: LabelSpec) {
+  g.fillStyle = spec.color;
+  g.fillRect(0, 0, S, S);
+  const cx = S / 2;
+  g.save();
+  g.translate(cx, cx);
+  // the label's UVs run mirrored relative to the canvas
+  g.scale(-1, 1);
+  g.fillStyle = spec.ink;
+  g.strokeStyle = spec.ink;
+  // rings
+  g.lineWidth = 3;
+  g.globalAlpha = 0.85;
+  g.beginPath();
+  g.arc(0, 0, S * 0.47, 0, Math.PI * 2);
+  g.stroke();
+  g.lineWidth = 1.5;
+  g.beginPath();
+  g.arc(0, 0, S * 0.16, 0, Math.PI * 2);
+  g.stroke();
+  g.globalAlpha = 1;
+  // title on an arc
+  const title = spec.title;
+  g.font = `900 ${Math.round(S * 0.085)}px "Archivo Black", "Arial Black", Arial, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const R = S * 0.33;
+  const spread = Math.min(Math.PI * 0.95, title.length * 0.15);
+  for (let i = 0; i < title.length; i++) {
+    const a = -Math.PI / 2 - spread / 2 + (spread * (i + 0.5)) / title.length;
+    g.save();
+    g.rotate(a + Math.PI / 2);
+    g.translate(0, -R);
+    g.fillText(title[i], 0, 0);
+    g.restore();
+  }
+  // side + small print at the bottom
+  g.font = `600 ${Math.round(S * 0.05)}px "IBM Plex Mono", ui-monospace, monospace`;
+  g.fillText(spec.side, 0, S * 0.27);
+  g.font = `500 ${Math.round(S * 0.032)}px "IBM Plex Mono", ui-monospace, monospace`;
+  g.globalAlpha = 0.8;
+  g.fillText('STEREO', -S * 0.25, 0);
+  g.fillText('33⅓ RPM', S * 0.25, 0);
+  g.restore();
+}
+
 export class Deck {
   readonly root: THREE.Object3D;
   readonly materials: StudioMaterial[];
@@ -125,54 +172,15 @@ export class Deck {
   }
 
   paintLabel(spec: LabelSpec) {
-    const c = this.labelCanvas;
-    const g = c.getContext('2d')!;
-    const S = c.width;
-    g.clearRect(0, 0, S, S);
-    g.fillStyle = spec.color;
-    g.fillRect(0, 0, S, S);
-    const cx = S / 2;
-    g.save();
-    g.translate(cx, cx);
-    // the label's UVs run mirrored relative to the canvas
-    g.scale(-1, 1);
-    g.fillStyle = spec.ink;
-    g.strokeStyle = spec.ink;
-    // rings
-    g.lineWidth = 3;
-    g.globalAlpha = 0.85;
-    g.beginPath();
-    g.arc(0, 0, S * 0.47, 0, Math.PI * 2);
-    g.stroke();
-    g.lineWidth = 1.5;
-    g.beginPath();
-    g.arc(0, 0, S * 0.16, 0, Math.PI * 2);
-    g.stroke();
-    g.globalAlpha = 1;
-    // title on an arc
-    const title = spec.title;
-    g.font = `900 ${Math.round(S * 0.085)}px "Archivo Black", "Arial Black", Arial, sans-serif`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    const R = S * 0.33;
-    const spread = Math.min(Math.PI * 0.95, title.length * 0.15);
-    for (let i = 0; i < title.length; i++) {
-      const a = -Math.PI / 2 - spread / 2 + (spread * (i + 0.5)) / title.length;
-      g.save();
-      g.rotate(a + Math.PI / 2);
-      g.translate(0, -R);
-      g.fillText(title[i], 0, 0);
-      g.restore();
-    }
-    // side + small print at the bottom
-    g.font = `600 ${Math.round(S * 0.05)}px "IBM Plex Mono", ui-monospace, monospace`;
-    g.fillText(spec.side, 0, S * 0.27);
-    g.font = `500 ${Math.round(S * 0.032)}px "IBM Plex Mono", ui-monospace, monospace`;
-    g.globalAlpha = 0.8;
-    g.fillText('STEREO', -S * 0.25, 0);
-    g.fillText('33⅓ RPM', S * 0.25, 0);
-    g.restore();
+    const g = this.labelCanvas.getContext('2d')!;
+    g.clearRect(0, 0, this.labelCanvas.width, this.labelCanvas.height);
+    drawLabelArt(g, this.labelCanvas.width, spec);
     this.labelTex.needsUpdate = true;
+  }
+
+  /** what the label shows now (read only: copy it, do not draw on it) */
+  get labelArt(): HTMLCanvasElement {
+    return this.labelCanvas;
   }
 
   /**
