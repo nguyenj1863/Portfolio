@@ -48,8 +48,9 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+/* only once the page has loaded: the browser's own jump to a deep link stays instant */
 @media (prefers-reduced-motion: no-preference) {
-  html {
+  html[data-smooth] {
     scroll-behavior: smooth;
   }
 }

@@ -31,11 +31,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${archivo.variable} ${plexMono.variable}`} data-studio="off" suppressHydrationWarning>
       <head>
-        {/* hold the intro copy back before first paint when the opening sequence will play */}
+        {/* hold the intro copy back before first paint when the opening sequence will play; smooth
+            scrolling waits for the load, so a deep link lands on its section instead of gliding there */}
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "try{var h=document.documentElement;if(location.pathname==='/'&&!location.hash&&!sessionStorage.getItem('studio-intro')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/[?&](nogl|nointro)/.test(location.search)&&window.WebGL2RenderingContext)h.dataset.intro='pending'}catch(e){}",
+              "try{var h=document.documentElement;if(location.pathname==='/'&&!location.hash&&!sessionStorage.getItem('studio-intro')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/[?&](nogl|nointro)/.test(location.search)&&window.WebGL2RenderingContext)h.dataset.intro='pending';addEventListener('load',function(){requestAnimationFrame(function(){h.dataset.smooth='1'})})}catch(e){}",
           }}
         />
       </head>
