@@ -377,6 +377,38 @@ this with a 200 ms crossfade.
 - **Interruptions.** A new request during the anticipation retargets it, and asking for the current
   chapter cancels it.
 
+**As built (between the sides, and between projects).**
+
+- **Experience ↔ Projects: the page.**
+  - After the same anticipation, a card lifts off the record and flies at the camera (300 ms,
+    accelerating).
+  - It holds over the whole screen for 80 ms while the chapter changes underneath, then tumbles away
+    up and to the left (360 ms).
+  - It is the tracklist of the side it brings (side A's jobs or side B's projects, from the content),
+    in the light or dark of the chapter it lands on and cut to the screen's shape. Its list keeps
+    clear of the page text, so the chapter's words land on blank card.
+  - Until it covers the screen, a new request retargets it, and it is reprinted if the side or the
+    theme changes.
+- **Project → project: the sleeve.**
+  - The next project's sleeve, printed with its title and track, slides across the frame with its
+    record trailing out of it (800 ms).
+  - An edge wipe keeps the old frame ahead of the sleeve; behind it the new scene is already in its
+    own light or dark.
+  - Going forward it crosses left to right, so the side with the page text turns over first; going
+    back, it crosses right to left.
+  - On a phone held upright it is 72% of the screen's width instead of its full height, and the seam
+    shows above and below it.
+  - A crossing sleeve finishes before the next transition starts, so scrolling fast through several
+    projects can land up to one crossing late. This is the one place the "never queues" rule above
+    gives way.
+- **Both.**
+  - They are drawn in a foreground pass after the frame, placed from the lens after the camera moves
+    each frame, and step on the studio's clock.
+  - Totals, anticipation included: page 900 ms, sleeve 960 ms.
+  - Reduced motion keeps the crossfade.
+  - When the visitor has paused the animation, navigation cuts straight to the chapter. Before, the
+    scene did not change at all while paused.
+
 ## 5. Intro (*decision*)
 
 The intro is 5 s, one continuous choreography, evaluated as a pure function of time so it can be

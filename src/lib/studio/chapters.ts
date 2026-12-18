@@ -81,8 +81,8 @@ const placeholder = (id: ChapterId, title: string, _theme: number, side: string)
   title,
   label: label(title, side),
   camera: { wide: HOME_WIDE, compact: HOME_COMPACT },
-  enter(s) {
-    s.letters?.show(title);
+  enter(s, _from, instant) {
+    s.letters?.show(title, { instant });
     s.deck?.paintLabel(label(title, side));
     if (s.actor) s.actor.stance = (p, a) => djStance(p, a, s);
   },

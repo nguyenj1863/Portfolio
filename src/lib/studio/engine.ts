@@ -86,7 +86,14 @@ export class Engine {
   private overlayCam: THREE.OrthographicCamera | null = null;
   private snapshot: THREE.WebGLRenderTarget | null = null;
   readonly wipe = { value: 0 };
+  /** counts captures, so whoever started a wipe can tell whether it is still theirs */
+  wipeId = 0;
   private wipeSpeed = 1 / 0.8;
+  /**
+   * Drawn last, over everything, with the main camera: objects that pass in
+   * front of the lens during a transition (a page, a record sleeve).
+   */
+  readonly fore = new THREE.Scene();
 
   constructor(readonly canvas: HTMLCanvasElement, pose: CameraPose, tier: TierName = pickTier()) {
     this.tier = TIERS[tier];
@@ -164,7 +171,7 @@ export class Engine {
   }
 
   /** freeze the current frame into a texture and dissolve it away over the new scene */
-  captureWipe(mode: 'dots' | 'fade' = 'dots') {
+  captureWipe(mode: 'dots' | 'fade' | 'edge' = 'dots', dir = 1) {
     const r = this.renderer;
     const dpr = r.getPixelRatio();
     if (!this.snapshot) {
@@ -185,10 +192,13 @@ export class Engine {
           uAspect: { value: 1 },
           uFar: { value: 1 },
           uMode: { value: 0 },
+          uEdge: { value: 2 },
+          uDir: { value: 1 },
         },
         vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
         fragmentShader: /* glsl */ `
           uniform sampler2D uTex; uniform float uWipe; uniform float uDpr; uniform vec2 uOrigin; uniform float uAspect; uniform float uFar; uniform float uMode;
+          uniform float uEdge; uniform float uDir;
           varying vec2 vUv;
           void main(){
             vec4 c = texture2D(uTex, vUv);
@@ -204,7 +214,11 @@ export class Engine {
             float r = 1.0 - k;
             float aa = 1.5 / cell;
             float keep = 1.0 - smoothstep(r - aa, r + aa, d);
-            keep = mix(keep, 1.0 - uWipe, uMode);
+            if (uMode > 1.5) {
+              // edge: the old frame stays on the side something has not crossed yet
+              float x = uDir > 0.0 ? vUv.x : 1.0 - vUv.x;
+              keep = step(x, uEdge);
+            } else if (uMode > 0.5) keep = 1.0 - uWipe;
             gl_FragColor = vec4(c.rgb, keep);
             #include <colorspace_fragment>
           }`,
@@ -219,8 +233,16 @@ export class Engine {
     this.wipe.value = 0.0001;
     const m = this.overlay!.material as THREE.ShaderMaterial;
     m.uniforms.uAspect.value = this.w / this.h;
-    m.uniforms.uMode.value = mode === 'fade' ? 1 : 0;
+    m.uniforms.uMode.value = mode === 'edge' ? 2 : mode === 'fade' ? 1 : 0;
+    m.uniforms.uDir.value = dir;
+    m.uniforms.uEdge.value = 2;
     this.wipeSpeed = mode === 'fade' ? 1 / 0.22 : 1 / 0.8;
+    return ++this.wipeId;
+  }
+
+  /** for an edge wipe: the seam, in 0..1 of the screen width along the crossing direction */
+  setWipeEdge(e: number) {
+    if (this.overlay) (this.overlay.material as THREE.ShaderMaterial).uniforms.uEdge.value = e;
   }
 
   /** where the wipe starts, in 0..1 screen coordinates (call after captureWipe) */
@@ -244,13 +266,20 @@ export class Engine {
     const r = this.renderer;
     r.render(this.scene, this.cam.camera);
     if (this.wipe.value > 0 && this.overlayScene && this.overlayCam) {
-      this.wipe.value += dtIn * this.wipeSpeed;
+      // paused time holds the wipe too, so whatever crosses the lens stays in step with it
+      this.wipe.value += dt * this.wipeSpeed;
       if (this.wipe.value >= 1) this.wipe.value = 0;
       else {
         r.autoClear = false;
         r.render(this.overlayScene, this.overlayCam);
         r.autoClear = true;
       }
+    }
+    if (this.fore.children.some((c) => c.visible)) {
+      r.autoClear = false;
+      r.clearDepth();
+      r.render(this.fore, this.cam.camera);
+      r.autoClear = true;
     }
     this.measure(dtIn);
   }

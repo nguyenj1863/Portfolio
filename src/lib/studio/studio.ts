@@ -16,6 +16,9 @@ import { GUELPH_CLIPS } from './scenes/guelph';
 import { CN_CLIPS } from './scenes/codeninjas';
 import { STUDY_CLIPS } from './scenes/studypet';
 import { Intro, INTRO_POSE } from './intro';
+import { Transitions } from './transitions';
+import { EXPERIENCE } from '@/content/experience';
+import { PROJECTS } from '@/content/projects';
 import type { CameraPose } from './camera';
 
 /**
@@ -26,6 +29,10 @@ import type { CameraPose } from './camera';
  */
 
 export type Listener = () => void;
+
+/** which chapters are jobs and which are projects (for the transitions between them) */
+const JOBS = new Set<ChapterId>(EXPERIENCE.map((e) => e.chapter));
+const WORKS: ChapterId[] = PROJECTS.map((p) => p.chapter);
 
 /** John is modelled at 1 m; on stage he is a little larger than life next to the deck */
 export const ACTOR_SCALE = 1.15;
@@ -43,6 +50,10 @@ export class Studio {
   private previous: Chapter | null = null;
   private pending: Chapter | null = null;
   private anticipation = 0;
+  /** things that cross the lens between chapters */
+  readonly transitions: Transitions;
+  /** where a page in flight will land us (it can be retargeted until it covers the view) */
+  private pageTarget: Chapter | null = null;
   /** 0..1: the record surges and its grooves print as halftone (transition anticipation) */
   readonly surge = new Spring(0, { frequency: 3, damping: 1 });
   /** scene props currently on stage (arriving, present or leaving) */
@@ -72,6 +83,9 @@ export class Studio {
     this.engine.scene.add(this.stage);
     this.stage.add(this.deckHolder);
     this.engine.add({ order: 0, update: (dt) => this.update(dt) });
+    // after the camera has moved this frame, so what flies past the lens stays glued to it
+    this.transitions = new Transitions(this.engine);
+    this.engine.onBeforeRender = (dt) => this.transitions.update(dt);
     if (opts.intro) this.startIntro();
   }
 
@@ -157,6 +171,22 @@ export class Studio {
     const next = CHAPTERS[id];
     if (!next) return;
     if (this.introPlaying && next.id !== 'home') this.intro?.finish();
+    if (this.userPaused && this.ready) {
+      // nothing may move while paused, so cut straight to it
+      this.transitions.cancel();
+      this.engine.wipe.value = 0;
+      this.pending = null;
+      this.pageTarget = null;
+      this.surge.snap(0);
+      if (next !== this.chapter) this.swap(next, true);
+      return;
+    }
+    if (this.transitions.busy) {
+      // the page in the air lands there instead, reprinted for it
+      this.pageTarget = next;
+      this.transitions.retarget(JOBS.has(next.id) ? 'A' : WORKS.includes(next.id) ? 'B' : null, next.theme > 0.5);
+      return;
+    }
     if (this.pending) {
       this.pending = next === this.chapter ? null : next;
       if (!this.pending) this.surge.target = 0;
@@ -237,7 +267,11 @@ export class Studio {
     if (this.actor) this.actor.reduced = r;
   }
 
+  /** the visitor paused the animation (the engine can also be held for other reasons) */
+  private userPaused = false;
+
   setPaused(p: boolean) {
+    this.userPaused = p;
     this.engine.paused = p;
   }
 
@@ -248,14 +282,40 @@ export class Studio {
     // transition anticipation -> wipe + swap
     if (this.pending) {
       this.anticipation -= dt;
-      if (this.anticipation <= 0) {
+      // a sleeve still crossing finishes first (the next one would need its seam)
+      if (this.anticipation <= 0 && !this.transitions.sleeving) {
         const n = this.pending;
         this.pending = null;
-        const o = this.deck!.recordFixed(0, 0, new THREE.Vector3()).project(this.engine.cam.camera);
-        this.engine.captureWipe('dots');
-        this.engine.setWipeOrigin(o.x * 0.5 + 0.5, o.y * 0.5 + 0.5);
-        this.swap(n, false);
-        this.surge.target = 0;
+        const from = this.chapter.id;
+        const record = this.deck!.recordFixed(0, 0, new THREE.Vector3());
+        const crossesSides = (JOBS.has(from) && WORKS.includes(n.id)) || (WORKS.includes(from) && JOBS.has(n.id));
+        if (crossesSides) {
+          // a page lifts off the record and flies at you; the chapter changes behind it
+          this.pageTarget = n;
+          this.transitions.startPage(record, WORKS.includes(n.id) ? 'B' : 'A', n.theme > 0.5, () => {
+            const to = this.pageTarget ?? n;
+            this.pageTarget = null;
+            if (to !== this.chapter) this.swap(to, false);
+            // hidden behind the page, so it can turn at once
+            this.theme.snap(to.theme);
+            this.surge.target = 0;
+          });
+        } else if (WORKS.includes(from) && WORKS.includes(n.id)) {
+          // project to project: the next sleeve slides across the frame. Going
+          // forward it crosses left to right, so the side with the words turns
+          // over first; behind it the new scene is already in its light or dark.
+          const dir = WORKS.indexOf(n.id) > WORKS.indexOf(from) ? -1 : 1;
+          this.transitions.startSleeve(dir, n.title, n.label.side, n.theme > 0.5);
+          this.swap(n, false);
+          this.theme.snap(n.theme);
+          this.surge.target = 0;
+        } else {
+          const o = record.project(this.engine.cam.camera);
+          this.engine.captureWipe('dots');
+          this.engine.setWipeOrigin(o.x * 0.5 + 0.5, o.y * 0.5 + 0.5);
+          this.swap(n, false);
+          this.surge.target = 0;
+        }
       }
     }
     this.surge.step(dt);
@@ -294,6 +354,7 @@ export class Studio {
   }
 
   dispose() {
+    this.transitions.dispose();
     this.engine.dispose();
     this.listeners.clear();
   }
