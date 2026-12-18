@@ -31,12 +31,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${archivo.variable} ${plexMono.variable}`} data-studio="off" suppressHydrationWarning>
       <head>
-        {/* hold the intro copy back before first paint when the opening sequence will play; smooth
+        {/* before first paint: the page is laid out for the studio wherever one is expected, so a slow
+            script doesn't shift it (data-studio="off" stays without JavaScript or WebGL 2, with save-data
+            and with ?nogl); the intro copy is held back when the opening sequence will play; smooth
             scrolling waits for the load, so a deep link lands on its section instead of gliding there */}
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "try{var h=document.documentElement;if(location.pathname==='/'&&!location.hash&&!sessionStorage.getItem('studio-intro')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/[?&](nogl|nointro)/.test(location.search)&&window.WebGL2RenderingContext)h.dataset.intro='pending';addEventListener('load',function(){requestAnimationFrame(function(){h.dataset.smooth='1'})})}catch(e){}",
+              "try{var h=document.documentElement,c=navigator.connection;if(window.WebGL2RenderingContext&&!/[?&]nogl/.test(location.search)&&!(c&&c.saveData))h.dataset.studio='loading';if(location.pathname==='/'&&!location.hash&&!sessionStorage.getItem('studio-intro')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/[?&](nogl|nointro)/.test(location.search)&&window.WebGL2RenderingContext)h.dataset.intro='pending';addEventListener('load',function(){requestAnimationFrame(function(){h.dataset.smooth='1'})})}catch(e){}",
           }}
         />
       </head>

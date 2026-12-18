@@ -34,6 +34,16 @@ export function shouldPlayIntro(params = new URLSearchParams(window.location.sea
   return true;
 }
 
+/**
+ * The opening sequence is about 5 s, but it holds its knot until the models are in. On a slow
+ * connection that can be a long while, so the words come in on time regardless ("late", counted
+ * from the start of the visit): the sequence carries on behind them and still lands on John when
+ * he arrives. If even the studio's code is slow, the sequence doesn't start at all: the words
+ * were held back for it, and its CSS fallback brings them in at 4.5 s (globals.css).
+ */
+const INTRO_COPY_MS = 5200;
+const INTRO_START_BY_MS = 4000;
+
 function webglAvailable() {
   try {
     const c = document.createElement('canvas');
@@ -68,19 +78,25 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     let untick: (() => void) | undefined;
     let onResize: (() => void) | undefined;
     let onMove: ((e: PointerEvent) => void) | undefined;
+    let late: ReturnType<typeof setTimeout> | undefined;
     setStatus('loading');
     document.documentElement.dataset.studio = 'loading';
     import('@/lib/studio/studio')
       .then(async ({ Studio }) => {
         if (cancelled || !canvasRef.current) return;
         const q = params.get('quality');
-        const intro = shouldPlayIntro(params);
+        const intro = shouldPlayIntro(params) && (params.has('intro') || performance.now() < INTRO_START_BY_MS);
         const s = new Studio(canvasRef.current, { tier: q === 'low' || q === 'medium' || q === 'high' ? q : undefined, intro });
         instance = s;
         if (intro) {
           // the opening sequence renders before any model arrives
           document.documentElement.dataset.studio = 'on';
-          document.documentElement.dataset.intro = 'playing';
+          const wait = INTRO_COPY_MS - performance.now();
+          document.documentElement.dataset.intro = wait > 0 ? 'playing' : 'late';
+          if (wait > 0)
+            late = setTimeout(() => {
+              if (s.introPlaying) document.documentElement.dataset.intro = 'late';
+            }, wait);
           const skip = (e: Event) => {
             if (e instanceof KeyboardEvent && !['Escape', 'Enter', ' ', 'ArrowDown', 'PageDown', 'End', 'Tab'].includes(e.key)) return;
             s.skipIntro();
@@ -95,6 +111,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
           window.addEventListener('keydown', skip);
           const unsub = s.subscribe(() => {
             if (!s.introPlaying) {
+              clearTimeout(late);
               document.documentElement.dataset.intro = 'done';
               off();
               unsub();
@@ -131,6 +148,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       });
     return () => {
       cancelled = true;
+      clearTimeout(late);
       untick?.();
       if (onResize) window.removeEventListener('resize', onResize);
       if (onMove) window.removeEventListener('pointermove', onMove);

@@ -661,13 +661,14 @@ html[data-intro='pending'] .intro-panel > * {
     transform: none;
   }
 }
-html[data-intro='done'] .intro-panel > :nth-child(2) {
+/* 'late': the sequence is still waiting on the models, but the words come in on time (StudioProvider) */
+html:is([data-intro='done'], [data-intro='late']) .intro-panel > :nth-child(2) {
   transition-delay: 0.08s;
 }
-html[data-intro='done'] .intro-panel > :nth-child(3) {
+html:is([data-intro='done'], [data-intro='late']) .intro-panel > :nth-child(3) {
   transition-delay: 0.16s;
 }
-html[data-intro='done'] .intro-panel > :nth-child(4) {
+html:is([data-intro='done'], [data-intro='late']) .intro-panel > :nth-child(4) {
   transition-delay: 0.3s;
 }
 .replay {
@@ -685,6 +686,10 @@ html[data-intro='done'] .intro-panel > :nth-child(4) {
   color: var(--fg);
   text-decoration-color: var(--orange);
 }
+/* not while it is still playing (on a slow connection its words come in first: 'late') */
+html:is([data-intro='playing'], [data-intro='late']) .replay {
+  visibility: hidden;
+}
 .skip-intro {
   position: absolute;
   right: var(--panel-x);
@@ -701,7 +706,7 @@ html[data-intro='done'] .intro-panel > :nth-child(4) {
   visibility: hidden;
   transition: opacity 0.4s, visibility 0s 0.4s;
 }
-html[data-intro='playing'] .skip-intro {
+html:is([data-intro='playing'], [data-intro='late']) .skip-intro {
   opacity: 1;
   visibility: visible;
   transition: opacity 0.4s 0.4s;
