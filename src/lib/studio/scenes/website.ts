@@ -116,7 +116,7 @@ export const WEB_COMPACT: CameraPose = {
   fov: 28,
   fit: [1.38, 1.02],
   frac: [0.98, 0.5],
-  shift: [0, 0.18],
+  shift: [0, 0.21],
 };
 
 type Phase = 'code' | 'show' | 'lag' | 'fix' | 'sync' | 'back';

@@ -43,6 +43,12 @@ const WORKS: ChapterId[] = PROJECTS.map((p) => p.chapter);
 /** John is modelled at 1 m; on stage he is a little larger than life next to the deck */
 export const ACTOR_SCALE = 1.15;
 
+/**
+ * Width over height of the phone the compact framings were composed on (390 × 844). Anything wider for its
+ * height gets the same composition measured against its height, so what clears the words there clears them here.
+ */
+const PHONE_ASPECT = 390 / 844;
+
 export class Studio {
   readonly engine: Engine;
   deck: Deck | null = null;
@@ -82,8 +88,11 @@ export class Studio {
   private raycaster = new THREE.Raycaster();
 
   intro: Intro | null = null;
+  /** the canvas, for its size (it is as tall as the large viewport, so a browser's bars coming and going do not change it) */
+  private readonly view: HTMLCanvasElement;
 
   constructor(canvas: HTMLCanvasElement, opts: { tier?: TierName; intro?: boolean } = {}) {
+    this.view = canvas;
     this.compact = window.matchMedia('(max-width: 1023.98px)').matches;
     this.engine = new Engine(canvas, this.poseFor(CHAPTERS.home), opts.tier);
     this.engine.scene.add(this.stage);
@@ -137,7 +146,15 @@ export class Studio {
   }
 
   poseFor(ch: Chapter): CameraPose {
-    if (this.compact) return ch.camera.compact;
+    if (this.compact) {
+      // composed on a phone held upright: a screen wider for its height (a tablet, a phone on its side)
+      // is framed as if it were only that narrow, so the subject keeps its headroom and its place above the words
+      const pose = ch.camera.compact;
+      const w = this.view.clientWidth || window.innerWidth;
+      const h = this.view.clientHeight || window.innerHeight;
+      const k = Math.min(1, (PHONE_ASPECT * h) / Math.max(1, w));
+      return k < 1 ? { ...pose, frac: [pose.frac[0] * k, pose.frac[1]] } : pose;
+    }
     const pose = ch.camera.wide;
     if (pose.panelEdge === undefined) return pose;
     const panel = document.querySelector(`[data-chapter="${ch.id}"] .panel`);
@@ -251,10 +268,12 @@ export class Studio {
     this.emit();
   }
 
-  /** on every resize: a new layout, or a framing that follows its column of words */
+  /** on every resize: a new layout, a compact framing that follows the screen's shape, or one that follows its column of words */
   setCompact(c: boolean) {
-    if (c === this.compact && (c || this.chapter.camera.wide.panelEdge === undefined)) return;
+    if (c === this.compact && !c && this.chapter.camera.wide.panelEdge === undefined) return;
     this.compact = c;
+    // the opening sequence has the camera; it hands it over through poseFor when it is done
+    if (this.introPlaying) return;
     this.engine.cam.go(this.poseFor(this.chapter), 1.4);
   }
 
