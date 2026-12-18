@@ -53,7 +53,10 @@ export const KARBON_WIDE: CameraPose = {
   fov: 28,
   fit: [1.6, 1.22],
   frac: [0.55, 0.8],
-  shift: [0.29, 0.03],
+  // right far enough that the longest dates and outcomes clear the deck at laptop widths
+  shift: [0.39, 0.03],
+  // on a wide screen the column of words stops growing: the deck comes back towards it
+  panelEdge: -0.196,
 };
 export const KARBON_COMPACT: CameraPose = {
   target: [-0.08, 0.54, -0.06],

@@ -128,7 +128,9 @@ export const GREEN_WIDE: CameraPose = {
   fov: 28,
   fit: [1.46, 1.26],
   frac: [0.55, 0.82],
-  shift: [0.29, 0.02],
+  // right far enough that the note under the words clears the city at laptop widths
+  shift: [0.34, 0.02],
+  panelEdge: -0.196,
 };
 export const GREEN_COMPACT: CameraPose = {
   target: [0.03, 0.58, -0.1],
