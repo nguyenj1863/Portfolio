@@ -175,6 +175,22 @@ export class Deck {
     this.labelTex.needsUpdate = true;
   }
 
+  /**
+   * Paint the label yourself (a record's own art). `fn` gets the label's
+   * canvas, cleared, and its size: canvas x runs along the platter's +x and
+   * canvas y (down) along its -z, so seen from the front at rest the canvas
+   * shows upside down unless it is flipped.
+   */
+  drawLabel(fn: (g: CanvasRenderingContext2D, size: number) => void) {
+    const g = this.labelCanvas.getContext('2d')!;
+    const S = this.labelCanvas.width;
+    g.save();
+    g.clearRect(0, 0, S, S);
+    fn(g, S);
+    g.restore();
+    this.labelTex.needsUpdate = true;
+  }
+
   /** stylus position in deck space for a given arm yaw (rad, absolute) */
   private stylusAt(yaw: number, out: THREE.Vector3) {
     const c = Math.cos(yaw);

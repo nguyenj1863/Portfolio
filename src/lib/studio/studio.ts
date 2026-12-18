@@ -19,6 +19,7 @@ import { AASHA_CLIPS } from './scenes/aasha';
 import { CHROMA_CLIPS } from './scenes/chromaticity';
 import { GS_CLIPS } from './scenes/greenshift';
 import { WEB_CLIPS } from './scenes/website';
+import { ABOUT_CLIPS } from './scenes/about';
 import { Intro, INTRO_POSE } from './intro';
 import { Transitions } from './transitions';
 import { EXPERIENCE } from '@/content/experience';
@@ -135,7 +136,14 @@ export class Studio {
   }
 
   poseFor(ch: Chapter): CameraPose {
-    return this.compact ? ch.camera.compact : ch.camera.wide;
+    if (this.compact) return ch.camera.compact;
+    const pose = ch.camera.wide;
+    if (pose.panelEdge === undefined) return pose;
+    const panel = document.querySelector(`[data-chapter="${ch.id}"] .panel`);
+    const w = window.innerWidth;
+    if (!panel || w <= 0) return pose;
+    const edge = (panel.getBoundingClientRect().right / w) * 2 - 1;
+    return { ...pose, shift: [pose.shift[0] + Math.min(0, edge - pose.panelEdge), pose.shift[1]] };
   }
 
   async load() {
@@ -242,8 +250,9 @@ export class Studio {
     this.emit();
   }
 
+  /** on every resize: a new layout, or a framing that follows its column of words */
   setCompact(c: boolean) {
-    if (c === this.compact) return;
+    if (c === this.compact && (c || this.chapter.camera.wide.panelEdge === undefined)) return;
     this.compact = c;
     this.engine.cam.go(this.poseFor(this.chapter), 1.4);
   }
@@ -410,7 +419,7 @@ export class Studio {
   /** development: play a named clip ("needleDrop" restarts the record first) */
   debugPlay(name: string) {
     if (name === 'needleDrop') return dropTheNeedle(this);
-    const c = HOME_CLIPS[name] ?? KARBON_CLIPS[name] ?? KAL_CLIPS[name] ?? GUELPH_CLIPS[name] ?? CN_CLIPS[name] ?? STUDY_CLIPS[name] ?? AASHA_CLIPS[name] ?? CHROMA_CLIPS[name] ?? GS_CLIPS[name] ?? WEB_CLIPS[name];
+    const c = HOME_CLIPS[name] ?? KARBON_CLIPS[name] ?? KAL_CLIPS[name] ?? GUELPH_CLIPS[name] ?? CN_CLIPS[name] ?? STUDY_CLIPS[name] ?? AASHA_CLIPS[name] ?? CHROMA_CLIPS[name] ?? GS_CLIPS[name] ?? WEB_CLIPS[name] ?? ABOUT_CLIPS[name];
     if (c && this.actor) this.actor.play(c, { restart: true });
   }
 

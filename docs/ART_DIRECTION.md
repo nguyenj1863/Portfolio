@@ -428,6 +428,32 @@ shadows reused from the main pass.
 | B. Jukebox | 31 |
 | C. Listening armchair | 30 |
 
+**As built.** A plastic crate of twelve records stands at the back right of the deck, in reach of
+John's left hand, turned a little so you see along the row; its card reads FAVES, "do not
+alphabetize". He flicks through with one finger, each record tipping over against the last while an
+orange tab rides the one he is reading, stops, and pulls one up. Its back comes out first: a
+tracklist, a barcode, "JN · 04" and a sticky note, "rec me something ↓", pointing down the page to
+the recommendation form (the hidden discovery). He turns it round beside his face and the cover is
+the first full colour in the chapter. The art comes from the same favourites list as the Favourite
+records grid, shuffled; when Last.fm reports what he is playing and has art for it, the first dig
+pulls that album instead. Meanwhile the record on the deck runs out: the needle lifts where it is,
+the platter stops and its label goes grey. He slides the disc out, printed with the cover, looks
+from it to the big record and back, a double take, and gives you a deadpan look while the sleeve
+goes on show in front of the crate. Then he winds up and throws the little disc onto the deck like
+a frisbee. It lands spinning on the label, wobbles and melts into it: the deck's label takes the
+album art in full colour, the needle drops, the platter spins up, the lettering bounces and notes
+come off the stylus. He pumps a fist, nods along with his eyes shut, then files the sleeve and the
+records fall back upright. Covers load only from hosts that allow a page to use them in a texture
+(Wikimedia and Last.fm's image server); anything else, such as the one cover hosted on Genius,
+gets a typeset sleeve and is never requested. With reduced motion it holds one frame: the record
+half out of its sleeve in his hands, its art on the label, the needle down, John delighted.
+
+About has the longest words on the site, so its camera keeps the deck to the right of their
+column, and the favourites panel is now as narrow as the about panel. From about 1580 px wide the
+column stops growing while the stage keeps scaling, so the framing follows the column's measured
+edge (the `panelEdge` pose field). From 1280 to 2560 px wide, the nearest line of text clears the
+deck by 39–78 px. At 1440 × 900 the chapter draws 164–175 calls and about 538k triangles at 60 fps.
+
 ### Contact: the B-side (accent: label buttons)
 
 | Concept | Score |

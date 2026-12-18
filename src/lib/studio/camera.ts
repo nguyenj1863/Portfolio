@@ -21,6 +21,13 @@ export interface CameraPose {
   /** lens shift in NDC (positive moves the subject right/up) */
   shift: [number, number];
   roll?: number;
+  /**
+   * Wide layouts only: where (NDC x) the right edge of the chapter's column of
+   * words sat when this framing was composed. The column stops growing on
+   * wide screens while the stage keeps scaling; given this, the subject
+   * follows the column instead of drifting away from it.
+   */
+  panelEdge?: number;
 }
 
 const DEG = Math.PI / 180;

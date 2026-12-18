@@ -77,6 +77,11 @@ function subscribe(cb: () => void) {
   };
 }
 
+/** the last poll's result for code outside React (the studio); undefined until a poll has answered */
+export function peekMusic() {
+  return data;
+}
+
 export function useMusic() {
   return useSyncExternalStore(subscribe, () => data, () => undefined);
 }

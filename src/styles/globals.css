@@ -788,7 +788,7 @@ html[data-intro='playing'] .tracknav .bar {
   margin-top: 34px;
 }
 .sleeves-panel {
-  --panel-w: min(44vw, 680px);
+  --panel-w: min(38vw, 600px);
 }
 .sleeves {
   display: grid;

@@ -12,6 +12,7 @@ import { triageDesk, aashaEnter, aashaExit, AASHA_WIDE, AASHA_COMPACT } from './
 import { arcade, chromaEnter, chromaExit, CHROMA_WIDE, CHROMA_COMPACT } from './scenes/chromaticity';
 import { town, gsEnter, gsExit, GREEN_WIDE, GREEN_COMPACT } from './scenes/greenshift';
 import { site, webEnter, webExit, WEB_WIDE, WEB_COMPACT } from './scenes/website';
+import { crate, aboutEnter, aboutExit, ABOUT_WIDE, ABOUT_COMPACT } from './scenes/about';
 import { THEMES } from '@/content/themes';
 
 export type { ThemeName } from '@/content/themes';
@@ -232,6 +233,19 @@ export const CHAPTERS: Record<ChapterId, Chapter> = {
       webExit(s);
     },
   },
-  about: placeholder('about', 'ABOUT ME', 0, 'TRACK 04'),
+  about: {
+    id: 'about',
+    theme: themeValue('about'),
+    title: 'ABOUT ME',
+    label: label('ABOUT ME', 'TRACK 04 · LINER NOTES'),
+    camera: { wide: ABOUT_WIDE, compact: ABOUT_COMPACT },
+    props: crate,
+    enter(s, _from, instant) {
+      aboutEnter(s, instant ?? false);
+    },
+    exit(s) {
+      aboutExit(s);
+    },
+  },
   contact: placeholder('contact', 'SAY HI', 1, 'TRACK 05'),
 };
