@@ -5,7 +5,8 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 /**
  * Model loading. Each URL is fetched once; scenes ask for what they need when
  * they are about to appear (the director prefetches the next chapter), so
- * the homepage never waits on a model it doesn't show.
+ * the homepage never waits on a model it doesn't show. The models are
+ * meshopt-compressed by scripts/optimize-models.mjs (`npm run models`).
  */
 let loader: GLTFLoader | null = null;
 const cache = new Map<string, Promise<GLTF>>();
@@ -22,7 +23,6 @@ export const MODELS = {
   john: '/models/studio/john.glb',
   deck: '/models/studio/deck.glb',
   letters: '/models/studio/letters.glb',
-  props: '/models/studio/props.glb',
 } as const;
 
 export function loadModel(url: string): Promise<GLTF> {
