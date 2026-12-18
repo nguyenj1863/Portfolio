@@ -293,6 +293,8 @@ export class Studio {
       pitch: d.pitch,
       rpm: d.rpm,
       speed: d.speed,
+      scratch: d.scratch,
+      scratchVel: d.scratchVel,
       armYaw: d.armYaw.target,
       armLift: d.armLift.target,
       labelColor: d.labelColor.target,
@@ -315,6 +317,8 @@ export class Studio {
         d.pitch = kept.pitch;
         d.rpm = kept.rpm;
         d.speed = kept.speed;
+        d.scratch = kept.scratch;
+        d.scratchVel = kept.scratchVel;
         d.armYaw.target = kept.armYaw;
         d.armLift.target = kept.armLift;
         d.labelColor.target = kept.labelColor;
