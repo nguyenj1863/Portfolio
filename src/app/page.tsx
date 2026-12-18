@@ -10,6 +10,7 @@ import { AlbumSleeves } from '@/components/home/AlbumSleeves';
 import { RecommendForm } from '@/components/misc/RecommendForm';
 import { IntroPanel } from '@/components/home/IntroPanel';
 import { THEMES } from '@/content/themes';
+import { Still } from '@/components/studio/Still';
 import albums from '../../public/data/albums.json';
 
 /**
@@ -23,6 +24,7 @@ export default function HomePage() {
     <>
       <section id="intro" data-track="intro" className="track-section" aria-labelledby="intro-title">
         <div className="chapter chapter-intro" data-chapter="home" data-theme={THEMES.home}>
+          <Still chapter="home" />
           <IntroPanel text={INTRO} />
         </div>
       </section>
@@ -108,6 +110,7 @@ export default function HomePage() {
 
       <section id="about" data-track="about" className="track-section" aria-labelledby="about-title">
         <div className="chapter chapter-about" data-chapter="about" data-theme={THEMES.about}>
+          <Still chapter="about" />
           <div className="panel about-panel">
             <p className="eyebrow">
               <span className="eyebrow-track">04</span>
@@ -152,6 +155,7 @@ export default function HomePage() {
 
       <section id="contact" data-track="contact" className="track-section" aria-labelledby="contact-title">
         <div className="chapter chapter-contact" data-chapter="contact" data-theme={THEMES.contact}>
+          <Still chapter="contact" />
           <div className="panel contact-panel">
             <p className="eyebrow">
               <span className="eyebrow-track">05</span>

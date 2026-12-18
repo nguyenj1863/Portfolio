@@ -144,6 +144,90 @@ html:not([data-studio='on']) .chapter-solid {
   color: var(--fg);
 }
 
+/*
+ * and when the studio can't run at all, a still of each chapter's scene stands where the studio would have
+ * (components/studio/Still): beside the words on a wide screen, above them on a narrow one
+ */
+.still {
+  pointer-events: none;
+}
+.still img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+@media (min-width: 1024px) {
+  /* an entry's stage keeps to the screen while its words do */
+  html[data-studio='off'] .entry-stage {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100svh;
+    margin-bottom: -100vh;
+    margin-bottom: -100svh;
+  }
+  .still {
+    position: absolute;
+    top: calc(var(--top-h) + 12px);
+    bottom: calc(var(--nav-h) + 12px);
+    left: calc(var(--panel-w) + var(--panel-x));
+    right: 0;
+  }
+  .chapter > .still {
+    top: 50%;
+    bottom: auto;
+    height: calc(100svh - var(--top-h) - var(--nav-h) - 24px);
+    transform: translateY(-50%);
+    left: calc(2 * var(--panel-x) + var(--panel-w));
+    right: var(--panel-x);
+  }
+  .chapter-intro > .still {
+    left: calc(2 * var(--panel-x) + min(30vw, 480px));
+  }
+  .chapter-about > .still {
+    left: calc(2 * var(--panel-x) + min(38vw, 600px));
+  }
+}
+@media (max-width: 1023.98px) {
+  /* the stage only needs to be as tall as the picture */
+  html[data-studio='off'] .entry-stage {
+    position: relative;
+    height: min(66svh, calc(var(--top-h) + (100vw - 32px) / 1.1 + 18px));
+  }
+  .still {
+    position: absolute;
+    top: calc(var(--top-h) + 6px);
+    bottom: 12px;
+    left: 16px;
+    right: 16px;
+  }
+  .still img {
+    object-position: center bottom;
+  }
+  /* in a chapter it fills the space above the sheet */
+  .chapter > .still {
+    bottom: auto;
+    height: calc(var(--sheet-top, 54svh) - var(--top-h) - 18px);
+  }
+  .chapter-intro {
+    --sheet-top: 50svh;
+  }
+  /* with no studio to make room for, the heads and the sleeves start at the top */
+  html[data-studio='off'] :is(.section-head, .chapter-sleeves) {
+    min-height: 0;
+    padding-top: calc(var(--top-h) + 12px);
+  }
+  html[data-studio='off'] :is(.section-head, .chapter-sleeves) .panel {
+    min-height: 0;
+  }
+}
+@media (max-width: 1023.98px) and (max-height: 700px) {
+  .chapter-intro {
+    --sheet-top: 44svh;
+  }
+}
+
 /* ---------- top bar ---------- */
 
 .topbar {

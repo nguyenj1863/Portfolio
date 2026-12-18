@@ -6,6 +6,7 @@ import type { Experience } from '@/content/experience';
 import type { Project } from '@/content/projects';
 import { TechList } from '@/content/tech';
 import { THEMES } from '@/content/themes';
+import { Still } from '@/components/studio/Still';
 
 /**
  * One track of the record: a job or a project. The text panel is plain,
@@ -16,7 +17,9 @@ export function JobEntry({ job, index, total }: { job: Experience; index: number
   const titleId = `${job.id}-title`;
   return (
     <article id={job.id} className="entry" data-chapter={job.chapter} data-theme={THEMES[job.chapter]} aria-labelledby={titleId}>
-      <div className="entry-stage" aria-hidden="true" />
+      <div className="entry-stage" aria-hidden="true">
+        <Still chapter={job.chapter} />
+      </div>
       <div className="panel entry-panel">
         <p className="eyebrow">
           <span className="eyebrow-track">{job.track}</span>
@@ -60,7 +63,9 @@ export function ProjectEntry({ project, index, total }: { project: Project; inde
   const l = project.links;
   return (
     <article id={project.slug} className="entry" data-chapter={project.chapter} data-theme={THEMES[project.chapter]} aria-labelledby={titleId}>
-      <div className="entry-stage" aria-hidden="true" />
+      <div className="entry-stage" aria-hidden="true">
+        <Still chapter={project.chapter} />
+      </div>
       <div className="panel entry-panel">
         <p className="eyebrow">
           <span className="eyebrow-track">{project.track}</span>

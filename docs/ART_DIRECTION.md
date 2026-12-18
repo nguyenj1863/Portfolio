@@ -148,6 +148,23 @@ Then illustrative, on top:
 
 With effects off (low tier or reduced motion) the scene is still lit, shadowed and outlined.
 
+### Without WebGL
+
+The studio can't run without WebGL 2, on a connection asking to save data, with `?nogl`, or after a
+failed load. In those cases each chapter shows a still of its own scene where the studio would stand:
+beside the words on a wide screen, and above the sheet on a narrow one.
+
+Each still is one frame of the real set, held in its reduced-motion pose and drawn without the room, so
+it sits on either theme. `npm run stills` re-renders them from the running dev server
+(`scripts/render-stills.mjs`). It draws each set twice, over black and over white, and takes each
+pixel's coverage from the difference between the two.
+
+- **Sizes:** twelve stills, each 43–51 KB at 800 px wide and 108–130 KB at 1400 px wide.
+- **Loading:** they load lazily, so a full scroll fetches about 580 KB of them. Visitors whose studio
+  runs never request one (checked: zero requests across a full scroll, on desktop and on a phone).
+- **Where there's no still:** the section heads, the bonus track and the record sleeves. On a phone
+  these also give up the space they hold for the studio.
+
 ## 3. Scene concepts
 
 Each scene was scored 1–5 on originality, clarity, relevance to the work, expressiveness,
