@@ -9,6 +9,7 @@ import { desk, guelphEnter, guelphExit, GUELPH_WIDE, GUELPH_COMPACT } from './sc
 import { classroom, cnEnter, cnExit, CN_WIDE, CN_COMPACT } from './scenes/codeninjas';
 import { studyDesk, studyEnter, studyExit, STUDY_WIDE, STUDY_COMPACT } from './scenes/studypet';
 import { triageDesk, aashaEnter, aashaExit, AASHA_WIDE, AASHA_COMPACT } from './scenes/aasha';
+import { arcade, chromaEnter, chromaExit, CHROMA_WIDE, CHROMA_COMPACT } from './scenes/chromaticity';
 import { THEMES } from '@/content/themes';
 
 export type { ThemeName } from '@/content/themes';
@@ -187,7 +188,20 @@ export const CHAPTERS: Record<ChapterId, Chapter> = {
       aashaExit(s);
     },
   },
-  chromaticity: placeholder('chromaticity', 'CHROMATICITY', 1, 'TRACK 03 · B3'),
+  chromaticity: {
+    id: 'chromaticity',
+    theme: themeValue('chromaticity'),
+    title: 'CHROMATICITY',
+    label: label('CHROMATICITY', 'TRACK 03 · B3'),
+    camera: { wide: CHROMA_WIDE, compact: CHROMA_COMPACT },
+    props: arcade,
+    enter(s, _from, instant) {
+      chromaEnter(s, instant ?? false);
+    },
+    exit(s) {
+      chromaExit(s);
+    },
+  },
   greenshift: placeholder('greenshift', 'GREENSHIFT', 0, 'TRACK 03 · B4'),
   website: placeholder('website', 'THIS SITE', 1, 'TRACK 03 · B5'),
   about: placeholder('about', 'ABOUT ME', 0, 'TRACK 04'),

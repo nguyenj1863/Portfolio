@@ -325,6 +325,29 @@ reading SENT.
 | B. He is a pixel sprite inside the game | 31 |
 | C. A skipping rope with a keypoint overlay | 30 |
 
+**As built.** The record is the level: three grey platforms ride round on it with a gap between
+each, and over every gap floats a crystal in cyan, magenta or yellow (the brief's CMY; the real
+game's crystals are red, green and blue, so the scene never names a colour). A small block runner
+stands at the front left, facing the platforms as they come. The arcade cabinet stands at the back
+right where John can see it: a pixel CHROMATICITY marquee, a webcam on top whose light shows when it
+is watching, and a screen redrawn at webcam frame rate with his keypoint skeleton in orange, the pose
+label (STAND, CROUCH, JUMP), calories and three crystal slots. He wears a terry sweatband and bounces
+on his toes with his fists up. Every jump is a real one (a crouch with the arms swung back, take-off,
+a tuck, a landing), the camera notices a beat after his feet leave the floor, and the runner jumps
+with him and takes the crystal at the top. On the first loop he checks his calories at the worst
+moment and jumps late, and the runner walks off the edge into the pit, blinking; on the next he jumps
+too early and it lands short and walks in. He looks at you (surprised and a shrug, or deadpan),
+shakes out his hands, puts his fingers on the edge of the record and spins it back like a DJ, and
+the runner pops out of the pit for a bigger jump. With the third crystal the colour comes back in a
+sweep: the platforms, the marquee, then the third-place trophy at the left of the deck (3RD PLACE,
+INTERACTIVE & ENTERTAINMENT GAME DESIGN, DANDYHACKS 2025), which hops. The record surges and winds
+down while he pumps his fists, looks at the trophy and then at you, and the colour drains for the
+next loop. The hidden discovery is the marquee's small print, the game's own premise: THE VILLAIN
+STOLE ALL COLORS FROM THE WORLD, which is why everything around it is grey. The calories climb by a
+few hundredths of a kilocalorie per jump. With reduced motion it holds one frame: John and the runner
+at the top of the big jump, the last crystal just ahead of the runner's hands, two of three on the
+screen.
+
 ### GreenShift Toronto (accent: green)
 
 | Concept | Score |

@@ -142,7 +142,7 @@ export const PROJECTS: Project[] = [
     chapter: 'chromaticity',
     track: 'B3',
     name: 'Chromaticity',
-    scene: 'An arcade cabinet with a camera on top: John, in a sweatband, jumps to make the character jump, and sometimes misses.',
+    scene: 'The record is the level of a platformer whose colours were stolen. John, in a sweatband, jumps in front of a webcam that draws his pose as a skeleton on an arcade screen, and a little runner on the record jumps with him for crystals. When he mistimes a jump the runner falls into a gap, so he spins the record back and tries again; with all three crystals the level, the title and his third-place trophy get their colour back.',
     tagline: 'A browser platformer you control by actually jumping.',
     context: 'DandyHacks 2025',
     date: '2025',
