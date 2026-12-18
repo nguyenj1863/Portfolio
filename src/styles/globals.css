@@ -129,6 +129,11 @@ main {
   position: relative;
   z-index: 1;
 }
+/* a control reached with Tab is brought into view clear of the fixed bars, never under them */
+main :is(a[href], button, input, textarea, select, [tabindex='0']) {
+  scroll-margin-top: calc(var(--top-h) + 16px);
+  scroll-margin-bottom: calc(var(--nav-h) + 16px);
+}
 /* let empty space pass pointer events through to the studio */
 html[data-studio='on'] main {
   pointer-events: none;
@@ -458,8 +463,11 @@ html:not([data-studio='on']) .chapter-solid {
   max-width: 100%;
 }
 
-/* reveal: a chapter's words settle in when its scene takes the stage */
-@media (prefers-reduced-motion: no-preference) {
+/*
+ * reveal: a chapter's words settle in when its scene takes the stage. Only beside the studio: on a phone the
+ * sheets are long, and the end of one would fade while it is still being read
+ */
+@media (prefers-reduced-motion: no-preference) and (min-width: 1024px) {
   html[data-studio='on'] [data-chapter] .panel > * {
     transition: opacity 0.55s var(--ease), transform 0.7s var(--ease);
   }
@@ -1071,6 +1079,37 @@ textarea.field {
   .bonus {
     padding: 0;
     min-height: auto;
+  }
+  /*
+   * on a phone the sheets run the full width, under the bars: each bar stands on a fade of the chapter's own
+   * colour, so the words going under it never sit behind the controls
+   */
+  .topbar::before,
+  .tracknav::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    z-index: -1;
+    background-color: var(--bg);
+    pointer-events: none;
+    transition: background-color 0.7s var(--ease), opacity 0.7s var(--ease);
+  }
+  .topbar::before {
+    top: 0;
+    bottom: -14px;
+    -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent);
+    mask-image: linear-gradient(to bottom, #000 70%, transparent);
+  }
+  .tracknav::before {
+    top: -22px;
+    bottom: 0;
+    -webkit-mask-image: linear-gradient(to top, #000 72%, transparent);
+    mask-image: linear-gradient(to top, #000 72%, transparent);
+  }
+  html[data-intro='pending'] :is(.topbar, .tracknav)::before,
+  html[data-intro='playing'] :is(.topbar, .tracknav)::before {
+    opacity: 0;
   }
   .tracknav-inner {
     grid-template-columns: auto 1fr;

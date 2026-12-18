@@ -47,8 +47,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <StudioProvider>
           <Director>
             <TopBar />
-            <main id="main">{children}</main>
+            {/* fixed to the bottom of the screen, but first in the tab order after the top bar: the sections are one Tab away */}
             <TrackNav />
+            <main id="main">{children}</main>
           </Director>
         </StudioProvider>
       </body>

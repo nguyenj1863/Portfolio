@@ -144,7 +144,7 @@ export default function HomePage() {
         <div className="chapter chapter-sleeves" data-chapter="about" data-theme={THEMES.about}>
           <div className="panel sleeves-panel">
             <h3 className="sub-title">Favourite records</h3>
-            <p className="muted">The list changes often. Hover or focus a sleeve for its title.</p>
+            <p className="muted">The list changes often. Hover or focus a sleeve for its title; the arrow keys move along the shelf.</p>
             <AlbumSleeves albums={albums} />
             <h3 className="sub-title mt-10">Recommend me something</h3>
             <p className="muted">I&rsquo;m not picky and I love listening to new things.</p>
