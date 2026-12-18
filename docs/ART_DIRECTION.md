@@ -358,6 +358,31 @@ screen.
 
 Occasional event: a crane pops up, a cell turns high-risk, and he flags it.
 
+**As built.** The CN Tower is the spindle, and a grey model of Toronto stands on the north half of
+the record on a grid of blocks; the bare vinyl in front is Lake Ontario, with the Islands offshore.
+The geography is real but not to scale: the parks follow the Don Valley, the Humber and High Park
+and the Rouge; Yonge Street runs north just east of the tower; the Rogers Centre sits at its foot;
+City Hall's two curved towers stand on Queen Street, where a streetcar runs (no TTC marks). Each
+loop the blocks fly in from all over and sort themselves into the grid (the brief's roads
+rearranging), then the buildings come up. John works a control desk at the back right of the deck:
+four levers, one per real GreenShift indicator, each knob a little model of what it switches on (a
+tree, a house, a crane, a bar chart). Green space: trees sprout along the ravines and the stadium
+roof slides open on a green field, and the tree knob is green while he holds it, the brief's green
+replacing orange. Rent: blocks rise into columns by rent pressure and their windows light. Permits:
+cranes go up all over town, and on every other loop one comes up out of the desk under his resting
+hand; he looks at it, looks at you, pushes it down, it springs back, and he shrugs and leaves it up.
+Data: the record speeds up and its turn sweeps the grid with an orange scan, and blocks with no
+data are hatched out and sink, as the real map greys out areas without data. One block is left tall,
+with a crane and no trees near it; he presses the orange button and a flag goes up on it inside an
+orange frame, and he gives you a smug look. Then one sweep of his hand knocks the levers back, the
+crane gives in, and the city packs itself away. Every value comes from a seeded generator, no real
+neighbourhood is named or scored, and the panel says so in plain text under the links. The hidden
+discoveries are the stadium roof, City Hall with its streetcar, and the light blinking on the
+tower's mast. With reduced motion it holds the finished reading: every lever on, the flag up, his
+finger on the button. Static clusters (the tower and its fins, City Hall, the lever collars) are
+merged and the blocks, windows, trees, cranes and lever shafts are instanced, which brought the
+frame from 321 to 252 draw calls at 1440 × 900.
+
 ### This website (accent: label)
 
 | Concept | Score |

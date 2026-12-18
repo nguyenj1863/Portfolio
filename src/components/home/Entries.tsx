@@ -108,6 +108,7 @@ export function ProjectEntry({ project, index, total }: { project: Project; inde
           ) : null}
         </div>
         {project.linkNote ? <p className="link-note">{project.linkNote}</p> : null}
+        {project.sceneNote ? <p className="link-note">{project.sceneNote}</p> : null}
         <p className="sr-only">Scene: {project.scene}</p>
       </div>
     </article>

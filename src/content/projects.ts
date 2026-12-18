@@ -38,6 +38,8 @@ export interface Project {
   linkNote?: string;
   /** one line describing the 3D scene (screen readers, no-WebGL view) */
   scene: string;
+  /** shown under the links when the scene draws data that is not real */
+  sceneNote?: string;
   media: Media[];
   caseStudy: {
     overview: string;
@@ -199,7 +201,9 @@ export const PROJECTS: Project[] = [
     chapter: 'greenshift',
     track: 'B4',
     name: 'GreenShift',
-    scene: 'A miniature Toronto on a tabletop: John scans the blocks and green markers settle where the data points.',
+    scene:
+      'A miniature Toronto stands on the record with the CN Tower as its spindle. John works four levers, one per indicator: trees sprout along the ravines and the stadium roof opens on a green field, blocks rise by rent pressure, cranes go up (one pops out of his desk and will not stay down), and the turning record scans the grid and hatches out blocks with no data. He flags the block that scores worst and sweeps the levers back.',
+    sceneNote: 'The 3D city is an illustration: real landmarks, not to scale, and its values are not real data.',
     tagline: 'Mapping gentrification and sustainability risk across Toronto neighbourhoods.',
     context: 'Hack the 6ix 2025',
     date: '2025',

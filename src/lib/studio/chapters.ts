@@ -10,6 +10,7 @@ import { classroom, cnEnter, cnExit, CN_WIDE, CN_COMPACT } from './scenes/codeni
 import { studyDesk, studyEnter, studyExit, STUDY_WIDE, STUDY_COMPACT } from './scenes/studypet';
 import { triageDesk, aashaEnter, aashaExit, AASHA_WIDE, AASHA_COMPACT } from './scenes/aasha';
 import { arcade, chromaEnter, chromaExit, CHROMA_WIDE, CHROMA_COMPACT } from './scenes/chromaticity';
+import { town, gsEnter, gsExit, GREEN_WIDE, GREEN_COMPACT } from './scenes/greenshift';
 import { THEMES } from '@/content/themes';
 
 export type { ThemeName } from '@/content/themes';
@@ -202,7 +203,20 @@ export const CHAPTERS: Record<ChapterId, Chapter> = {
       chromaExit(s);
     },
   },
-  greenshift: placeholder('greenshift', 'GREENSHIFT', 0, 'TRACK 03 · B4'),
+  greenshift: {
+    id: 'greenshift',
+    theme: themeValue('greenshift'),
+    title: 'GREENSHIFT',
+    label: label('GREENSHIFT', 'TRACK 03 · B4'),
+    camera: { wide: GREEN_WIDE, compact: GREEN_COMPACT },
+    props: town,
+    enter(s, _from, instant) {
+      gsEnter(s, instant ?? false);
+    },
+    exit(s) {
+      gsExit(s);
+    },
+  },
   website: placeholder('website', 'THIS SITE', 1, 'TRACK 03 · B5'),
   about: placeholder('about', 'ABOUT ME', 0, 'TRACK 04'),
   contact: placeholder('contact', 'SAY HI', 1, 'TRACK 05'),
