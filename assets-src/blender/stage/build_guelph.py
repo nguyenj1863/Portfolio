@@ -293,8 +293,7 @@ def p_key():
 
 def paint_tones(by):
     def cab_tone(co, n):
-        if co.y < -D / 2 - 0.012 and abs(co.x - 0.19) < 0.14 and abs(co.z - 0.34) < 0.04:
-            return 0.15   # counter window
+        # (the counter's window stays white: dark digits on a light page)
         if co.y < -D / 2 - 0.02 and abs(co.x - CHUTE[0]) < 0.08 and abs(co.z - 0.2) < 0.06:
             return 0.55   # the door's flap
         if co.z > BED - 0.005 and n.z > 0.8:
