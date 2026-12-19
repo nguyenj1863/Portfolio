@@ -11,7 +11,7 @@ export const SCENE_LOADERS: Record<SceneKey, (ctx: SceneContext) => Promise<Stag
   matcha: (ctx) => import('./matcha').then((m) => m.createMatcha(ctx)),
   karbon: (ctx) => import('./karbon').then((m) => m.createKarbon(ctx)),
   kal: (ctx) => import('./kal').then((m) => m.createKal(ctx)),
-  guelph: ph(3),
+  guelph: (ctx) => import('./guelph').then((m) => m.createGuelph(ctx)),
   codeninjas: ph(4),
   roblox: ph(5),
   studypet: ph(6),

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import type { IconType } from 'react-icons';
 import { TECH, type TechId } from '@/content/tech';
 import { createLetterMaterial } from './type';
-import { createLabelMaterial, drawLabel, techIconSvg, type LabelMaterial } from './label';
+import { createLabelMaterial, drawLabel, iconSvg, techIconSvg, type LabelMaterial } from './label';
 
 /**
  * The technologies of a scene as small physical objects that float around
@@ -11,13 +12,19 @@ import { createLabelMaterial, drawLabel, techIconSvg, type LabelMaterial } from 
  * viewer, pass behind the artwork where their path takes them, pause and turn
  * emerald when hovered, and fly in and out with their scene.
  *
- * The page lists the same technologies in HTML; these are the picture.
+ * The page lists the same technologies in HTML; these are the picture. A
+ * keycap can also be just a key (a legend, with or without a glyph): it is
+ * pressed, not spun, when clicked.
  */
 
 export type Container = 'bookmark' | 'tag' | 'keycap' | 'block' | 'slot' | 'note' | 'card' | 'bubble' | 'pill' | 'sign' | 'tab';
 
 export interface Placement {
-  id: TechId;
+  /** the technology it carries */
+  id?: TechId;
+  /** or a key's legend, and an optional glyph above it */
+  legend?: string;
+  glyph?: IconType;
   /** where it floats (scene units) */
   at: [number, number, number];
   /** its place on portrait screens (default: drawn in toward the middle) */
@@ -50,6 +57,7 @@ interface Item {
   want: number;
   spin: number;
   spinV: number;
+  press: number;
 }
 
 const LH = 0.1; // row label height
@@ -218,8 +226,10 @@ export class TechObjects {
 
   private async add(kind: Container, p: Placement, i: number) {
     const stack = STACKED.includes(kind);
-    const label = await drawLabel({ text: TECH[p.id].label, icon: techIconSvg(p.id), layout: stack ? 'stack' : 'row', px: 64 });
-    const lh = stack ? SH : LH;
+    const icon = p.id ? techIconSvg(p.id) : p.glyph ? iconSvg(p.glyph) : null;
+    const label = await drawLabel({ text: p.id ? TECH[p.id].label : (p.legend ?? ''), icon, layout: stack ? 'stack' : 'row', px: 64 });
+    // a stacked label without a glyph is one line: as tall as the text in a stacked label with one
+    const lh = stack ? (icon ? SH : SH * 0.5) : LH;
     const lw = lh * label.aspect;
     const { shape, dx, extra } = outline(kind, lw, lh);
     const deep = kind === 'keycap' ? D * 2.2 : kind === 'note' || kind === 'card' ? D * 0.5 : D;
@@ -234,7 +244,7 @@ export class TechObjects {
     geo.translate(0, 0, -deep / 2);
     const solid = createLetterMaterial();
     const body = new THREE.Mesh(geo, solid);
-    body.name = `tech:${p.id}`;
+    body.name = `tech:${p.id ?? p.legend}`;
     const mat = createLabelMaterial(label.texture, true);
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(lw, lh), mat);
     plane.position.set(dx, 0, deep / 2 + (kind === 'keycap' ? BEVEL * 2.2 : BEVEL) + 0.0015);
@@ -248,7 +258,7 @@ export class TechObjects {
     const compact = p.compact ? new THREE.Vector3(...p.compact) : new THREE.Vector3(p.at[0] * 0.68, p.at[1], p.at[2]);
     // arrive from outside the composition, on the side where it floats
     const from = new THREE.Vector3(Math.sign(at.x || 1) * 0.9, 0.15, 0.3);
-    this.items.push({ p, kind, group: g, body, label: plane, mat, solid, at, compact, from, phase: i * 1.7 + 0.4, hover: 0, want: 0, spin: 0, spinV: 0 });
+    this.items.push({ p, kind, group: g, body, label: plane, mat, solid, at, compact, from, phase: i * 1.7 + 0.4, hover: 0, want: 0, spin: 0, spinV: 0, press: 0 });
     this.pickables.push(body);
   }
 
@@ -268,10 +278,13 @@ export class TechObjects {
     for (const it of this.items) it.want = it.body === o ? 1 : 0;
   }
 
-  /** a click: the object spins once */
-  poke(o: THREE.Object3D) {
+  /** a click: the object spins once (a keycap is pressed); returns what was clicked */
+  poke(o: THREE.Object3D): Placement | null {
     const it = this.items.find((x) => x.body === o);
-    if (it) it.spinV += 14;
+    if (!it) return null;
+    if (it.kind === 'keycap') it.press = 1;
+    else it.spinV += 14;
+    return it.p;
   }
 
   /** keyboard focus in the page's list lights up the matching object */
@@ -319,10 +332,15 @@ export class TechObjects {
         (it.p.tilt ?? 0) * wob + Math.sin(t * 0.8 + ph) * 0.05 * wob,
         'YXZ',
       );
+      // a pressed key goes in and comes back
+      if (it.press > 0) {
+        it.press = Math.max(0, it.press - dt * 3.4);
+        it.group.translateZ(-Math.sin(it.press * Math.PI) * 0.05);
+      }
       it.group.scale.setScalar((it.p.scale ?? 1) * (0.35 + 0.65 * e) * (1 + 0.08 * it.hover));
-      it.mat.uniforms.uHover.value = it.hover;
+      it.mat.uniforms.uHover.value = Math.max(it.hover, Math.sin(it.press * Math.PI));
       it.mat.uniforms.uOpacity.value = Math.min(1, Math.max(0, (k - 0.25) / 0.5));
-      it.solid.uniforms.uTint.value = it.hover * 0.12;
+      it.solid.uniforms.uTint.value = Math.max(it.hover * 0.12, Math.sin(it.press * Math.PI) * 0.4);
     });
   }
 

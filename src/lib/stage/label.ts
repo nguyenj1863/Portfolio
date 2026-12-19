@@ -94,7 +94,11 @@ function toSvg(el: ReactElement<Record<string, unknown>>): string {
 
 export function techIconSvg(id: TechId): string | null {
   const Icon = GLYPHS[id];
-  if (!Icon) return null;
+  return Icon ? iconSvg(Icon) : null;
+}
+
+/** any one-colour react-icons glyph, drawn in white */
+export function iconSvg(Icon: IconType): string {
   return toSvg(Icon({}) as ReactElement<Record<string, unknown>>);
 }
 
