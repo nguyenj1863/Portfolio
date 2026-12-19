@@ -108,9 +108,9 @@ export const CONTACT_WIDE: CameraPose = {
   az: 8,
   el: 22,
   fov: 28,
-  fit: [1.5, 1.15],
+  fit: [1.71, 1.31],
   frac: [0.55, 0.8],
-  shift: [0.4, 0],
+  shift: [0.4, 0.076],
   // on a wide screen the column of words stops growing: the deck comes back towards it
   panelEdge: -0.196,
 };

@@ -54,6 +54,15 @@ export const ACTOR_SCALE = 1.15;
  */
 const PHONE_ASPECT = 390 / 844;
 
+/**
+ * The wide framings were composed on a 1440 × 900 window. A window wider for its height is framed as if it were
+ * only that wide, so the subject keeps its size against the height instead of growing with the width until the
+ * lettering runs under the nav (16:9 and wider). The top bar and the nav keep their size in pixels, so on a shorter
+ * window the subject shrinks with the band between them, which was this share of the height there.
+ */
+const WIDE_ASPECT = 1440 / 900;
+const WIDE_BAND = (900 - 72 - 76) / 900;
+
 export class Studio {
   readonly engine: Engine;
   deck: Deck | null = null;
@@ -162,10 +171,17 @@ export class Studio {
       const k = Math.min(1, (PHONE_ASPECT * h) / Math.max(1, w));
       return k < 1 ? { ...pose, frac: [pose.frac[0] * k, pose.frac[1]] } : pose;
     }
-    const pose = ch.camera.wide;
+    // composed on a 16:10 window: a wider one is framed as if it were 16:10, and on a shorter one the subject
+    // shrinks with the band the two bars leave it
+    const w = this.view.clientWidth || window.innerWidth;
+    const h = this.view.clientHeight || window.innerHeight;
+    const bar = (sel: string, px: number) => document.querySelector(sel)?.getBoundingClientRect().height ?? px;
+    const band = Math.max(0.5, Math.min(1, (h - bar('.topbar', 72) - bar('.tracknav', 76)) / Math.max(1, h) / WIDE_BAND));
+    const k = Math.min(1, (WIDE_ASPECT * h) / Math.max(1, w)) * band;
+    let pose = ch.camera.wide;
+    if (k < 1) pose = { ...pose, frac: [pose.frac[0] * k, pose.frac[1] * band] };
     if (pose.panelEdge === undefined) return pose;
     const panel = document.querySelector(`[data-chapter="${ch.id}"] .panel`);
-    const w = window.innerWidth;
     if (!panel || w <= 0) return pose;
     const edge = (panel.getBoundingClientRect().right / w) * 2 - 1;
     return { ...pose, shift: [pose.shift[0] + Math.min(0, edge - pose.panelEdge), pose.shift[1]] };
@@ -314,9 +330,8 @@ export class Studio {
     this.emit();
   }
 
-  /** on every resize: a new layout, a compact framing that follows the screen's shape, or one that follows its column of words */
+  /** on every resize: a new layout, or a framing that follows the screen's shape (and, wide, its column of words) */
   setCompact(c: boolean) {
-    if (c === this.compact && !c && this.chapter.camera.wide.panelEdge === undefined) return;
     this.compact = c;
     // the opening sequence has the camera; it hands it over through poseFor when it is done
     if (this.introPlaying) return;

@@ -99,9 +99,9 @@ export const CHROMA_WIDE: CameraPose = {
   az: 8,
   el: 21,
   fov: 28,
-  fit: [1.66, 1.36],
+  fit: [1.89, 1.55],
   frac: [0.55, 0.82],
-  shift: [0.29, 0.02],
+  shift: [0.29, 0.029],
 };
 export const CHROMA_COMPACT: CameraPose = {
   target: [0.07, 0.63, -0.06],

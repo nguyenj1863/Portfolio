@@ -58,9 +58,9 @@ export const CN_WIDE: CameraPose = {
   az: 8,
   el: 20,
   fov: 28,
-  fit: [1.64, 1.24],
+  fit: [1.67, 1.27],
   frac: [0.55, 0.8],
-  shift: [0.29, 0.03],
+  shift: [0.29, 0.012],
 };
 export const CN_COMPACT: CameraPose = {
   target: [-0.1, 0.53, -0.05],

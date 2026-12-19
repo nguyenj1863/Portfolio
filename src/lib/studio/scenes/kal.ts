@@ -86,9 +86,9 @@ export const KAL_WIDE: CameraPose = {
   az: 9,
   el: 18,
   fov: 28,
-  fit: [1.62, 1.4],
+  fit: [1.76, 1.52],
   frac: [0.55, 0.8],
-  shift: [0.29, 0.02],
+  shift: [0.29, 0.033],
 };
 export const KAL_COMPACT: CameraPose = {
   target: [-0.1, 0.6, -0.05],

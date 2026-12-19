@@ -63,9 +63,9 @@ export const GUELPH_WIDE: CameraPose = {
   az: 12,
   el: 19,
   fov: 28,
-  fit: [1.62, 1.24],
+  fit: [1.69, 1.29],
   frac: [0.55, 0.8],
-  shift: [0.29, 0.03],
+  shift: [0.29, 0.046],
 };
 export const GUELPH_COMPACT: CameraPose = {
   target: [-0.08, 0.54, -0.07],

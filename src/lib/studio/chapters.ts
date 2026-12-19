@@ -81,7 +81,7 @@ const pose = (o: Partial<CameraPose> & Pick<CameraPose, 'target'>): CameraPose =
   ...o,
 });
 
-const HOME_WIDE = pose({ target: [0, 0.56, -0.1], az: 10, el: 14, fit: [1.62, 1.22], frac: [0.55, 0.8], shift: [0.29, 0.03] });
+const HOME_WIDE = pose({ target: [0, 0.56, -0.1], az: 10, el: 14, fit: [1.65, 1.24], frac: [0.55, 0.8], shift: [0.29, 0.043] });
 const HOME_COMPACT = pose({ target: [0, 0.5, -0.08], az: 6, el: 15, fit: [1.55, 1.1], frac: [0.98, 0.5], shift: [0, 0.18] });
 
 const label = (title: string, side: string): LabelSpec => ({ title, side, color: '#ff681c', ink: '#0b0b0b' });

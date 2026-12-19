@@ -126,10 +126,10 @@ export const GREEN_WIDE: CameraPose = {
   az: 6,
   el: 32,
   fov: 28,
-  fit: [1.46, 1.26],
+  fit: [1.74, 1.5],
   frac: [0.55, 0.82],
   // right far enough that the note under the words clears the city at laptop widths
-  shift: [0.34, 0.02],
+  shift: [0.34, 0.073],
   panelEdge: -0.196,
 };
 export const GREEN_COMPACT: CameraPose = {

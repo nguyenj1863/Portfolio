@@ -55,7 +55,7 @@ export const STUDY_WIDE: CameraPose = {
   fov: 28,
   fit: [1.64, 1.26],
   frac: [0.55, 0.8],
-  shift: [0.29, 0.03],
+  shift: [0.29, 0.059],
 };
 export const STUDY_COMPACT: CameraPose = {
   target: [-0.12, 0.55, -0.06],

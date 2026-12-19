@@ -78,9 +78,9 @@ export const AASHA_WIDE: CameraPose = {
   az: 8,
   el: 18,
   fov: 28,
-  fit: [1.62, 1.24],
+  fit: [1.65, 1.27],
   frac: [0.55, 0.8],
-  shift: [0.29, 0.03],
+  shift: [0.29, 0.079],
 };
 export const AASHA_COMPACT: CameraPose = {
   target: [0.07, 0.58, -0.08],

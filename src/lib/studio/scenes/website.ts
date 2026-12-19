@@ -105,9 +105,9 @@ export const WEB_WIDE: CameraPose = {
   az: -11,
   el: 15,
   fov: 28,
-  fit: [1.34, 1.12],
+  fit: [1.72, 1.44],
   frac: [0.55, 0.82],
-  shift: [0.29, 0.02],
+  shift: [0.29, 0.08],
 };
 export const WEB_COMPACT: CameraPose = {
   target: [0.1, 0.56, -0.2],

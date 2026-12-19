@@ -132,10 +132,10 @@ export const ABOUT_WIDE: CameraPose = {
   az: 9,
   el: 20,
   fov: 28,
-  fit: [1.45, 1.1],
+  fit: [1.73, 1.31],
   frac: [0.55, 0.82],
   // the words are long here: the deck keeps right of their column
-  shift: [0.55, 0.02],
+  shift: [0.55, 0.113],
   panelEdge: -0.136,
 };
 
