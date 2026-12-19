@@ -806,12 +806,16 @@ html[data-theme='dark'] .tech-badge img[data-on='light'] {
     gap: 14px;
   }
   .stage-main {
-    left: var(--pad);
-    right: var(--pad);
+    left: 0;
+    right: 0;
     width: auto;
     top: 50dvh;
+    /* the text keeps a quiet ground under it: the scene above stays clear */
+    background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--bg) 88%, transparent) 36px);
   }
   .panel {
+    left: var(--pad);
+    right: var(--pad);
     justify-content: flex-start;
   }
   .panel-scroll {

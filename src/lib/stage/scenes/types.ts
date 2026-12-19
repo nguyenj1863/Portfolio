@@ -12,6 +12,10 @@ export interface SceneContext {
   /** point spacing for this device (world units) */
   spacing: number;
   reduced: boolean;
+  /** the stage's camera (objects that turn to face the viewer read it) */
+  camera: THREE.Camera;
+  /** whether the screen is portrait (compositions may rearrange) */
+  compact: () => boolean;
 }
 
 /**
@@ -40,6 +44,8 @@ export interface StageScene {
   /** the visitor clicked or tapped one of these */
   readonly pickables?: THREE.Object3D[];
   pick?(object: THREE.Object3D): void;
+  /** the pointer is over one of the pickables (or over none: null) */
+  hover?(object: THREE.Object3D | null): void;
   /** the intro: points of these parts burst out of a single place */
   setBurst?(from: THREE.Vector3 | null): void;
   dispose(): void;

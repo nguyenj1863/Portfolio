@@ -109,7 +109,8 @@ const E1 = new THREE.Euler();
 const euler = (x: number, y: number, z: number) => new THREE.Quaternion().setFromEuler(E1.set(x, y, z, 'YXZ'));
 
 const POSE_WIDE: CameraPose = { target: [0.04, 0.9, 0], az: 0, el: 7, fov: 26, fit: [3.3, 2.45], frac: [0.64, 0.88], shift: [0.2, 0.03] };
-const POSE_COMPACT: CameraPose = { target: [0.02, 0.8, 0], az: 0, el: 9, fov: 32, fit: [3.0, 2.35], frac: [0.96, 0.5], shift: [0, 0.22] };
+// portrait: the drink and the lettering above the text, which starts half way down
+const POSE_COMPACT: CameraPose = { target: [0.02, 0.78, 0], az: 0, el: 9, fov: 32, fit: [3.1, 2.55], frac: [0.98, 0.42], shift: [0, 0.38] };
 
 export async function createMatcha(ctx: SceneContext): Promise<StageScene> {
   return MatchaScene.create(ctx.spacing, ctx.reduced);

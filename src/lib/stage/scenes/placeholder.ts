@@ -8,7 +8,7 @@ import type { EnterMode, SceneContext, StageScene } from './types';
  * plinth, so navigation can be exercised end to end.
  */
 const POSE: CameraPose = { target: [0.04, 0.86, 0], az: 0, el: 7, fov: 26, fit: [3.2, 2.3], frac: [0.64, 0.88], shift: [0.2, 0.03] };
-const POSE_C: CameraPose = { target: [0.02, 0.8, 0], az: 0, el: 9, fov: 32, fit: [3.0, 2.35], frac: [0.96, 0.5], shift: [0, 0.22] };
+const POSE_C: CameraPose = { target: [0.02, 0.78, 0], az: 0, el: 9, fov: 32, fit: [3.1, 2.55], frac: [0.98, 0.42], shift: [0, 0.38] };
 
 export async function createPlaceholder(ctx: SceneContext, seed: number): Promise<StageScene> {
   const group = new THREE.Group();

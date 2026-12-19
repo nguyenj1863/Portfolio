@@ -9,7 +9,7 @@ const ph = (seed: number) => (ctx: SceneContext) => import('./placeholder').then
 
 export const SCENE_LOADERS: Record<SceneKey, (ctx: SceneContext) => Promise<StageScene>> = {
   matcha: (ctx) => import('./matcha').then((m) => m.createMatcha(ctx)),
-  karbon: ph(1),
+  karbon: (ctx) => import('./karbon').then((m) => m.createKarbon(ctx)),
   kal: ph(2),
   guelph: ph(3),
   codeninjas: ph(4),

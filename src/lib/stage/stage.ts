@@ -239,7 +239,7 @@ export class Stage {
     const s = this.slots.get(key);
     if (!s || s.scene || s.failed) return this.pump();
     this.loading = true;
-    SCENE_LOADERS[key]({ spacing: this.spacing, reduced: this.reduced })
+    SCENE_LOADERS[key]({ spacing: this.spacing, reduced: this.reduced, camera: this.engine.cam.camera, compact: () => this.compact })
       .then(async (scene) => {
         if (!this.alive || this.slots.get(key) !== s) {
           scene.dispose();
@@ -612,6 +612,8 @@ export class Stage {
     if (o !== this.hover) {
       this.hover = o;
       this.canvas.style.cursor = o ? 'pointer' : '';
+      const s = this.current ? this.slots.get(this.current) : null;
+      s?.scene?.hover?.(o && s.scene.pickables?.includes(o) ? o : null);
     }
   }
 

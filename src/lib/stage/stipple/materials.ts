@@ -80,7 +80,12 @@ uniform float uScatter;
 uniform float uFade;
 #ifdef USE_MAP
 uniform sampler2D uMap;
+/** blur (mip level), wobble and how strongly the map's blue channel turns dots emerald */
+uniform float uMapLod;
+uniform float uMapWarp;
+uniform float uMapAccent;
 varying vec2 vUvMap;
+varying float vMapAcc;
 #endif
 varying float vSize;
 varying float vAlpha;
@@ -134,8 +139,12 @@ void main() {
     alb *= aTone;
     #endif
     #ifdef USE_MAP
-    vUvMap = uv;
-    alb *= texture2D(uMap, uv).r;
+    vec2 muv = uv;
+    if (uMapWarp > 0.0) muv += uMapWarp * vec2(sin(uv.y * 21.0 + uTime * 2.6) * 0.014, sin(uv.x * 13.0 - uTime * 1.9) * 0.02);
+    vec4 tx = textureLod(uMap, muv, uMapLod);
+    vUvMap = muv;
+    alb *= tx.r;
+    vMapAcc = tx.b * uMapAccent;
     #endif
     float tone = clamp(alb * light, 0.0, 1.0);
     // on a dark page shadows fall away faster (light dots read larger and brighter than dark ones)
@@ -176,6 +185,9 @@ uniform vec3 uAccentL;
 uniform float uAccent;
 uniform vec3 uColor;
 uniform float uUseColor;
+#ifdef USE_MAP
+varying float vMapAcc;
+#endif
 varying float vSize;
 varying float vAlpha;
 varying float vInk;
@@ -187,7 +199,11 @@ void main() {
   vec3 ink = mix(uInkD, uInkL, vTheme);
   vec3 paper = mix(uPaperD, uPaperL, vTheme);
   vec3 acc = mix(uAccentD, uAccentL, vTheme);
-  vec3 col = mix(ink, acc, uAccent);
+  float accent = uAccent;
+  #ifdef USE_MAP
+  accent = max(accent, vMapAcc);
+  #endif
+  vec3 col = mix(ink, acc, accent);
   col = mix(col, uColor, uUseColor);
   // dimmer dots where there is little ink: tone inside the dot pattern
   col = mix(paper, col, 0.55 + 0.45 * vInk);
@@ -237,6 +253,9 @@ export function createStippleMaterial(o: StippleOpts): StippleMaterial {
   const defines: Record<string, string> = {};
   if (o.map) {
     uniforms.uMap = { value: o.map };
+    uniforms.uMapLod = { value: 0 };
+    uniforms.uMapWarp = { value: 0 };
+    uniforms.uMapAccent = { value: 0 };
     defines.USE_MAP = '';
   }
   if (o.tone) defines.USE_TONE = '';
