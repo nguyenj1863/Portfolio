@@ -1,0 +1,24 @@
+import type { SceneKey } from '@/content/stops';
+import type { SceneContext, StageScene } from './types';
+
+/**
+ * Every scene, loaded on demand: each is its own chunk, so the homepage does
+ * not wait for the models of the stops after it.
+ */
+const ph = (seed: number) => (ctx: SceneContext) => import('./placeholder').then((m) => m.createPlaceholder(ctx, seed));
+
+export const SCENE_LOADERS: Record<SceneKey, (ctx: SceneContext) => Promise<StageScene>> = {
+  matcha: (ctx) => import('./matcha').then((m) => m.createMatcha(ctx)),
+  karbon: ph(1),
+  kal: ph(2),
+  guelph: ph(3),
+  codeninjas: ph(4),
+  roblox: ph(5),
+  studypet: ph(6),
+  aasha: ph(7),
+  chromaticity: ph(8),
+  greenshift: ph(9),
+  website: ph(10),
+  beyond: ph(11),
+  contact: ph(12),
+};

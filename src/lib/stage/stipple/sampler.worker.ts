@@ -8,6 +8,7 @@ self.onmessage = (e: MessageEvent<{ id: number; inp: SampleIn }>) => {
     const out = samplePoints(inp);
     const transfer: Transferable[] = [out.position.buffer, out.normal.buffer, out.ao.buffer, out.rank.buffer];
     if (out.uv) transfer.push(out.uv.buffer);
+    if (out.tone) transfer.push(out.tone.buffer);
     (self as unknown as Worker).postMessage({ id, out }, transfer);
   } catch (err) {
     (self as unknown as Worker).postMessage({ id, error: String(err) });

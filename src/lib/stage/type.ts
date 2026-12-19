@@ -10,7 +10,13 @@ import { ENV } from './palette';
  * hop when poked and settle with weight.
  */
 
-export const PLINTH = { radius: 1.42, height: 0.22, top: 0 };
+export const PLINTH = { radius: 1.42, height: 0.17, top: 0 };
+
+/**
+ * Halftone shadows on the plinth's top, cast by whatever floats above it:
+ * x, z (plinth frame), radius, strength. The scene on stage writes them.
+ */
+export const PLINTH_SHADOWS = { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] };
 
 export interface GlyphSet {
   geo: Map<string, THREE.BufferGeometry>;
@@ -97,13 +103,19 @@ export class Word {
   }
 
   /** letters rise out of the plinth one after another (enter) or tip back and sink (leave) */
-  setTarget(on: boolean, stagger = 0.045, from: 'left' | 'centre' = 'left') {
+  setTarget(on: boolean, stagger = 0.045, from: 'left' | 'centre' = 'left', delay = 0) {
     const n = this.letters.length;
     this.letters.forEach((l, i) => {
       l.target = on ? 1 : 0;
       const k = from === 'centre' ? Math.abs(i - (n - 1) / 2) : i;
-      l.delay = k * stagger;
+      l.delay = delay + k * stagger;
     });
+    if (on) this.group.visible = true;
+  }
+
+  /** nothing of the word is above the plinth */
+  get gone() {
+    return this.letters.every((l) => l.target === 0 && l.delay <= 0 && l.rise < 0.02 && Math.abs(l.riseV) < 0.05);
   }
 
   snap(on: boolean) {
@@ -209,6 +221,7 @@ uniform vec3 uInkL;
 uniform vec3 uKeyV;
 uniform float uRadius;
 uniform float uPx;
+uniform vec4 uShadow[4];
 varying vec3 vNo;
 varying vec3 vPo;
 varying vec3 vNv;
@@ -239,6 +252,23 @@ void main() {
       ring = max(ring, 1.0 - smoothstep(0.4 * uPx, 0.4 * uPx + 1.0, d));
     }
     col = mix(col, ink, max(tk * 0.22, ring * 0.12));
+    // halftone shadows: dots on a fine grid, larger where the shadow is deeper
+    float sh = 0.0;
+    for (int i = 0; i < 4; i++) {
+      vec4 s = uShadow[i];
+      if (s.w <= 0.0) continue;
+      vec2 d = (vPo.xz - s.xy) / vec2(s.z, s.z * 0.75);
+      sh = max(sh, s.w * (1.0 - smoothstep(0.15, 1.0, length(d))));
+    }
+    if (sh > 0.002) {
+      const float c = 0.70710678;
+      vec2 g = vec2(c * vPo.x - c * vPo.z, c * vPo.x + c * vPo.z) / 0.026;
+      float dist = length(fract(g) - 0.5);
+      float rr = sqrt(sh) * 0.5;
+      float aa = fwidth(dist);
+      float dotK = 1.0 - smoothstep(rr - aa, rr + aa, dist);
+      col = mix(col, mix(vec3(0.0), ink, th), dotK * mix(0.7, 0.42, th));
+    }
   }
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
@@ -261,7 +291,7 @@ export function createPlinth() {
   const cu = colorUniforms('plinth', 'plinthEdge', 'ink');
   const mat = new THREE.ShaderMaterial({
     name: 'stage:plinth',
-    uniforms: { ...envUniforms(), ...cu.uniforms, uKeyV: SHARED.uKeyV, uRadius: { value: R }, uPx: SHARED.uPx },
+    uniforms: { ...envUniforms(), ...cu.uniforms, uKeyV: SHARED.uKeyV, uRadius: { value: R }, uPx: SHARED.uPx, uShadow: PLINTH_SHADOWS },
     vertexShader: PLINTH_VERT,
     fragmentShader: PLINTH_FRAG,
   });

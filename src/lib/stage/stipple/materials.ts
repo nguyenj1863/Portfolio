@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SHARED, ENV_GLSL, COLORS, envUniforms, colorUniforms } from '../shared';
+import { SHARED, ENV_GLSL, BURST_GLSL, COLORS, envUniforms, colorUniforms } from '../shared';
 
 /**
  * The stipple look. A dotted object is drawn in up to three layers:
@@ -31,6 +31,8 @@ export interface StippleOpts {
   color?: THREE.ColorRepresentation;
   /** transparent glass: dots gather at grazing angles and in highlights */
   glass?: boolean;
+  /** glass only: the share of dots facing the eye (0.01 = clear glass, 0.1 = frosted ice) */
+  haze?: number;
   /** albedo texture (sampled at the point's uv) */
   map?: THREE.Texture | null;
   /** how strongly baked AO darkens, 0..1 */
@@ -41,12 +43,18 @@ export interface StippleOpts {
   density?: number;
   /** light contrast: 1 = normal; higher = harder terminator */
   contrast?: number;
+  /** the points carry a per-point tone (aTone) that multiplies the albedo */
+  tone?: boolean;
 }
 
 const POINT_VERT = /* glsl */ `
 ${ENV_GLSL}
+${BURST_GLSL}
 attribute float aRank;
 attribute float aAo;
+#ifdef USE_TONE
+attribute float aTone;
+#endif
 uniform float uPx;
 uniform vec2 uRes;
 uniform float uProj;
@@ -66,6 +74,7 @@ uniform float uSizeK;
 uniform float uDensK;
 uniform float uContrast;
 uniform float uGlass;
+uniform float uHaze;
 uniform float uAppear;
 uniform float uScatter;
 uniform float uFade;
@@ -87,8 +96,10 @@ void main() {
   float e = 1.0 - pow(1.0 - local, 3.0);
   vec3 dir = normalize(vec3(hash11(h + 1.3) - 0.5, hash11(h + 2.9) - 0.5, hash11(h + 4.1) - 0.5) + 1e-4);
   vec3 p = position + dir * uScatter * (1.0 - e) * (0.4 + h);
+  vec4 wp = modelMatrix * vec4(p, 1.0);
+  if (uBurst > 0.0) wp.xyz = mix(wp.xyz, burstPath((modelMatrix * vec4(position, 1.0)).xyz, dir, h, e), uBurst);
 
-  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  vec4 mv = viewMatrix * wp;
   vec3 n = normalize(normalMatrix * normal);
   vec3 v = normalize(-mv.xyz);
   float ndv = dot(n, v);
@@ -109,7 +120,7 @@ void main() {
     float fres = pow(1.0 - clamp(abs(ndv), 0.0, 1.0), mix(2.2, 3.0, th));
     vec3 r = reflect(-v, n);
     float spec = pow(max(dot(r, uKeyV), 0.0), 28.0) * (1.0 - th);
-    ink = clamp(mix(0.05, 0.015, th) + fres * mix(0.95, 0.8, th) + spec * 1.2, 0.0, 1.0);
+    ink = clamp(uHaze + fres * mix(0.95, 0.8, th) + spec * 1.2, 0.0, 1.0);
   } else {
     float k = dot(n, uKeyV);
     float key = clamp(k * uContrast * 0.5 + 0.5, 0.0, 1.0);
@@ -119,6 +130,9 @@ void main() {
     float light = 0.05 + 0.88 * key + mix(0.09, 0.16, th) * fill + 0.22 * rimL * (1.0 - th);
     light *= mix(1.0, aAo, uAoK);
     float alb = uAlbedo;
+    #ifdef USE_TONE
+    alb *= aTone;
+    #endif
     #ifdef USE_MAP
     vUvMap = uv;
     alb *= texture2D(uMap, uv).r;
@@ -201,6 +215,8 @@ export function createStippleMaterial(o: StippleOpts): StippleMaterial {
     uKeyV: SHARED.uKeyV,
     uFillV: SHARED.uFillV,
     uRimV: SHARED.uRimV,
+    uBurst: SHARED.uBurst,
+    uBurstFrom: SHARED.uBurstFrom,
     uSpacing: { value: o.spacing },
     uAlbedo: { value: o.albedo ?? 0.82 },
     uRimK: { value: o.rim ?? 0.35 },
@@ -210,6 +226,7 @@ export function createStippleMaterial(o: StippleOpts): StippleMaterial {
     uDensK: { value: o.density ?? 1 },
     uContrast: { value: o.contrast ?? 1.6 },
     uGlass: { value: o.glass ? 1 : 0 },
+    uHaze: { value: o.haze ?? 0.015 },
     uAppear: { value: 1 },
     uScatter: { value: 0 },
     uFade: { value: 1 },
@@ -222,6 +239,7 @@ export function createStippleMaterial(o: StippleOpts): StippleMaterial {
     uniforms.uMap = { value: o.map };
     defines.USE_MAP = '';
   }
+  if (o.tone) defines.USE_TONE = '';
   const m = new THREE.ShaderMaterial({
     name: 'stage:stipple',
     uniforms,

@@ -54,7 +54,21 @@ export const SHARED = {
   uGap: { value: 1.6 },
   /** reduced motion: idle wobble and drift scaled down */
   uMotion: { value: 1 },
+  /** the intro: dots assemble out of this one point (world) instead of from a scatter */
+  uBurst: { value: 0 },
+  uBurstFrom: { value: new THREE.Vector3() },
 };
+
+/** GLSL for the intro's burst: a point leaves `from` in a fountain and lands on `target` as e goes 0 -> 1 */
+export const BURST_GLSL = /* glsl */ `
+uniform float uBurst;
+uniform vec3 uBurstFrom;
+vec3 burstPath(vec3 target, vec3 dir, float h, float e) {
+  vec3 from = uBurstFrom + dir * 0.015;
+  vec3 mid = mix(from, target, 0.42) + vec3(0.0, 0.3 + 0.6 * h, 0.0) + dir * (0.12 + 0.34 * h);
+  return mix(mix(from, mid, e), mix(mid, target, e), e);
+}
+`;
 
 /** world-space light directions (towards the light) */
 export const LIGHTS = {

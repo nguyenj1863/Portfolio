@@ -59,10 +59,19 @@ export async function dotMesh(mesh: THREE.Mesh, spec: DotSpec, spacingScale = 1)
     for (let i = 0; i < a.count; i++) for (let c = 0; c < comps; c++) out[i * comps + c] = a.getComponent(i, c);
     return out;
   };
+  // the AO colour carries occlusion in red and, where Blender painted one, a surface tone in green
   let ao: Float32Array | null = null;
+  let tone: Float32Array | null = null;
   if (col) {
     ao = new Float32Array(col.count);
-    for (let i = 0; i < col.count; i++) ao[i] = col.getX(i);
+    tone = new Float32Array(col.count);
+    let painted = false;
+    for (let i = 0; i < col.count; i++) {
+      ao[i] = col.getX(i);
+      tone[i] = col.getY(i);
+      if (Math.abs(tone[i] - ao[i]) > 0.02) painted = true;
+    }
+    if (!painted) tone = null;
   }
   const index = geo.index ? Uint32Array.from(geo.index.array as ArrayLike<number>) : null;
   const spacing = spec.spacing * spacingScale;
@@ -71,6 +80,7 @@ export async function dotMesh(mesh: THREE.Mesh, spec: DotSpec, spacingScale = 1)
     normal: toF32(nrm, 3),
     index,
     ao,
+    tone,
     uv: spec.map && uvA ? toF32(uvA, 2) : null,
     spacing,
     seed: hashString(spec.seed ?? mesh.name ?? 'part'),
@@ -83,11 +93,12 @@ export async function dotMesh(mesh: THREE.Mesh, spec: DotSpec, spacingScale = 1)
   pg.setAttribute('aAo', new THREE.BufferAttribute(out.ao, 1));
   pg.setAttribute('aRank', new THREE.BufferAttribute(out.rank, 1));
   if (out.uv) pg.setAttribute('uv', new THREE.BufferAttribute(out.uv, 2));
+  if (out.tone) pg.setAttribute('aTone', new THREE.BufferAttribute(out.tone, 1));
   if (!geo.boundingSphere) geo.computeBoundingSphere();
   pg.boundingSphere = geo.boundingSphere!.clone();
   pg.boundingSphere.radius *= 1.05;
 
-  const material = createStippleMaterial({ ...spec, spacing });
+  const material = createStippleMaterial({ ...spec, spacing, tone: !!out.tone });
   const points = new THREE.Points(pg, material);
   points.name = `${mesh.name}:dots`;
   points.renderOrder = 2;

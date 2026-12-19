@@ -21,6 +21,8 @@ export interface SampleIn {
   index: Uint32Array | null;
   /** per-vertex ambient occlusion, 1 = open */
   ao: Float32Array | null;
+  /** per-vertex surface tone (albedo multiplier), painted in Blender */
+  tone?: Float32Array | null;
   uv: Float32Array | null;
   /** mean distance between neighbouring points, in the mesh's own units */
   spacing: number;
@@ -33,6 +35,7 @@ export interface SampleOut {
   position: Float32Array;
   normal: Float32Array;
   ao: Float32Array;
+  tone: Float32Array | null;
   rank: Float32Array;
   uv: Float32Array | null;
   ms: number;
@@ -76,10 +79,12 @@ export function samplePoints(inp: SampleIn): SampleOut {
   const pos = new Float32Array(n * 3);
   const nrm = new Float32Array(n * 3);
   const ao = new Float32Array(n);
+  const tone = inp.tone ? new Float32Array(n) : null;
   const uv = inp.uv ? new Float32Array(n * 2) : null;
   const rnd = mulberry32(inp.seed);
   const N = inp.normal;
   const AO = inp.ao;
+  const TN = inp.tone;
   const UV = inp.uv;
   const step = area / Math.max(1, n);
   let u = rnd() * step;
@@ -108,6 +113,7 @@ export function samplePoints(inp: SampleIn): SampleOut {
       nrm[k * 3] = x / l; nrm[k * 3 + 1] = y / l; nrm[k * 3 + 2] = z / l;
     }
     ao[k] = AO ? AO[a] * wa + AO[b] * wb + AO[c] * wc : 1;
+    if (tone && TN) tone[k] = TN[a] * wa + TN[b] * wb + TN[c] * wc;
     if (uv && UV) {
       uv[k * 2] = UV[a * 2] * wa + UV[b * 2] * wb + UV[c * 2] * wc;
       uv[k * 2 + 1] = UV[a * 2 + 1] * wa + UV[b * 2 + 1] * wb + UV[c * 2 + 1] * wc;
@@ -118,6 +124,7 @@ export function samplePoints(inp: SampleIn): SampleOut {
   const oPos = new Float32Array(n * 3);
   const oNrm = new Float32Array(n * 3);
   const oAo = new Float32Array(n);
+  const oTone = tone ? new Float32Array(n) : null;
   const oRank = new Float32Array(n);
   const oUv = uv ? new Float32Array(n * 2) : null;
   for (let r = 0; r < n; r++) {
@@ -125,11 +132,12 @@ export function samplePoints(inp: SampleIn): SampleOut {
     oPos[r * 3] = pos[i * 3]; oPos[r * 3 + 1] = pos[i * 3 + 1]; oPos[r * 3 + 2] = pos[i * 3 + 2];
     oNrm[r * 3] = nrm[i * 3]; oNrm[r * 3 + 1] = nrm[i * 3 + 1]; oNrm[r * 3 + 2] = nrm[i * 3 + 2];
     oAo[r] = ao[i];
+    if (oTone && tone) oTone[r] = tone[i];
     oRank[r] = (r + 0.5) / n;
     if (oUv && uv) { oUv[r * 2] = uv[i * 2]; oUv[r * 2 + 1] = uv[i * 2 + 1]; }
   }
   const ms = typeof performance !== 'undefined' ? performance.now() - t0 : 0;
-  return { count: n, position: oPos, normal: oNrm, ao: oAo, rank: oRank, uv: oUv, ms };
+  return { count: n, position: oPos, normal: oNrm, ao: oAo, tone: oTone, rank: oRank, uv: oUv, ms };
 }
 
 /** progressive blue-noise order of the points (see the file comment) */
