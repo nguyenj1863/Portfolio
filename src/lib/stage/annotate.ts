@@ -27,13 +27,16 @@ const FRAG = /* glsl */ `
 ${ENV_GLSL}
 uniform vec3 uAccentD;
 uniform vec3 uAccentL;
+uniform vec3 uInkD;
+uniform vec3 uInkL;
+uniform float uInk;
 uniform float uFade;
 varying float vOn;
 void main() {
   float d = length(gl_PointCoord - 0.5);
   if (d > 0.5) discard;
   float th = envAt(gl_FragCoord.xy);
-  vec3 c = mix(uAccentD, uAccentL, th);
+  vec3 c = mix(mix(uAccentD, uAccentL, th), mix(uInkD, uInkL, th), uInk);
   gl_FragColor = vec4(c, uFade * (1.0 - smoothstep(0.32, 0.5, d)));
   #include <colorspace_fragment>
 }
@@ -49,7 +52,8 @@ export class DotTrail {
   private readonly t: Float32Array;
   private readonly geo: THREE.BufferGeometry;
 
-  constructor(readonly capacity = 220, size = 2.4) {
+  /** `tone`: emerald (annotation, the default) or the ink of the page (a chart's line) */
+  constructor(readonly capacity = 220, size = 2.4, tone: 'accent' | 'ink' = 'accent') {
     this.pos = new Float32Array(capacity * 3);
     this.t = new Float32Array(capacity).fill(2);
     this.geo = new THREE.BufferGeometry();
@@ -59,7 +63,8 @@ export class DotTrail {
       name: 'stage:trail',
       uniforms: {
         ...envUniforms(),
-        ...colorUniforms('accent').uniforms,
+        ...colorUniforms('accent', 'ink').uniforms,
+        uInk: { value: tone === 'ink' ? 1 : 0 },
         uDraw: { value: 0 },
         uFade: { value: 1 },
         uSize: { value: size },
