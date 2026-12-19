@@ -12,9 +12,9 @@ import * as THREE from 'three';
  * Each material family has its own response so they read as different stuff:
  * skin and fabric are matte, hair has an anisotropic sheen ring, vinyl has
  * groove highlights that wheel around the spindle, chrome reflects a stepped
- * studio environment, cushions have a soft sheen. With `effects` off (low
- * tier, reduced motion) the halftone and grain disappear and the plain lit,
- * shadowed, outlined look remains.
+ * studio environment, cushions have a soft sheen. With `effects` off
+ * (Engine.setEffects, for captures) the halftone and grain disappear and the
+ * plain lit, shadowed, outlined look remains.
  */
 
 export const PALETTE = {

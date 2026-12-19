@@ -1,124 +1,101 @@
 # john-website
 
-John Nguyen's portfolio. It reads as a simple, illustrated page first. Then it turns out to be 3D: the character is a toon-shaded model, and the record on his player lifts off as a point cloud that reshapes into whatever you are reading about.
+John Nguyen's portfolio, built as a small 3D record-player studio. A character stands behind an oversized turntable. Every section of the site is a track on the record, and every job and project gets its own short animated scene on the deck.
 
-Everything a visitor needs is plain HTML. The WebGL layer only decorates it, and the site works without it.
+All the content is plain, semantic HTML in reading order. The WebGL studio behind it only illustrates, and the page is complete without it. Without WebGL, with save-data on, or with `?nogl`, each chapter shows a still of its scene instead. Visitors who want only the facts can open `/overview`, one quiet page with everything on it.
 
-## Getting started
+## Quick start
 
 ```bash
 npm install
-npm run dev        # http://localhost:3000
-npm run build      # production build (type-checks and lints)
-npm start          # serve the production build
+npm run dev          # http://localhost:3000
+npm run typecheck    # tsc --noEmit
+npm run build        # production build
+npm start            # serve the production build
 ```
 
-Environment variables (server-side only; never exposed to the browser):
+The server-side environment variables live in `.env.local` (ignored by git) and in the Vercel project settings. They are never sent to the browser.
 
 | Variable | Used by | Without it |
 | --- | --- | --- |
-| `LASTFM_API_KEY` | `/api/lastfm` (recent track, top artists) | The music widgets show a friendly "can't reach Last.fm" note. |
-| `EMAIL_USER`, `EMAIL_PASS` | `/api/send_recs` (recommendation form, via Gmail) | The form answers "switched off right now". |
+| `LASTFM_API_KEY` | `/api/lastfm`: the "now spinning" track and the week's top artists | The music section says it can't reach Last.fm. The favourite albums still show. |
+| `EMAIL_USER`, `EMAIL_PASS` | `/api/send_recs`: the album recommendation form, sent through Gmail | The form answers that recommendations are switched off. |
 
-Put them in `.env.local` (ignored by git) and in the Vercel project settings.
-
-### Handy URL flags
+### URL flags
 
 | Flag | Effect |
 | --- | --- |
-| `?nogl` | Skip WebGL entirely (the illustrated fallback). |
-| `?quality=low\|medium\|high` | Force a point-cloud quality tier. |
-| `?model=/path.glb` | Load a different character model (same-site paths only). |
-| `?tools` | Open the dev tools panel on load (development only). |
+| `?nointro` | Skip the opening sequence. |
+| `?intro` | Play the opening sequence even where it normally wouldn't: a deep link, a second visit in the same session, or reduced motion. |
+| `?nogl` | Don't start the studio. You get the HTML page with a still of each scene. |
+| `?quality=low\|medium\|high` | Force a rendering tier. Normally the tier is picked from the device. |
 
-### Dev tools (development only)
+In development, `window.__studio` exposes the running studio (engine, current chapter, stats) for debugging and for the stills script. It doesn't exist in production builds.
 
-Press <kbd>`</kbd> (backquote), or open the site with `?tools`, to get the stage panel:
+## How it is built
 
-- a performance readout (fps, frame time, tier, pixel ratio, draw calls);
-- a point-cloud preview that pins the cloud to a box, where you can pick any target, tune its view angles and copy the result into `manifest.json`;
-- sliders for character framing and idle timing, springs and morph parameters, each with a **copy** button.
+This is the short version. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the details.
 
-None of this ships in production: `DevTools` imports it only when `NODE_ENV !== 'production'`.
+- **One canvas for the whole visit.** A single fixed WebGL 2 canvas sits behind the page. The renderer, the room, the character and the turntable persist for the whole visit, and chapters only change what stands on the deck.
+- **Native scroll drives the story.** The director watches which `[data-chapter]` block crosses the middle of the viewport and tells the studio. Nothing hijacks or traps scrolling. The bottom bar's tracks are ordinary links to anchors, so every section has a direct URL.
+- **Chapters are data plus a scene.** `src/lib/studio/chapters.ts` says how each chapter is framed, whether it is light or dark, and what the deck and record label say. `src/lib/studio/scenes/` holds each chapter's set and behaviour. Sets are built in code from a small kit of parts.
+- **Every chapter change is short and interruptible.** By default a halftone wipe spreads out from the record. A page from the tracklist flies past the lens when you cross between the experience and project sides, and a record sleeve slides across between projects. Scrolling on mid-transition retargets it instead of queueing another.
+- **The character** is a skinned glTF model. Layers drive him: stance, procedural life, authored clips, attention and face. The rig has two-bone IK and spring bones, and expressions are morph targets on separate face meshes.
+- **The look** comes from a custom toon shader. It uses real key-light shadows and baked ambient occlusion, stepped into three tones with a halftone terminator, plus inked outline hulls. Selective colour keeps the scenes almost entirely monochrome: orange marks only what is being acted on.
+- **No stalls.** Every shader is compiled off the main thread before its first draw, and the next chapters' sets are built while the visitor reads. Neither the models arriving nor a first chapter change freezes the page.
+- **It scales down.** Three tiers set the resolution cap, the shadow size and antialiasing, and the low tier also loads a lighter character. Resolution then adapts to the measured frame time.
 
-## How it fits together
+[docs/PERFORMANCE.md](docs/PERFORMANCE.md) has the measurements. [docs/ART_DIRECTION.md](docs/ART_DIRECTION.md) covers the research, the visual rules and every scene's concept.
+
+## Repository layout
 
 ```
-src/
-  app/                  routes (App Router) and API routes
-  components/shell/     the frame: nameplate, links, speech bubble, character slot, glide
-  components/stage/     StageProvider (one persistent canvas) and CloudSlot
-  content/              all copy and data: projects, experience, skills, tech icons, site text
-  lib/motion/           shared frame loop (ticker), closed-form springs, reduced-motion hooks
-  lib/stage/            three.js engine: stage, character, point cloud, shapes, toon shader
-assets-src/blender/     Blender scripts (+ .blend files) that build the character and the point targets
-public/models/          john.glb, the character
-public/points/          point-cloud targets (*.bin), manifest.json, posters/ (stills of each target)
+src/app/                    routes: / (the studio), /overview, /work/[slug] (case studies) and the API routes
+src/components/home/        the homepage's HTML: intro panel, experience and project entries, album shelf
+src/components/studio/      StudioProvider (canvas, loading, intro), Director (scroll), Chrome (header, nav), Still
+src/content/                all copy and data: site text, experience, projects, skills, technology icons, themes
+src/lib/studio/             the studio: engine, camera, room, materials, actor and rig, deck, lettering, cable,
+                            transitions, intro
+src/lib/studio/scenes/      one file per chapter, plus the set base they share
+src/lib/motion/             the shared animation-frame ticker, closed-form springs, the reduced-motion hook
+assets-src/blender/studio/  Blender scripts (and .blend files) that build the character, the deck and the lettering
+scripts/                    optimize-models.mjs (npm run models), render-stills.mjs (npm run stills)
+public/models/studio/       the shipped models
+public/images/stills/       the stills shown without WebGL
+docs/                       architecture, art direction, performance
 ```
 
-- **One canvas for the whole visit.** `StageProvider` creates a single fixed canvas (no pointer events) behind the page text. Pages never own WebGL. They mark places where 3D should appear, and the stage tracks those DOM boxes every frame.
-- **The character** renders inside the `<button>` in the column (`CharacterSlot`). Until the model is ready, and whenever WebGL is unavailable, the original illustration shows in the same box.
-- **The point cloud** lives on the record by default. Each `<CloudSlot shape="…">` on a page is a place it can go. The slot nearest the reading line (42% down the viewport) wins, and the cloud travels there and morphs on the GPU. Slots the cloud isn't in show a poster (a still of the same object).
-- **Motion** runs on one `requestAnimationFrame` loop (`lib/motion/ticker.ts`) using damped springs solved in closed form. Every animation can be retargeted on any frame: click Home halfway through the glide and it simply turns around. Nothing queues, and navigation is never blocked.
-- **Page exits.** When you go home, the interior page keeps rendering while it glides out (`FrozenRouter` holds the previous route tree). This relies on a Next.js internal, which is pinned with the Next version. If an upgrade removes it, the only loss is that the old page disappears instantly instead of gliding.
+The top-level files in `assets-src/blender/` and `npm run posters` (`scripts/make-posters.mjs`) belong to the previous version of the site and are no longer used.
 
-## Adding a project
+## Changing content
 
-1. Add an entry to `PROJECTS` in `src/content/projects.ts`: name, tagline, context, achievement, summary, role, `tech` ids, links and case study. Array order is display order.
-2. Use tech ids from `src/content/tech.tsx`. To add a technology, add one line there with a local icon (`img('/images/tech_icons/x.png')`) or a react-icons component and its brand colour. Every technology must have an icon.
-3. Pick a `cloud` target (see the next section), or reuse an existing one, and write a `cloudLabel` describing it for screen readers. If the object is illustrative rather than accurate, add a `cloudNote`.
-4. Put screenshots in `public/images/projects/<slug>/` and list them in `media` with their real pixel sizes. Use synthetic data in screenshots; never real personal data.
+- **Words:** `src/content/site.ts` (intro, nav tracks, about, contact), `experience.ts`, `projects.ts` and `skills.ts`. Use real links only, and never invent a feature or a number.
+- **Technology icons:** `src/content/tech.tsx`, one line per technology, with a local image or a react-icons component. Every technology an entry lists must have an icon.
+- **A new project:** add an entry to `PROJECTS`. It needs a `chapter`, `track`, links, a one-line `scene` description (read by screen readers and shown without WebGL), media and a case study. Give it a chapter with a scene (see "Adding a chapter" in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)). Put its screenshots in `public/images/projects/<slug>/`, with synthetic data only. Then render its still.
 
-The project's card, its case study at `/work/<slug>` and its metadata are generated from that entry.
+## Rebuilding the 3D assets
 
-## Creating a transformation target (point-cloud object)
+The character, the turntable and the lettering are built procedurally by Blender scripts (Blender 5.2, run headless). Material and node names are the contract with the runtime. Each script's docstring lists its contract.
 
-Targets are modelled procedurally in Blender and baked to binary point sets.
+```bash
+blender --background --factory-startup --python assets-src/blender/studio/build_character.py -- \
+  --out public/models/studio/john.glb --blend assets-src/blender/studio/john.blend
+blender --background --factory-startup --python assets-src/blender/studio/build_deck.py -- \
+  --out public/models/studio/deck.glb --blend assets-src/blender/studio/deck.blend
+blender --background --factory-startup --python assets-src/blender/studio/build_letters.py -- \
+  --out public/models/studio/letters.glb
 
-1. In `assets-src/blender/build_point_targets.py`, write a `build_<name>()` function that adds parts to a `Target`. Each part takes `tone` (brightness), `weight` (point density), and optional `accent` (the warm tan colour), `pattern` and `smooth`. Register it in `BUILDERS`, and set the target's default `view=(pitch, yaw)`.
-2. Rebuild (about 30 s; built and tested with Blender 5.2):
+npm run models    # meshopt-compress the new exports, and derive john-lo.glb (the low tier's lighter John)
+npm run stills    # with `npm run dev` running: re-render the stills shown without WebGL
+```
 
-   ```bash
-   blender --background --factory-startup --python assets-src/blender/build_point_targets.py -- \
-     --out public/points --blend assets-src/blender/point_targets.blend --glb public/models/john.glb
-   ```
-
-   Add `--only name1,name2` to rebuild some targets, and `--renders <folder>` for preview renders. Rebuild every target together whenever the sampler changes, so all of them share the same random sequence.
-3. Add the name to `SHAPE_NAMES` in `src/lib/stage/shapes.ts`.
-4. Regenerate the posters (stills shown before the live cloud arrives, and without WebGL). With `npm run dev` running, run `npm run posters -- --only <name>`; this uses your installed Chrome. A missing poster is hidden automatically, and the live cloud still works.
-5. Optionally, open `?tools`, pick the target in the point-cloud preview, tune its view angles, and copy them into the builder's `view=` (or straight into `manifest.json`).
-
-How it works: each target is sampled to 16,384 points, 30% of them on feature edges (creases and open boundaries) so the outlines read clearly. Points are then matched by sliced optimal transport against one shared random reference ball. Point *i* therefore sits in a comparable place in every target, so morphs flow instead of scrambling. Because the reference order is random, any prefix of a file is an even subset. Files are stored in 4,096-point chunks, and low-end devices download only the chunks their tier needs, using one HTTP range request.
-
-## Editing the character's animation
-
-- **Idle motion and reactions:** `CHARACTER_TIMING` in `src/lib/stage/character.ts`. This covers nod tempo and amount, sway, record speed, blink interval and the "happy" duration. The nod is a listening motion; it does not claim to follow the actual song.
-- **Framing**, i.e. how the model fills the slot where the illustration was: `CHARACTER_FRAMING` (top and bottom padding, base yaw and pitch, horizontal offset).
-- **New behaviour:** `Character.update()` stacks independent layers (idle, lean from layout motion, hair lag, gaze, hop, face). Each is a spring or a function of time, so a new layer can be added without breaking the others.
-- **The model itself:** `assets-src/blender/build_character.py` builds the rigged character procedurally and exports `public/models/john.glb`. Proportions are in `P` and colours in `COLORS` at the top of the script. Names are the contract with `character.ts`: the nodes in its `BONES` list, the `Head`, `Hair`, `Vinyl` and `RecordPlayer` objects, and the `M_<name>` materials (one per `COLORS` entry), which pick the toon tone.
-- **The face** is drawn in the toon shader (`src/lib/stage/toon.ts`) from uniforms (eyes, blink, smile, mouth), so expressions blend continuously. It is drawn in the head mesh's object space, so don't quantize the model's positions without moving the face to a head-space matrix first.
-
-Use the dev tools sliders to tune values live, then paste the copied values back into the source.
-
-## Adjusting timing
-
-| What | Where |
-| --- | --- |
-| Layout glide home ↔ inside, and its slight trail | `SPRINGS.layout`, `SPRINGS.layoutTrail` in `src/lib/motion/spring.ts` |
-| Buttons, nameplate tilt | `SPRINGS.ui` |
-| Character body and gaze | `SPRINGS.body`, `SPRINGS.gaze` |
-| Point cloud travel between slots | `SPRINGS.travel` |
-| Morph duration, stagger, scatter, swirl | `MORPH_DEFAULTS` in `src/lib/stage/pointCloud.ts` (and `MORPH_REDUCED` for reduced motion) |
-| Reading line used to pick the active slot | `READING_LINE` in `src/lib/stage/stage.ts` |
-| Speech bubble typing speed | `TYPE_MS` in `src/components/shell/SpeechBubble.tsx` |
-
-Springs are specified by `frequency` (Hz) and `damping` (1 = no overshoot). They are solved in closed form, so they behave identically at any frame rate.
+`npm run models` keeps every node, transform, position and morph target exact, and refuses to write if anything the code relies on moved. Running it twice changes nothing. `npm run stills -- --only home,karbon` renders some of the stills, and `-- --base <url>` points it at another dev server.
 
 ## Accessibility and fallbacks
 
-- All content is semantic HTML. Each page has one `h1`, and the homepage's is the name. There is a skip link; focus moves to the content after navigation; and the menu dialog on small screens traps focus and closes with Escape.
-- `prefers-reduced-motion` snaps the layout, keeps the character still, and shortens morphs to plain cross-fades.
-- Without WebGL (or with `?nogl`) the original illustration and the posters remain. Without the model file, the illustration stays and the point cloud still works.
-- Music never autoplays and nothing asks visitors to sign in.
-
-See `docs/DESIGN.md` for the research, concepts and specs, and `docs/PERFORMANCE.md` for measurements.
+- **Semantic HTML.** Each page has one `h1`. In the tab order the section nav follows the top bar, and a skip link jumps past both. The album shelf is a single tab stop that you move along with the arrow keys.
+- **Pause control.** The bottom bar's pause button stops all animation (WCAG 2.2.2), and the loop stops while the tab is hidden.
+- **Reduced motion.** With `prefers-reduced-motion`, the opening sequence never plays, chapter changes become quick cross-fades, the pointer parallax is off and the character's idle motion is cut to a quarter.
+- **No WebGL.** Without WebGL 2, with save-data, with `?nogl`, or when loading fails, each chapter shows a still of its scene, and nothing 3D is downloaded.
+- **Music.** It never plays by itself, and nothing asks visitors to sign in.
+- **Colour is never the only signal.** The current track is also underlined and marked `aria-current`, and the canvas only illustrates words that are already on the page.

@@ -1,98 +1,147 @@
 # Performance
 
-The measurements below come from one machine, so read them as a baseline, not a guarantee. There is a list of what was **not** measured at the end.
+Every number here comes from one Windows laptop running Chrome, with phones emulated on it. Read them as a baseline, not a promise. What was not measured is listed at the end.
 
 ## How it was measured
 
 | | |
 | --- | --- |
-| Build | `next build` then `next start` (production), served from localhost |
-| Browser | Chrome 159.0.8154.59, headless, driven by Playwright |
-| GPU | AMD Radeon 860M (integrated), ANGLE on Direct3D 11, Windows 11 |
-| Frame timing | `requestAnimationFrame` deltas collected in the page, 1440×900 at DPR 1, tier forced with `?quality=` |
-| Slow-frame attribution | Long Animation Frames API (`long-animation-frame` entries) |
-| Date | December 2026 |
+| Build | `next build`, then `next start`, served from localhost (no CDN) |
+| Browser | Chrome 159, headless, driven by Playwright through the installed Chrome |
+| Machine | AMD Ryzen AI 7 350 with a Radeon 860M (integrated GPU), Windows 11, WebGL through ANGLE on Direct3D 11 |
+| Desktop profile | 1440×900, pixel ratio 1, no throttling. The tier is high. |
+| Phone profile | 390×844, pixel ratio 3, touch (which picks the low tier), CPU slowed 4×. For loading, also "slow 4G": 1.6 Mbit/s down, 750 kbit/s up, 150 ms round trip. |
+| Loading metrics | FCP, LCP and CLS from `PerformanceObserver`. TBT is the time each long task spends over 50 ms, summed from first paint until the studio is on, the opening sequence has finished and all three models have arrived, plus 3 s. Medians of three runs. |
+| Frame metrics | `requestAnimationFrame` intervals over 5 s per chapter. Each chapter is opened by its own link with `?nointro` and measured 3.5 s after the studio turns on. |
+| Stalls | Long tasks and CPU profiles of every chapter change, in the development build |
+| Dates | 17–18 December 2026 |
 
-"Phone" and "tablet" results come from emulated viewports (size, touch and pixel ratio) on the same desktop GPU, not from real devices.
+The reference set below was measured on 18 December. The comparisons marked **on battery** were run later that day with the laptop unplugged. That run was slower across the board, including for code that hadn't changed, so compare numbers only within one set (see "Power and machine state").
 
-## Frame times
+## Loading
 
-Three scenarios per tier: the homepage idling for 3 s; clicking Recent Projects (glide, cloud travel and morph) and recording 2.5 s; and scrolling `/work` with 16 wheel steps.
+Reference set:
 
-| Tier | Points | Idle home | Navigate to /work | Scroll /work |
+| | FCP | LCP | TBT | Studio visible |
 | --- | --- | --- | --- | --- |
-| low | 8,192 | 60 fps · p95 16.8 ms · max 16.8 ms | 59 fps · p95 16.8 ms · **one slow frame, 50–67 ms across three runs** | 60 fps · p95 16.8 ms · max 17.1 ms |
-| medium | 12,288 | 60 fps · p95 16.8 ms · max 17.4 ms | 60 fps · p95 16.8 ms · max 16.8 ms | 60 fps · p95 16.8 ms · max 17.1 ms |
-| high | 16,384 | 60 fps · p95 16.8 ms · max 16.8 ms | 60 fps · p95 16.8 ms · max 16.9 ms | 60 fps · p95 16.8 ms · max 17.0 ms |
+| Desktop, `?nointro` | 0.12 s | 0.12 s | 0 ms | 0.37 s |
+| Desktop, first visit with the opening sequence | – | 5.28 s | 23 ms | at once |
+| Phone, `?nointro` | 0.82 s | 0.82 s | 624 ms | 13.0 s |
+| Phone, first visit with the opening sequence | – | 6.26 s | 800 ms | at once |
 
-**About the one slow frame.** It happens on the first navigation in a freshly launched browser, whichever tier runs first. The suite runs "low" first, which is why it shows up there; a separate run with "high" first dropped one frame (33 ms) on high instead.
+With the opening sequence the canvas shows at once: a particle knot runs while the models load. Layout shift stays under 0.01 (0.007 on desktop).
 
-The Long Animation Frame entry for it shows:
+- **The words come first.** Without the opening sequence, the largest paint is the intro's heading, in plain HTML, at 0.12 s on desktop and 0.82 s on the phone profile. The studio arrives behind it.
+- **With the opening sequence, LCP is late by design.** The words wait for the sequence to land, about 5 s. On a slow connection they come in at 5.2 s after the visit started whatever happens (before this rule they arrived at 16–17 s on the phone profile), and the sequence finishes behind them once the models are in, at about 15 s.
+- **The phone's TBT** comes from a handful of tasks of 0.3–0.5 s with the CPU slowed 4×. Judging by their timing, they are starting the page, starting the studio, and processing the models when they arrive. They are not attributed beyond that.
 
-- no script, and 0 ms of blocking;
-- rendering started 46 ms into the frame.
+### The low tier's lighter John
 
-So the main thread was idle, waiting on the GPU process. That looks like Chrome's own cold raster and compositor caches the first time the panel's content is painted. The site's code doesn't run in that gap. Repeating the navigation in two fresh pages of the same browser gave no frames over 25 ms.
+Same production build, back to back, phone profile with slow 4G, `?nointro`, **on battery**:
 
-Warming the site's own WebGL programs early (`compileAsync` for the character and the cloud, before they are shown) did not change it.
+| | Downloaded | Models arrive | Studio on | TBT |
+| --- | --- | --- | --- | --- |
+| Full John (`john.glb`, 147k triangles) | 2343 KB | 14.2 s | 15.1 s | 2255 ms |
+| Lighter John (`john-lo.glb`, 104k triangles) | 1842 KB | 11.4 s | 12.2 s | 1971 ms |
 
-## Getting to the 3D
-
-Time from the `load` event until the 3D character replaced the illustration, on localhost (no network delay):
-
-| Viewport | Home | /about |
-| --- | --- | --- |
-| 375×812 | 610 ms | (character hidden on small interior pages by design) |
-| 390×844 | 237 ms | (hidden) |
-| 430×932 | 262 ms | (hidden) |
-| 768×1024 | 293 ms | (hidden) |
-| 1366×768 | 299 ms | 208 ms |
-| 1440×900 | 298 ms | 185 ms |
-| 1920×1080 | 349 ms | 217 ms |
-| 2560×1440 | 424 ms | 349 ms |
-
-The illustration is in the server-rendered HTML, so the page looks finished before any of this happens. On a real connection, add the download time for the bytes below.
+The low tier now loads the lighter model: 501 KB less to download and the studio on 2.9 s sooner on this profile. Each frame draws about 126k fewer triangles (see "Draw budget").
 
 ## What gets downloaded
 
-| What | Size | When |
+Compressed sizes, as transferred:
+
+| | Desktop (high tier) | Phone (low tier) |
 | --- | --- | --- |
-| Shared JavaScript (framework and app shell) | 100 kB | first load, every page |
-| Route JavaScript | 0.1–7.4 kB per route | with the route |
-| three.js and loaders (two chunks) | 84 KB + 61 KB gzipped | after first paint, via a dynamic import |
-| Stage code (character, cloud, morphs) | 12.6 KB gzipped | with three.js |
-| Character model `john.glb` | 491 KB raw, 290 KB gzipped | after the stage starts |
-| Point cloud, per object | 57 KB (low) / 86 KB (medium) / 115 KB (high) | only when a page needs that object; low and medium use one HTTP range request for their prefix |
-| Posters (still of each object) | 23–45 KB each, 354 KB for all 12 | lazily, only for slots on the page |
-| Illustration (fallback) | 62 KB | first load; frame 2 only when the illustration talks |
+| HTML | 62 KB | 62 KB |
+| CSS | 8 KB | 8 KB |
+| JavaScript | 416 KB | 416 KB |
+| Fonts | 119 KB | 119 KB |
+| Models | 1706 KB | 1205 KB |
+| API responses and other | 32 KB | 32 KB |
+| **Total** | **2343 KB** | **1842 KB** |
 
-The production client bundle contains no dev-tools code. The only remnants are two one-line hooks on the stage (`debugPin`, `debugRefit`) that the tools call.
+Of the JavaScript, 111 KB is the page itself. The rest is three.js and the studio, which load only when the studio will run.
 
-## Runtime behaviour
+| Model | On disk | Compressed |
+| --- | --- | --- |
+| `deck.glb` | 489 KB | 185 KB |
+| `letters.glb` | 694 KB | 335 KB |
+| `john.glb` | 1805 KB | 1176 KB |
+| `john-lo.glb` (low tier) | 968 KB | 676 KB |
 
-- **One canvas, one loop.** A single WebGL context renders everything. A single `requestAnimationFrame` ticker drives all motion and stops while the tab is hidden.
-- **Draw calls:** the character (one call per mesh plus its outline) and one call for the whole point cloud. Nothing else is drawn in WebGL.
-- **Adaptive resolution.** The tier caps the pixel ratio (1.5 / 1.75 / 2). If the smoothed frame time stays above 24 ms for 2.5 s in total, the stage lowers its pixel ratio by 20%, down to 60% of the cap. It does not raise it again during the visit.
-- **No shader-compile hitch when 3D appears.** The character and cloud programs are compiled with `compileAsync` before they are first shown.
-- **Memory.** The JS heap was 19.2 MB after the first load and 18.7 MB after 24 navigations, so there is no growth across navigations.
-  - Slot handles and observers are released when a page unmounts.
-  - The cloud reuses one set of GPU buffers for every object.
-  - Each object's points are fetched once and kept for the visit (at most 12 × 115 KB).
-  - The whole stage (renderer, character, cloud) is disposed if its provider unmounts.
+The models were 7.1 MB as exported from Blender. `npm run models` brings them to 3.0 MB on disk. The compressed column assumes the server gzips `.glb` files, as `next start` does. Whether Vercel's CDN does was not checked.
 
-## Tier selection
+## Frame rate
 
-`src/lib/stage/quality.ts`:
+Reference set (the desktop path hasn't changed since):
 
-- **low** if the main pointer is coarse (phones, tablets), or the device reports 4 or fewer CPU cores, or 4 GB or less memory;
-- **high** if there are 8+ cores and the window is at least 1280 px wide;
-- **medium** otherwise.
+| | Result |
+| --- | --- |
+| Desktop, 1440×900, pixel ratio 1 | 60 fps in every chapter, 99th percentile frame 16.8 ms, no frame over 20 ms |
+| Desktop, 1440×900, pixel ratio 2 (2880×1800 pixels) | 60 fps in every chapter |
+| Desktop with the frame-rate cap off | 384–688 fps depending on the chapter, median frame 0.5–2.5 ms: the headroom under 60 fps |
+| Phone profile (low tier, 487×1055 pixels, measured with full John) | 60 fps in every chapter, with one 67 ms frame in Code Ninjas |
 
-`?quality=low|medium|high` overrides this. Every tier uses the same objects: lower tiers just use fewer points from the start of the same files.
+**On battery**:
+
+| | Result |
+| --- | --- |
+| Desktop, 1440×900, pixel ratio 1 | 60 fps in every chapter, 99th percentile frame 16.9–18.0 ms, one frame in 3,600 over 20 ms (26 ms, in GreenShift) |
+| Phone profile, lighter John | 43–60 fps per chapter |
+| Phone profile, full John | 48–60 fps per chapter |
+
+The phone profile slows the CPU, not the laptop's GPU, so there the frame is limited by main-thread work: animation, the cable's physics and about 150–330 draw calls. That is why the two Johns score alike. The lighter model saves GPU work, which this emulation can't show. On battery the adaptive resolution stepped down in the busiest scenes (Karbon, Guelph, Chromaticity, GreenShift, This Website).
+
+## Draw budget
+
+Per frame, in the development build, with the shadow pass included:
+
+| Chapter | Draw calls | Triangles, medium and high tiers | Triangles, low tier |
+| --- | --- | --- | --- |
+| Home | 168 | 540,600 | 414,580 |
+| Karbon Digital | 221 | 552,178 | 426,158 |
+| Kal-Polymers | 328 | 592,924 | 466,904 |
+| University of Guelph | 239 | 570,956 | 444,936 |
+| Code Ninjas | 311 | 580,430 | 454,410 |
+| Desktop Study Pet | 197 | 556,238 | 430,218 |
+| Aasha | 223 | 543,144 | 417,124 |
+| Chromaticity | 250 | 564,182 | 438,162 |
+| GreenShift Toronto | 249 | 581,862 | 455,842 |
+| This website | 181 | 543,758 | 417,738 |
+| About Me | 172 | 537,522 | 411,502 |
+| Contact | 155 | 534,444 | 408,424 |
+
+Each chapter uses 44–59 shader programs and 12–36 textures.
+
+John is drawn three times a frame (his mesh, its outline and his shadow), so the low tier's lighter John removes about 126k triangles from every chapter.
+
+## Stalls
+
+Chrome on Windows compiles each shader on first use and blocks the page meanwhile. The longest main-thread task around each event, development build at 1440×900, before and after compiling shaders ahead of time (commit 917d9c8):
+
+| Event | Before | After |
+| --- | --- | --- |
+| The models arrive | 1174 ms | 140 ms |
+| First chapter change (Karbon) | 1033 ms | none over 50 ms |
+| Each later chapter's first visit | up to 341 ms | none over 50 ms |
+
+With the CPU slowed 4×:
+
+| Event | Before | After |
+| --- | --- | --- |
+| First chapter change (Karbon) | 1169 ms | 65 ms |
+| First visit to Kal-Polymers | 502 ms | none over 50 ms |
+| First visit to Guelph | 350 ms | 57 ms |
+| First visit to Chromaticity | 232 ms | 149 ms |
+
+## Power and machine state
+
+Later the same day, with the laptop on battery and other programs open, the same build was much slower on the phone profile. With full John the studio came on at 15.1 s instead of 13.0 s, TBT rose from 0.6 s to 2.3 s, and the frame rate fell from 60 fps to 48–60 fps. The desktop profile, which doesn't slow the CPU, still held 60 fps. A visitor on a slow, busy or power-saving device will see something closer to the battery numbers than to the reference set.
 
 ## Not measured
 
-- Real phones and tablets: GPU, thermals and Safari's WebGL.
-- Firefox and Safari in general. Testing was Chrome only.
-- Throttled networks, and Lighthouse or Core Web Vitals scores.
-- Long sessions beyond 24 navigations.
+- **Real phones and tablets.** The phone profile emulates the screen, touch and a slower CPU on a laptop. Its GPU, memory and thermals are the laptop's.
+- **Other browsers.** Safari and Firefox were not measured. Safari's WebGL is a different implementation, and the shader-compile fixes above target ANGLE on Direct3D 11.
+- **Other GPUs and displays.** No discrete GPU and no high-refresh display (frames here are capped at 60 Hz).
+- **The deployed site.** Vercel's CDN, real networks, HTTP caching, and whether `.glb` files are served compressed.
+- **Long visits.** Memory use, battery drain and thermal throttling over time.
