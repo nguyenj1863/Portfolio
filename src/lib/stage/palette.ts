@@ -1,0 +1,72 @@
+/**
+ * The colour system. Scenes are monochrome (near black to warm off-white) with
+ * one scarce accent, emerald, kept for whatever is being acted on. Chromaticity
+ * may add its own cyan, magenta and yellow; album covers keep their colours.
+ *
+ * Every value is sRGB hex. Shaders receive them converted to linear.
+ */
+export const PALETTE = {
+  nearBlack: '#0C0F0D',
+  charcoal: '#1B1E1C',
+  deepGrey: '#303532',
+  midGrey: '#858A86',
+  lightGrey: '#DADDD9',
+  offWhite: '#F3F4EF',
+  emerald: '#00A86B',
+  emeraldBright: '#36E595',
+  emeraldDeep: '#007C50',
+  cyan: '#19B5D8',
+  magenta: '#E0378F',
+  yellow: '#F2C230',
+} as const;
+
+export type ThemeName = 'dark' | 'light';
+
+/**
+ * What each environment is made of. `paper` fills a dotted object behind its
+ * dots (so nothing shows through it), `ink` is the colour of the dots and the
+ * outlines, `bg` the room's walls and `grid` its lines.
+ */
+export interface Env {
+  bg: string;
+  grid: string;
+  paper: string;
+  ink: string;
+  letter: string;
+  letterSide: string;
+  plinth: string;
+  plinthEdge: string;
+  accent: string;
+  /** text colours for the DOM */
+  text: string;
+  textMuted: string;
+}
+
+export const ENV: Record<ThemeName, Env> = {
+  dark: {
+    bg: PALETTE.nearBlack,
+    grid: '#2A2F2C',
+    paper: '#0A0D0B',
+    ink: PALETTE.offWhite,
+    letter: '#E4E6E1',
+    letterSide: '#6E736F',
+    plinth: '#161917',
+    plinthEdge: '#2B302D',
+    accent: PALETTE.emeraldBright,
+    text: PALETTE.offWhite,
+    textMuted: '#9A9F9B',
+  },
+  light: {
+    bg: PALETTE.offWhite,
+    grid: '#D9DCD6',
+    paper: '#FAFAF7',
+    ink: PALETTE.charcoal,
+    letter: '#1E211F',
+    letterSide: '#7C817D',
+    plinth: '#E3E5E0',
+    plinthEdge: '#C9CCC6',
+    accent: PALETTE.emerald,
+    text: PALETTE.nearBlack,
+    textMuted: '#5C615D',
+  },
+};

@@ -1,0 +1,512 @@
+import * as THREE from 'three';
+import { SHARED, ENV_GLSL, COLORS, envUniforms, colorUniforms } from '../shared';
+
+/**
+ * The stipple look. A dotted object is drawn in up to three layers:
+ *
+ * - paper: the mesh itself in the environment's paper colour. It writes depth,
+ *   so whatever is behind the object (the grid, its own far side, other dots)
+ *   stays hidden, exactly as on a printed page;
+ * - dots: points sampled on the surface (sample.ts), lit in the vertex shader.
+ *   Light decides how much "ink" a point carries: on a dark page bright
+ *   surfaces collect dots, on a light page shadowed ones do. A point shows when
+ *   its blue-noise rank is below that ink, so tone becomes density, not noise.
+ *   Density also follows distance (a receding surface keeps its screen spacing),
+ *   and the silhouette collects extra dots;
+ * - ink hull (optional): back faces pushed out a constant number of pixels
+ *   along welded normals, for a crisp outline on hard objects.
+ */
+
+export interface StippleOpts {
+  /** the spacing the points were sampled at, in the mesh's own units */
+  spacing: number;
+  /** surface tone 0..1 (1 = white plaster, 0.2 = black rubber) */
+  albedo?: number;
+  /** extra dots along the silhouette, 0..1 */
+  rim?: number;
+  twoSided?: boolean;
+  /** 0..1: dots take the accent colour */
+  accent?: number;
+  /** dots take this colour instead of ink or accent (Chromaticity, album art) */
+  color?: THREE.ColorRepresentation;
+  /** transparent glass: dots gather at grazing angles and in highlights */
+  glass?: boolean;
+  /** albedo texture (sampled at the point's uv) */
+  map?: THREE.Texture | null;
+  /** how strongly baked AO darkens, 0..1 */
+  ao?: number;
+  /** dot size multiplier */
+  size?: number;
+  /** density multiplier */
+  density?: number;
+  /** light contrast: 1 = normal; higher = harder terminator */
+  contrast?: number;
+}
+
+const POINT_VERT = /* glsl */ `
+${ENV_GLSL}
+attribute float aRank;
+attribute float aAo;
+uniform float uPx;
+uniform vec2 uRes;
+uniform float uProj;
+uniform float uDot;
+uniform float uGap;
+uniform float uDensity;
+uniform float uTime;
+uniform vec3 uKeyV;
+uniform vec3 uFillV;
+uniform vec3 uRimV;
+uniform float uSpacing;
+uniform float uAlbedo;
+uniform float uRimK;
+uniform float uTwoSided;
+uniform float uAoK;
+uniform float uSizeK;
+uniform float uDensK;
+uniform float uContrast;
+uniform float uGlass;
+uniform float uAppear;
+uniform float uScatter;
+uniform float uFade;
+#ifdef USE_MAP
+uniform sampler2D uMap;
+varying vec2 vUvMap;
+#endif
+varying float vSize;
+varying float vAlpha;
+varying float vInk;
+varying float vTheme;
+
+float hash11(float x) { return fract(sin(x * 127.1 + 311.7) * 43758.5453); }
+
+void main() {
+  float h = hash11(aRank * 1000.0);
+  // assembly: points arrive from a scattered cloud, staggered by a per-point delay
+  float local = clamp((uAppear - h * 0.45) / 0.55, 0.0, 1.0);
+  float e = 1.0 - pow(1.0 - local, 3.0);
+  vec3 dir = normalize(vec3(hash11(h + 1.3) - 0.5, hash11(h + 2.9) - 0.5, hash11(h + 4.1) - 0.5) + 1e-4);
+  vec3 p = position + dir * uScatter * (1.0 - e) * (0.4 + h);
+
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  vec3 n = normalize(normalMatrix * normal);
+  vec3 v = normalize(-mv.xyz);
+  float ndv = dot(n, v);
+  if (uTwoSided > 0.5 && ndv < 0.0) { n = -n; ndv = -ndv; }
+
+  float sc = length(vec3(modelMatrix[0]));
+  float depth = max(1e-4, -mv.z);
+  // pulled a little toward the eye so the dots win the depth test against their own paper
+  mv.xyz += v * uSpacing * sc * 0.75;
+  vec4 clip = projectionMatrix * mv;
+  gl_Position = clip;
+  vec2 frag = (clip.xy / clip.w * 0.5 + 0.5) * uRes;
+  float th = envAt(frag);
+  vTheme = th;
+
+  float ink;
+  if (uGlass > 0.5) {
+    float fres = pow(1.0 - clamp(abs(ndv), 0.0, 1.0), mix(2.2, 3.0, th));
+    vec3 r = reflect(-v, n);
+    float spec = pow(max(dot(r, uKeyV), 0.0), 28.0) * (1.0 - th);
+    ink = clamp(mix(0.05, 0.015, th) + fres * mix(0.95, 0.8, th) + spec * 1.2, 0.0, 1.0);
+  } else {
+    float k = dot(n, uKeyV);
+    float key = clamp(k * uContrast * 0.5 + 0.5, 0.0, 1.0);
+    key = key * key * (3.0 - 2.0 * key);
+    float fill = max(dot(n, uFillV), 0.0);
+    float rimL = pow(max(dot(n, uRimV), 0.0), 2.0);
+    float light = 0.05 + 0.88 * key + mix(0.09, 0.16, th) * fill + 0.22 * rimL * (1.0 - th);
+    light *= mix(1.0, aAo, uAoK);
+    float alb = uAlbedo;
+    #ifdef USE_MAP
+    vUvMap = uv;
+    alb *= texture2D(uMap, uv).r;
+    #endif
+    float tone = clamp(alb * light, 0.0, 1.0);
+    // on a dark page shadows fall away faster (light dots read larger and brighter than dark ones)
+    ink = mix(pow(tone, 2.0), 1.0 - tone, th);
+    // silhouette reinforcement
+    ink += pow(1.0 - clamp(ndv, 0.0, 1.0), 4.0) * uRimK;
+  }
+  ink = clamp(ink, 0.0, 1.0);
+
+  // keep the on-screen spacing: a surface that recedes or shrinks shows fewer of its points
+  float gapPx = uSpacing * sc * uProj / depth;
+  float want = uGap * uPx;
+  float keep = clamp((gapPx * gapPx) / (want * want), 0.0, 1.0);
+  float thr = ink * keep * uDensity * uDensK;
+  float vis = clamp((thr - aRank) / max(0.015, thr * 0.18), 0.0, 1.0);
+  // back faces of closed objects fade out before they turn away
+  float face = uTwoSided > 0.5 ? 1.0 : smoothstep(-0.02, 0.1, ndv);
+  vis *= face * local * uFade;
+  vInk = ink;
+
+  float size = uDot * uPx * uSizeK * (0.66 + 0.6 * ink) * mix(0.86, 1.0, th);
+  float a = vis;
+  if (size < 1.4) { a *= (size * size) / (1.4 * 1.4); size = 1.4; }
+  vSize = size;
+  vAlpha = a;
+  gl_PointSize = a > 0.003 ? size + 1.0 : 0.0;
+  if (a <= 0.003) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+}
+`;
+
+const POINT_FRAG = /* glsl */ `
+uniform vec3 uInkD;
+uniform vec3 uInkL;
+uniform vec3 uPaperD;
+uniform vec3 uPaperL;
+uniform vec3 uAccentD;
+uniform vec3 uAccentL;
+uniform float uAccent;
+uniform vec3 uColor;
+uniform float uUseColor;
+varying float vSize;
+varying float vAlpha;
+varying float vInk;
+varying float vTheme;
+void main() {
+  float d = length(gl_PointCoord - 0.5) * (vSize + 1.0);
+  float a = clamp(vSize * 0.5 - d + 0.5, 0.0, 1.0) * vAlpha;
+  if (a < 0.02) discard;
+  vec3 ink = mix(uInkD, uInkL, vTheme);
+  vec3 paper = mix(uPaperD, uPaperL, vTheme);
+  vec3 acc = mix(uAccentD, uAccentL, vTheme);
+  vec3 col = mix(ink, acc, uAccent);
+  col = mix(col, uColor, uUseColor);
+  // dimmer dots where there is little ink: tone inside the dot pattern
+  col = mix(paper, col, 0.55 + 0.45 * vInk);
+  gl_FragColor = vec4(col, a);
+  #include <colorspace_fragment>
+}
+`;
+
+export type StippleMaterial = THREE.ShaderMaterial & {
+  uniforms: Record<string, THREE.IUniform>;
+};
+
+export function createStippleMaterial(o: StippleOpts): StippleMaterial {
+  const cu = colorUniforms('ink', 'paper', 'accent');
+  const uniforms: Record<string, THREE.IUniform> = {
+    ...envUniforms(),
+    ...cu.uniforms,
+    uPx: SHARED.uPx,
+    uRes: SHARED.uRes,
+    uProj: SHARED.uProj,
+    uDot: SHARED.uDot,
+    uGap: SHARED.uGap,
+    uDensity: SHARED.uDensity,
+    uTime: SHARED.uTime,
+    uKeyV: SHARED.uKeyV,
+    uFillV: SHARED.uFillV,
+    uRimV: SHARED.uRimV,
+    uSpacing: { value: o.spacing },
+    uAlbedo: { value: o.albedo ?? 0.82 },
+    uRimK: { value: o.rim ?? 0.35 },
+    uTwoSided: { value: o.twoSided ? 1 : 0 },
+    uAoK: { value: o.ao ?? 0.85 },
+    uSizeK: { value: o.size ?? 1 },
+    uDensK: { value: o.density ?? 1 },
+    uContrast: { value: o.contrast ?? 1.6 },
+    uGlass: { value: o.glass ? 1 : 0 },
+    uAppear: { value: 1 },
+    uScatter: { value: 0 },
+    uFade: { value: 1 },
+    uAccent: { value: o.accent ?? 0 },
+    uColor: { value: new THREE.Color(o.color ?? '#ffffff') },
+    uUseColor: { value: o.color ? 1 : 0 },
+  };
+  const defines: Record<string, string> = {};
+  if (o.map) {
+    uniforms.uMap = { value: o.map };
+    defines.USE_MAP = '';
+  }
+  const m = new THREE.ShaderMaterial({
+    name: 'stage:stipple',
+    uniforms,
+    defines,
+    vertexShader: POINT_VERT,
+    fragmentShader: POINT_FRAG,
+    transparent: true,
+    depthWrite: false,
+    depthTest: true,
+    blending: THREE.NormalBlending,
+  });
+  return m as StippleMaterial;
+}
+
+// ---------------------------------------------------------------------------
+// Paper: the object's body in the page colour
+// ---------------------------------------------------------------------------
+
+const PAPER_VERT = /* glsl */ `
+varying vec3 vNv;
+void main() {
+  vNv = normalize(normalMatrix * normal);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+
+const PAPER_FRAG = /* glsl */ `
+${ENV_GLSL}
+uniform vec3 uPaperD;
+uniform vec3 uPaperL;
+uniform vec3 uInkD;
+uniform vec3 uInkL;
+uniform vec3 uKeyV;
+uniform float uShade;
+uniform float uOpacity;
+varying vec3 vNv;
+void main() {
+  float th = envAt(gl_FragCoord.xy);
+  vec3 paper = mix(uPaperD, uPaperL, th);
+  vec3 ink = mix(uInkD, uInkL, th);
+  // a whisper of form under the dots, so a sparse area still reads as a surface
+  float k = 0.5 + 0.5 * dot(normalize(vNv), uKeyV);
+  // blended in linear light: on a dark page a few percent of white already reads as grey, so it stays tiny there
+  float shade = mix(k, 1.0 - k, th) * uShade * mix(0.04, 1.0, th);
+  gl_FragColor = vec4(mix(paper, ink, shade), uOpacity);
+  #include <colorspace_fragment>
+}
+`;
+
+export function createPaperMaterial(opts: { shade?: number; side?: THREE.Side } = {}) {
+  return new THREE.ShaderMaterial({
+    name: 'stage:paper',
+    uniforms: {
+      ...envUniforms(),
+      uPaperD: COLORS.paper.d,
+      uPaperL: COLORS.paper.l,
+      uInkD: COLORS.ink.d,
+      uInkL: COLORS.ink.l,
+      uKeyV: SHARED.uKeyV,
+      uShade: { value: opts.shade ?? 0.035 },
+      uOpacity: { value: 1 },
+    },
+    vertexShader: PAPER_VERT,
+    fragmentShader: PAPER_FRAG,
+    side: opts.side ?? THREE.FrontSide,
+    polygonOffset: true,
+    polygonOffsetFactor: 1.5,
+    polygonOffsetUnits: 2,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Ink hull: outline of constant pixel width
+// ---------------------------------------------------------------------------
+
+const HULL_VERT = /* glsl */ `
+attribute vec3 outlineNormal;
+uniform float uPx;
+uniform vec2 uRes;
+uniform float uWidth;
+void main() {
+  vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec3 nv = normalize(normalMatrix * outlineNormal);
+  vec4 cn = projectionMatrix * vec4(nv, 0.0);
+  vec2 d = cn.xy;
+  float l = length(d);
+  if (l > 1e-5) clip.xy += d / l * (uWidth * uPx * 2.0 / uRes) * clip.w;
+  gl_Position = clip;
+}
+`;
+
+const HULL_FRAG = /* glsl */ `
+${ENV_GLSL}
+uniform vec3 uInkD;
+uniform vec3 uInkL;
+uniform vec3 uAccentD;
+uniform vec3 uAccentL;
+uniform float uAccent;
+uniform float uOpacity;
+void main() {
+  float th = envAt(gl_FragCoord.xy);
+  vec3 c = mix(mix(uInkD, uInkL, th), mix(uAccentD, uAccentL, th), uAccent);
+  gl_FragColor = vec4(c, uOpacity);
+  #include <colorspace_fragment>
+}
+`;
+
+export function createHullMaterial(width = 1.2, accent = 0) {
+  const c = COLORS;
+  return new THREE.ShaderMaterial({
+    name: 'stage:hull',
+    uniforms: {
+      ...envUniforms(),
+      uInkD: c.ink.d,
+      uInkL: c.ink.l,
+      uAccentD: c.accent.d,
+      uAccentL: c.accent.l,
+      uAccent: { value: accent },
+      uPx: SHARED.uPx,
+      uRes: SHARED.uRes,
+      uWidth: { value: width },
+      uOpacity: { value: 1 },
+    },
+    vertexShader: HULL_VERT,
+    fragmentShader: HULL_FRAG,
+    side: THREE.BackSide,
+  });
+}
+
+/**
+ * Average the normals of coincident vertices (to 0.1 mm) so a hull doesn't
+ * split at hard edges. Positions are welded through a numeric hash.
+ */
+export function addOutlineNormals(geo: THREE.BufferGeometry) {
+  const pos = geo.getAttribute('position');
+  const nrm = geo.getAttribute('normal');
+  if (!pos || !nrm || geo.getAttribute('outlineNormal')) return;
+  const n = pos.count;
+  const q = new Int32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    q[i * 3] = Math.round(pos.getX(i) * 1e4);
+    q[i * 3 + 1] = Math.round(pos.getY(i) * 1e4);
+    q[i * 3 + 2] = Math.round(pos.getZ(i) * 1e4);
+  }
+  const group = new Int32Array(n);
+  const slots = new Map<number, number>();
+  for (let i = 0; i < n; i++) {
+    const x = q[i * 3], y = q[i * 3 + 1], z = q[i * 3 + 2];
+    let h = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) >>> 0;
+    for (;;) {
+      const j = slots.get(h);
+      if (j === undefined) {
+        slots.set(h, i);
+        group[i] = i;
+        break;
+      }
+      if (q[j * 3] === x && q[j * 3 + 1] === y && q[j * 3 + 2] === z) {
+        group[i] = j;
+        break;
+      }
+      h = (h + 1) >>> 0;
+    }
+  }
+  const acc = new Float64Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const g = group[i] * 3;
+    acc[g] += nrm.getX(i);
+    acc[g + 1] += nrm.getY(i);
+    acc[g + 2] += nrm.getZ(i);
+  }
+  const out = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const g = group[i] * 3;
+    const l = Math.hypot(acc[g], acc[g + 1], acc[g + 2]) || 1;
+    out[i * 3] = acc[g] / l;
+    out[i * 3 + 1] = acc[g + 1] / l;
+    out[i * 3 + 2] = acc[g + 2] / l;
+  }
+  geo.setAttribute('outlineNormal', new THREE.BufferAttribute(out, 3));
+}
+
+// ---------------------------------------------------------------------------
+// Solid: lettering, plinth, tokens, solid accents
+// ---------------------------------------------------------------------------
+
+const SOLID_VERT = /* glsl */ `
+varying vec3 vNv;
+varying vec3 vNo;
+varying vec3 vPv;
+#ifdef USE_UV
+varying vec2 vUv;
+#endif
+void main() {
+  vNv = normalize(normalMatrix * normal);
+  vNo = normal;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vPv = mv.xyz;
+  #ifdef USE_UV
+  vUv = uv;
+  #endif
+  gl_Position = projectionMatrix * mv;
+}
+`;
+
+const SOLID_FRAG = /* glsl */ `
+${ENV_GLSL}
+uniform vec3 uFaceD;
+uniform vec3 uFaceL;
+uniform vec3 uSideD;
+uniform vec3 uSideL;
+uniform vec3 uKeyV;
+uniform vec3 uFillV;
+uniform float uOpacity;
+uniform float uSpec;
+uniform vec3 uFaceAxis;
+uniform float uTint;
+uniform vec3 uTintColor;
+#ifdef USE_MAP
+uniform sampler2D uMap;
+varying vec2 vUv;
+#endif
+varying vec3 vNv;
+varying vec3 vNo;
+varying vec3 vPv;
+void main() {
+  float th = envAt(gl_FragCoord.xy);
+  vec3 n = normalize(vNv);
+  vec3 v = normalize(-vPv);
+  // faces pointing along the face axis (object space) take the face colour, the rest the side colour
+  float facing = smoothstep(0.55, 0.92, dot(normalize(vNo), uFaceAxis));
+  vec3 face = mix(uFaceD, uFaceL, th);
+  vec3 side = mix(uSideD, uSideL, th);
+  vec3 base = mix(side, face, facing);
+  base = mix(base, uTintColor, uTint);
+  float k = max(dot(n, uKeyV), 0.0);
+  float f = max(dot(n, uFillV), 0.0);
+  float light = 0.62 + 0.42 * k + 0.12 * f;
+  vec3 h = normalize(uKeyV + v);
+  float spec = pow(max(dot(n, h), 0.0), 40.0) * uSpec;
+  vec3 col = base * light + spec;
+  #ifdef USE_MAP
+  vec4 tex = texture2D(uMap, vUv);
+  col = mix(col, tex.rgb, tex.a * facing);
+  #endif
+  gl_FragColor = vec4(col, uOpacity);
+  #include <colorspace_fragment>
+}
+`;
+
+export interface SolidOpts {
+  face: [THREE.ColorRepresentation, THREE.ColorRepresentation];
+  side: [THREE.ColorRepresentation, THREE.ColorRepresentation];
+  faceAxis?: [number, number, number];
+  spec?: number;
+  map?: THREE.Texture | null;
+  transparent?: boolean;
+}
+
+export function createSolidMaterial(o: SolidOpts) {
+  const uniforms: Record<string, THREE.IUniform> = {
+    ...envUniforms(),
+    uFaceD: { value: new THREE.Color(o.face[0]) },
+    uFaceL: { value: new THREE.Color(o.face[1]) },
+    uSideD: { value: new THREE.Color(o.side[0]) },
+    uSideL: { value: new THREE.Color(o.side[1]) },
+    uKeyV: SHARED.uKeyV,
+    uFillV: SHARED.uFillV,
+    uOpacity: { value: 1 },
+    uSpec: { value: o.spec ?? 0.06 },
+    uFaceAxis: { value: new THREE.Vector3(...(o.faceAxis ?? [0, 0, 1])) },
+    uTint: { value: 0 },
+    uTintColor: { value: new THREE.Color('#00A86B') },
+  };
+  const defines: Record<string, string> = {};
+  if (o.map) {
+    uniforms.uMap = { value: o.map };
+    defines.USE_MAP = '';
+    defines.USE_UV = '';
+  }
+  return new THREE.ShaderMaterial({
+    name: 'stage:solid',
+    uniforms,
+    defines,
+    vertexShader: SOLID_VERT,
+    fragmentShader: SOLID_FRAG,
+    transparent: !!o.transparent,
+  });
+}
