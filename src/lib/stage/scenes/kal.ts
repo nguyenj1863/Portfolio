@@ -733,7 +733,8 @@ class KalScene implements StageScene {
     d.material.uniforms.uAppear.value = appear;
     d.material.uniforms.uScatter.value = scatter;
     if (d.paper) d.paper.visible = appear > 0.9;
-    if (d.hull) d.hull.visible = appear > 0.95;
+    // through the material: the belt's items are clones and share it
+    if (d.hull) (d.hull.material as THREE.Material).visible = appear > 0.95;
   }
 
   setPresence(appear: number, scatter = 0.6) {
