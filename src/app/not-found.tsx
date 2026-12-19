@@ -1,27 +1,19 @@
-import Link from 'next/link';
-
+/** a path that is not a stop: a plain way back (full page loads, so the stage starts fresh) */
 export default function NotFound() {
   return (
-    <div className="page chapter-solid" data-theme="dark" data-chapter="home">
-      <div className="page-inner">
-        <p className="eyebrow">
-          <span className="eyebrow-track">404</span>
-          <span>Skipped groove</span>
-        </p>
-        <h1 className="case-title">Nothing here</h1>
-        <p className="case-tagline">This page doesn&rsquo;t exist (or it wandered off). Everything else is one click away.</p>
-        <div className="entry-links">
-          <Link href="/" className="btn btn-primary btn-sm">
-            Home
-          </Link>
-          <Link href="/#projects" className="btn btn-ghost btn-sm">
-            Projects
-          </Link>
-          <Link href="/overview" className="btn btn-ghost btn-sm">
-            Overview
-          </Link>
-        </div>
-      </div>
-    </div>
+    <main id="main" className="lost">
+      <p className="kicker">
+        <span className="kicker-n">404</span>
+        <span>Not found</span>
+      </p>
+      <h1 className="title">Nothing here.</h1>
+      <p className="summary">This page doesn&rsquo;t exist, or it has moved.</p>
+      <p className="links">
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+        <a href="/">Back to the start</a>
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+        <a href="/study-pet">Projects</a>
+      </p>
+    </main>
   );
 }

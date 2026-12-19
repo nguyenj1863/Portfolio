@@ -2,9 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Archivo, IBM_Plex_Mono } from 'next/font/google';
 import '../styles/globals.css';
 import { SITE } from '@/content/site';
-import { StudioProvider } from '@/components/studio/StudioProvider';
-import { Director } from '@/components/studio/Director';
-import { TopBar, TrackNav } from '@/components/studio/Chrome';
+import { STOPS } from '@/content/stops';
 
 const archivo = Archivo({
   subsets: ['latin'],
@@ -12,7 +10,7 @@ const archivo = Archivo({
   variable: '--font-archivo',
   display: 'swap',
 });
-const plexMono = IBM_Plex_Mono({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-plex-mono', display: 'swap' });
+const plexMono = IBM_Plex_Mono({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-plex-mono', display: 'swap' });
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
@@ -23,37 +21,38 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#0b0b0b',
+  themeColor: '#0C0F0D',
   colorScheme: 'dark light',
 };
 
+/** path -> theme, so the first paint already has the stop's colours */
+const THEMES: Record<string, string> = {};
+for (const s of STOPS) {
+  for (const e of s.entries) THEMES[e.path] = s.theme;
+  if (s.entries.length > 1) THEMES[`/${s.id}`] = s.theme;
+}
+
+/**
+ * Runs before the first paint:
+ * - data-gl: whether the 3D stage can run (no WebGL 2, ?nogl or save-data: the page shows stills);
+ * - data-intro="pending": the opening will play (a normal entry to the homepage), so the
+ *   homepage's words wait for it instead of flashing first. A failsafe in the CSS shows them
+ *   anyway if the script that ends the opening never runs.
+ * - data-theme: the stop's colours.
+ */
+const PREPAINT = `try{var h=document.documentElement,q=location.search,c=navigator.connection,p=location.pathname.replace(/\\/+$/,'')||'/';var t=${JSON.stringify(THEMES)};h.dataset.theme=t[p]||'dark';var gl=!!window.WebGL2RenderingContext&&!/[?&]nogl/.test(q)&&!(c&&c.saveData);h.dataset.gl=gl?'on':'off';var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];if(gl&&p==='/'&&!(n&&n.type==='back_forward')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/[?&]nointro/.test(q))h.dataset.intro='pending'}catch(e){}`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${archivo.variable} ${plexMono.variable}`} data-studio="off" suppressHydrationWarning>
+    <html lang="en" className={`${archivo.variable} ${plexMono.variable}`} data-theme="dark" suppressHydrationWarning>
       <head>
-        {/* before first paint: the page is laid out for the studio wherever one is expected, so a slow
-            script doesn't shift it (data-studio="off" stays without JavaScript or WebGL 2, with save-data
-            and with ?nogl); the intro copy is held back when the opening sequence will play; smooth
-            scrolling waits for the load, so a deep link lands on its section instead of gliding there */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html:
-              "try{var h=document.documentElement,c=navigator.connection;if(window.WebGL2RenderingContext&&!/[?&]nogl/.test(location.search)&&!(c&&c.saveData))h.dataset.studio='loading';if(location.pathname==='/'&&!location.hash&&!sessionStorage.getItem('studio-intro')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/[?&](nogl|nointro)/.test(location.search)&&window.WebGL2RenderingContext)h.dataset.intro='pending';addEventListener('load',function(){requestAnimationFrame(function(){h.dataset.smooth='1'})})}catch(e){}",
-          }}
-        />
+        <script dangerouslySetInnerHTML={{ __html: PREPAINT }} />
       </head>
       <body>
         <a className="skip-link" href="#main">
           Skip to content
         </a>
-        <StudioProvider>
-          <Director>
-            <TopBar />
-            {/* fixed to the bottom of the screen, but first in the tab order after the top bar: the sections are one Tab away */}
-            <TrackNav />
-            <main id="main">{children}</main>
-          </Director>
-        </StudioProvider>
+        {children}
       </body>
     </html>
   );
