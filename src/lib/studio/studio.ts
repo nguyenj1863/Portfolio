@@ -172,7 +172,10 @@ export class Studio {
   }
 
   async load() {
-    const [john, deck, letters] = await Promise.all([loadModel(MODELS.john), loadModel(MODELS.deck), loadModel(MODELS.letters)]);
+    // phones and small machines (the low tier) get a lighter John: he is drawn three times a frame
+    // (his mesh, its outline and his shadow), most of the scene's triangles
+    const johnUrl = this.engine.tier.name === 'low' ? MODELS.johnLow : MODELS.john;
+    const [john, deck, letters] = await Promise.all([loadModel(johnUrl), loadModel(MODELS.deck), loadModel(MODELS.letters)]);
     this.deck = new Deck(deck.scene);
     this.deckHolder.add(this.deck.root);
     this.actor = new Actor(john.scene);
