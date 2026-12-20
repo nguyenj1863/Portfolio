@@ -14,7 +14,7 @@ export const SCENE_LOADERS: Record<SceneKey, (ctx: SceneContext) => Promise<Stag
   guelph: (ctx) => import('./guelph').then((m) => m.createGuelph(ctx)),
   codeninjas: (ctx) => import('./codeninjas').then((m) => m.createCodeNinjas(ctx)),
   roblox: (ctx) => import('./roblox').then((m) => m.createRoblox(ctx)),
-  studypet: ph(6),
+  studypet: (ctx) => import('./studypet').then((m) => m.createStudyPet(ctx)),
   aasha: ph(7),
   chromaticity: ph(8),
   greenshift: ph(9),

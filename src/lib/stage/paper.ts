@@ -326,6 +326,161 @@ export async function drawReport(seed = 11): Promise<PageArt> {
   return finish(p, alb);
 }
 
+/** what lifts off the textbook's pages, in the order it is read */
+export type BookItem = 'figure' | 'formula' | 'sentence' | 'force' | 'mass' | 'accel';
+
+export interface BookPage extends PageArt {
+  /** the liftable items alone, white on transparent, where they are printed */
+  ink: HTMLCanvasElement;
+  /** the page as printed (to put lifted items back) */
+  pristine: HTMLCanvasElement;
+}
+
+/**
+ * One page of an open physics textbook at Newton's second law (a section any
+ * introductory text has; the wording here is our own). The left page carries
+ * the section, a sentence and the formula in a box; the right, a figure (a
+ * block pushed by a force) and the key terms. Each item that lifts off is
+ * drawn twice: dark on the page, for the dots, and white on `ink`, for the
+ * crisp copy that rises; its rectangle is a field.
+ */
+export async function drawTextbook(side: 'L' | 'R', seed = 3): Promise<BookPage> {
+  const fam = await fonts();
+  try {
+    await Promise.all([document.fonts.load(`800 110px ${fam.sans}`), document.fonts.load(`italic 600 34px ${fam.sans}`)]);
+  } catch {
+    // fallback fonts still make a page
+  }
+  const { pen: p, alb } = pen(seed + (side === 'R' ? 1 : 0), fam);
+  const ink = document.createElement('canvas');
+  ink.width = W;
+  ink.height = H;
+  const k = ink.getContext('2d')!;
+  const g = p.g;
+  /** an item: drawn dark on the page and white on the ink, its box a field */
+  const item = (name: BookItem, box: [number, number, number, number], draw: (c: CanvasRenderingContext2D) => void) => {
+    g.save();
+    g.fillStyle = g.strokeStyle = shade(0.92);
+    draw(g);
+    g.restore();
+    k.save();
+    k.fillStyle = k.strokeStyle = '#fff';
+    draw(k);
+    k.restore();
+    const [x0, y0, x1, y1] = box;
+    p.fields[name] = [x0 / W, 1 - y1 / H, x1 / W, 1 - y0 / H];
+  };
+  const word = (name: BookItem, s: string, x: number, y: number) => {
+    g.font = `800 62px ${fam.sans}`;
+    const w = g.measureText(s).width;
+    item(name, [x - 10, y - 58, x + w + 10, y + 18], (c) => {
+      c.font = `800 62px ${fam.sans}`;
+      c.textAlign = 'left';
+      c.textBaseline = 'alphabetic';
+      c.fillText(s, x, y);
+    });
+    return w;
+  };
+  // the gutter's shadow on the spine side
+  const gx = side === 'L' ? W - 70 : 0;
+  const gut = g.createLinearGradient(side === 'L' ? W : 0, 0, side === 'L' ? W - 70 : 70, 0);
+  gut.addColorStop(0, 'rgba(0,0,0,0.3)');
+  gut.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gut;
+  g.fillRect(gx, 0, 70, H);
+  // set large: the page is read by dots a few pixels apart
+  const x0 = side === 'L' ? 70 : 100;
+  const tw = 630;
+  const lines = (y: number, n: number) => paragraph(p, x0, y, tw, n, 46, 20, 0.55);
+  if (side === 'L') {
+    text(p, '42', x0, 72, `500 28px ${fam.mono}`, 0.5);
+    text(p, 'FORCES AND MOTION', x0 + tw, 72, `500 28px ${fam.mono}`, 0.5, 'right');
+    text(p, '2.3', x0, 172, `800 76px ${fam.sans}`, 0.92);
+    text(p, "Newton's second law", x0, 248, `800 58px ${fam.sans}`, 0.92);
+    lines(292, 3);
+    item('sentence', [x0 - 10, 448, x0 + 660, 586], (c) => {
+      c.font = `italic 700 44px ${fam.sans}`;
+      c.textAlign = 'left';
+      c.textBaseline = 'alphabetic';
+      c.fillText('The net force on a body equals', x0, 500);
+      c.fillText('its mass times its acceleration.', x0, 562);
+    });
+    item('formula', [176, 614, 624, 806], (c) => {
+      c.lineWidth = 10;
+      c.strokeRect(190, 628, 420, 164);
+      c.font = `800 136px ${fam.sans}`;
+      c.textAlign = 'center';
+      c.textBaseline = 'alphabetic';
+      c.fillText('F = m a', 400, 758);
+    });
+    lines(860, 3);
+  } else {
+    text(p, "NEWTON'S LAWS", x0, 72, `500 28px ${fam.mono}`, 0.5);
+    text(p, '43', x0 + tw, 72, `500 28px ${fam.mono}`, 0.5, 'right');
+    item('figure', [x0 - 8, 100, x0 + tw + 8, 452], (c) => {
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      // the ground, hatched
+      c.lineWidth = 10;
+      c.beginPath();
+      c.moveTo(x0 + 10, 410);
+      c.lineTo(x0 + tw - 10, 410);
+      c.stroke();
+      c.lineWidth = 6;
+      for (let x = x0 + 40; x < x0 + tw - 10; x += 44) {
+        c.beginPath();
+        c.moveTo(x, 416);
+        c.lineTo(x - 22, 442);
+        c.stroke();
+      }
+      // the block
+      c.lineWidth = 12;
+      c.strokeRect(x0 + 226, 240, 196, 164);
+      c.font = `italic 800 96px ${fam.sans}`;
+      c.textAlign = 'center';
+      c.textBaseline = 'alphabetic';
+      c.fillText('m', x0 + 324, 352);
+      // the force pushing it, and the acceleration it gets
+      const arrow = (ax: number, ay: number, bx: number, w: number, head: number) => {
+        c.lineWidth = w;
+        c.beginPath();
+        c.moveTo(ax, ay);
+        c.lineTo(bx - head, ay);
+        c.stroke();
+        c.beginPath();
+        c.moveTo(bx, ay);
+        c.lineTo(bx - head * 1.5, ay - head);
+        c.lineTo(bx - head * 1.5, ay + head);
+        c.closePath();
+        c.fill();
+      };
+      arrow(x0 + 16, 322, x0 + 212, 14, 22);
+      c.font = `italic 800 84px ${fam.sans}`;
+      c.fillText('F', x0 + 100, 290);
+      arrow(x0 + 444, 196, x0 + 624, 10, 18);
+      c.font = `italic 800 76px ${fam.sans}`;
+      c.fillText('a', x0 + 530, 166);
+    });
+    text(p, 'Fig. 2.4  A force F moves a mass m.', x0, 512, `600 34px ${fam.sans}`, 0.72);
+    lines(560, 3);
+    text(p, 'Key terms', x0, 752, `800 42px ${fam.sans}`, 0.92);
+    bar(p, x0, 772, tw, 6, 0.65);
+    const terms: [BookItem, string][] = [['force', 'force'], ['mass', 'mass'], ['accel', 'acceleration']];
+    terms.forEach(([name, s], i) => {
+      const y = 852 + i * 70;
+      const w = word(name, s, x0, y);
+      const rest = tw - w - 40;
+      if (rest > 60) bar(p, x0 + w + 40, y - 30, rest * (0.7 + 0.1 * i), 20, 0.5);
+    });
+  }
+  const art = finish(p, alb);
+  const pristine = document.createElement('canvas');
+  pristine.width = W;
+  pristine.height = H;
+  pristine.getContext('2d')!.drawImage(alb, 0, 0);
+  return { ...art, ink, pristine };
+}
+
 /**
  * A sheet of paper as a grid, bowed a little toward the viewer, with one
  * corner lifting. Returns the geometry and the function that bends it (so

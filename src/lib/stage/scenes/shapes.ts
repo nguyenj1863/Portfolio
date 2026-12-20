@@ -39,3 +39,22 @@ export function pointerGeometry(size = 0.22) {
   return g;
 }
 
+/** a check mark facing +Z, centred, `size` wide */
+export function checkGeometry(size = 0.08, depth = 0.016) {
+  const s = new THREE.Shape();
+  const P: [number, number][] = [
+    [-0.5, 0.02],
+    [-0.36, 0.16],
+    [-0.14, -0.06],
+    [0.36, 0.44],
+    [0.5, 0.3],
+    [-0.14, -0.34],
+  ];
+  s.moveTo(P[0][0], P[0][1]);
+  for (const [x, y] of P.slice(1)) s.lineTo(x, y);
+  s.lineTo(P[0][0], P[0][1]);
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.2, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.05, bevelSegments: 2, curveSegments: 4 });
+  g.translate(0, 0.0, -0.1);
+  g.scale(size, size, depth / 0.32);
+  return g;
+}
