@@ -40,9 +40,14 @@ export interface Placement {
   scale?: number;
   /** for containers that come in more than one shape (notes and cards) */
   kind?: Container;
+  /** a sign that stands in the scene: `at` is the foot of its pole, which stays upright */
+  planted?: boolean;
+  /** a sign's pole, before scaling (default 0.42) */
+  pole?: number;
 }
 
 const STACKED: Container[] = ['keycap', 'slot', 'note', 'gem', 'coin'];
+const STILL: [number, number, number] = [0, 0, 0];
 
 interface Item {
   p: Placement;
@@ -84,7 +89,7 @@ export function rrect(w: number, h: number, r: number, s = new THREE.Shape()) {
 }
 
 /** the container's outline, and where (x) the label's centre sits on it */
-function outline(kind: Container, lw: number, lh: number): { shape: THREE.Shape; dx: number; extra?: (g: THREE.Group, m: THREE.Material) => void } {
+function outline(kind: Container, lw: number, lh: number, pole = 0.42): { shape: THREE.Shape; dx: number; extra?: (g: THREE.Group, m: THREE.Material) => void } {
   const px = 0.034;
   const py = 0.022;
   const w = lw + px * 2;
@@ -176,9 +181,9 @@ function outline(kind: Container, lw: number, lh: number): { shape: THREE.Shape;
         shape: rrect(w, h, 0.016),
         dx: 0,
         extra: (g, m) => {
-          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.42, 14), m);
-          pole.position.set(0, -h / 2 - 0.21, -D / 2 - 0.016);
-          g.add(pole);
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, pole, 14), m);
+          post.position.set(0, -h / 2 - pole / 2, -D / 2 - 0.016);
+          g.add(post);
         },
       };
     case 'tab': {
@@ -264,7 +269,7 @@ export class TechObjects {
     // (a second line makes it taller in proportion)
     const lh = (stack ? (icon ? SH : SH * 0.5) : LH) * (p.sub && stack ? 1.18 : 1);
     const lw = lh * label.aspect;
-    const { shape, dx, extra } = outline(kind, lw, lh);
+    const { shape, dx, extra } = outline(kind, lw, lh, p.pole);
     const deep = kind === 'keycap' ? D * 2.2 : kind === 'gem' ? D * 1.5 : kind === 'coin' ? D * 1.3 : kind === 'note' || kind === 'card' ? D * 0.5 : D;
     // keycaps are rounded; a gem's edge is one flat facet; a coin's is milled round
     const bevel =
@@ -294,10 +299,15 @@ export class TechObjects {
     const g = new THREE.Group();
     g.add(body, plane);
     extra?.(g, solid);
+    if (p.planted) {
+      // stand it on its foot: the group turns about the pole, and grows out of the ground
+      const lift = new THREE.Vector3(0, lh / 2 + 0.022 + (p.pole ?? 0.42), D / 2 + 0.016);
+      for (const c of g.children) c.position.add(lift);
+    }
     g.scale.setScalar(p.scale ?? 1);
     this.group.add(g);
     const at = new THREE.Vector3(...p.at);
-    const compact = p.compact ? new THREE.Vector3(...p.compact) : new THREE.Vector3(p.at[0] * 0.68, p.at[1], p.at[2]);
+    const compact = p.compact ? new THREE.Vector3(...p.compact) : p.planted ? at.clone() : new THREE.Vector3(p.at[0] * 0.68, p.at[1], p.at[2]);
     // arrive from outside the composition, on the side where it floats
     const from = new THREE.Vector3(Math.sign(at.x || 1) * 0.9, 0.15, 0.3);
     this.items.push({ p, kind, group: g, body, label: plane, mat, solid, at, compact, from, phase: i * 1.7 + 0.4, hover: 0, want: 0, spin: 0, spinV: 0, press: 0 });
@@ -351,7 +361,8 @@ export class TechObjects {
       const whole = Math.round(it.spin / (Math.PI * 2)) * Math.PI * 2;
       if (Math.abs(it.spinV) < 1.2) it.spin += (whole - it.spin) * Math.min(1, dt * 6);
       const base = this.compact ? it.compact : it.at;
-      const o = it.p.orbit ?? [0.05, 0.035, 0.06];
+      const planted = !!it.p.planted;
+      const o = planted ? STILL : (it.p.orbit ?? [0.05, 0.035, 0.06]);
       const w = (it.p.speed ?? 0.32) * (1 - it.hover * 0.85);
       const ph = it.phase;
       const still = 1 - it.hover * 0.85;
@@ -360,17 +371,23 @@ export class TechObjects {
         base.y + Math.sin(t * w * 1.37 + ph * 1.3) * o[1] * still,
         base.z + Math.cos(t * w + ph) * o[2] * still,
       );
-      it.group.position.copy(V).addScaledVector(it.from, (1 - e) * 1.1);
-      it.group.position.y -= (1 - e) * 0.25;
+      if (planted) it.group.position.copy(V);
+      else {
+        it.group.position.copy(V).addScaledVector(it.from, (1 - e) * 1.1);
+        it.group.position.y -= (1 - e) * 0.25;
+      }
       // face the viewer, with a little life when not hovered
       const dx = cam.x - it.group.position.x;
       const dz = cam.z - it.group.position.z;
       const yaw = Math.atan2(dx, dz);
       const pitch = -Math.atan2(it.group.position.y - cam.y, Math.hypot(dx, dz)) * 0.7;
       const wob = (1 - it.hover);
-      it.group.rotation.set(
+      const turn = it.spin - it.hover * 0.28 * Math.sign(it.group.position.x || 1);
+      // a planted sign stays upright and only turns a little on its pole
+      if (planted) it.group.rotation.set(0, yaw + Math.sin(t * 0.5 + ph * 2) * 0.07 * wob + turn, 0, 'YXZ');
+      else it.group.rotation.set(
         pitch + Math.sin(t * 0.7 + ph) * 0.06 * wob,
-        yaw + Math.sin(t * 0.5 + ph * 2) * 0.22 * wob + (1 - e) * 2.2 + it.spin - it.hover * 0.28 * Math.sign(it.group.position.x || 1),
+        yaw + Math.sin(t * 0.5 + ph * 2) * 0.22 * wob + (1 - e) * 2.2 + turn,
         (it.p.tilt ?? 0) * wob + Math.sin(t * 0.8 + ph) * 0.05 * wob,
         'YXZ',
       );
@@ -379,7 +396,7 @@ export class TechObjects {
         it.press = Math.max(0, it.press - dt * 3.4);
         it.group.translateZ(-Math.sin(it.press * Math.PI) * 0.05);
       }
-      it.group.scale.setScalar((it.p.scale ?? 1) * (0.35 + 0.65 * e) * (1 + 0.08 * it.hover));
+      it.group.scale.setScalar((it.p.scale ?? 1) * (planted ? e : 0.35 + 0.65 * e) * (1 + 0.08 * it.hover));
       it.mat.uniforms.uHover.value = Math.max(it.hover, Math.sin(it.press * Math.PI));
       it.mat.uniforms.uOpacity.value = Math.min(1, Math.max(0, (k - 0.25) / 0.5));
       it.solid.uniforms.uTint.value = Math.max(it.hover * 0.12, Math.sin(it.press * Math.PI) * 0.4);
