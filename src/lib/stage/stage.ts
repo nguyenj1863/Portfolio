@@ -79,6 +79,12 @@ const INTRO_COMPACT: CameraPose = { target: [0.02, 0.85, 0], az: 0, el: 9, fov: 
 const ray = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 
+/** whether an object and everything above it is visible */
+function shown(o: THREE.Object3D) {
+  for (let p: THREE.Object3D | null = o; p; p = p.parent) if (!p.visible) return false;
+  return true;
+}
+
 export class Stage {
   readonly engine: Engine;
   readonly room: Room;
@@ -603,7 +609,10 @@ export class Stage {
     ndc.set(x, y);
     ray.setFromCamera(ndc, this.engine.cam.camera);
     const hits = ray.intersectObjects(this.targets(), false);
-    return hits[0]?.object ?? null;
+    // a thing a scene has put away (a key down in its keyboard, a book that
+    // has gone) is still in the list but must not catch the pointer
+    for (const h of hits) if (shown(h.object)) return h.object;
+    return null;
   }
 
   private updateHover() {
