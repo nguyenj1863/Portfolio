@@ -45,6 +45,8 @@ export interface StippleOpts {
   contrast?: number;
   /** the points carry a per-point tone (aTone) that multiplies the albedo */
   tone?: boolean;
+  /** 0..1: every dot alike, as sampled, before any light falls on them */
+  flat?: number;
 }
 
 const POINT_VERT = /* glsl */ `
@@ -78,6 +80,7 @@ uniform float uHaze;
 uniform float uAppear;
 uniform float uScatter;
 uniform float uFade;
+uniform float uFlat;
 #ifdef USE_MAP
 uniform sampler2D uMap;
 /** blur (mip level), wobble and how strongly the map's blue channel turns dots emerald */
@@ -152,7 +155,7 @@ void main() {
     // silhouette reinforcement
     ink += pow(1.0 - clamp(ndv, 0.0, 1.0), 4.0) * uRimK;
   }
-  ink = clamp(ink, 0.0, 1.0);
+  ink = mix(clamp(ink, 0.0, 1.0), 0.5, uFlat);
 
   // keep the on-screen spacing: a surface that recedes or shrinks shows fewer of its points
   float gapPx = uSpacing * sc * uProj / depth;
@@ -246,6 +249,7 @@ export function createStippleMaterial(o: StippleOpts): StippleMaterial {
     uAppear: { value: 1 },
     uScatter: { value: 0 },
     uFade: { value: 1 },
+    uFlat: { value: o.flat ?? 0 },
     uAccent: { value: o.accent ?? 0 },
     uColor: { value: new THREE.Color(o.color ?? '#ffffff') },
     uUseColor: { value: o.color ? 1 : 0 },
