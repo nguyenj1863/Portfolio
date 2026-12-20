@@ -14,10 +14,11 @@ import { createLabelMaterial, drawLabel, iconSvg, techIconSvg, type LabelMateria
  *
  * The page lists the same technologies in HTML; these are the picture. A
  * keycap can also be just a key (a legend, with or without a glyph): it is
- * pressed, not spun, when clicked.
+ * pressed, not spun, when clicked. Other containers can carry a legend too
+ * (a collectible coin with a figure on it).
  */
 
-export type Container = 'bookmark' | 'tag' | 'keycap' | 'block' | 'slot' | 'note' | 'card' | 'bubble' | 'pill' | 'sign' | 'tab';
+export type Container = 'bookmark' | 'tag' | 'keycap' | 'block' | 'slot' | 'note' | 'card' | 'bubble' | 'pill' | 'sign' | 'tab' | 'gem' | 'coin';
 
 export interface Placement {
   /** the technology it carries */
@@ -25,6 +26,8 @@ export interface Placement {
   /** or a key's legend, and an optional glyph above it */
   legend?: string;
   glyph?: IconType;
+  /** a smaller second line under the legend */
+  sub?: string;
   /** where it floats (scene units) */
   at: [number, number, number];
   /** its place on portrait screens (default: drawn in toward the middle) */
@@ -39,7 +42,7 @@ export interface Placement {
   kind?: Container;
 }
 
-const STACKED: Container[] = ['keycap', 'slot', 'note'];
+const STACKED: Container[] = ['keycap', 'slot', 'note', 'gem', 'coin'];
 
 interface Item {
   p: Placement;
@@ -191,6 +194,35 @@ function outline(kind: Container, lw: number, lh: number): { shape: THREE.Shape;
       s.lineTo(-W / 2, -h / 2);
       return { shape: s, dx: 0 };
     }
+    case 'gem': {
+      // a cut gem: an elongated hexagon, its bevel cut as one facet all round
+      const c = h * 0.34;
+      const W = w + c * 1.2;
+      const s = new THREE.Shape();
+      s.moveTo(-W / 2 + c, -h / 2);
+      s.lineTo(W / 2 - c, -h / 2);
+      s.lineTo(W / 2, 0);
+      s.lineTo(W / 2 - c, h / 2);
+      s.lineTo(-W / 2 + c, h / 2);
+      s.lineTo(-W / 2, 0);
+      s.lineTo(-W / 2 + c, -h / 2);
+      return { shape: s, dx: 0 };
+    }
+    case 'coin': {
+      // a game coin: a disc with a raised rim round its face
+      const r = Math.max(w, h) * 0.56;
+      const s = new THREE.Shape();
+      s.absarc(0, 0, r, 0, Math.PI * 2, false);
+      return {
+        shape: s,
+        dx: 0,
+        extra: (g, m) => {
+          const rim = new THREE.Mesh(new THREE.TorusGeometry(r * 0.9, 0.011, 8, 56), m);
+          rim.position.z = (D * 1.3) / 2 + BEVEL * 1.4;
+          g.add(rim);
+        },
+      };
+    }
     case 'keycap':
     case 'slot':
     case 'note': {
@@ -227,19 +259,29 @@ export class TechObjects {
   private async add(kind: Container, p: Placement, i: number) {
     const stack = STACKED.includes(kind);
     const icon = p.id ? techIconSvg(p.id) : p.glyph ? iconSvg(p.glyph) : null;
-    const label = await drawLabel({ text: p.id ? TECH[p.id].label : (p.legend ?? ''), icon, layout: stack ? 'stack' : 'row', px: 64 });
+    const label = await drawLabel({ text: p.id ? TECH[p.id].label : (p.legend ?? ''), sub: p.sub, icon, layout: stack ? 'stack' : 'row', px: 64 });
     // a stacked label without a glyph is one line: as tall as the text in a stacked label with one
-    const lh = stack ? (icon ? SH : SH * 0.5) : LH;
+    // (a second line makes it taller in proportion)
+    const lh = (stack ? (icon ? SH : SH * 0.5) : LH) * (p.sub && stack ? 1.18 : 1);
     const lw = lh * label.aspect;
     const { shape, dx, extra } = outline(kind, lw, lh);
-    const deep = kind === 'keycap' ? D * 2.2 : kind === 'note' || kind === 'card' ? D * 0.5 : D;
+    const deep = kind === 'keycap' ? D * 2.2 : kind === 'gem' ? D * 1.5 : kind === 'coin' ? D * 1.3 : kind === 'note' || kind === 'card' ? D * 0.5 : D;
+    // keycaps are rounded; a gem's edge is one flat facet; a coin's is milled round
+    const bevel =
+      kind === 'keycap'
+        ? { t: BEVEL * 2.2, s: BEVEL * 1.6, n: 4 }
+        : kind === 'gem'
+          ? { t: BEVEL * 2.6, s: BEVEL * 2.6, n: 1 }
+          : kind === 'coin'
+            ? { t: BEVEL * 1.4, s: BEVEL, n: 3 }
+            : { t: BEVEL, s: BEVEL * 0.8, n: 2 };
     const geo = new THREE.ExtrudeGeometry(shape, {
       depth: deep,
       bevelEnabled: true,
-      bevelThickness: kind === 'keycap' ? BEVEL * 2.2 : BEVEL,
-      bevelSize: kind === 'keycap' ? BEVEL * 1.6 : BEVEL * 0.8,
-      bevelSegments: kind === 'keycap' ? 4 : 2,
-      curveSegments: 10,
+      bevelThickness: bevel.t,
+      bevelSize: bevel.s,
+      bevelSegments: bevel.n,
+      curveSegments: kind === 'coin' ? 40 : 10,
     });
     geo.translate(0, 0, -deep / 2);
     const solid = createLetterMaterial();
@@ -247,7 +289,7 @@ export class TechObjects {
     body.name = `tech:${p.id ?? p.legend}`;
     const mat = createLabelMaterial(label.texture, true);
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(lw, lh), mat);
-    plane.position.set(dx, 0, deep / 2 + (kind === 'keycap' ? BEVEL * 2.2 : BEVEL) + 0.0015);
+    plane.position.set(dx, 0, deep / 2 + bevel.t + 0.0015);
     plane.renderOrder = 4;
     const g = new THREE.Group();
     g.add(body, plane);

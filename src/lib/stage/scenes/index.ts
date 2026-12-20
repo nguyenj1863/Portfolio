@@ -13,7 +13,7 @@ export const SCENE_LOADERS: Record<SceneKey, (ctx: SceneContext) => Promise<Stag
   kal: (ctx) => import('./kal').then((m) => m.createKal(ctx)),
   guelph: (ctx) => import('./guelph').then((m) => m.createGuelph(ctx)),
   codeninjas: (ctx) => import('./codeninjas').then((m) => m.createCodeNinjas(ctx)),
-  roblox: ph(5),
+  roblox: (ctx) => import('./roblox').then((m) => m.createRoblox(ctx)),
   studypet: ph(6),
   aasha: ph(7),
   chromaticity: ph(8),
