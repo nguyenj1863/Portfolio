@@ -306,12 +306,13 @@ export const STOPS: Stop[] = [
         summary:
           'An interactive map that scores Toronto neighbourhoods on green space, rent pressure and development activity, and flags where redevelopment risks being inequitable and carbon-intensive.',
         points: ['Built with three other first-time hackers at my first hackathon.'],
+        note: 'The city in the artwork is an illustration: not to scale, and it shows no real scores or outcomes.',
         tech: ['python', 'flask', 'react', 'gemini'],
         links: [
           { label: 'Devpost', href: 'https://devpost.com/software/greenshift-kxpn9v' },
           { label: 'GitHub', href: 'https://github.com/ZainNizami/GreenShift' },
         ],
-        art: 'A miniature Toronto breathes: buildings rise from the ground, streetcars and cars move through the streets, and trees spread until the city turns green.',
+        art: 'A miniature Toronto seen from the lake breathes: buildings rise from the ground, cars, a streetcar and a ferry start moving, a dotted grid sweeps the city, then trees spread, a green trail opens along the water and the city turns green.',
       },
       {
         id: 'this-website',

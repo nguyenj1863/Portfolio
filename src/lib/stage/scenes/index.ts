@@ -17,7 +17,7 @@ export const SCENE_LOADERS: Record<SceneKey, (ctx: SceneContext) => Promise<Stag
   studypet: (ctx) => import('./studypet').then((m) => m.createStudyPet(ctx)),
   aasha: (ctx) => import('./aasha').then((m) => m.createAasha(ctx)),
   chromaticity: (ctx) => import('./chromaticity').then((m) => m.createChromaticity(ctx)),
-  greenshift: ph(9),
+  greenshift: (ctx) => import('./greenshift').then((m) => m.createGreenShift(ctx)),
   website: ph(10),
   beyond: ph(11),
   contact: ph(12),
