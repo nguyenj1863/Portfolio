@@ -29,7 +29,9 @@ uniform vec3 uAccentD;
 uniform vec3 uAccentL;
 uniform vec3 uInkD;
 uniform vec3 uInkL;
+uniform vec3 uPaperD;
 uniform float uInk;
+uniform float uGraphite;
 uniform float uFade;
 varying float vOn;
 void main() {
@@ -37,6 +39,8 @@ void main() {
   if (d > 0.5) discard;
   float th = envAt(gl_FragCoord.xy);
   vec3 c = mix(mix(uAccentD, uAccentL, th), mix(uInkD, uInkL, th), uInk);
+  // graphite is always the dark one: the page's colour on a dark page, the ink on a light one
+  c = mix(c, mix(uPaperD, uInkL, th), uGraphite);
   gl_FragColor = vec4(c, uFade * (1.0 - smoothstep(0.32, 0.5, d)));
   #include <colorspace_fragment>
 }
@@ -52,8 +56,11 @@ export class DotTrail {
   private readonly t: Float32Array;
   private readonly geo: THREE.BufferGeometry;
 
-  /** `tone`: emerald (annotation, the default) or the ink of the page (a chart's line) */
-  constructor(readonly capacity = 220, size = 2.4, tone: 'accent' | 'ink' = 'accent') {
+  /**
+   * `tone`: emerald (annotation, the default), the ink of the page (a chart's line) or graphite, a dark
+   * line whichever the page (a pencil drawing on a white sheet, which is bright with dots on a dark page)
+   */
+  constructor(readonly capacity = 220, size = 2.4, tone: 'accent' | 'ink' | 'graphite' = 'accent') {
     this.pos = new Float32Array(capacity * 3);
     this.t = new Float32Array(capacity).fill(2);
     this.geo = new THREE.BufferGeometry();
@@ -63,8 +70,9 @@ export class DotTrail {
       name: 'stage:trail',
       uniforms: {
         ...envUniforms(),
-        ...colorUniforms('accent', 'ink').uniforms,
+        ...colorUniforms('accent', 'ink', 'paper').uniforms,
         uInk: { value: tone === 'ink' ? 1 : 0 },
+        uGraphite: { value: tone === 'graphite' ? 1 : 0 },
         uDraw: { value: 0 },
         uFade: { value: 1 },
         uSize: { value: size },

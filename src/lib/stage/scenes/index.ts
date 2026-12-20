@@ -19,6 +19,6 @@ export const SCENE_LOADERS: Record<SceneKey, (ctx: SceneContext) => Promise<Stag
   chromaticity: (ctx) => import('./chromaticity').then((m) => m.createChromaticity(ctx)),
   greenshift: (ctx) => import('./greenshift').then((m) => m.createGreenShift(ctx)),
   website: (ctx) => import('./website').then((m) => m.createWebsite(ctx)),
-  beyond: ph(11),
+  beyond: (ctx) => import('./beyond').then((m) => m.createBeyond(ctx)),
   contact: ph(12),
 };

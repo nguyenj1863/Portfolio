@@ -349,7 +349,7 @@ export const STOPS: Stop[] = [
         summary:
           'When I’m not coding, I’m sketching, flipping through records or trying a new matcha spot. I also make far too many playlists, with a soft spot for hip-hop and R&B.',
         points: ['I started programming by making games on Roblox.'],
-        art: 'A floating still life of the things I do off the clock: a sketchbook and pencil, a stack of records, headphones and a cup of matcha.',
+        art: 'A floating still life of what I do off the clock: a pencil sketches in a spiral sketchbook, a bamboo whisk froths a bowl of matcha, and headphones keep the beat while a record turns beside its sleeve. The sleeve shows one of my favourite albums, printed in dots in its own colours, or what I’m playing when Last.fm says, and turns over to the next.',
       },
     ],
   },

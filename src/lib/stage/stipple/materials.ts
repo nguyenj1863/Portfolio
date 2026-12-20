@@ -35,6 +35,8 @@ export interface StippleOpts {
   haze?: number;
   /** albedo texture (sampled at the point's uv) */
   map?: THREE.Texture | null;
+  /** with a map: the dots take the map's own colours and its brightness sets how many there are (album art) */
+  mapColor?: boolean;
   /** how strongly baked AO darkens, 0..1 */
   ao?: number;
   /** dot size multiplier */
@@ -90,6 +92,9 @@ uniform float uMapAccent;
 varying vec2 vUvMap;
 varying float vMapAcc;
 #endif
+#ifdef USE_MAP_COLOR
+varying vec3 vMapCol;
+#endif
 varying float vSize;
 varying float vAlpha;
 varying float vInk;
@@ -98,6 +103,9 @@ varying float vTheme;
 float hash11(float x) { return fract(sin(x * 127.1 + 311.7) * 43758.5453); }
 
 void main() {
+  #ifdef USE_MAP_COLOR
+  vMapCol = vec3(1.0);
+  #endif
   float h = hash11(aRank * 1000.0);
   // assembly: points arrive from a scattered cloud, staggered by a per-point delay
   float local = clamp((uAppear - h * 0.45) / 0.55, 0.0, 1.0);
@@ -146,12 +154,24 @@ void main() {
     if (uMapWarp > 0.0) muv += uMapWarp * vec2(sin(uv.y * 21.0 + uTime * 2.6) * 0.014, sin(uv.x * 13.0 - uTime * 1.9) * 0.02);
     vec4 tx = textureLod(uMap, muv, uMapLod);
     vUvMap = muv;
+    #ifdef USE_MAP_COLOR
+    // brightness as the eye sees it, leaning on the strongest channel so saturated colours keep their dots
+    vec3 seen = pow(max(tx.rgb, vec3(0.0)), vec3(1.0 / 2.2));
+    alb *= mix(dot(seen, vec3(0.299, 0.587, 0.114)), max(seen.r, max(seen.g, seen.b)), 0.55);
+    vMapCol = tx.rgb;
+    #else
     alb *= tx.r;
+    #endif
     vMapAcc = tx.b * uMapAccent;
     #endif
     float tone = clamp(alb * light, 0.0, 1.0);
     // on a dark page shadows fall away faster (light dots read larger and brighter than dark ones)
+    #ifdef USE_MAP_COLOR
+    // a printed picture keeps its middle tones
+    ink = mix(pow(tone, 1.25), 1.0 - tone, th);
+    #else
     ink = mix(pow(tone, 2.0), 1.0 - tone, th);
+    #endif
     // silhouette reinforcement
     ink += pow(1.0 - clamp(ndv, 0.0, 1.0), 4.0) * uRimK;
   }
@@ -191,6 +211,9 @@ uniform float uUseColor;
 #ifdef USE_MAP
 varying float vMapAcc;
 #endif
+#ifdef USE_MAP_COLOR
+varying vec3 vMapCol;
+#endif
 varying float vSize;
 varying float vAlpha;
 varying float vInk;
@@ -208,6 +231,9 @@ void main() {
   #endif
   vec3 col = mix(ink, acc, accent);
   col = mix(col, uColor, uUseColor);
+  #ifdef USE_MAP_COLOR
+  col = vMapCol;
+  #endif
   // dimmer dots where there is little ink: tone inside the dot pattern
   col = mix(paper, col, 0.55 + 0.45 * vInk);
   gl_FragColor = vec4(col, a);
@@ -261,6 +287,7 @@ export function createStippleMaterial(o: StippleOpts): StippleMaterial {
     uniforms.uMapWarp = { value: 0 };
     uniforms.uMapAccent = { value: 0 };
     defines.USE_MAP = '';
+    if (o.mapColor) defines.USE_MAP_COLOR = '';
   }
   if (o.tone) defines.USE_TONE = '';
   const m = new THREE.ShaderMaterial({
