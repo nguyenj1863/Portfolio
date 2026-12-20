@@ -15,7 +15,7 @@ export const SCENE_LOADERS: Record<SceneKey, (ctx: SceneContext) => Promise<Stag
   codeninjas: (ctx) => import('./codeninjas').then((m) => m.createCodeNinjas(ctx)),
   roblox: (ctx) => import('./roblox').then((m) => m.createRoblox(ctx)),
   studypet: (ctx) => import('./studypet').then((m) => m.createStudyPet(ctx)),
-  aasha: ph(7),
+  aasha: (ctx) => import('./aasha').then((m) => m.createAasha(ctx)),
   chromaticity: ph(8),
   greenshift: ph(9),
   website: ph(10),

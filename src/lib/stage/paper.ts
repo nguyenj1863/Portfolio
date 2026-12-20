@@ -482,6 +482,77 @@ export async function drawTextbook(side: 'L' | 'R', seed = 3): Promise<BookPage>
 }
 
 /**
+ * Two pages of a booklet of antenatal care guidance, open at a section on
+ * symptoms (the wording and layout are our own; no organisation's name or
+ * mark appears). The left page lists the section's symptoms; the right is
+ * the one about headache, with the passage that matters set in a box: its
+ * rectangle is the field `passage`, where a highlighter passes and from
+ * where the reference is carried to the dashboard.
+ */
+export async function drawGuideline(side: 'L' | 'R', seed = 21): Promise<PageArt> {
+  const fam = await fonts();
+  try {
+    await document.fonts.load(`800 96px ${fam.sans}`);
+  } catch {
+    // fallback fonts still make a page
+  }
+  const { pen: p, alb } = pen(seed + (side === 'R' ? 1 : 0), fam);
+  const g = p.g;
+  const gx = side === 'L' ? W - 70 : 0;
+  const gut = g.createLinearGradient(side === 'L' ? W : 0, 0, side === 'L' ? W - 70 : 70, 0);
+  gut.addColorStop(0, 'rgba(0,0,0,0.3)');
+  gut.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gut;
+  g.fillRect(gx, 0, 70, H);
+  const x0 = side === 'L' ? 70 : 100;
+  const tw = 630;
+  const lines = (y: number, n: number) => paragraph(p, x0, y, tw, n, 46, 20, 0.55);
+  if (side === 'L') {
+    text(p, 'ANTENATAL CARE', x0, 72, `500 28px ${fam.mono}`, 0.5);
+    text(p, '12', x0 + tw, 72, `500 28px ${fam.mono}`, 0.5, 'right');
+    text(p, 'Section 4', x0, 176, `800 76px ${fam.sans}`, 0.92);
+    text(p, 'Common symptoms', x0, 250, `800 56px ${fam.sans}`, 0.92);
+    lines(300, 2);
+    const rows: [string, string, string][] = [
+      ['4.1', 'Nausea', '12'],
+      ['4.2', 'Headache', '13'],
+      ['4.3', 'Swelling', '14'],
+      ['4.4', 'Back pain', '15'],
+      ['4.5', 'Tiredness', '16'],
+    ];
+    rows.forEach(([n, name, pg], i) => {
+      const y = 460 + i * 88;
+      const strong = i === 1;
+      text(p, n, x0, y, `800 48px ${fam.sans}`, strong ? 0.95 : 0.8);
+      text(p, name, x0 + 110, y, `${strong ? 800 : 700} 48px ${fam.sans}`, strong ? 0.95 : 0.8);
+      text(p, pg, x0 + tw, y, `700 44px ${fam.sans}`, 0.75, 'right');
+      g.font = `${strong ? 800 : 700} 48px ${fam.sans}`;
+      const w = g.measureText(name).width;
+      for (let x = x0 + 130 + w; x < x0 + tw - 70; x += 22) bar(p, x, y - 10, 8, 8, 0.45);
+    });
+    lines(920, 2);
+  } else {
+    text(p, 'SECTION 4', x0, 72, `500 28px ${fam.mono}`, 0.5);
+    text(p, '13', x0 + tw, 72, `500 28px ${fam.mono}`, 0.5, 'right');
+    text(p, '4.2', x0, 180, `800 84px ${fam.sans}`, 0.92);
+    text(p, 'Headache', x0, 266, `800 72px ${fam.sans}`, 0.92);
+    lines(316, 3);
+    // the passage, in a box
+    const by = 470;
+    g.strokeStyle = shade(0.85);
+    g.lineWidth = 9;
+    g.beginPath();
+    g.roundRect(x0 - 6, by, tw + 12, 236, 18);
+    g.stroke();
+    paragraph(p, x0 + 30, by + 52, tw - 60, 4, 46, 22, 0.8);
+    p.fields.passage = [(x0 - 6) / W, 1 - (by + 236) / H, (x0 + tw + 6) / W, 1 - by / H];
+    lines(780, 4);
+    text(p, 'See also 4.3', x0, 990, `700 36px ${fam.sans}`, 0.62);
+  }
+  return finish(p, alb);
+}
+
+/**
  * A sheet of paper as a grid, bowed a little toward the viewer, with one
  * corner lifting. Returns the geometry and the function that bends it (so
  * annotations can sit on the surface).
