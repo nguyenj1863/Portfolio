@@ -18,7 +18,7 @@ export const SCENE_LOADERS: Record<SceneKey, (ctx: SceneContext) => Promise<Stag
   aasha: (ctx) => import('./aasha').then((m) => m.createAasha(ctx)),
   chromaticity: (ctx) => import('./chromaticity').then((m) => m.createChromaticity(ctx)),
   greenshift: (ctx) => import('./greenshift').then((m) => m.createGreenShift(ctx)),
-  website: ph(10),
+  website: (ctx) => import('./website').then((m) => m.createWebsite(ctx)),
   beyond: ph(11),
   contact: ph(12),
 };

@@ -329,7 +329,7 @@ export const STOPS: Stop[] = [
         points: ['Every model is built by a Blender Python script.', 'All text stays in plain, accessible HTML.'],
         tech: ['nextjs', 'react', 'typescript', 'threejs', 'blender'],
         links: [{ label: 'GitHub', href: 'https://github.com/nguyenj1863/john-website' }],
-        art: 'The site taking itself apart: a wireframe mesh, its sampled dots and the finished shaded surface of the same object, side by side.',
+        art: 'The site taking itself apart: an editor types the code that makes the picture, a teapot is lathed into a wireframe, dots rain onto it and the shader lights them into stipple. Then its mesh, its bare dots and its finished surface stand side by side and turn together.',
       },
     ],
   },
