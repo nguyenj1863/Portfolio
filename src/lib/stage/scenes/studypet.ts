@@ -9,6 +9,7 @@ import { backOut, clamp01, easeIn, easeOut, inOut, key, sampleTrack, smooth, win
 import { TechObjects, rrect, type Placement } from '../techobjects';
 import { checkGeometry, pointerGeometry, roundedBlock } from './shapes';
 import { createLabelMaterial, fontFamilies, type LabelMaterial } from '../label';
+import { canvasOf, circlePath, penOf, quadratic, textureOf, vec, type Fam, type Pen } from './canvas';
 import { drawTextbook, type BookItem, type BookPage } from '../paper';
 import type { CameraPose } from '../camera';
 import type { EnterMode, SceneContext, StageScene } from './types';
@@ -138,88 +139,12 @@ const Q2 = new THREE.Quaternion();
 const E1 = new THREE.Euler();
 const UP = new THREE.Vector3(0, 1, 0);
 const XA = new THREE.Vector3(1, 0, 0);
-const vec = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 const within = (t: number, a: number, b: number) => t >= a && t < b;
-
-function quadratic(a: THREE.Vector3, c: THREE.Vector3, b: THREE.Vector3, u: number, out: THREE.Vector3) {
-  const k = 1 - u;
-  return out.set(
-    k * k * a.x + 2 * k * u * c.x + u * u * b.x,
-    k * k * a.y + 2 * k * u * c.y + u * u * b.y,
-    k * k * a.z + 2 * k * u * c.z + u * u * b.z,
-  );
-}
-
-function canvasOf(w: number, h: number) {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  return c;
-}
-
-function textureOf(c: HTMLCanvasElement) {
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.NoColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
 
 // ---------------------------------------------------------------------------
 // drawn things (white on transparent: the label shader colours them)
 // ---------------------------------------------------------------------------
-
-type Fam = { sans: string; mono: string };
-
-interface Pen {
-  g: CanvasRenderingContext2D;
-  font: (weight: number, px: number, mono?: boolean) => string;
-  txt: (s: string, x: number, y: number, font: string, a?: number, align?: CanvasTextAlign) => void;
-  box: (x: number, y: number, w: number, h: number, r: number, fill: number, stroke: number, lw?: number) => void;
-  tick: (x: number, y: number, s?: number, lw?: number) => void;
-}
-
-function penOf(c: HTMLCanvasElement, fam: Fam): Pen {
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#fff';
-  g.strokeStyle = '#fff';
-  g.lineJoin = 'round';
-  g.lineCap = 'round';
-  g.textBaseline = 'alphabetic';
-  return {
-    g,
-    font: (weight, px, mono = false) => `${weight} ${px}px ${mono ? fam.mono : fam.sans}`,
-    txt: (s, x, y, font, a = 1, align = 'left') => {
-      g.globalAlpha = a;
-      g.font = font;
-      g.textAlign = align;
-      g.fillText(s, x, y);
-      g.globalAlpha = 1;
-    },
-    box: (x, y, w, h, r, fill, stroke, lw = 3) => {
-      g.beginPath();
-      g.roundRect(x, y, w, h, r);
-      if (fill > 0) {
-        g.globalAlpha = fill;
-        g.fill();
-      }
-      if (stroke > 0) {
-        g.globalAlpha = stroke;
-        g.lineWidth = lw;
-        g.stroke();
-      }
-      g.globalAlpha = 1;
-    },
-    tick: (x, y, s = 24, lw = 4) => {
-      g.lineWidth = lw;
-      g.beginPath();
-      g.moveTo(x + s * 0.12, y + s * 0.55);
-      g.lineTo(x + s * 0.4, y + s * 0.82);
-      g.lineTo(x + s * 0.92, y + s * 0.18);
-      g.stroke();
-    },
-  };
-}
 
 interface ScreenState {
   view: 'desk' | 'import' | 'plan';
@@ -524,15 +449,6 @@ interface Beat {
   k: 'pop' | 'correct' | 'land' | 'thud' | 'ring' | 'click';
   /** only in loops where round % 4 is this */
   every?: number;
-}
-
-function circlePath(n = 48) {
-  const out: THREE.Vector3[] = [];
-  for (let i = 0; i <= n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    out.push(vec(Math.cos(a), 0, Math.sin(a)));
-  }
-  return out;
 }
 
 export async function createStudyPet(ctx: SceneContext): Promise<StageScene> {

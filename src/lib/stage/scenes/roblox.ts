@@ -10,6 +10,7 @@ import { DotTrail } from '../annotate';
 import { backIn, backOut, clamp01, easeOut, inOut, smooth } from './motion';
 import { TechObjects, type Placement } from '../techobjects';
 import { pointerGeometry, roundedBlock } from './shapes';
+import { circlePath, vec } from './canvas';
 import { createLabelMaterial, drawLabel, iconSvg, type Label, type LabelMaterial } from '../label';
 import type { CameraPose } from '../camera';
 import type { EnterMode, SceneContext, StageScene } from './types';
@@ -79,7 +80,6 @@ const V1 = new THREE.Vector3();
 const V2 = new THREE.Vector3();
 const V3 = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
-const vec = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 // ---------------------------------------------------------------------------
 // the script
@@ -550,15 +550,6 @@ function boxPaths(cx: number, cy: number, cz: number, w: number, h: number, d: n
   const z1 = cz + d / 2;
   const rect = (y: number) => [vec(x0, y, z0), vec(x1, y, z0), vec(x1, y, z1), vec(x0, y, z1), vec(x0, y, z0)];
   return [rect(y1), rect(y0), [vec(x0, y0, z0), vec(x0, y1, z0)], [vec(x1, y0, z0), vec(x1, y1, z0)], [vec(x1, y0, z1), vec(x1, y1, z1)], [vec(x0, y0, z1), vec(x0, y1, z1)]];
-}
-
-function circlePath(n = 48) {
-  const out: THREE.Vector3[] = [];
-  for (let i = 0; i <= n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    out.push(vec(Math.cos(a), 0, Math.sin(a)));
-  }
-  return out;
 }
 
 const within = (t: number, list: [number, number][]) => list.some(([a, b]) => t >= a && t < b);
