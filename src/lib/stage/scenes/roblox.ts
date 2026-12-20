@@ -8,7 +8,8 @@ import { PALETTE } from '../palette';
 import { PLINTH_SHADOWS, createLetterMaterial } from '../type';
 import { DotTrail } from '../annotate';
 import { backIn, backOut, clamp01, easeOut, inOut, smooth } from './motion';
-import { TechObjects, rrect, type Placement } from '../techobjects';
+import { TechObjects, type Placement } from '../techobjects';
+import { pointerGeometry, roundedBlock } from './shapes';
 import { createLabelMaterial, drawLabel, iconSvg, type Label, type LabelMaterial } from '../label';
 import type { CameraPose } from '../camera';
 import type { EnterMode, SceneContext, StageScene } from './types';
@@ -476,40 +477,6 @@ function buildRun(A: Anchors, encore: number): Script & { pad: number } {
 // pieces built here
 // ---------------------------------------------------------------------------
 
-function roundedBlock(w: number, h: number, d: number, r: number, bevel: number) {
-  const g = new THREE.ExtrudeGeometry(rrect(w - bevel * 2, h - bevel * 2, r), {
-    depth: d - bevel * 2,
-    bevelEnabled: true,
-    bevelThickness: bevel,
-    bevelSize: bevel,
-    bevelSegments: 3,
-    curveSegments: 6,
-  });
-  g.translate(0, 0, -(d - bevel * 2) / 2);
-  return g;
-}
-
-/** an arrow pointer, its tip at the origin */
-function pointerGeometry() {
-  const P: [number, number][] = [
-    [0, 0],
-    [0, -0.17],
-    [0.04, -0.133],
-    [0.07, -0.198],
-    [0.097, -0.186],
-    [0.068, -0.122],
-    [0.12, -0.122],
-  ];
-  const s = new THREE.Shape();
-  s.moveTo(P[0][0], P[0][1]);
-  for (const [x, y] of P.slice(1)) s.lineTo(x, y);
-  s.lineTo(P[0][0], P[0][1]);
-  const g = new THREE.ExtrudeGeometry(s, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.007, bevelSize: 0.006, bevelSegments: 2, curveSegments: 4 });
-  g.translate(0, 0, -0.011);
-  g.scale(1.3, 1.3, 1.3);
-  return g;
-}
-
 type Eyes = 'open' | 'blink' | 'wide' | 'happy' | 'shut';
 
 /** the player's eyes, white on transparent (the label shader colours them) */
@@ -844,7 +811,7 @@ class RobloxScene implements StageScene {
   private buildCursor() {
     const group = new THREE.Group();
     group.name = 'cursor';
-    const mesh = new THREE.Mesh(pointerGeometry(), this.emerald);
+    const mesh = new THREE.Mesh(pointerGeometry(0.221), this.emerald);
     mesh.name = 'cursor:arrow';
     group.add(mesh);
     this.solids.add(group);
