@@ -27,9 +27,9 @@ Every number here comes from one Windows laptop, with phones emulated on it. Rea
 | --- | --- | --- | --- |
 | Desktop, 1440 × 900 | 60 fps | 16.8 to 17.6 ms | 17.6 ms |
 | Desktop, 2880 × 1800 | 60 fps | 16.8 to 17.1 ms | 17.9 ms |
-| Phone profile | 60 fps | 16.8 to 17.0 ms | 17.8 ms |
+| Phone profile | 60 fps | 16.8 to 17.0 ms | 18.8 ms |
 
-No frame took longer than 20 ms in any of the 39 runs.
+No frame took longer than 20 ms in any of the 65 runs.
 
 To see how much room is left, the desktop profile was also run without the browser's frame limit. It averaged between 449 frames a second (Study Pet) and 1,494 (This Website), so a frame costs about 0.7 to 2.2 ms of the 16.7 available. In those runs the browser queues frames faster than they finish and pauses now and then to catch up, so they say something about cost and nothing about smoothness.
 
@@ -93,12 +93,15 @@ The page itself needs 136 KB of that JavaScript, by Next's count. The rest is th
 
 ## Stalls
 
-The longest stretch in which the main thread was busy, on a first visit to each stop:
+The longest stretch in which the main thread was busy, on a first visit to each stop. It varies a good deal from run to run, so these are medians, with the worst in brackets, of six runs on desktop and eight on the phone profile.
 
 | | Desktop | Phone profile |
 | --- | --- | --- |
-| Arriving on the homepage | 224 ms, as the page starts | 157 ms |
-| Changing stops | never over 50 ms | 134 ms (Study Pet), 111 ms (Guelph), 78 ms (Beyond Coding), otherwise 55 ms or less |
+| Arriving on the homepage | 266 ms (366), as the page starts | 162 ms (249) |
+| Changing to Study Pet | never over 50 ms | 143 ms (240) |
+| Changing to Guelph | never over 50 ms | 124 ms (238) |
+| Changing to Beyond Coding | never over 50 ms | 102 ms (174) |
+| Changing to any other stop | never over 50 ms | under 60 ms (119) |
 
 Dots are computed in web workers, and shaders are compiled in the background before they are needed where the browser supports it (Chrome does, Firefox doesn't).
 
