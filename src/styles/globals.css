@@ -336,10 +336,17 @@ html:not([data-gl='on']) .home-name {
   text-decoration: none;
   transition: color 0.2s;
 }
+/* two nudges once the words have arrived, then it rests: an invitation, not a tic */
 .explore span {
   display: inline-block;
   color: var(--acc-text);
-  animation: nudge 2.4s var(--ease) infinite;
+  animation: nudge 2.4s var(--ease) 1.2s 2;
+}
+html[data-intro] .explore span {
+  animation-play-state: paused;
+}
+html[data-paused] .explore span {
+  animation: none;
 }
 .explore:hover {
   color: var(--fg);
@@ -840,6 +847,16 @@ html[data-theme='dark'] .tech-badge img[data-on='light'] {
 }
 .tl-step:disabled {
   opacity: 0.3;
+}
+/* the pause switch stands a little apart from the steps, and goes with the stage */
+.tl-pause {
+  margin-left: 6px;
+}
+.tl-pause[aria-pressed='true'] {
+  border-color: var(--line2);
+}
+html:not([data-gl='on']) .tl-pause {
+  display: none;
 }
 
 /* ------------------------------------------------------------------------ */

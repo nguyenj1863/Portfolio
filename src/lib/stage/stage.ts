@@ -160,7 +160,7 @@ export class Stage {
     this.engine.scene.add(this.room.group);
     this.plinth = createPlinth();
     this.engine.scene.add(this.plinth);
-    this.engine.add({ order: 0, update: (dt, t) => this.update(dt, t) });
+    this.engine.add({ order: 0, update: (dt, t, real) => this.update(dt, t, real) });
     this.disposers.push(onTick((dt) => this.engine.frame(dt), 100));
     loadGlyphs()
       .then((g) => {
@@ -189,7 +189,7 @@ export class Stage {
     const theme = shot.theme === 'light' ? 1 : 0;
     if (first) {
       this.setTheme(theme, 0, true);
-      if (this.opts.intro && !this.reduced) {
+      if (this.opts.intro && !this.reduced && !this.engine.paused) {
         this.startIntro(shot);
         return;
       }
@@ -529,24 +529,30 @@ export class Stage {
   // the frame
   // -------------------------------------------------------------------------
 
-  private update(dt: number, t: number) {
-    if (this.intro) this.updateIntro(dt);
-    this.updateWave(dt);
+  /** dt and t: scene time (stops while paused); real: for what the visitor set moving */
+  private update(dt: number, t: number, real: number) {
+    if (this.intro) this.updateIntro(real);
+    this.updateWave(real);
 
     let lead: Slot | null = null;
     for (const s of this.slots.values()) {
       const introOwned = this.intro && this.intro.key === s.key && this.intro.burst !== 'skipped';
       if (!introOwned) {
-        if (s.delay > 0) s.delay -= dt;
+        if (s.delay > 0) s.delay -= real;
         else if (s.presence !== s.target) {
           const up = s.target > s.presence;
-          const step = dt / (up ? ENTER : LEAVE);
+          const step = real / (up ? ENTER : LEAVE);
           s.presence = up ? Math.min(s.target, s.presence + step) : Math.max(s.target, s.presence - step);
         }
         if (s.scene) {
           if (s.pending && s.delay <= 0) {
-            s.scene.enter(s.pending);
-            if (s.pending !== 'intro') this.visits.set(s.key, (this.visits.get(s.key) ?? 0) + 1);
+            // while paused a scene arrives composed, as with reduced motion: frozen at its first
+            // frame it could stand there half built; it starts playing when the visitor resumes
+            let mode = s.pending;
+            if (this.engine.paused && mode !== 'still') mode = 'still';
+            if (this.engine.paused && !this.reduced) this.stillWhilePaused.add(s.key);
+            s.scene.enter(mode);
+            if (mode !== 'intro') this.visits.set(s.key, (this.visits.get(s.key) ?? 0) + 1);
             s.pending = null;
           }
           s.scene.setPresence(s.presence, 0.55);
@@ -561,7 +567,7 @@ export class Stage {
         sc.update(dt, t);
         if (!lead || s.presence > lead.presence) lead = s;
       } else {
-        s.hidden += dt;
+        s.hidden += real;
         // out of the way and not a neighbour: give its memory back
         if (s.hidden > 3 && !this.keep.has(s.key) && s.key !== this.current) {
           this.engine.scene.remove(sc.group);
@@ -580,7 +586,7 @@ export class Stage {
         continue;
       }
       w.group.visible = true;
-      w.update(dt);
+      w.update(real);
     }
     if (this.pointer.moved) this.updateHover();
   }
@@ -687,9 +693,33 @@ export class Stage {
     if (r) this.engine.cam.setPointer(0, 0);
   }
 
+  /**
+   * Pause or resume every scene's own motion (WCAG 2.2.2). Moving between
+   * stops still works; a scene that arrives while paused arrives composed.
+   * On resuming, a scene that arrived that way starts playing.
+   */
   setPaused(p: boolean) {
+    if (this.engine.paused === p) return;
     this.engine.paused = p;
+    if (p && this.intro) {
+      // the opening ends at once; a homepage caught mid-burst settles composed
+      const key = this.intro.key;
+      const mid = this.intro.burst === 'on' || this.intro.burst === 'done';
+      this.finishIntro();
+      const s = this.slots.get(key);
+      if (mid && s?.scene) {
+        s.scene.enter('still');
+        if (!this.reduced) this.stillWhilePaused.add(key);
+      }
+    }
+    if (!p) {
+      const s = this.current ? this.slots.get(this.current) : null;
+      if (s?.scene && !s.pending && this.stillWhilePaused.has(s.key)) s.scene.enter('again');
+      this.stillWhilePaused.clear();
+    }
   }
+  /** scenes that arrived composed because the visitor had paused */
+  private stillWhilePaused = new Set<SceneKey>();
 
   /** development: the current scene */
   get scene() {

@@ -5,18 +5,22 @@ type OnLink = (e: React.MouseEvent<HTMLAnchorElement>, to: string) => void;
 /**
  * The stops along the bottom of the screen: one mark each, the current one
  * named. Every mark is a real link, so the sequence also works as a plain
- * list of pages.
+ * list of pages. At the end, the switch that stops the scenes' motion.
  */
 export function Timeline({
   current,
   remembered,
   onLink,
   onStep,
+  paused,
+  onPause,
 }: {
   current: number;
   remembered: Map<string, string>;
   onLink: OnLink;
   onStep: (d: 1 | -1) => void;
+  paused: boolean;
+  onPause: () => void;
 }) {
   return (
     <nav className="timeline r" style={{ '--i': 4 } as React.CSSProperties} aria-label="Sections">
@@ -48,6 +52,11 @@ export function Timeline({
       >
         <svg viewBox="0 0 16 16" aria-hidden="true">
           <path d="M8 3.5v9M3.8 8.3 8 12.5l4.2-4.2" />
+        </svg>
+      </button>
+      <button type="button" className="tl-step tl-pause" onClick={onPause} aria-pressed={paused} aria-label="Pause animation">
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d={paused ? 'M5.5 3.9v8.2L12.1 8z' : 'M6 4.25v7.5M10 4.25v7.5'} />
         </svg>
       </button>
     </nav>

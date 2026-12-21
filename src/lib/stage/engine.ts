@@ -40,7 +40,12 @@ export function pickTier(): TierName {
 export interface Unit {
   /** lower runs first */
   order?: number;
-  update(dt: number, t: number): void;
+  /**
+   * dt and t are scene time, which stops while the visitor has paused the
+   * animation (WCAG 2.2.2); real keeps running, for motion the visitor starts
+   * (moving between stops, the camera following).
+   */
+  update(dt: number, t: number, real: number): void;
   dispose?(): void;
 }
 
@@ -143,8 +148,8 @@ export class Engine {
     const dt = this.paused ? 0 : dtIn;
     this.time += dt;
     SHARED.uTime.value = this.time;
-    for (const u of this.units) u.update(dt, this.time);
-    this.cam.update(dt);
+    for (const u of this.units) u.update(dt, this.time, dtIn);
+    this.cam.update(dtIn);
     const cam = this.cam.camera;
     const view = cam.matrixWorldInverse;
     SHARED.uKeyV.value.copy(V.copy(LIGHTS.key).transformDirection(view));

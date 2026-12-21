@@ -43,6 +43,9 @@ function neighbours(stopIndex: number, remembered: Map<string, string>): SceneKe
   return out;
 }
 
+/** sessionStorage key for the pause switch (the prepaint script in app/layout.tsx reads it too) */
+const PAUSED_KEY = 'paused';
+
 const scroller = (t: EventTarget | null) => (t instanceof Element ? (t.closest('[data-scroll]') as HTMLElement | null) : null);
 const canScroll = (el: HTMLElement, d: number) =>
   d > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0;
@@ -52,6 +55,8 @@ export function Experience({ initialPath }: { initialPath: string }) {
   const [announce, setAnnounce] = useState('');
   /** scenes that could not be built (a model that would not load): their entries show the still instead */
   const [failed, setFailed] = useState<ReadonlySet<SceneKey>>(() => new Set());
+  /** the visitor stopped the scenes' motion (WCAG 2.2.2); <html data-paused> holds it for the tab */
+  const [paused, setPaused] = useState(false);
   const loc = locate(path)!;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<Stage | null>(null);
@@ -91,6 +96,21 @@ export function Experience({ initialPath }: { initialPath: string }) {
     },
     [go],
   );
+
+  const togglePause = useCallback(() => {
+    const html = document.documentElement;
+    const next = html.dataset.paused === undefined;
+    if (next) html.dataset.paused = '';
+    else delete html.dataset.paused;
+    try {
+      if (next) sessionStorage.setItem(PAUSED_KEY, '1');
+      else sessionStorage.removeItem(PAUSED_KEY);
+    } catch {
+      // storage refused (a private window): the choice still holds until the tab reloads
+    }
+    stageRef.current?.setPaused(next);
+    setPaused(next);
+  }, []);
 
   // the stage: created once, kept for the life of the page
   useEffect(() => {
@@ -139,6 +159,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
           return;
         }
         stageRef.current = stage;
+        if (html.dataset.paused !== undefined) stage.setPaused(true);
         const l = locate(pathRef.current)!;
         if (intro) {
           // the stage now runs the opening, so the stylesheet's timed failsafe stands down; this
@@ -162,6 +183,8 @@ export function Experience({ initialPath }: { initialPath: string }) {
         (window as unknown as { __stage: unknown }).__stage = stage;
       })
       .catch(fallback);
+    // paused before a reload in this tab: the prepaint script has already kept the opening back
+    if (html.dataset.paused !== undefined) setPaused(true);
     const mq = matchMedia('(prefers-reduced-motion: reduce)');
     const onMotion = () => stage?.setReduced(mq.matches);
     mq.addEventListener('change', onMotion);
@@ -297,7 +320,14 @@ export function Experience({ initialPath }: { initialPath: string }) {
       <main id="main" className="stage-main">
         <Panels stop={loc.stop} entry={loc.entry} onLink={onLink} onNext={() => step(1)} />
       </main>
-      <Timeline current={loc.stopIndex} remembered={remembered.current} onLink={onLink} onStep={step} />
+      <Timeline
+        current={loc.stopIndex}
+        remembered={remembered.current}
+        onLink={onLink}
+        onStep={step}
+        paused={paused}
+        onPause={togglePause}
+      />
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {announce}
       </p>
