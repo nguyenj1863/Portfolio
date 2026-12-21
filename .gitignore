@@ -49,6 +49,9 @@ next-env.d.ts
 # reference screen recordings kept locally, never committed
 /Screen Recording *.mp4
 
+# screenshots and recordings of the finished site, kept locally
+/review/
+
 # python bytecode from the Blender build scripts
 __pycache__/
 *.pyc
