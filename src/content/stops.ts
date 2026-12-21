@@ -196,7 +196,7 @@ export const STOPS: Stop[] = [
         title: 'Roblox',
         role: 'Independent Game Developer',
         period: 'January 2017 – December 2019',
-        summary: 'Published a solo game with 10,000+ plays and co-developed three multiplayer games in Lua.',
+        summary: 'Published a solo game with 10,000+ plays and co-\u2060developed three multiplayer games in Lua.',
         tech: ['lua', 'robloxstudio'],
         links: [{ label: 'Play one of my games', href: 'https://www.roblox.com/games/832108181/Gorillaz' }],
         art: 'A tiny block-shaped player runs a musical obstacle course of piano keys, drum pads and speakers while a big green editor cursor builds the platform they are about to fall from.',

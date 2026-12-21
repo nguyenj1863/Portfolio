@@ -126,7 +126,6 @@ function Home({ entry, onNext }: { entry: Entry; onNext: () => void }) {
 }
 
 function Body({ stop, entry, onLink }: { stop: Stop; entry: Entry; onLink: OnLink }) {
-  const when = [entry.period, entry.place].filter(Boolean).join(' · ');
   let i = 0;
   const r = () => ({ '--i': i++ }) as React.CSSProperties;
   return (
@@ -158,9 +157,9 @@ function Body({ stop, entry, onLink }: { stop: Stop; entry: Entry; onLink: OnLin
           {entry.context && <span className="context">{entry.context}</span>}
         </p>
       )}
-      {when && (
+      {(entry.period || entry.place) && (
         <p className="when r" style={r()}>
-          {when}
+          {entry.period && <span>{entry.period}</span>} {entry.place && <span>{entry.place}</span>}
         </p>
       )}
       {entry.award && (

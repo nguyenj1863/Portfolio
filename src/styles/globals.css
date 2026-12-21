@@ -398,6 +398,15 @@ html[data-paused] .explore span {
     color 0.2s,
     background-color 0.2s;
 }
+/* the narrowest column: three tabs still share a line */
+@media (max-width: 1060px) and (min-aspect-ratio: 21/20) {
+  .subnav ul {
+    gap: 5px;
+  }
+  .subnav a {
+    padding-inline: 9px;
+  }
+}
 .subnav a:hover {
   border-color: var(--line2);
   color: var(--fg);
@@ -433,6 +442,24 @@ html[data-paused] .explore span {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--fg2);
+}
+/* the dates and the place each stay in one piece; the dot between them sits in the gap, and is
+   clipped away when the place starts a line of its own */
+.when {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.5em;
+  overflow: hidden;
+}
+.when span {
+  position: relative;
+  margin-left: -1.5em;
+  padding-left: 1.5em;
+}
+.when span::before {
+  content: '·';
+  position: absolute;
+  left: 0.42em;
 }
 
 .award {
@@ -741,6 +768,8 @@ html[data-theme='dark'] .tech-badge img[data-on='light'] {
 }
 .timeline li[data-on] {
   flex: 2.2 1 0;
+  /* its name always fits */
+  min-width: max-content;
 }
 .timeline a {
   position: relative;
@@ -846,14 +875,24 @@ html[data-theme='dark'] .tech-badge img[data-on='light'] {
 .tl-step:disabled {
   opacity: 0.3;
 }
-/* the pause switch stands a little apart from the steps, and goes with the stage */
-.tl-pause {
-  margin-left: 6px;
+/* the pause switch ends the timeline, a little apart from the steps; it goes with the stage */
+.pause {
+  position: absolute;
+  z-index: 2;
+  right: var(--pad);
+  bottom: calc((var(--nav-h) - 34px) / 2);
+  transition:
+    border-color 0.2s,
+    opacity 0.75s var(--ease) calc(var(--i, 0) * 85ms),
+    transform 0.75s var(--ease) calc(var(--i, 0) * 85ms);
 }
-.tl-pause[aria-pressed='true'] {
+.pause[aria-pressed='true'] {
   border-color: var(--line2);
 }
-html:not([data-gl='on']) .tl-pause {
+html[data-gl='on'] .timeline {
+  padding-right: calc(var(--pad) + 34px + 20px);
+}
+html:not([data-gl='on']) .pause {
   display: none;
 }
 
@@ -921,11 +960,19 @@ html:not([data-gl='on']) .tl-pause {
   .explore {
     margin-top: 18px;
   }
-  .timeline {
+  .timeline,
+  html[data-gl='on'] .timeline {
     gap: 8px;
+    padding-right: var(--pad);
+  }
+  /* the numbers need all of that room: beside the artwork, in the corner every scene leaves free */
+  .pause {
+    top: calc(var(--top-h) + 4px);
+    bottom: auto;
   }
   .timeline li[data-on] {
     flex: 1 1 0;
+    min-width: 0;
   }
   .tl-label {
     display: none;
@@ -939,6 +986,19 @@ html:not([data-gl='on']) .tl-pause {
   }
   .tl-n {
     grid-column: 1;
+  }
+}
+
+/* the smallest phones: the numbers already reach every stop, so they take the steps' room */
+@media (max-width: 345px) {
+  .timeline .tl-step {
+    display: none;
+  }
+  .subnav ul {
+    gap: 4px;
+  }
+  .subnav a {
+    padding-inline: 8px;
   }
 }
 
@@ -962,7 +1022,7 @@ html:not([data-gl='on']) .tl-pause {
   .subnav a,
   .restart a,
   .explore,
-  .tl-step {
+  .tl-step:not(.pause) {
     position: relative;
   }
   .topbar a::after,

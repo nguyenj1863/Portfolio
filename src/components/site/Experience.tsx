@@ -8,7 +8,7 @@ import type { Shot, Stage } from '@/lib/stage/stage';
 import type { SceneKey } from '@/content/stops';
 import { TopBar } from './TopBar';
 import { Panels } from './Panel';
-import { Timeline } from './Timeline';
+import { PauseSwitch, Timeline } from './Timeline';
 
 /**
  * The whole site: one persistent 3D stage behind plain HTML. Each stop is a
@@ -321,14 +321,8 @@ export function Experience({ initialPath }: { initialPath: string }) {
       <main id="main" className="stage-main">
         <Panels stop={loc.stop} entry={loc.entry} onLink={onLink} onNext={() => step(1)} />
       </main>
-      <Timeline
-        current={loc.stopIndex}
-        remembered={remembered.current}
-        onLink={onLink}
-        onStep={step}
-        paused={paused}
-        onPause={togglePause}
-      />
+      <Timeline current={loc.stopIndex} remembered={remembered.current} onLink={onLink} onStep={step} />
+      <PauseSwitch paused={paused} onToggle={togglePause} />
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {announce}
       </p>
