@@ -340,6 +340,8 @@ class CodeNinjasScene implements StageScene {
   private emerald!: THREE.ShaderMaterial;
   private labelGeo = {} as Record<Kind, THREE.PlaneGeometry>;
   private labelMat = {} as Record<Kind, LabelMaterial>;
+  /** the while block's own labels (its top and bottom bars) */
+  private loopTex: THREE.Texture[] = [];
   private stack: Block[] = [];
   private copies: Block[] = [];
   private spills: Spill[] = [];
@@ -582,6 +584,7 @@ class CodeNinjasScene implements StageScene {
       drawLabel({ text: 'while (true) {', font: 'mono', weight: 600, px: 64 }),
       drawLabel({ text: '}', font: 'mono', weight: 600, px: 64 }),
     ]);
+    this.loopTex.push(lw.texture, lb.texture);
     for (const [k, l] of [
       ['print', lp],
       ['inc', li],
@@ -1454,6 +1457,7 @@ class CodeNinjasScene implements StageScene {
     this.screen.texture.dispose();
     this.xbox.label.texture.dispose();
     for (const m of Object.values(this.labelMat)) m.uniforms.uMap.value.dispose();
+    for (const t of this.loopTex) t.dispose();
     this.tech.dispose();
   }
 }

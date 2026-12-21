@@ -36,11 +36,14 @@ for (const s of STOPS) {
  * Runs before the first paint:
  * - data-gl: whether the 3D stage can run (no WebGL 2, ?nogl or save-data: the page shows stills);
  * - data-intro="pending": the opening will play (a normal entry to the homepage), so the
- *   homepage's words wait for it instead of flashing first. A failsafe in the CSS shows them
- *   anyway if the script that ends the opening never runs.
+ *   homepage's words wait for it instead of flashing first. Not on a connection the browser
+ *   reports as 2G or 3G: the homepage's models could not arrive in time for the opening, so the
+ *   words show at once. (Its bandwidth estimate is no guide: a fresh profile reports 1.6 Mbps
+ *   on any network.) A failsafe in the CSS shows them anyway if the script that runs the
+ *   opening is slow or never arrives; Experience skips the opening if the stage arrives late.
  * - data-theme: the stop's colours.
  */
-const PREPAINT = `try{var h=document.documentElement,q=location.search,c=navigator.connection,p=location.pathname.replace(/\\/+$/,'')||'/';var t=${JSON.stringify(THEMES)};h.dataset.theme=t[p]||'dark';var gl=!!window.WebGL2RenderingContext&&!/[?&]nogl/.test(q)&&!(c&&c.saveData);h.dataset.gl=gl?'on':'off';var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];if(gl&&p==='/'&&!(n&&n.type==='back_forward')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/[?&]nointro/.test(q))h.dataset.intro='pending'}catch(e){}`;
+const PREPAINT = `try{var h=document.documentElement,q=location.search,c=navigator.connection,p=location.pathname.replace(/\\/+$/,'')||'/';var t=${JSON.stringify(THEMES)};h.dataset.theme=t[p]||'dark';var gl=!!window.WebGL2RenderingContext&&!/[?&]nogl/.test(q)&&!(c&&c.saveData);h.dataset.gl=gl?'on':'off';var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];if(gl&&p==='/'&&!(n&&n.type==='back_forward')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/[?&]nointro/.test(q)&&!(c&&/2g|3g/.test(c.effectiveType||'')))h.dataset.intro='pending'}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

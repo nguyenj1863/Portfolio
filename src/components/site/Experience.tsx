@@ -21,6 +21,14 @@ import { Timeline } from './Timeline';
 
 const shotOf = (stop: Stop, e: Entry): Shot => ({ scene: e.scene, word: e.word, theme: stop.theme });
 
+/**
+ * Milliseconds after navigation past which the opening would only hold the
+ * words back (a slow connection or device): the words show at once and the
+ * homepage assembles when it arrives. Below the stylesheet's failsafe (2.5 s
+ * after the first style), so the two never disagree.
+ */
+const LATE = 2000;
+
 /** scenes to have ready: the stop's other entries and the stops on either side */
 function neighbours(stopIndex: number, remembered: Map<string, string>): SceneKey[] {
   const out: SceneKey[] = [];
@@ -87,7 +95,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
     let alive = true;
     let stage: Stage | null = null;
     const html = document.documentElement;
-    const intro = html.dataset.intro === 'pending';
+    const pending = html.dataset.intro === 'pending';
     let failsafe: ReturnType<typeof setInterval> | null = null;
     const reveal = () => {
       if (failsafe) clearInterval(failsafe);
@@ -104,7 +112,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
       reveal();
       done();
     };
-    if (intro) ready.current = false;
+    if (pending) ready.current = false;
     remembered.current.set(locate(pathRef.current)!.stop.id, pathRef.current);
     if (html.dataset.gl !== 'on') {
       fallback();
@@ -113,6 +121,8 @@ export function Experience({ initialPath }: { initialPath: string }) {
     import('@/lib/stage/stage')
       .then(({ Stage }) => {
         if (!alive) return;
+        const intro = pending && performance.now() < LATE;
+        if (pending && !intro) reveal();
         const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
         try {
           stage = new Stage(canvasRef.current!, { reduced, intro, onReveal: reveal, onIntroDone: done });

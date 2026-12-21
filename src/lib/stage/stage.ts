@@ -85,6 +85,25 @@ function shown(o: THREE.Object3D) {
   return true;
 }
 
+/**
+ * Free a scene, and any texture its materials still hold: a net under each
+ * scene's own dispose, which lists its textures by hand. Freeing a texture
+ * twice is harmless, and no texture is shared between scenes.
+ */
+function release(scene: StageScene) {
+  const textures = new Set<THREE.Texture>();
+  scene.group.traverse((o) => {
+    const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+    for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) {
+      for (const v of Object.values(m)) if ((v as THREE.Texture | null)?.isTexture) textures.add(v as THREE.Texture);
+      const u = (m as THREE.ShaderMaterial).uniforms;
+      if (u) for (const k in u) if ((u[k].value as THREE.Texture | null)?.isTexture) textures.add(u[k].value);
+    }
+  });
+  scene.dispose();
+  for (const t of textures) t.dispose();
+}
+
 export class Stage {
   readonly engine: Engine;
   readonly room: Room;
@@ -248,7 +267,7 @@ export class Stage {
     SCENE_LOADERS[key]({ spacing: this.spacing, reduced: this.reduced, camera: this.engine.cam.camera, compact: () => this.compact })
       .then(async (scene) => {
         if (!this.alive || this.slots.get(key) !== s) {
-          scene.dispose();
+          release(scene);
           return;
         }
         scene.group.visible = false;
@@ -526,7 +545,7 @@ export class Stage {
         // out of the way and not a neighbour: give its memory back
         if (s.hidden > 3 && !this.keep.has(s.key) && s.key !== this.current) {
           this.engine.scene.remove(sc.group);
-          sc.dispose();
+          release(sc);
           this.slots.delete(s.key);
         }
       }
@@ -663,7 +682,7 @@ export class Stage {
       this.intro.form.dispose();
       this.intro = null;
     }
-    for (const s of this.slots.values()) s.scene?.dispose();
+    for (const s of this.slots.values()) if (s.scene) release(s.scene);
     this.slots.clear();
     this.room.dispose();
     this.plinth.geometry.dispose();

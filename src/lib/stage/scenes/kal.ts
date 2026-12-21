@@ -139,6 +139,7 @@ class KalScene implements StageScene {
   private emerald!: THREE.ShaderMaterial;
 
   private tech!: TechObjects;
+  private sticker?: THREE.Texture;
   seq: number = T.end;
   private playing = false;
   private reduced: boolean;
@@ -408,6 +409,7 @@ class KalScene implements StageScene {
   /** the camera is a prototype, and says so */
   private async buildSticker(cam: THREE.Mesh) {
     const label = await drawLabel({ text: 'PROTOTYPE', font: 'mono', weight: 500, px: 48 });
+    this.sticker = label.texture;
     const mat = createLabelMaterial(label.texture, false);
     const h = 0.03;
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(h * label.aspect, h), mat);
@@ -768,6 +770,7 @@ class KalScene implements StageScene {
     });
     this.counter.label.texture.dispose();
     this.flag.mat.uniforms.uMap.value.dispose();
+    this.sticker?.dispose();
     for (const t of [this.box, this.cone, this.graph, this.axis, this.flag.lead]) t.dispose();
     this.tech.dispose();
   }
