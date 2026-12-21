@@ -10,7 +10,15 @@ const archivo = Archivo({
   variable: '--font-archivo',
   display: 'swap',
 });
-const plexMono = IBM_Plex_Mono({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-plex-mono', display: 'swap' });
+const plexMono = IBM_Plex_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500'],
+  variable: '--font-plex-mono',
+  display: 'swap',
+  // the automatic stand-in is Arial at 135%, far wider in capitals: lines jumped when the font arrived
+  adjustFontFallback: false,
+  fallback: ['Consolas Fitted', 'Menlo', 'monospace'],
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),

@@ -1,6 +1,13 @@
 @tailwind base;
 @tailwind utilities;
 
+/* stands in for IBM Plex Mono until it has loaded: Consolas on Windows, widened to the same measure (Menlo already matches) */
+@font-face {
+  font-family: 'Consolas Fitted';
+  src: local('Consolas');
+  size-adjust: 109.1%;
+}
+
 /*
  * The stage's colours: near black and warm off-white, with one emerald for
  * whatever is being acted on. Text that is green uses the deeper emerald on
