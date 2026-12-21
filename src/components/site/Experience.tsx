@@ -28,6 +28,8 @@ const shotOf = (stop: Stop, e: Entry): Shot => ({ scene: e.scene, word: e.word, 
  * after the first style), so the two never disagree.
  */
 const LATE = 2000;
+/** how long the graphics context may be gone (ms) before the stills stand in for the stage */
+const LOST = 2000;
 
 /** scenes to have ready: the stop's other entries and the stops on either side */
 function neighbours(stopIndex: number, remembered: Map<string, string>): SceneKey[] {
@@ -184,6 +186,20 @@ export function Experience({ initialPath }: { initialPath: string }) {
         (window as unknown as { __stage: unknown }).__stage = stage;
       })
       .catch(fallback);
+    // The browser can take the graphics context away (a driver that crashed, a phone short of
+    // memory). The stage carries on by itself when it comes back; if it doesn't, or not soon,
+    // the stills stand in for as long as it is gone.
+    const canvas = canvasRef.current!;
+    let gone: ReturnType<typeof setTimeout> | undefined;
+    const onLost = () => {
+      gone = setTimeout(() => (html.dataset.gl = 'off'), LOST);
+    };
+    const onRestored = () => {
+      clearTimeout(gone);
+      html.dataset.gl = 'on';
+    };
+    canvas.addEventListener('webglcontextlost', onLost);
+    canvas.addEventListener('webglcontextrestored', onRestored);
     // paused before a reload in this tab: the prepaint script has already kept the opening back
     if (html.dataset.paused !== undefined) setPaused(true);
     const mq = matchMedia('(prefers-reduced-motion: reduce)');
@@ -193,6 +209,9 @@ export function Experience({ initialPath }: { initialPath: string }) {
       alive = false;
       if (failsafe) clearInterval(failsafe);
       mq.removeEventListener('change', onMotion);
+      clearTimeout(gone);
+      canvas.removeEventListener('webglcontextlost', onLost);
+      canvas.removeEventListener('webglcontextrestored', onRestored);
       stage?.dispose();
       stageRef.current = null;
       delete html.dataset.stage;
