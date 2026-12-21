@@ -982,6 +982,11 @@ html:not([data-gl='on']) .pause {
     opacity: 0.88;
     transition: opacity 0.3s 0.45s;
   }
+  /* the opening has the page to itself; the ground comes in with the words */
+  html[data-intro] .stage-main::before,
+  html[data-intro] .stage-main::after {
+    opacity: 0;
+  }
   /* a phone's full width; on a tablet a centred column of readable length */
   .panel {
     left: 0;

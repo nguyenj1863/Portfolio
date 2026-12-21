@@ -542,7 +542,8 @@ export class Stage {
       this.setWord(this.introWord, 0);
       if (this.word) this.word.setTarget(true, 0.05, 'centre');
     }
-    if (!it.camera && c >= INTRO.reveal - 0.1) {
+    // the picture moves over for the words. On a phone they come in where the plinth was, so it goes sooner
+    if (!it.camera && c >= (this.compact ? INTRO.room : INTRO.reveal - 0.1)) {
       it.camera = true;
       const pose = this.poseFor(it.key);
       if (pose) this.engine.cam.go(pose, 0.75);
