@@ -2,61 +2,84 @@ import { samplePoints, type SampleIn, type SampleOut } from './sample';
 
 /**
  * A few workers that sample stipple points (sample.ts). Jobs go to the least
- * busy worker, so a scene's parts are sampled in parallel. Without workers the
- * job runs on the main thread, after yielding a frame.
+ * busy worker, so a scene's parts are sampled in parallel. Without workers, or
+ * when a worker's script never arrives, its jobs run on the main thread, one
+ * per task: slower, but the scene still builds.
  */
 
+interface Hand {
+  worker: Worker;
+  busy: number;
+}
+
 interface Job {
+  inp: SampleIn;
   resolve: (o: SampleOut) => void;
   reject: (e: unknown) => void;
 }
 
-let workers: Worker[] | null = null;
-const busy: number[] = [];
-const jobs = new Map<number, Job>();
+let hands: Hand[] | null = null;
+const jobs = new Map<number, Job & { by: Hand }>();
 let seq = 0;
 
+/** do a job on this thread */
+function here({ inp, resolve, reject }: Job) {
+  setTimeout(() => {
+    try {
+      resolve(samplePoints(inp));
+    } catch (e) {
+      reject(e);
+    }
+  }, 0);
+}
+
+/** a worker that failed (its script did not load) never answers: take its jobs back */
+function retire(hand: Hand) {
+  hand.worker.terminate();
+  hands = hands!.filter((h) => h !== hand);
+  for (const [id, job] of jobs) {
+    if (job.by !== hand) continue;
+    jobs.delete(id);
+    here(job);
+  }
+}
+
 function start() {
-  if (workers) return workers;
-  workers = [];
-  if (typeof Worker === 'undefined') return workers;
+  if (hands) return hands;
+  hands = [];
+  if (typeof Worker === 'undefined') return hands;
   const n = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 1));
   for (let i = 0; i < n; i++) {
     try {
-      const w = new Worker(new URL('./sampler.worker.ts', import.meta.url), { type: 'module' });
-      const slot = i;
-      w.onmessage = (e: MessageEvent<{ id: number; out?: SampleOut; error?: string }>) => {
-        busy[slot] = Math.max(0, busy[slot] - 1);
+      const hand: Hand = { worker: new Worker(new URL('./sampler.worker.ts', import.meta.url), { type: 'module' }), busy: 0 };
+      hand.worker.onmessage = (e: MessageEvent<{ id: number; out?: SampleOut; error?: string }>) => {
+        hand.busy--;
         const job = jobs.get(e.data.id);
         if (!job) return;
         jobs.delete(e.data.id);
         if (e.data.out) job.resolve(e.data.out);
         else job.reject(new Error(e.data.error || 'sampling failed'));
       };
-      workers.push(w);
-      busy.push(0);
+      // the worker reports its own exceptions as messages, so this is always the script itself
+      hand.worker.onerror = () => retire(hand);
+      hands.push(hand);
     } catch {
       break;
     }
   }
-  return workers;
+  return hands;
 }
 
 export function sampleAsync(inp: SampleIn): Promise<SampleOut> {
-  const ws = start();
-  if (!ws.length) return new Promise((r) => setTimeout(() => r(samplePoints(inp)), 0));
-  let best = 0;
-  for (let i = 1; i < ws.length; i++) if (busy[i] < busy[best]) best = i;
-  busy[best]++;
-  const id = ++seq;
-  return new Promise<SampleOut>((resolve, reject) => {
-    jobs.set(id, { resolve, reject });
-    ws[best].postMessage({ id, inp });
+  return new Promise((resolve, reject) => {
+    const by = start().reduce<Hand | null>((best, h) => (!best || h.busy < best.busy ? h : best), null);
+    if (!by) {
+      here({ inp, resolve, reject });
+      return;
+    }
+    const id = ++seq;
+    by.busy++;
+    jobs.set(id, { inp, resolve, reject, by });
+    by.worker.postMessage({ id, inp });
   });
-}
-
-export function disposeSamplers() {
-  workers?.forEach((w) => w.terminate());
-  workers = null;
-  jobs.clear();
 }
