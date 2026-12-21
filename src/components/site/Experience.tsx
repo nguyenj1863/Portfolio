@@ -30,6 +30,15 @@ const shotOf = (stop: Stop, e: Entry): Shot => ({ scene: e.scene, word: e.word, 
 const LATE = 2000;
 /** how long the graphics context may be gone (ms) before the stills stand in for the stage */
 const LOST = 2000;
+/**
+ * What stands on the room's own ground at the top and bottom of the page. Its colours turn when the
+ * halftone wave is half over it: each element's --at is the delay of its colour in globals.css.
+ */
+const BARS = '.topbar a, .timeline a, .tl-step';
+/** half the time (s) those colours take to turn */
+const HALF_TURN = 0.08;
+/** without the stage there is no wave: when the page's own background is half way to its new colour (s) */
+const GROUND_TURNS = 0.23;
 
 /** scenes to have ready: the stop's other entries and the stops on either side */
 function neighbours(stopIndex: number, remembered: Map<string, string>): SceneKey[] {
@@ -67,6 +76,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
   /** false while the opening plays: input is swallowed, not queued */
   const ready = useRef(true);
   const gesture = useRef(new WheelGesture());
+  const turning = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const go = useCallback((to: string, how: 'push' | 'pop' = 'push') => {
     const next = locate(to);
@@ -77,6 +87,8 @@ export function Experience({ initialPath }: { initialPath: string }) {
     remembered.current.set(next.stop.id, next.entry.path);
     if (how === 'push') history.pushState({}, '', next.entry.path);
     setPath(next.entry.path);
+    // read before the theme changes: measuring afterwards would set the colours off at once
+    const bars = [...document.querySelectorAll<HTMLElement>(BARS)].map((el) => ({ el, box: el.getBoundingClientRect() }));
     const html = document.documentElement;
     html.dataset.theme = next.stop.theme;
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', GROUND[next.stop.theme]);
@@ -87,6 +99,13 @@ export function Experience({ initialPath }: { initialPath: string }) {
       stage.show(shotOf(next.stop, next.entry), dir as 1 | -1 | 0);
       stage.preload(neighbours(next.stopIndex, remembered.current));
     }
+    for (const { el, box } of bars) {
+      const s = stage ? stage.waveReaches(box.x + box.width / 2, box.y + box.height / 2) : GROUND_TURNS;
+      el.style.setProperty('--at', `${Math.max(0, s - HALF_TURN).toFixed(3)}s`);
+    }
+    // afterwards the same transitions serve the pointer, which shouldn't have to wait
+    clearTimeout(turning.current);
+    turning.current = setTimeout(() => bars.forEach(({ el }) => el.style.removeProperty('--at')), 900);
   }, []);
 
   const step = useCallback(
@@ -330,6 +349,8 @@ export function Experience({ initialPath }: { initialPath: string }) {
         key={loc.entry.scene}
         className="still"
         data-scene={loc.entry.scene}
+        /* the first one stands there from the start; every later one comes with a change of stop */
+        data-fresh={announce ? '' : undefined}
         src={`/images/stills/${loc.entry.scene}-1200.webp`}
         srcSet={`/images/stills/${loc.entry.scene}-700.webp 700w, /images/stills/${loc.entry.scene}-1200.webp 1200w`}
         sizes="(max-aspect-ratio: 21/20) 100vw, 67vw"

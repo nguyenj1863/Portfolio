@@ -46,6 +46,8 @@ There are two clocks. Scene time stops when the visitor pauses. Real time keeps 
 | Camera | Glides to the scene's framing | spring |
 | Words on the page | The old panel fades in its own colours; the new one rises line by line | 0.28 s, then 0.6 s |
 
+The links and buttons at the top and bottom are HTML, out of the wave's reach, but they stand on the ground it changes. So `Experience` asks the stage when the wave will be over each of them (`waveReaches`; the timetable is in `wave.ts`) and the stylesheet delays that element's colour by as much. Without the stage they turn with the page's background.
+
 Asking for another stop halfway changes the targets and nothing else. A wave that is still crossing runs back, a half-gathered scene scatters again, and stops that were only passed through never show their words.
 
 With reduced motion none of this moves. The canvas fades out in 0.14 s, everything is put in place while nothing shows, and it fades back in over 0.22 s.

@@ -12,7 +12,7 @@ Node 22.18 or newer. (Next alone runs on 20; the tests and the image scripts rea
 npm install
 npm run dev          # http://localhost:3000
 npm run typecheck    # tsc --noEmit
-npm test             # content rules, scroll gestures, drawing resolution
+npm test             # content rules, scroll gestures, drawing resolution, the theme wave
 npm run build        # production build
 npm start            # serve the production build
 ```
@@ -77,7 +77,8 @@ src/lib/motion/            the shared animation loop and springs
 assets-src/blender/stage/  the Blender scripts that build every model
 scripts/                   model compression, stills and link previews
 public/models/stage/       the shipped models
-tests/                     what the content must and must not say; how gestures become steps; when to draw fewer pixels
+tests/                     what the content must and must not say; how gestures become steps; when to draw
+                           fewer pixels; when the theme wave arrives
 ```
 
 ## Changing things

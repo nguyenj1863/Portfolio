@@ -10,7 +10,8 @@ import type { EnterMode, StageScene } from './scenes/types';
 import type { CameraPose } from './camera';
 import { IntroFormation, INTRO } from './intro';
 import { onTick } from '../motion/ticker';
-import { backOut, clamp01, easeOut, inOut, win } from './scenes/motion';
+import { backOut, clamp01, easeOut, win } from './scenes/motion';
+import { WAVE, bandOf, frontAt, secondsTo } from './wave';
 import type { SceneKey, Theme } from '@/content/stops';
 
 /**
@@ -74,7 +75,6 @@ interface Slot {
 const LEAVE = 0.38;
 const ENTER = 0.52;
 const OVERLAP = 0.18;
-const WAVE = 0.68;
 /** reduced motion: seconds to fade out and back in (the words' fades in globals.css match), and how long
  *  the picture may wait in between for a scene that is still being built (at a change, on arrival) */
 const FADE_OUT = 0.14;
@@ -443,17 +443,31 @@ export class Stage {
     }
   }
 
+  /** from the wave's first corner to its last, in device pixels */
+  private waveSpan() {
+    const { x: W, y: H } = SHARED.uRes.value;
+    return Math.abs(this.waveDir.x) * W + Math.abs(this.waveDir.y) * H;
+  }
+
+  /** seconds until the wave is half over a point of the window (CSS px); 0 when none is on its way there */
+  waveReaches(x: number, y: number) {
+    if (SHARED.uThemeA.value === SHARED.uThemeB.value) return 0;
+    const { x: W, y: H } = SHARED.uRes.value;
+    const { w, h } = this.engine.size;
+    const dx = (x / w) * W - this.waveStart.x;
+    const dy = (1 - y / h) * H - this.waveStart.y;
+    return secondsTo(dx * this.waveDir.x + dy * this.waveDir.y, this.waveSpan(), this.waveT, this.waveSpeed);
+  }
+
   private updateWave(dt: number) {
     const A = SHARED.uThemeA;
     const B = SHARED.uThemeB;
     if (A.value === B.value) return;
     this.waveT = clamp01(this.waveT + (this.waveSpeed * dt) / WAVE);
-    const { x: W, y: H } = SHARED.uRes.value;
-    const span = Math.abs(this.waveDir.x) * W + Math.abs(this.waveDir.y) * H;
-    const band = span * 0.34;
+    const span = this.waveSpan();
     SHARED.uWaveDir.value.copy(this.waveDir);
     SHARED.uWaveCell.value = 22 * SHARED.uPx.value;
-    SHARED.uWave.value.set(this.waveStart.x, this.waveStart.y, inOut(this.waveT) * (span + band), band);
+    SHARED.uWave.value.set(this.waveStart.x, this.waveStart.y, frontAt(this.waveT, span), bandOf(span));
     if (this.waveT >= 1) {
       A.value = B.value;
       this.engine.renderer.setClearColor(B.value ? ENV.light.bg : ENV.dark.bg);

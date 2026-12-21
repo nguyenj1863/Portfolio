@@ -120,7 +120,6 @@ body {
   inset: 0;
   overflow: hidden;
   color: var(--fg);
-  transition: color 0.45s var(--ease) 0.18s;
   touch-action: none;
 }
 
@@ -162,6 +161,10 @@ html:not([data-gl='on']) .still,
   mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent), linear-gradient(to bottom, transparent, #000 9%);
   mask-composite: intersect;
 }
+/* after a change of stop it waits until the page's ground has turned */
+.still[data-fresh] {
+  animation: fade 0.35s linear 0.2s both;
+}
 /* the homepage's still is wider: its art reaches toward the short column of words */
 html:not([data-gl='on']) .still[data-scene='matcha'],
 .site[data-still] .still[data-scene='matcha'] {
@@ -194,9 +197,11 @@ html:not([data-gl='on']) .still[data-scene='matcha'],
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+/* --at: during a change of theme, when the halftone wave reaches this element (set by Experience) */
 .topbar a {
-  color: inherit;
+  color: var(--fg);
   text-decoration: none;
+  transition: color 0.16s linear var(--at, 0s);
 }
 .brand {
   font-weight: 500;
@@ -207,7 +212,6 @@ html:not([data-gl='on']) .still[data-scene='matcha'],
 }
 .quick a {
   color: var(--fg2);
-  transition: color 0.2s;
   padding: 6px 0;
 }
 .quick a:hover,
@@ -819,7 +823,7 @@ html[data-paused] .explore span {
   font: 500 11px/1 var(--font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  transition: color 0.25s;
+  transition: color 0.16s linear var(--at, 0s);
 }
 .timeline a:hover {
   color: var(--fg);
@@ -860,6 +864,7 @@ html[data-paused] .explore span {
   background: var(--line2);
   position: relative;
   overflow: hidden;
+  transition: background-color 0.16s linear var(--at, 0s);
 }
 .tl-bar::after {
   content: '';
@@ -892,7 +897,8 @@ html[data-paused] .explore span {
   border-radius: 50%;
   color: var(--fg);
   transition:
-    border-color 0.2s,
+    color 0.16s linear var(--at, 0s),
+    border-color 0.16s linear var(--at, 0s),
     opacity 0.2s;
 }
 .tl-step svg {
@@ -917,7 +923,8 @@ html[data-paused] .explore span {
   right: var(--pad);
   bottom: calc((var(--nav-h) - 34px) / 2);
   transition:
-    border-color 0.2s,
+    color 0.16s linear var(--at, 0s),
+    border-color 0.16s linear var(--at, 0s),
     opacity 0.75s var(--ease) calc(var(--i, 0) * 85ms),
     transform 0.75s var(--ease) calc(var(--i, 0) * 85ms);
 }
@@ -1171,8 +1178,19 @@ html:not([data-gl='on']) .pause {
   html {
     transition: background-color 0.14s linear;
   }
-  .site {
-    transition: color 0.14s linear;
+  .topbar a,
+  .timeline a,
+  .tl-bar,
+  .tl-step {
+    transition-delay: 0s;
+  }
+  .pause {
+    transition:
+      color 0.16s linear,
+      border-color 0.16s linear;
+  }
+  .still[data-fresh] {
+    animation: fade 0.22s linear 0.14s both;
   }
   html:not([data-theme='light']) .timeline::before,
   html[data-theme='light'] .timeline::after,
