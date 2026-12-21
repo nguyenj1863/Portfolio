@@ -5,8 +5,6 @@ import type { SceneContext, StageScene } from './types';
  * Every scene, loaded on demand: each is its own chunk, so the homepage does
  * not wait for the models of the stops after it.
  */
-const ph = (seed: number) => (ctx: SceneContext) => import('./placeholder').then((m) => m.createPlaceholder(ctx, seed));
-
 export const SCENE_LOADERS: Record<SceneKey, (ctx: SceneContext) => Promise<StageScene>> = {
   matcha: (ctx) => import('./matcha').then((m) => m.createMatcha(ctx)),
   karbon: (ctx) => import('./karbon').then((m) => m.createKarbon(ctx)),
@@ -20,5 +18,5 @@ export const SCENE_LOADERS: Record<SceneKey, (ctx: SceneContext) => Promise<Stag
   greenshift: (ctx) => import('./greenshift').then((m) => m.createGreenShift(ctx)),
   website: (ctx) => import('./website').then((m) => m.createWebsite(ctx)),
   beyond: (ctx) => import('./beyond').then((m) => m.createBeyond(ctx)),
-  contact: ph(12),
+  contact: (ctx) => import('./contact').then((m) => m.createContact(ctx)),
 };

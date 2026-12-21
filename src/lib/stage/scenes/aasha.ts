@@ -7,7 +7,7 @@ import { PLINTH_SHADOWS, createLetterMaterial } from '../type';
 import { DotTrail } from '../annotate';
 import { backOut, clamp01, easeIn, easeOut, inOut, lerp, smooth, win } from './motion';
 import { TechObjects, type Placement } from '../techobjects';
-import { bubbleGeometry, envelopeGeometry, roundedBlock, slashGeometry, wifiGeometry } from './shapes';
+import { PLANE_UP, bubbleGeometry, envelopeGeometry, foldPlane, planeGeometry, roundedBlock, slashGeometry, wifiGeometry } from './shapes';
 import { createLabelMaterial, fontFamilies, type LabelMaterial } from '../label';
 import { drawGuideline, type PageArt } from '../paper';
 import { canvasOf, circlePath, penOf, quadratic, textureOf, vec, type Fam, type Pen } from './canvas';
@@ -155,75 +155,6 @@ const SIGN_LIFT = new THREE.Vector3(0.03, 0.36, -0.06);
 
 /** where the plane is held in the still picture (along its flight, by length) */
 const STILL_U = 0.72;
-
-// ---------------------------------------------------------------------------
-// the paper airplane: a sheet whose corners and creases move from flat to folded
-// ---------------------------------------------------------------------------
-
-const SA = 0.09;
-const SB = 0.11;
-const SK = 0.034;
-// N, FL, FR, Tc, WL, WR, KL, KR: nose, front corners, tail on the centre line, back corners, keel creases
-const FLAT: number[][] = [
-  [0, 0, SB],
-  [-SA, 0, SB],
-  [SA, 0, SB],
-  [0, 0, -SB],
-  [-SA, 0, -SB],
-  [SA, 0, -SB],
-  [-SK, 0, -SB],
-  [SK, 0, -SB],
-];
-const DART: number[][] = [
-  [0, 0, SB],
-  [-0.014, 0.004, 0.03],
-  [0.014, 0.004, 0.03],
-  [0, -0.036, -SB],
-  [-0.086, 0.014, -SB],
-  [0.086, 0.014, -SB],
-  [-0.002, 0, -SB],
-  [0.002, 0, -SB],
-];
-// the keel folds first, then the wings
-const KEEL = [false, false, false, true, false, false, true, true];
-const TRIS = [
-  [0, 6, 3],
-  [0, 1, 4],
-  [0, 4, 6],
-  [0, 3, 7],
-  [0, 7, 5],
-  [0, 5, 2],
-];
-
-function planeGeometry() {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRIS.length * 9), 3).setUsage(THREE.DynamicDrawUsage));
-  g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(TRIS.length * 9), 3).setUsage(THREE.DynamicDrawUsage));
-  return g;
-}
-
-const KEY_P = FLAT.map(() => new THREE.Vector3());
-
-/** a sheet stood up to face +Z: its top (+Y) toward the viewer, its nose (+Z) up */
-const Q_UP = new THREE.Quaternion().setFromRotationMatrix(
-  new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0)),
-);
-
-/** set the sheet's shape: 0 flat, 1 a dart */
-function foldTo(g: THREE.BufferGeometry, m: number) {
-  const keel = smooth(clamp01(m * 1.7));
-  const wing = smooth(clamp01((m - 0.25) / 0.75));
-  for (let i = 0; i < FLAT.length; i++) {
-    const k = KEEL[i] ? keel : wing;
-    KEY_P[i].set(lerp(FLAT[i][0], DART[i][0], k), lerp(FLAT[i][1], DART[i][1], k), lerp(FLAT[i][2], DART[i][2], k));
-  }
-  const pos = g.getAttribute('position') as THREE.BufferAttribute;
-  let n = 0;
-  for (const tri of TRIS) for (const i of tri) pos.setXYZ(n++, KEY_P[i].x, KEY_P[i].y, KEY_P[i].z);
-  pos.needsUpdate = true;
-  g.computeVertexNormals();
-  g.computeBoundingSphere();
-}
 
 // ---------------------------------------------------------------------------
 // drawn things (white on transparent: the label shader colours them)
@@ -905,7 +836,6 @@ class AashaScene implements StageScene {
 
   private buildPlane() {
     const geo = planeGeometry();
-    foldTo(geo, 0);
     const mesh = new THREE.Mesh(geo, this.emerald);
     mesh.name = 'plane';
     mesh.visible = false;
@@ -1278,32 +1208,32 @@ class AashaScene implements StageScene {
     const w = this.at.wait;
     if (still) {
       // composed: in flight, just after it has been round the tower
-      foldTo(geo, 1);
+      foldPlane(geo, 1);
       this.flyAt(STILL_U, 0, m.position, m.quaternion);
       m.scale.setScalar(1);
       return;
     }
     if (t < T.fold) {
       // out of the envelope, upright
-      foldTo(geo, 0);
+      foldPlane(geo, 0);
       const u = smooth(win(t, T.open + 0.12, T.open + 0.5));
       m.position.copy(w).add(PA.set(0, -0.02 + 0.15 * u, 0.012));
-      m.quaternion.copy(this.faceCamera(m.position, QF)).multiply(Q_UP);
+      m.quaternion.copy(this.faceCamera(m.position, QF)).multiply(PLANE_UP);
       m.scale.setScalar(0.55 + 0.45 * u);
       return;
     }
     if (t < T.fly) {
       // it folds where it is, facing the viewer, then turns to fly
-      foldTo(geo, smooth(win(t, T.fold, T.folded)));
+      foldPlane(geo, smooth(win(t, T.fold, T.folded)));
       m.position.copy(w).add(PA.set(0, 0.13, 0.012));
-      this.faceCamera(m.position, QF).multiply(Q_UP);
+      this.faceCamera(m.position, QF).multiply(PLANE_UP);
       this.flyAt(0, 0, null, QP);
       m.quaternion.slerpQuaternions(QF, QP, smooth(win(t, T.folded - 0.05, T.fly)));
       m.scale.setScalar(1);
       return;
     }
     if (t < T.land) {
-      foldTo(geo, 1);
+      foldPlane(geo, 1);
       const since = this.clock - this.poke.plane;
       const roll = within(since, 0, 0.7) ? Math.PI * 2 * inOut(since / 0.7) : 0;
       this.flyAt(flightU(t), roll, m.position, m.quaternion);
@@ -1319,16 +1249,16 @@ class AashaScene implements StageScene {
     QF.setFromUnitVectors(ZA, PA);
     if (t < T.flat) {
       const u = smooth(win(t, T.land, T.flat));
-      foldTo(geo, 1 - u);
+      foldPlane(geo, 1 - u);
       m.position.copy(LAND);
       m.quaternion.slerpQuaternions(QP, QF, u);
       m.scale.setScalar(1);
       return;
     }
-    foldTo(geo, 0);
+    foldPlane(geo, 0);
     const u = smooth(win(t, T.flat, T.flat + 0.3));
     const sink = easeIn(win(t, T.flat + 0.3, T.filed));
-    QU.copy(this.at.recordsQ).multiply(Q_UP);
+    QU.copy(this.at.recordsQ).multiply(PLANE_UP);
     m.quaternion.slerpQuaternions(QF, QU, u);
     m.position.copy(LAND).add(PA.set(0, 0.09 * u - 0.2 * sink, 0));
     m.scale.setScalar(1 - 0.15 * u);

@@ -367,7 +367,7 @@ export const STOPS: Stop[] = [
         kicker: 'Contact',
         title: 'Let’s get in touch.',
         summary: 'The quickest way to reach me is by email. I’m also on LinkedIn and GitHub.',
-        art: 'The matcha glass from the start, almost finished: a few ice cubes, a straw and a trace of green, with a paper receipt that carries my contact details.',
+        art: 'The matcha glass from the start, almost finished: three melting ice cubes, a paper straw and traces of green. A receipt slides in beside it with my name, LinkedIn and GitHub; its green stub, my email, tears off, folds itself into a paper airplane and flies round the glass into an envelope, which folds itself shut. The envelope, a contact card and a branch glyph float nearby as Email, LinkedIn and GitHub.',
       },
     ],
   },

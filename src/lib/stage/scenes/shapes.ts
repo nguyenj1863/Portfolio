@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { rrect } from '../techobjects';
+import { clamp01, lerp, smooth } from './motion';
 
 /** Small solid shapes the scenes share. */
 
@@ -140,3 +141,106 @@ export function slashGeometry(length = 0.2, width = 0.02, depth = 0.02) {
   g.translate(0, 0, depth * 0.35);
   return g;
 }
+
+// ---------------------------------------------------------------------------
+// a paper airplane: a sheet whose corners and creases move from flat to folded
+// ---------------------------------------------------------------------------
+
+// for a sheet 0.18 wide and 0.22 long (other sizes scale it):
+// N, FL, FR, Tc, WL, WR, KL, KR: nose, front corners, tail on the centre line, back corners, keel creases
+const PA = 0.09;
+const PB = 0.11;
+const PK = 0.034;
+const FLAT: number[][] = [
+  [0, 0, PB],
+  [-PA, 0, PB],
+  [PA, 0, PB],
+  [0, 0, -PB],
+  [-PA, 0, -PB],
+  [PA, 0, -PB],
+  [-PK, 0, -PB],
+  [PK, 0, -PB],
+];
+const DART: number[][] = [
+  [0, 0, PB],
+  [-0.014, 0.004, 0.03],
+  [0.014, 0.004, 0.03],
+  [0, -0.036, -PB],
+  [-0.086, 0.014, -PB],
+  [0.086, 0.014, -PB],
+  [-0.002, 0, -PB],
+  [0.002, 0, -PB],
+];
+// the keel folds first, then the wings
+const KEEL = [false, false, false, true, false, false, true, true];
+const TRIS = [
+  [0, 6, 3],
+  [0, 1, 4],
+  [0, 4, 6],
+  [0, 3, 7],
+  [0, 7, 5],
+  [0, 5, 2],
+];
+
+interface PlaneShape {
+  flat: number[][];
+  dart: number[][];
+  tris: number[][];
+}
+
+/**
+ * A paper airplane's sheet, `2 * sa` wide and `2 * sb` long, its nose toward
+ * +Z and its top toward +Y. It starts flat; foldPlane() folds it into a dart.
+ * Its uv runs from the tail to the nose (u) and from left to right (v), so
+ * whatever is printed on the sheet folds with it. Its normals face down (-Y)
+ * unless `up`, for a sheet whose top is the side that shows (and is printed).
+ */
+export function planeGeometry(sa = PA, sb = PB, up = false) {
+  const kx = sa / PA;
+  const kz = sb / PB;
+  const shape: PlaneShape = {
+    flat: FLAT.map(([x, y, z]) => [x * kx, y * kx, z * kz]),
+    dart: DART.map(([x, y, z]) => [x * kx, y * kx, z * kz]),
+    tris: up ? TRIS.map(([a, b, c]) => [a, c, b]) : TRIS,
+  };
+  const n = TRIS.length * 3;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  const uv = new Float32Array(n * 2);
+  let k = 0;
+  for (const tri of shape.tris)
+    for (const i of tri) {
+      const [x, , z] = shape.flat[i];
+      uv[k++] = (z + sb) / (2 * sb);
+      uv[k++] = (x + sa) / (2 * sa);
+    }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.userData.plane = shape;
+  foldPlane(g, 0);
+  return g;
+}
+
+const KEY_P = FLAT.map(() => new THREE.Vector3());
+
+/** set a plane sheet's shape: 0 flat, 1 a dart */
+export function foldPlane(g: THREE.BufferGeometry, m: number) {
+  const { flat, dart, tris } = g.userData.plane as PlaneShape;
+  const keel = smooth(clamp01(m * 1.7));
+  const wing = smooth(clamp01((m - 0.25) / 0.75));
+  for (let i = 0; i < flat.length; i++) {
+    const k = KEEL[i] ? keel : wing;
+    KEY_P[i].set(lerp(flat[i][0], dart[i][0], k), lerp(flat[i][1], dart[i][1], k), lerp(flat[i][2], dart[i][2], k));
+  }
+  const pos = g.getAttribute('position') as THREE.BufferAttribute;
+  let n = 0;
+  for (const tri of tris) for (const i of tri) pos.setXYZ(n++, KEY_P[i].x, KEY_P[i].y, KEY_P[i].z);
+  pos.needsUpdate = true;
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+}
+
+/** a plane sheet stood up to face +Z: its top (+Y) toward the viewer, its nose (+Z) up */
+export const PLANE_UP = new THREE.Quaternion().setFromRotationMatrix(
+  new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0)),
+);
