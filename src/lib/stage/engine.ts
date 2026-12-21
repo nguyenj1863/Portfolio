@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { SHARED, LIGHTS } from './shared';
 import { CameraRig, type CameraPose } from './camera';
+import { Pace } from './pace';
 
 /**
  * The persistent renderer: one canvas, one scene, one camera rig. Everything
  * that moves registers as a unit and updates in a fixed order each frame, then
  * the shared uniforms are written (resolution, projection scale, light
- * directions in view space) and the frame is drawn. Resolution adapts to the
- * measured frame time; time can be paused (WCAG 2.2.2) without tearing down.
+ * directions in view space) and the frame is drawn. Resolution follows what
+ * the machine keeps up with (pace.ts); time can be paused (WCAG 2.2.2)
+ * without tearing down.
  */
 
 export type TierName = 'low' | 'medium' | 'high';
@@ -70,9 +72,8 @@ export class Engine {
   private units: Unit[] = [];
   private w = 1;
   private h = 1;
-  private dprScale = 1;
-  private slow = 0;
-  private fast = 0;
+  private readonly pace: Pace;
+  private lastAt = -Infinity;
   private ema = 16;
   private fpsAcc = 0;
   private fpsN = 0;
@@ -85,8 +86,10 @@ export class Engine {
   time = 0;
   onBeforeRender: ((dt: number) => void) | null = null;
 
-  constructor(readonly canvas: HTMLCanvasElement, pose: CameraPose, tier: TierName = pickTier()) {
+  /** `rest`: how often the browser draws when there is nothing to draw, ms (restingPace in pace.ts) */
+  constructor(readonly canvas: HTMLCanvasElement, pose: CameraPose, tier: TierName = pickTier(), rest = 0) {
     this.tier = TIERS[tier];
+    this.pace = new Pace(rest);
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: this.tier.antialias,
@@ -119,7 +122,7 @@ export class Engine {
     const h = this.canvas.clientHeight || window.innerHeight;
     this.w = w;
     this.h = h;
-    const dpr = Math.min(window.devicePixelRatio || 1, this.tier.maxDpr) * this.dprScale;
+    const dpr = Math.min(window.devicePixelRatio || 1, this.tier.maxDpr) * this.pace.scale;
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
     this.cam.resize(w, h);
@@ -144,6 +147,11 @@ export class Engine {
   }
 
   frame(dtReal: number) {
+    // the real time between frames (dtReal stops at 50 ms); before drawing, since a new size clears the canvas
+    const now = performance.now();
+    const gap = now - this.lastAt;
+    this.lastAt = now;
+    if (!this.fixedStep && gap < 2000 && this.pace.push(gap)) this.resize();
     const dtIn = this.fixedStep > 0 ? this.fixedStep : dtReal * this.timeScale;
     const dt = this.paused ? 0 : dtIn;
     this.time += dt;
@@ -177,23 +185,6 @@ export class Engine {
     this.stats.calls = info.calls;
     this.stats.triangles = info.triangles;
     this.stats.points = info.points;
-    // adaptive resolution: drop after 2 s of slow frames, recover after 6 s of fast ones
-    if (this.ema > 22) {
-      this.slow += dt;
-      this.fast = 0;
-    } else if (this.ema < 13) {
-      this.fast += dt;
-      this.slow = Math.max(0, this.slow - dt);
-    }
-    if (this.slow > 2 && this.dprScale > 0.55) {
-      this.dprScale = Math.max(0.55, this.dprScale - 0.15);
-      this.slow = 0;
-      this.resize();
-    } else if (this.fast > 6 && this.dprScale < 1) {
-      this.dprScale = Math.min(1, this.dprScale + 0.1);
-      this.fast = 0;
-      this.resize();
-    }
   }
 
   dispose() {

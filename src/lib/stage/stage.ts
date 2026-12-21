@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Engine } from './engine';
+import { restingPace } from './pace';
 import { Room } from './room';
 import { SHARED } from './shared';
 import { ENV } from './palette';
@@ -46,6 +47,8 @@ export interface StageOptions {
   reduced: boolean;
   /** play the opening before the first shot (homepage entries only) */
   intro: boolean;
+  /** when the browser called back (ms) while there was nothing to draw: its own pace, which no resolution beats (pace.ts) */
+  beats?: readonly number[];
   /** the opening's text may appear now */
   onReveal?: () => void;
   /** the opening is over; navigation may begin */
@@ -164,7 +167,7 @@ export class Stage {
     const w = canvas.clientWidth || innerWidth;
     const h = canvas.clientHeight || innerHeight;
     this.compact = w / h < 1.05;
-    this.engine = new Engine(canvas, { target: [0.04, 0.86, 0], az: 0, el: 7, fov: 26, fit: [3.2, 2.3], frac: [0.64, 0.88], shift: [0.2, 0.03] });
+    this.engine = new Engine(canvas, { target: [0.04, 0.86, 0], az: 0, el: 7, fov: 26, fit: [3.2, 2.3], frac: [0.64, 0.88], shift: [0.2, 0.03] }, undefined, restingPace(opts.beats ?? []));
     this.fitBand();
     this.engine.reduced = opts.reduced;
     SHARED.uMotion.value = opts.reduced ? 0.25 : 1;
