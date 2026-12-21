@@ -456,8 +456,9 @@ html[data-paused] .explore span {
   margin-left: -1.5em;
   padding-left: 1.5em;
 }
-.when span::before {
+.when span + span::before {
   content: '·';
+  content: '·' / ''; /* not read aloud */
   position: absolute;
   left: 0.42em;
 }
@@ -974,8 +975,12 @@ html:not([data-gl='on']) .pause {
     flex: 1 1 0;
     min-width: 0;
   }
+  /* out of sight, but still each number's name for a screen reader */
   .tl-label {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
   }
   .timeline a {
     justify-items: center;
