@@ -42,10 +42,10 @@ const HANDS = 4;
 
 const CARD_CSS = `
   :root { --top-h: 0px !important; --nav-h: 0px !important; }
-  .quick, .timeline, .explore, .subnav, .when, .points, .note, .music, .contact, .tech, .links, .restart { display: none !important; }
+  .quick, .timeline, .pause, .explore, .subnav, .when, .points, .note, .music, .contact, .tech, .links, .restart { display: none !important; }
   .stage-main { left: 64px !important; width: 370px !important; }
   .panel { justify-content: flex-start !important; padding-top: 66px; }
-  .panel-scroll { overflow: visible !important; padding: 0 !important; }
+  .panel-scroll { overflow: visible !important; margin: 0 !important; padding: 0 !important; }
   .kicker { font-size: 17px !important; margin-bottom: 14px !important; }
   .title { font-size: 56px !important; line-height: 0.98 !important; }
   .role { font-size: 21px !important; }
@@ -56,7 +56,7 @@ const CARD_CSS = `
   .site[data-stop='home'] .topbar { display: none; }
   nextjs-portal { display: none !important; }
 `;
-const BARE_CSS = '.topbar, .stage-main, .timeline, nextjs-portal { visibility: hidden !important; }';
+const BARE_CSS = '.topbar, .stage-main, .timeline, .pause, nextjs-portal { visibility: hidden !important; }';
 
 /** the art's room: right of the words, from under the top bar to the window's foot (the plinth's
  *  rim runs behind the timeline). The homepage's column is short and its art reaches further
@@ -84,6 +84,8 @@ async function still(page, scene) {
 }
 
 async function card(page, scene) {
+  // with reduced motion the picture fades in, and the camera is placed as it does
+  await page.waitForFunction(() => !window.__stage.fade);
   await page.evaluate(closer, scene);
   await page.waitForTimeout(SETTLE);
   await sharp(await page.screenshot()).resize(VIEW.width).jpeg({ quality: 86, mozjpeg: true }).toFile(path.join(OUT, `${scene}.jpg`));
