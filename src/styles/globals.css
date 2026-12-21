@@ -1145,17 +1145,36 @@ html:not([data-gl='on']) .pause {
   }
 }
 
+/* reduced motion: nothing travels. The words fade out and in with the picture (FADE_OUT, FADE_IN in stage.ts) */
 @media (prefers-reduced-motion: reduce) {
-  .r,
-  .panel[data-fresh] .r,
+  .r {
+    transition: none;
+  }
   .panel[data-out] {
-    animation-duration: 0.01ms !important;
-    animation-delay: 0ms !important;
-    transition-duration: 0.01ms !important;
-    transition-delay: 0ms !important;
+    animation: fade 0.14s linear reverse forwards;
+  }
+  .panel[data-fresh] .r {
+    animation: fade 0.22s linear 0.14s both;
+  }
+  html {
+    transition: background-color 0.14s linear;
+  }
+  .site {
+    transition: color 0.14s linear;
+  }
+  html:not([data-theme='light']) .timeline::before,
+  html[data-theme='light'] .timeline::after,
+  html:not([data-theme='light']) .stage-main::before,
+  html[data-theme='light'] .stage-main::after {
+    transition: opacity 0.22s linear 0.14s;
   }
   .explore span {
     animation: none;
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
   }
 }
 

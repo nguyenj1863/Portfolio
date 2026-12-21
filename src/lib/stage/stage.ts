@@ -28,6 +28,9 @@ import type { SceneKey, Theme } from '@/content/stops';
  * queue. Scenes load on demand (each is its own chunk) and the stage keeps
  * only the current one and its neighbours in memory.
  *
+ * With reduced motion none of that moves: the picture fades out, everything
+ * changes while nothing shows, and it fades back in.
+ *
  * On a normal first visit to the homepage it also plays the opening (see
  * intro.ts): a knot of points collapses into one point, which bursts into the
  * homepage's own dots.
@@ -70,6 +73,12 @@ const LEAVE = 0.38;
 const ENTER = 0.52;
 const OVERLAP = 0.18;
 const WAVE = 0.68;
+/** reduced motion: seconds to fade out and back in (the words' fades in globals.css match), and how long
+ *  the picture may wait in between for a scene that is still being built (at a change, on arrival) */
+const FADE_OUT = 0.14;
+const FADE_IN = 0.22;
+const FADE_WAIT = 0.4;
+const FADE_WAIT_FIRST = 1.5;
 /** world point the opening's knot turns around and collapses into */
 const KNOT_CENTRE = new THREE.Vector3(0.06, 0.98, -0.1);
 /** the homepage's framing with the subject centred (the words are not there yet) */
@@ -126,6 +135,10 @@ export class Stage {
   private waveSpeed = 0;
   private waveDir = new THREE.Vector2(-0.8, 0.6);
   private waveStart = new THREE.Vector2();
+  /** what the visitor asked for last */
+  private shot: Shot | null = null;
+  /** reduced motion: a change under way */
+  private fade: { phase: 'out' | 'wait' | 'in'; alpha: number; waited: number; limit: number } | null = null;
   private intro: {
     t: number;
     /** the choreography's clock: it may wait at the contraction for the homepage to load */
@@ -167,6 +180,7 @@ export class Stage {
         if (!this.alive) return;
         this.glyphs = g;
         if (this.wantWord) this.setWord(this.wantWord.text, this.wantWord.delay);
+        if (this.reduced) this.word?.snap(true);
       })
       .catch(() => {
         // the words are decoration: the page's own heading still names the stop
@@ -187,19 +201,66 @@ export class Stage {
     const first = this.current === null;
     if (this.intro && !first) this.finishIntro();
     const theme = shot.theme === 'light' ? 1 : 0;
+    this.shot = shot;
+    if (this.reduced) {
+      this.enterScene(shot.scene, 0, 'still');
+      if (first) this.fade = { phase: 'wait', alpha: 0, waited: 0, limit: FADE_WAIT_FIRST };
+      else this.fade = { phase: 'out', alpha: this.fade?.alpha ?? 1, waited: 0, limit: FADE_WAIT };
+      return;
+    }
     if (first) {
       this.setTheme(theme, 0, true);
-      if (this.opts.intro && !this.reduced && !this.engine.paused) {
+      if (this.opts.intro && !this.engine.paused) {
         this.startIntro(shot);
         return;
       }
       this.setWord(shot.word, 0.15);
-      this.enterScene(shot.scene, 0, this.reduced ? 'still' : undefined);
+      this.enterScene(shot.scene, 0);
       return;
     }
     this.setTheme(theme, dir);
     this.setWord(shot.word, OVERLAP + 0.02);
     this.enterScene(shot.scene, OVERLAP);
+  }
+
+  /** put everything where the last shot wants it, at once */
+  private cut() {
+    if (!this.shot) return;
+    this.setTheme(this.shot.theme === 'light' ? 1 : 0, 0, true);
+    this.setWord(this.shot.word, 0);
+    this.word?.snap(true);
+    for (const w of this.words.values()) if (w !== this.word) w.snap(false);
+    for (const s of this.slots.values()) {
+      s.delay = 0;
+      s.presence = s.key === this.current && s.scene ? 1 : 0;
+    }
+    const pose = this.poseFor(this.current);
+    if (pose) this.engine.cam.jump(pose);
+  }
+
+  /** reduced motion: the picture fades out, changes, and fades back in */
+  private updateFade(dt: number) {
+    const s = this.current ? this.slots.get(this.current) : null;
+    // a scene that took longer than the picture could wait: it comes the same way
+    if (!this.fade && s?.scene && s.target === 1 && s.presence === 0) this.fade = { phase: 'out', alpha: 1, waited: 0, limit: 0 };
+    const f = this.fade;
+    if (!f) return;
+    if (f.phase === 'out') {
+      f.alpha = Math.max(0, f.alpha - dt / FADE_OUT);
+      if (f.alpha === 0) f.phase = 'wait';
+    } else if (f.phase === 'in') {
+      f.alpha = Math.min(1, f.alpha + dt / FADE_IN);
+      if (f.alpha === 1) this.fade = null;
+    }
+    if (f.phase === 'wait') {
+      const settled = !s || !!s.scene || s.failed;
+      if (settled || f.waited >= f.limit) {
+        this.cut();
+        f.phase = 'in';
+      }
+      f.waited += dt;
+    }
+    this.canvas.style.opacity = f.alpha < 1 ? f.alpha.toFixed(3) : '';
   }
 
   /**
@@ -274,7 +335,7 @@ export class Stage {
       this.queue.unshift(key);
     }
     const pose = this.poseFor(key);
-    if (pose) this.engine.cam.go(pose, 0.9);
+    if (pose && !this.reduced) this.engine.cam.go(pose, 0.9);
   }
 
   /** build queued scenes one at a time (sampling is heavy; one at a time keeps the page responsive) */
@@ -300,7 +361,7 @@ export class Stage {
         }
         s.scene = scene;
         // during the opening the camera holds on the knot; it moves when the words arrive
-        if (this.current === key && !this.intro) {
+        if (this.current === key && !this.intro && !this.reduced) {
           const pose = scene.pose(this.compact);
           this.engine.cam.go(pose, 0.9);
         }
@@ -532,6 +593,7 @@ export class Stage {
   /** dt and t: scene time (stops while paused); real: for what the visitor set moving */
   private update(dt: number, t: number, real: number) {
     if (this.intro) this.updateIntro(real);
+    if (this.reduced) this.updateFade(real);
     this.updateWave(real);
 
     let lead: Slot | null = null;
@@ -539,7 +601,7 @@ export class Stage {
       const introOwned = this.intro && this.intro.key === s.key && this.intro.burst !== 'skipped';
       if (!introOwned) {
         if (s.delay > 0) s.delay -= real;
-        else if (s.presence !== s.target) {
+        else if (s.presence !== s.target && !this.reduced) {
           const up = s.target > s.presence;
           const step = real / (up ? ENTER : LEAVE);
           s.presence = up ? Math.min(s.target, s.presence + step) : Math.max(s.target, s.presence - step);
@@ -686,11 +748,19 @@ export class Stage {
 
   // -------------------------------------------------------------------------
 
+  /** the visitor's system setting changed while the page was open: whatever was under way settles at once */
   setReduced(r: boolean) {
+    if (r === this.reduced) return;
+    if (this.intro) this.finishIntro();
     this.reduced = r;
     this.engine.reduced = r;
     SHARED.uMotion.value = r ? 0.25 : 1;
     if (r) this.engine.cam.setPointer(0, 0);
+    this.fade = null;
+    this.canvas.style.opacity = '';
+    this.cut();
+    const s = this.current ? this.slots.get(this.current) : null;
+    if (s?.scene) s.scene.enter(r || this.engine.paused ? 'still' : 'again');
   }
 
   /**
@@ -729,6 +799,7 @@ export class Stage {
   dispose() {
     this.alive = false;
     this.disposers.forEach((d) => d());
+    this.canvas.style.opacity = '';
     if (this.intro) {
       this.intro.form.dispose();
       this.intro = null;
