@@ -3,6 +3,9 @@ const nextConfig = {
   // A separate build directory lets a second dev server (or a test build)
   // run beside `npm run dev` without the two overwriting each other's .next.
   distDir: process.env.NEXT_DIST_DIR || '.next',
+  // The site serves its images as they are and never uses next/image, so its
+  // resizing endpoint (/_next/image, public by default) stays off.
+  images: { unoptimized: true },
   // Old URLs keep working: the record-player site's pages and case studies
   // now live at the stops of the stage.
   async redirects() {
