@@ -8,7 +8,12 @@ import { SHARED, ENV_GLSL, envUniforms, colorUniforms } from './shared';
  * draw outward from the centre and the box grows into place.
  */
 
-export const ROOM = { floor: -0.24, ceil: 3.1, back: -2.6, side: 3.6, front: 9 };
+/**
+ * On tall screens the camera stands far back and high up, and it must never
+ * see past the room: `front` lies behind it, and the walls go on to `top`,
+ * above the ceiling, which can only be seen from below.
+ */
+export const ROOM = { floor: -0.24, ceil: 3.1, top: 12, back: -2.6, side: 3.6, front: 24 };
 
 const VERT = /* glsl */ `
 varying vec3 vWorld;
@@ -82,11 +87,14 @@ export class Room {
       side: THREE.BackSide,
       depthWrite: true,
     });
-    const { floor, ceil, back, side, front } = ROOM;
+    const { floor, ceil, top, back, side, front } = ROOM;
     const w = side * 2;
-    const h = ceil - floor;
+    const h = top - floor;
     const d = front - back;
     const box = new THREE.BoxGeometry(w, h, d, 1, 1, 1);
+    // the third face is the ceiling (each face has its own four corners): it hangs lower than the walls reach
+    const at = box.getAttribute('position');
+    for (let i = 8; i < 12; i++) at.setY(i, ceil - floor - h / 2);
     // no front wall: the camera looks in through the open side
     const idx = box.getIndex()!;
     const groups = box.groups.filter((_, i) => i !== 4);
