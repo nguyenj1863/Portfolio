@@ -818,16 +818,24 @@ class BeyondScene implements StageScene {
     pen.g.clearRect(0, 0, W, 168);
     const a = this.album;
     const kicker = !a ? 'RECORDS' : a.kind === 'now' ? 'LISTENING NOW · LAST.FM' : a.kind === 'last' ? 'LAST PLAYED · LAST.FM' : 'A FAVOURITE ALBUM';
-    pen.txt(kicker, 6, 50, pen.font(500, 36, true), 0.6);
-    if (a) {
-      const font = pen.font(600, 58);
+    pen.txt(kicker, 6, 34, pen.font(500, 34, true), 0.6);
+    // a long line is set smaller before it is cut short
+    const line = (text: string, y: number, weight: number, size: number, alpha: number) => {
+      const room = W - 12;
+      pen.g.font = pen.font(weight, size);
+      const px = Math.max(size * 0.72, Math.min(size, (size * room) / pen.g.measureText(text).width));
+      const font = pen.font(weight, px);
       pen.g.font = font;
-      let s = `${a.title} — ${a.artist}`;
-      if (pen.g.measureText(s).width > W - 12) {
-        while (s.length > 4 && pen.g.measureText(s + '…').width > W - 12) s = s.slice(0, -1);
+      let s = text;
+      if (pen.g.measureText(s).width > room + 1) {
+        while (s.length > 4 && pen.g.measureText(s + '…').width > room) s = s.slice(0, -1);
         s = s.trimEnd() + '…';
       }
-      pen.txt(s, 6, 128, font, 1);
+      pen.txt(s, 6, y, font, alpha);
+    };
+    if (a) {
+      line(a.title, 97, 600, 58, 1);
+      line(a.artist, 153, 500, 46, 0.72);
     }
     tex.needsUpdate = true;
   }

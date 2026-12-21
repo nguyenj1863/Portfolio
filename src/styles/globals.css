@@ -11,7 +11,7 @@
   --pad: clamp(20px, 3.3vw, 60px);
   --top-h: 64px;
   --nav-h: 76px;
-  --panel-w: clamp(300px, 30vw, 470px);
+  --panel-w: clamp(300px, 30vw, 500px);
   --ease: cubic-bezier(0.2, 0.75, 0.15, 1);
   --ease-in: cubic-bezier(0.55, 0, 0.8, 0.3);
   --font-sans: var(--font-archivo), 'Archivo', system-ui, sans-serif;
@@ -236,7 +236,9 @@ html:not([data-gl='on']) .still[data-scene='matcha'],
   touch-action: pan-y;
   scrollbar-width: thin;
   scrollbar-color: var(--line2) transparent;
-  padding: 8px 6px 8px 0;
+  /* room for the focus rings of what it holds: a scroller clips what reaches past its edge */
+  margin-left: -8px;
+  padding: 8px 6px 8px 8px;
   outline: none;
 }
 /* a tab stop while its words overflow: show where the keyboard is (and drop the fade while it's there) */
@@ -496,6 +498,7 @@ html[data-paused] .explore span {
   list-style: none;
   font-size: 14.5px;
   line-height: 1.45;
+  text-wrap: pretty;
   color: var(--fg2);
 }
 .points li {
@@ -521,6 +524,7 @@ html[data-paused] .explore span {
   border-left: 2px solid var(--acc);
   font-size: 13px;
   line-height: 1.45;
+  text-wrap: pretty;
   color: var(--fg2);
 }
 
@@ -682,19 +686,23 @@ html[data-theme='dark'] .tech-badge img[data-on='light'] {
   color: var(--fg3);
 }
 .rec {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 8px;
+  align-items: end;
   margin-top: 16px;
 }
 .rec label {
-  display: block;
-  margin-bottom: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
   font-size: 13.5px;
 }
-.rec-row {
-  display: flex;
-  gap: 8px;
+.rec label span {
+  white-space: nowrap;
 }
 .rec input[type='text'] {
-  flex: 1;
   min-width: 0;
   padding: 9px 12px;
   border: 1px solid var(--line2);
@@ -708,10 +716,12 @@ html[data-theme='dark'] .tech-badge img[data-on='light'] {
 }
 .rec button {
   padding: 9px 16px;
+  border: 1px solid transparent;
   border-radius: 999px;
   background: var(--fg);
   color: var(--bg);
-  font: 500 12px/1 var(--font-mono);
+  /* as tall as the field beside it */
+  font: 500 12px/16.8px var(--font-mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -722,6 +732,7 @@ html[data-theme='dark'] .tech-badge img[data-on='light'] {
   display: none;
 }
 .rec-status {
+  grid-column: 1 / -1;
   min-height: 1.4em;
   margin: 6px 0 0;
   font-size: 13px;
@@ -771,6 +782,9 @@ html[data-theme='dark'] .tech-badge img[data-on='light'] {
   flex: 2.2 1 0;
   /* its name always fits */
   min-width: max-content;
+}
+.timeline li[data-on] .tl-label {
+  padding-right: 14px;
 }
 .timeline a {
   position: relative;
@@ -982,6 +996,9 @@ html:not([data-gl='on']) .pause {
     height: 1px;
     clip-path: inset(50%);
   }
+  .timeline li[data-on] .tl-label {
+    padding: 0;
+  }
   .timeline a {
     justify-items: center;
     grid-template-columns: 1fr;
@@ -991,6 +1008,32 @@ html:not([data-gl='on']) .pause {
   }
   .tl-n {
     grid-column: 1;
+  }
+}
+
+/* large screens: the scenes grow with the window, so the small print does too */
+@media (min-width: 1700px) and (min-height: 800px) and (min-aspect-ratio: 21/20) {
+  .topbar,
+  .explore,
+  .links {
+    font-size: 13px;
+  }
+  .timeline a,
+  .kicker,
+  .when {
+    font-size: 12.5px;
+  }
+  .role,
+  .award,
+  .points {
+    font-size: 16px;
+  }
+  .note,
+  .tech-badge {
+    font-size: 14px;
+  }
+  .label {
+    font-size: 11.5px;
   }
 }
 

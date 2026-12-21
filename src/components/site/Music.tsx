@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useMusic } from '@/lib/useNowPlaying';
 
 /**
@@ -47,7 +47,6 @@ type Status = { kind: 'idle' } | { kind: 'sending' } | { kind: 'sent' } | { kind
 function Recommend() {
   const [value, setValue] = useState('');
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
-  const id = useId();
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -73,10 +72,9 @@ function Recommend() {
 
   return (
     <form className="rec" onSubmit={submit} noValidate>
-      <label htmlFor={id}>Recommend me something to listen to</label>
-      <div className="rec-row">
+      <label>
+        <span>Recommend me something to listen to</span>
         <input
-          id={id}
           name="listenRec"
           type="text"
           placeholder="Artist, album or song"
@@ -87,14 +85,13 @@ function Recommend() {
             setValue(e.target.value);
             if (status.kind === 'sent' || status.kind === 'error') setStatus({ kind: 'idle' });
           }}
-          aria-describedby={`${id}-status`}
         />
-        <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="trap" />
-        <button type="submit" disabled={status.kind === 'sending' || !value.trim()}>
-          {status.kind === 'sending' ? 'Sending…' : 'Send'}
-        </button>
-      </div>
-      <p id={`${id}-status`} role="status" className="rec-status">
+      </label>
+      <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="trap" />
+      <button type="submit" disabled={status.kind === 'sending' || !value.trim()}>
+        {status.kind === 'sending' ? 'Sending…' : 'Send'}
+      </button>
+      <p role="status" className="rec-status">
         {status.kind === 'sent' && 'Thanks! I’ll give it a listen.'}
         {status.kind === 'error' && status.message}
       </p>
