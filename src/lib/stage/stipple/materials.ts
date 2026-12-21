@@ -482,7 +482,13 @@ varying vec3 vPv;
 #ifdef USE_UV
 varying vec2 vUv;
 #endif
+#ifdef FLOOR
+varying float vHeight;
+#endif
 void main() {
+  #ifdef FLOOR
+  vHeight = (modelMatrix * vec4(position, 1.0)).y;
+  #endif
   vNv = normalize(normalMatrix * normal);
   vNo = normal;
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
@@ -511,10 +517,16 @@ uniform vec3 uTintColor;
 uniform sampler2D uMap;
 varying vec2 vUv;
 #endif
+#ifdef FLOOR
+varying float vHeight;
+#endif
 varying vec3 vNv;
 varying vec3 vNo;
 varying vec3 vPv;
 void main() {
+  #ifdef FLOOR
+  if (vHeight < FLOOR) discard;
+  #endif
   float th = envAt(gl_FragCoord.xy);
   vec3 n = normalize(vNv);
   vec3 v = normalize(-vPv);
@@ -546,6 +558,8 @@ export interface SolidOpts {
   spec?: number;
   map?: THREE.Texture | null;
   transparent?: boolean;
+  /** nothing below this world height is drawn (what sinks into the plinth must not come out under it) */
+  floor?: number;
 }
 
 export function createSolidMaterial(o: SolidOpts) {
@@ -569,6 +583,7 @@ export function createSolidMaterial(o: SolidOpts) {
     defines.USE_MAP = '';
     defines.USE_UV = '';
   }
+  if (o.floor !== undefined) defines.FLOOR = o.floor.toFixed(4);
   return new THREE.ShaderMaterial({
     name: 'stage:solid',
     uniforms,

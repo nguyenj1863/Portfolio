@@ -15,7 +15,12 @@ interface Item {
   out: boolean;
   /** mounted after the first paint: plays its entrance */
   fresh: boolean;
+  /** when it came (ms) */
+  since: number;
 }
+
+/** a panel's words start to show this long (ms) after it comes, like `rise` in globals.css */
+const UNSEEN = 220;
 
 /**
  * The words for the current entry. When the entry changes, the old panel
@@ -23,14 +28,16 @@ interface Item {
  * with the scene rather than blinking.
  */
 export function Panels({ stop, entry, onLink, onNext }: { stop: Stop; entry: Entry; onLink: OnLink; onNext: () => void }) {
-  const [items, setItems] = useState<Item[]>([{ key: entry.id, stop, entry, out: false, fresh: false }]);
+  const [items, setItems] = useState<Item[]>([{ key: entry.id, stop, entry, out: false, fresh: false, since: -Infinity }]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    const now = performance.now();
     setItems((prev) => {
       if (prev[prev.length - 1]?.key === entry.id && !prev[prev.length - 1].out) return prev;
-      const kept = prev.filter((p) => p.key !== entry.id).map((p) => ({ ...p, out: true }));
-      return [...kept, { key: entry.id, stop, entry, out: false, fresh: true }];
+      // stops passed through on the way somewhere else never got to show their words: they don't fade out either
+      const kept = prev.filter((p) => p.key !== entry.id && now - p.since > UNSEEN).map((p) => ({ ...p, out: true }));
+      return [...kept, { key: entry.id, stop, entry, out: false, fresh: true, since: now }];
     });
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setItems((prev) => prev.filter((p) => !p.out)), 380);
@@ -47,6 +54,7 @@ export function Panels({ stop, entry, onLink, onNext }: { stop: Stop; entry: Ent
           key={it.key}
           className="panel"
           data-entry={it.entry.id}
+          data-theme={it.stop.theme}
           data-out={it.out ? '' : undefined}
           data-fresh={it.fresh ? '' : undefined}
           aria-hidden={it.out || undefined}

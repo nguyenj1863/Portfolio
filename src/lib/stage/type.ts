@@ -191,6 +191,7 @@ export function createLetterMaterial() {
     side: [ENV.dark.letterSide, ENV.light.letterSide],
     faceAxis: [0, 0, 1],
     spec: 0.05,
+    floor: PLINTH.top - 0.002,
   });
 }
 

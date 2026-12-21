@@ -8,6 +8,7 @@
  */
 :root {
   --night: #0c0f0d;
+  --day: #f3f4ef;
   --pad: clamp(20px, 3.3vw, 60px);
   --top-h: 64px;
   --nav-h: 76px;
@@ -18,10 +19,11 @@
   --font-mono: var(--font-plex-mono), 'IBM Plex Mono', ui-monospace, monospace;
 }
 
+/* a panel carries its stop's theme too, so words that are leaving keep their colours */
 html,
-html[data-theme='dark'] {
-  --bg: #0c0f0d;
-  --fg: #f3f4ef;
+[data-theme='dark'] {
+  --bg: var(--night);
+  --fg: var(--day);
   --fg2: #a0a5a1;
   --fg3: #818782;
   --line: rgba(243, 244, 239, 0.16);
@@ -31,9 +33,9 @@ html[data-theme='dark'] {
   --chip: rgba(243, 244, 239, 0.06);
 }
 
-html[data-theme='light'] {
-  --bg: #f3f4ef;
-  --fg: #0c0f0d;
+[data-theme='light'] {
+  --bg: var(--day);
+  --fg: var(--night);
   --fg2: #4f5450;
   --fg3: #626663;
   --line: rgba(12, 15, 13, 0.14);
@@ -213,6 +215,29 @@ html:not([data-gl='on']) .still[data-scene='matcha'],
 /* the words                                                                */
 /* ------------------------------------------------------------------------ */
 
+/* A quiet ground behind small print: the plinth's rim and the room's lines pass behind the timeline,
+   and on phones behind all the words. One for each theme: when the room changes over, the old one goes
+   at once and the new one comes when the halftone wave has passed, so neither covers it. */
+.timeline::before,
+.timeline::after {
+  content: '';
+  position: absolute;
+  inset: -28px 0 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(to top, var(--night) 45%, transparent);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.timeline::after {
+  background: linear-gradient(to top, var(--day) 45%, transparent);
+}
+html:not([data-theme='light']) .timeline::before,
+html[data-theme='light'] .timeline::after {
+  opacity: 0.9;
+  transition: opacity 0.3s 0.45s;
+}
+
 .stage-main {
   left: var(--pad);
   top: var(--top-h);
@@ -227,6 +252,7 @@ html:not([data-gl='on']) .still[data-scene='matcha'],
   display: flex;
   flex-direction: column;
   justify-content: center;
+  color: var(--fg);
 }
 .panel-scroll {
   pointer-events: auto;
@@ -566,11 +592,11 @@ html[data-paused] .explore span {
   flex: none;
   object-fit: contain;
 }
-html[data-theme='light'] .tech-badge img[data-tone='white'] {
+.panel[data-theme='light'] .tech-badge img[data-tone='white'] {
   filter: invert(1);
 }
-html[data-theme='light'] .tech-badge img[data-on='dark'],
-html[data-theme='dark'] .tech-badge img[data-on='light'] {
+.panel[data-theme='light'] .tech-badge img[data-on='dark'],
+.panel[data-theme='dark'] .tech-badge img[data-on='light'] {
   display: none;
 }
 
@@ -753,19 +779,6 @@ html[data-theme='dark'] .tech-badge img[data-on='light'] {
   align-items: center;
   gap: 14px;
 }
-/* the numbers keep a quiet ground: the plinth's rim and the room's lines can pass behind them */
-.timeline::before {
-  content: '';
-  position: absolute;
-  inset: -28px 0 0;
-  z-index: -1;
-  pointer-events: none;
-  background-color: var(--bg);
-  opacity: 0.9;
-  -webkit-mask-image: linear-gradient(to top, #000 45%, transparent);
-  mask-image: linear-gradient(to top, #000 45%, transparent);
-  transition: background-color 0.5s var(--ease) 0.15s;
-}
 .timeline ol {
   flex: 1;
   display: flex;
@@ -942,8 +955,25 @@ html:not([data-gl='on']) .pause {
     right: 0;
     width: auto;
     top: 50dvh;
-    /* the text keeps a quiet ground under it: the scene above stays clear */
-    background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--bg) 88%, transparent) 36px);
+  }
+  /* the words' ground (see the timeline's): the scene above stays clear */
+  .stage-main::before,
+  .stage-main::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(to bottom, transparent, var(--night) 36px);
+    opacity: 0;
+    transition: opacity 0.12s;
+  }
+  .stage-main::after {
+    background: linear-gradient(to bottom, transparent, var(--day) 36px);
+  }
+  html:not([data-theme='light']) .stage-main::before,
+  html[data-theme='light'] .stage-main::after {
+    opacity: 0.88;
+    transition: opacity 0.3s 0.45s;
   }
   /* a phone's full width; on a tablet a centred column of readable length */
   .panel {
