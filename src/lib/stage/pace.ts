@@ -21,11 +21,17 @@ const SCALES = [1, 0.85, 0.7, 0.55];
 const SLOW = 22;
 /** the longest wait between two tries, in judgements (about seconds) */
 const PATIENCE = 120;
+/** callbacks it takes to know the browser's own pace */
+export const BEATS = 6;
 
-/** how often the browser calls back while nothing is drawn yet, ms, from the times it did; 0 when there are too few to say */
+/**
+ * How often the browser calls back while there is nothing to draw, ms, from
+ * the times it did (0: too few to say). A page that is loading is busy, so the
+ * shorter ones are the ones that tell.
+ */
 export function restingPace(times: readonly number[]): number {
   const d = times.slice(1).map((t, i) => t - times[i]).sort((a, b) => a - b);
-  return d.length < 4 ? 0 : d[Math.floor(d.length / 4)];
+  return d.length < BEATS - 1 ? 0 : d[Math.floor(d.length / 4)];
 }
 
 export class Pace {

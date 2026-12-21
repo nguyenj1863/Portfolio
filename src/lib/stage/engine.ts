@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SHARED, LIGHTS } from './shared';
 import { CameraRig, type CameraPose } from './camera';
-import { Pace } from './pace';
+import { BEATS, Pace, restingPace } from './pace';
 
 /**
  * The persistent renderer: one canvas, one scene, one camera rig. Everything
@@ -72,7 +72,9 @@ export class Engine {
   private units: Unit[] = [];
   private w = 1;
   private h = 1;
-  private readonly pace: Pace;
+  private pace: Pace | null = null;
+  /** frames held back while the browser's own pace isn't known yet */
+  private held = 0;
   private lastAt = -Infinity;
   private ema = 16;
   private fpsAcc = 0;
@@ -86,10 +88,14 @@ export class Engine {
   time = 0;
   onBeforeRender: ((dt: number) => void) | null = null;
 
-  /** `rest`: how often the browser draws when there is nothing to draw, ms (restingPace in pace.ts) */
-  constructor(readonly canvas: HTMLCanvasElement, pose: CameraPose, tier: TierName = pickTier(), rest = 0) {
+  /** `beats`: when the browser called back, ms, still being added to by the page; the first frames wait for enough of them */
+  constructor(
+    readonly canvas: HTMLCanvasElement,
+    pose: CameraPose,
+    tier: TierName = pickTier(),
+    private readonly beats?: readonly number[],
+  ) {
     this.tier = TIERS[tier];
-    this.pace = new Pace(rest);
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: this.tier.antialias,
@@ -122,7 +128,7 @@ export class Engine {
     const h = this.canvas.clientHeight || window.innerHeight;
     this.w = w;
     this.h = h;
-    const dpr = Math.min(window.devicePixelRatio || 1, this.tier.maxDpr) * this.pace.scale;
+    const dpr = Math.min(window.devicePixelRatio || 1, this.tier.maxDpr) * (this.pace?.scale ?? 1);
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
     this.cam.resize(w, h);
@@ -147,11 +153,18 @@ export class Engine {
   }
 
   frame(dtReal: number) {
+    if (!this.pace) {
+      // The first frame is drawn, the next ones wait until the browser has shown how often it calls
+      // back when it has nothing to wait for. Most loads have taken long enough to show it already;
+      // the quickest hold still for up to 80 ms.
+      if (!this.beats || this.beats.length >= BEATS || this.held > 10) this.pace = new Pace(restingPace(this.beats ?? []));
+      else if (this.held++) return;
+    }
     // the real time between frames (dtReal stops at 50 ms); before drawing, since a new size clears the canvas
     const now = performance.now();
     const gap = now - this.lastAt;
     this.lastAt = now;
-    if (!this.fixedStep && gap < 2000 && this.pace.push(gap)) this.resize();
+    if (!this.fixedStep && gap < 2000 && this.pace?.push(gap)) this.resize();
     const dtIn = this.fixedStep > 0 ? this.fixedStep : dtReal * this.timeScale;
     const dt = this.paused ? 0 : dtIn;
     this.time += dt;

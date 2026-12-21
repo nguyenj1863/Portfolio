@@ -143,16 +143,9 @@ export function Experience({ initialPath }: { initialPath: string }) {
       fallback();
       return;
     }
-    // how often the browser calls back while there is nothing to draw: the display's rate or a cap
-    // (a phone saving power runs at 30 a second), so the stage doesn't take a cap for slow drawing
-    const beats: number[] = [];
-    let beat = requestAnimationFrame(function note(t) {
-      if (beats.push(t) < 40) beat = requestAnimationFrame(note);
-    });
     import('@/lib/stage/stage')
       .then(({ Stage }) => {
         if (!alive) return;
-        cancelAnimationFrame(beat);
         const intro = pending && performance.now() < LATE;
         if (pending && !intro) reveal();
         const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -160,7 +153,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
           stage = new Stage(canvasRef.current!, {
             reduced,
             intro,
-            beats,
+            beats: (window as unknown as { __beats?: number[] }).__beats,
             onReveal: reveal,
             onIntroDone: done,
             onSceneError: (key) => setFailed((f) => new Set(f).add(key)),
@@ -215,7 +208,6 @@ export function Experience({ initialPath }: { initialPath: string }) {
     mq.addEventListener('change', onMotion);
     return () => {
       alive = false;
-      cancelAnimationFrame(beat);
       if (failsafe) clearInterval(failsafe);
       mq.removeEventListener('change', onMotion);
       clearTimeout(gone);
