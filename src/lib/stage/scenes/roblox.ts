@@ -73,7 +73,7 @@ const TECH: Placement[] = [
 ];
 
 // looking down a little more than the other stops: the course is low and long, and the lettering in front would hide its feet
-const POSE_WIDE: CameraPose = { target: [0.08, 0.44, -0.08], az: 0, el: 19, fov: 26, fit: [2.85, 1.66], frac: [0.6, 0.86], shift: [0.28, 0.03] };
+const POSE_WIDE: CameraPose = { target: [0.08, 0.44, -0.08], az: 0, el: 19, fov: 26, fit: [2.95, 1.66], frac: [0.6, 0.86], shift: [0.28, 0.07] };
 const POSE_COMPACT: CameraPose = { target: [0.04, 0.46, -0.05], az: 0, el: 20, fov: 32, fit: [2.95, 2.1], frac: [0.98, 0.42], shift: [0, 0.4] };
 
 const V1 = new THREE.Vector3();

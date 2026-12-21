@@ -152,6 +152,7 @@ export class Stage {
     const h = canvas.clientHeight || innerHeight;
     this.compact = w / h < 1.05;
     this.engine = new Engine(canvas, { target: [0.04, 0.86, 0], az: 0, el: 7, fov: 26, fit: [3.2, 2.3], frac: [0.64, 0.88], shift: [0.2, 0.03] });
+    this.fitBand();
     this.engine.reduced = opts.reduced;
     SHARED.uMotion.value = opts.reduced ? 0.25 : 1;
     this.spacing = 0.0046 * this.engine.tier.spacing;
@@ -199,6 +200,25 @@ export class Stage {
     this.setTheme(theme, dir);
     this.setWord(shot.word, OVERLAP + 0.02);
     this.enterScene(shot.scene, OVERLAP);
+  }
+
+  /**
+   * Wide poses are composed for a 900 px tall window, where the top bar and
+   * the timeline leave 84% of the height between them. A shorter window (a
+   * landscape phone) gives the bars a larger share, so the subject's height
+   * shrinks to the room that is left; and a window wider than 16:10 does not
+   * bring the subject closer than it was there. Compact poses are composed
+   * per scene for the space above the words, so they stay as they are.
+   */
+  private fitBand() {
+    let k = 1;
+    if (!this.compact) {
+      const cs = getComputedStyle(document.documentElement);
+      const bars = (parseFloat(cs.getPropertyValue('--top-h')) || 64) + (parseFloat(cs.getPropertyValue('--nav-h')) || 76);
+      k = Math.min(1, (1 - bars / Math.max(1, innerHeight)) / (1 - 140 / 900));
+    }
+    this.engine.cam.heightScale = k;
+    this.engine.cam.composedAspect = this.compact ? 0 : 1.6;
   }
 
   /** scenes worth having ready: the neighbours of the current stop */
@@ -578,6 +598,7 @@ export class Stage {
         const pose = this.poseFor(this.current);
         if (pose && !this.intro) this.engine.cam.jump(pose);
       }
+      this.fitBand();
     };
     const onMove = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return;

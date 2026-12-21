@@ -53,16 +53,44 @@ export function Panels({ stop, entry, onLink, onNext }: { stop: Stop; entry: Ent
           inert={it.out || undefined}
           aria-labelledby={`t-${it.entry.id}`}
         >
-          <div className="panel-scroll" data-scroll tabIndex={-1}>
+          <PanelScroll>
             {it.entry.path === '/' ? (
               <Home entry={it.entry} onNext={onNext} />
             ) : (
               <Body stop={it.stop} entry={it.entry} onLink={onLink} />
             )}
-          </div>
+            {/* the stage is drawn for the eyes only; this says what it shows */}
+            <p className="sr-only">Artwork: {it.entry.art}</p>
+          </PanelScroll>
         </article>
       ))}
     </>
+  );
+}
+
+/**
+ * The panel's words, which scroll when they don't fit (a phone, a short
+ * window). While they overflow the area is a tab stop of its own, so a
+ * keyboard can reach it and scroll it with the arrow keys (which then
+ * scroll rather than turn the page until the words run out).
+ */
+function PanelScroll({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [overflows, setOverflows] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => setOverflows(el.scrollHeight > el.clientHeight + 1);
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    for (const c of Array.from(el.children)) ro.observe(c);
+    check();
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div ref={ref} className="panel-scroll" data-scroll tabIndex={overflows ? 0 : -1}>
+      {children}
+    </div>
   );
 }
 

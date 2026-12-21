@@ -44,6 +44,15 @@ export class CameraRig {
   private shake = new Spring(0, { frequency: 7, damping: 0.25 });
   private pointer = new THREE.Vector2();
   parallaxAmount = 1;
+  /** scales every pose's height fraction (the stage sets it from the room the page's bars leave) */
+  heightScale = 1;
+  /**
+   * The aspect wide poses were composed at (0 for none). A fit box can be
+   * narrower than what floats around it (labels, the lettering), which the
+   * width kept in frame there; a wider window must not bring the subject
+   * closer than it was at that aspect, or its edges reach the page's bars.
+   */
+  composedAspect = 0;
   /** extra dolly multiplier used by transitions (1 = posed distance) */
   readonly dolly = new Spring(1, { frequency: 1.0, damping: 1 });
   private aspect = 1;
@@ -97,8 +106,11 @@ export class CameraRig {
     const fov = g(K.fov);
     const vt = Math.tan((fov * DEG) / 2);
     const ht = vt * this.aspect;
-    const dist =
-      Math.max(g(K.fw) / 2 / (ht * Math.max(0.05, g(K.rw))), g(K.fh) / 2 / (vt * Math.max(0.05, g(K.rh)))) * this.dolly.value;
+    const rw = Math.max(0.05, g(K.rw));
+    const rh = Math.max(0.05, g(K.rh) * this.heightScale);
+    let need = Math.max(g(K.fw) / 2 / (ht * rw), g(K.fh) / 2 / (vt * rh));
+    if (this.composedAspect > 0) need = Math.max(need, g(K.fw) / 2 / (vt * this.composedAspect * rw * this.heightScale));
+    const dist = need * this.dolly.value;
     this.distance = dist;
     const az = (g(K.az) + this.parallax.value(0) * 2.2) * DEG;
     const el = (g(K.el) - this.parallax.value(1) * 1.2) * DEG;

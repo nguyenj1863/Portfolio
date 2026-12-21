@@ -24,7 +24,7 @@ html[data-theme='dark'] {
   --bg: #0c0f0d;
   --fg: #f3f4ef;
   --fg2: #a0a5a1;
-  --fg3: #6f7470;
+  --fg3: #818782;
   --line: rgba(243, 244, 239, 0.16);
   --line2: rgba(243, 244, 239, 0.3);
   --acc: #36e595;
@@ -36,11 +36,11 @@ html[data-theme='light'] {
   --bg: #f3f4ef;
   --fg: #0c0f0d;
   --fg2: #4f5450;
-  --fg3: #7b807c;
+  --fg3: #626663;
   --line: rgba(12, 15, 13, 0.14);
   --line2: rgba(12, 15, 13, 0.3);
   --acc: #00a86b;
-  --acc-text: #007c50;
+  --acc-text: #00734a;
   --chip: rgba(12, 15, 13, 0.045);
 }
 
@@ -128,6 +128,39 @@ html[data-gl='off'] .stage-canvas {
   display: none;
 }
 
+/* the stage's stand-in where it can't run: a still of the scene, faded into the page (hidden, and so never
+   fetched, while the stage runs) */
+.still {
+  display: none;
+}
+/* and where one scene could not be built, on its entry only */
+.site[data-still] .stage-canvas {
+  visibility: hidden;
+}
+html:not([data-gl='on']) .still,
+.site[data-still] .still {
+  display: block;
+  position: absolute;
+  z-index: 1;
+  top: var(--top-h);
+  left: calc(var(--pad) + var(--panel-w));
+  width: calc(100% - var(--pad) - var(--panel-w));
+  height: calc(100% - var(--top-h));
+  object-fit: contain;
+  object-position: center bottom;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent), linear-gradient(to bottom, transparent, #000 9%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent), linear-gradient(to bottom, transparent, #000 9%);
+  mask-composite: intersect;
+}
+/* the homepage's still is wider: its art reaches toward the short column of words */
+html:not([data-gl='on']) .still[data-scene='matcha'],
+.site[data-still] .still[data-scene='matcha'] {
+  left: 23%;
+  width: 77%;
+}
+
 .topbar,
 .timeline,
 .stage-main {
@@ -207,6 +240,13 @@ html[data-gl='off'] .stage-canvas {
   padding: 8px 6px 8px 0;
   outline: none;
 }
+/* a tab stop while its words overflow: show where the keyboard is (and drop the fade while it's there) */
+.panel-scroll:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: -2px;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
 
 .panel[data-out] {
   animation: panel-out 0.28s var(--ease-in) forwards;
@@ -261,12 +301,13 @@ html[data-intro='pending'] .r {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
 }
-html[data-gl='off'] .home-name {
+html:not([data-gl='on']) .home-name {
   position: static;
   width: auto;
   height: auto;
   clip: auto;
-  font: 800 clamp(40px, 5vw, 76px) / 0.95 var(--font-sans);
+  white-space: normal;
+  font: 800 clamp(36px, 3.4vw, 58px) / 0.95 var(--font-sans);
   letter-spacing: -0.03em;
   text-transform: uppercase;
   margin: 0 0 24px;
@@ -668,6 +709,19 @@ html[data-theme='dark'] .tech-badge img[data-on='light'] {
   align-items: center;
   gap: 14px;
 }
+/* the numbers keep a quiet ground: the plinth's rim and the room's lines can pass behind them */
+.timeline::before {
+  content: '';
+  position: absolute;
+  inset: -28px 0 0;
+  z-index: -1;
+  pointer-events: none;
+  background-color: var(--bg);
+  opacity: 0.9;
+  -webkit-mask-image: linear-gradient(to top, #000 45%, transparent);
+  mask-image: linear-gradient(to top, #000 45%, transparent);
+  transition: background-color 0.5s var(--ease) 0.15s;
+}
 .timeline ol {
   flex: 1;
   display: flex;
@@ -798,6 +852,15 @@ html[data-theme='dark'] .tech-badge img[data-on='light'] {
     --nav-h: 58px;
     --pad: clamp(16px, 5vw, 40px);
   }
+  html:not([data-gl='on']) .still,
+  html:not([data-gl='on']) .still[data-scene='matcha'],
+  .site[data-still] .still,
+  .site[data-still] .still[data-scene='matcha'] {
+    left: 0;
+    width: 100%;
+    height: calc(50dvh - var(--top-h));
+    object-position: center;
+  }
   .topbar {
     font-size: 11px;
     gap: 12px;
@@ -813,9 +876,12 @@ html[data-theme='dark'] .tech-badge img[data-on='light'] {
     /* the text keeps a quiet ground under it: the scene above stays clear */
     background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--bg) 88%, transparent) 36px);
   }
+  /* a phone's full width; on a tablet a centred column of readable length */
   .panel {
-    left: var(--pad);
-    right: var(--pad);
+    left: 0;
+    right: 0;
+    margin-inline: auto;
+    width: min(100% - 2 * var(--pad), 600px);
     justify-content: flex-start;
   }
   .panel-scroll {
@@ -872,6 +938,57 @@ html[data-theme='dark'] .tech-badge img[data-on='light'] {
   :root {
     --top-h: 48px;
     --nav-h: 56px;
+  }
+}
+
+/* touch: every control answers a fingertip (about 44 px) without moving what it sits beside */
+@media (pointer: coarse) {
+  .topbar a,
+  .subnav a,
+  .restart a,
+  .explore,
+  .tl-step {
+    position: relative;
+  }
+  .topbar a::after,
+  .subnav a::after,
+  .restart a::after,
+  .explore::after,
+  .tl-step::after,
+  .timeline a::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+  /* the section numbers sit close together: they only grow up and down */
+  .timeline a::after {
+    width: 100%;
+  }
+  /* links that can stack get real room instead, so their areas never overlap */
+  .links {
+    gap: 0 20px;
+    margin-top: 8px;
+  }
+  .links a,
+  .contact a {
+    display: inline-block;
+    padding: 12px 0;
+  }
+  .contact {
+    gap: 0;
+    margin-top: 10px;
+  }
+  .rec input[type='text'],
+  .rec button {
+    min-height: 44px;
+  }
+  /* 16 px keeps iOS from zooming in when the field is tapped */
+  .rec input[type='text'] {
+    font-size: 16px;
   }
 }
 

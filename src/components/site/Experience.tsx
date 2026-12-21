@@ -50,6 +50,8 @@ const canScroll = (el: HTMLElement, d: number) =>
 export function Experience({ initialPath }: { initialPath: string }) {
   const [path, setPath] = useState(initialPath);
   const [announce, setAnnounce] = useState('');
+  /** scenes that could not be built (a model that would not load): their entries show the still instead */
+  const [failed, setFailed] = useState<ReadonlySet<SceneKey>>(() => new Set());
   const loc = locate(path)!;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<Stage | null>(null);
@@ -125,7 +127,13 @@ export function Experience({ initialPath }: { initialPath: string }) {
         if (pending && !intro) reveal();
         const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
         try {
-          stage = new Stage(canvasRef.current!, { reduced, intro, onReveal: reveal, onIntroDone: done });
+          stage = new Stage(canvasRef.current!, {
+            reduced,
+            intro,
+            onReveal: reveal,
+            onIntroDone: done,
+            onSceneError: (key) => setFailed((f) => new Set(f).add(key)),
+          });
         } catch {
           fallback();
           return;
@@ -271,8 +279,20 @@ export function Experience({ initialPath }: { initialPath: string }) {
   );
 
   return (
-    <div className="site" data-stop={loc.stop.id}>
+    <div className="site" data-stop={loc.stop.id} data-still={failed.has(loc.entry.scene) ? '' : undefined}>
       <canvas ref={canvasRef} className="stage-canvas" aria-hidden="true" />
+      {/* where the stage can't run (no WebGL, no JavaScript) its place holds a still of the scene; the panel describes it */}
+      <img
+        key={loc.entry.scene}
+        className="still"
+        data-scene={loc.entry.scene}
+        src={`/images/stills/${loc.entry.scene}-1200.webp`}
+        srcSet={`/images/stills/${loc.entry.scene}-700.webp 700w, /images/stills/${loc.entry.scene}-1200.webp 1200w`}
+        sizes="(max-aspect-ratio: 21/20) 100vw, 67vw"
+        alt=""
+        loading="lazy"
+        decoding="async"
+      />
       <TopBar onLink={onLink} />
       <main id="main" className="stage-main">
         <Panels stop={loc.stop} entry={loc.entry} onLink={onLink} onNext={() => step(1)} />
