@@ -1,154 +1,153 @@
 # Architecture
 
-This document explains how the studio works: what runs when, who owns what, and why it is built this way. For the visual rules and each scene's story, see [ART_DIRECTION.md](ART_DIRECTION.md). For the numbers, see [PERFORMANCE.md](PERFORMANCE.md). Setup and content editing are in the [README](../README.md).
+How the site works, for whoever changes it next. Every file named here starts with a comment that goes further.
 
-## The page comes first
+## The page
 
-Every fact on the site is HTML in reading order. The homepage (`src/app/page.tsx`) is a list of tracks: the intro, four jobs, five projects, About and Contact. Each block that has a scene carries `data-chapter="<id>"`. The canvas is `aria-hidden`, and nothing it shows is needed to understand the page. Two routes leave the studio out entirely: `/overview`, one quiet page for recruiters, and `/work/[slug]`, a case study per project. Both are static.
+There is one route, `src/app/[[...slug]]/page.tsx`, rendered ahead of time for every entry in `src/content/stops.ts`. Each address therefore arrives with its own words, title, description and link preview, and works without JavaScript.
 
-## Starting up
+In the browser, `src/components/site/Experience.tsx` takes over. It owns the canvas, turns gestures into steps, changes the address with the History API, and tells the stage what to show. `Panel.tsx` holds the words, `Timeline.tsx` the stops along the bottom and the pause button. Moving between stops loads no page: all the words are already in the bundle.
 
-1. **Before first paint.** The server's HTML says `data-studio="off"`. An inline script in `layout.tsx` sets it to `loading` wherever a studio is expected: WebGL 2 is present, `?nogl` is absent, and the connection doesn't ask to save data. The page is therefore laid out for the studio before the rest of the JavaScript arrives, and nothing shifts when it does. The script also sets `data-intro="pending"` when the opening sequence will play, which holds the intro's words back.
-2. **Deciding.** `StudioProvider` checks the same conditions. When the studio can't run, the page stays as it is and each chapter shows a still. Otherwise it imports the studio (three.js and the studio code come in their own chunk, so visitors without WebGL never download them) and starts an `Engine` and a `Studio` on the one canvas.
-3. **Loading.** `Studio.load()` fetches three models in parallel: John (a lighter version on the low tier), the deck and the lettering. It then builds the cast. The stage stays hidden until every shader it needs has been compiled (see "No stalls" below), and only then does `data-studio` become `on`. A failed load sets the status to `failed`, and the stills come back.
-4. **The opening sequence** (`intro.ts`, about 5 s) plays once per session, only when the visit starts at the top of the homepage, never on a deep link and never with reduced motion. When it plays, the canvas is shown at once: a particle knot runs while the models load and holds until they are in. On a slow connection the words still come in 5.2 s after the visit started (`data-intro="late"`), and the sequence lands behind them. If the studio's code arrives more than 4 s into the visit, the sequence is skipped. A button skips it at any time.
+A small script in `layout.tsx` runs before the first paint and leaves its decisions on `<html>`, where the stylesheet and `Experience` read them:
 
-## The frame
+| Attribute | Meaning |
+| --- | --- |
+| `data-theme` | `dark` or `light`: the current stop's colours |
+| `data-gl` | `on` when the stage may run; `off` without WebGL 2, with data saver, with `?nogl`, or when the stage fails. `off` shows the stills |
+| `data-intro` | The opening is about to play (`pending`) or playing, so the words wait. Absent otherwise |
+| `data-paused` | The visitor paused the scenes in this tab |
+| `data-stage` | `on` once the stage exists |
 
-- **One loop.** `lib/motion/ticker.ts` runs one `requestAnimationFrame` loop for the whole site, so DOM motion and WebGL share the same `dt` in the same frame. The order is motion writes, then layout reads, then render. The loop stops while the tab is hidden.
-- **The engine's frame.** Units (deck, character, lettering, cable, the chapter's set) update in a fixed order. Then the camera settles and the scene renders (the key light's shadow map first), followed by the wipe overlay when a wipe is running and a foreground pass for whatever flies past the lens.
-- **Pause.** The bottom bar's pause button stops time: `dt` is zero and the shared time uniform freezes, so everything holds still (WCAG 2.2.2).
-- **Adaptive resolution.** The engine keeps a moving average of the frame time. After 2 s above 22 ms it lowers the pixel ratio in steps of 15% of its starting value, down to 55%. After 6 s under 13 ms it steps back up by 10%.
+It also notes when the browser called back for its first frames (`window.__beats`), which shows how fast this browser draws when it has nothing to wait for. [Tiers](#tiers) says why that matters.
 
-## Chapters
+## The stage
 
-There are twelve chapters: home, four jobs, five projects, About and Contact. Each one (in `chapters.ts`) has:
+`src/lib/stage/stage.ts` creates everything visible in 3D, once, and keeps it: the grid room, the plinth, the words on it, and a slot for each scene. `engine.ts` holds the renderer and draws the frame, `camera.ts` the camera.
 
-- a light or dark theme (`content/themes.ts`, shared with the DOM);
-- the word the lettering spells and the record's label;
-- two camera framings, wide and compact;
-- its set;
-- `enter`, `exit`, `update` and `anticipate` hooks.
+One `requestAnimationFrame` loop drives the site (`src/lib/motion/ticker.ts`). In each frame the engine
 
-Each chapter's behaviour lives in `scenes/<name>.ts`.
+1. updates the stage: the opening if it is playing, the change under way, each visible scene, the letters;
+2. moves the camera;
+3. writes the uniforms every material shares (time, theme, wave, light directions, pixel size);
+4. draws, and measures how long the frame took.
 
-**Choosing the chapter.** `Director` watches which `[data-chapter]` block crosses the middle of the viewport and calls `Studio.go()`. It only listens to scrolling and never drives it. It also writes the scroll progress through the tracks to `--play`, the playhead on the bottom bar.
+There are two clocks. Scene time stops when the visitor pauses. Real time keeps running, so that changing stops, which the visitor asks for, still works.
 
-**Changing chapter.** For the first 160 ms the old chapter anticipates the change (a wind-up), and then one of three transitions runs:
+### Changing stops
 
-| From → to | Transition | Length |
+`stage.show(shot, direction)` takes a scene, a word and a theme. Nothing is scheduled. Each part has a target and moves toward it every frame:
+
+| Part | What it does | Time |
 | --- | --- | --- |
-| Most changes | The frame is frozen into a texture, which dissolves as a halftone ring spreading out from the record, over the new scene | 0.8 s |
-| Experience ↔ projects | A page of the next side's tracklist lifts off the record and flies at the lens. The chapter changes while the page covers the view | 0.74 s |
-| Project → project | A record sleeve with the next title slides across. Ahead of it the old frame shows (an edge wipe), behind it the new scene | 0.8 s |
-| Any, with reduced motion | A cross-fade | 0.22 s |
+| Leaving scene | Its dots scatter and thin out | 0.38 s |
+| Arriving scene | Its dots gather, starting 0.18 s in | 0.52 s |
+| Word | Old letters tip back into the plinth one after another; new ones rise | springs |
+| Theme | A halftone wave crosses from corner to corner, turning everything it passes | 0.68 s |
+| Camera | Glides to the scene's framing | spring |
+| Words on the page | The old panel fades in its own colours; the new one rises line by line | 0.28 s, then 0.6 s |
 
-A new target during a transition replaces the pending one. Nothing queues, and the visitor can always keep scrolling.
+Asking for another stop halfway changes the targets and nothing else. A wave that is still crossing runs back, a half-gathered scene scatters again, and stops that were only passed through never show their words.
 
-**Sets** (`scenes/set.ts`) are pressed out of the turntable: each piece springs up in a ripple that starts at the record, and on leave they sink back from the outside in. When a set starts to leave, its chapter has already handed the shared cast (deck, John, lettering and camera) to the next one. The leaving set keeps ticking "hushed" (`Studio.hushed`): it can fade its own pieces, but anything it does to the shared ones is ignored.
+With reduced motion none of this moves. The canvas fades out in 0.14 s, everything is put in place while nothing shows, and it fades back in over 0.22 s.
 
-**Building ahead.** Once a chapter has settled (no intro, no transition, 1.2 s in), the studio builds the first set that hasn't been built yet: the next chapter's, then the one after that, then the previous one. It works in idle time, one set at a time, and compiles each set's shaders as it goes. A set the visitor reaches before it is ready waits, hidden, for its shaders, instead of stalling the page.
+### The opening
 
-## Camera
+`intro.ts` holds the knot of 33,000 points and the timetable (`INTRO`). The knot forms, contracts at 1.5 s, and at 1.92 s collapses into one point. The homepage's own dots then burst out of that point and land where they belong, so the knot becomes the drink. The room opens, the letters climb onto the plinth, and the words arrive at 3 s.
 
-`camera.ts` describes a pose by what it frames, not by where the camera is:
+It plays only on a normal visit to `/`: not on other addresses, not when going back, not with reduced motion or a paused tab, and not on 2G or 3G, where the models couldn't arrive in time. If the homepage's scene is late the knot waits for it, at most 1.4 s. A click, key or swipe during the opening is ignored rather than saved up, and two failsafes (one in the stylesheet, one in `Experience`) show the words if the script stalls.
 
-- a target;
-- a viewing direction;
-- the box that must fit, and how much of the viewport it may use;
-- a lens shift, so the subject can sit off-centre without the perspective turning sideways.
+## Drawing in dots
 
-The distance is solved every frame from the current aspect ratio, so resizing the window reflows the composition at once, while pose changes glide on springs. The pointer adds a small parallax.
+`src/lib/stage/stipple/` turns a mesh into a drawing.
 
-Each chapter has a **wide** framing, with the words in a column beside the studio, and a **compact** one for windows narrower than 1024 px (phones, tablets), with the words on a sheet below it. The compact framings were composed on a 390×844 screen. A compact screen that is wider for its height is framed as if it were no wider than that, so whatever clears the words on that phone clears them on every compact screen.
+**Sampling** (`sample.ts`, run in web workers by `pool.ts`). Points are spread over the surface in proportion to area, then ranked so that any first part of the list is evenly spaced: the first 30% of the points cover the object as well as all of them, only more thinly. The same model and seed always give the same dots, and nothing is resampled while the page runs.
 
-The wide framings were composed on a 1440×900 window, and the same two rules apply to them:
+**Drawing** (`materials.ts`). Each object has up to three layers:
 
-- A window wider for its height than 16:10 is framed as if it were 16:10. Without this rule the subject grows with the width, and at 16:9 the lettering runs under the nav.
-- The top bar and the nav keep their size in pixels. On a window shorter than 900 px they take a larger share of it, so the subject shrinks with the band left between them.
+- *paper*, the mesh itself in the page's colour, which hides whatever is behind it;
+- *dots*, the points, lit in the vertex shader. Light decides how much ink a point's surrounding carries, and the point shows if its rank is below that. On dark pages bright surfaces collect dots, on light pages shadows do;
+- *ink*, an optional outline of constant width.
 
-A wide framing can also name where the words column ends (`panelEdge`), and the subject is kept clear of it.
+Because tone comes from how many dots show, not from grey dots, objects keep their shape at any size, and a slower device simply gets wider spacing. Options cover glass (dots gather at the edges), textures (a page, an album cover), accent colour, and tones painted in Blender.
 
-Each wide framing keeps the lettering at least 24 px above the nav's labels at 1440×900, keeps John's head clear of the top, and keeps the set out from under the labels and the words. This holds over the scene's whole loop, both with full motion and with reduced motion. Reduced motion matters for Chromaticity, where John holds the top of his jump, and that framing is zoomed out further to leave him headroom.
+**Colour.** Every material asks one function, `envAt`, whether its pixel is in the dark or the light theme. While a wave crosses, the answer differs from pixel to pixel, which is why the whole picture turns over together.
 
-## The character
+`liquid.ts` draws the milk and matcha as one liquid with a field that says how green it is at each point. `fx.ts` has the pouring stream and loose particles.
 
-- **Rig** (`rig.ts`). Poses are written in the character's own space: `head: [12, 0, 0]` tips the head 12° about his X axis, however Blender oriented the bone. Arms reach their targets by two-bone IK, fingers curl about axes derived from the rest pose, and spring bones (hair clumps, headphone cups) lag behind the head.
-- **Behaviour** (`actor.ts`) is composed each frame from layers:
-  - the stance (the scene's base posture);
-  - procedural life (breathing, nodding, taps, sway);
-  - authored clips (each chapter exports its own, crossfaded and interruptible, one leading at a time);
-  - attention, where his head and eyes go by priority: the visitor, the nav item under the pointer, or a prop;
-  - the face, with expression springs, blinks and morph targets.
-- **Sockets.** Empties in the model (`socket_grip_L`, `socket_ear_L`, `socket_neck` and others) mark where props attach. Scenes read them after the pose is solved (the set's `late` hook), so a handset stays in his hand however the clip moves it.
-- **The cable** (`cable.ts`) is a Verlet rope pinned to his left ear cup and the jack on the deck. It sags, swings and slides over his shoulder and the deck instead of passing through them.
+## Scenes
 
-## The deck and the lettering
+A scene (`src/lib/stage/scenes/<key>.ts`) loads its model, dots it, and exposes the small interface in `scenes/types.ts`:
 
-- **The deck** (`deck.ts`) is simulated, not keyframed. The platter has a motor, inertia, hand drag and scratching. The tonearm's angle is solved so the stylus lands on a chosen groove. Each chapter paints its record label on a canvas.
-- **The lettering** (`letters.ts`) is set from one glyph mesh per character (`letters.glb`), and every letter has its own springs. The letters are clipped by the deck's ledge, so they rise out of it instead of fading in, and a new word can interrupt an old one mid-flight.
+- `enter(mode)`: `first` plays the whole story, `again` starts from the finished picture, `still` shows it without action, `intro` continues from the opening;
+- `setPresence(appear, scatter)`: how assembled it is;
+- `update(dt, t)`: one frame, called only while it is visible;
+- `pose(compact)`: how the camera should frame it, on wide and on tall screens;
+- optionally `pickables`, `hover`, `pick` and `castShadows`;
+- `dispose()`.
 
-## The look
+Most scenes compute their pose from a sequence time and a table of moments (`T`). That makes any moment reachable directly: a later visit starts at the end, and a capture can ask for second 3.4.
 
-`materials.ts` replaces every material in the models by name with one stylised shader family:
+Shared parts: `techobjects.ts` (the floating technology names), `label.ts` (crisp words and icons on objects), `paper.ts` (scanned pages, all invented), `annotate.ts` (dotted boxes and leads), `scenes/motion.ts` (easing and pose tracks), `scenes/shapes.ts`.
 
-- **Light.** Real shadow maps from one key light, ambient occlusion baked in Blender (the `AO` vertex colour) and a hemisphere fill, stepped into three tones whose terminators dissolve into a screen-space halftone.
-- **Surfaces.** Each family responds differently: matte skin and fabric, a sheen ring on hair, groove highlights on vinyl, a stepped environment on chrome.
-- **Outlines.** Silhouettes get an inked outline: a back-face hull pushed out along smoothed normals. The width is constant in screen pixels. The normals are welded at load through a hash of quantised positions, so the hull doesn't split at hard edges.
-- **Selective colour.** Everything is greyscale except what is being acted on. The record label and the stylus take their saturation from springs, so the orange can travel between them and on to a scene's prop (stylus, groove, playhead, prop). Chromaticity may use cyan, magenta and yellow, GreenShift uses green, and album covers bring natural colour into About. See [ART_DIRECTION.md](ART_DIRECTION.md).
-- **Themes.** Chapters alternate light and dark. One theme uniform and the clear colour ease between the two, and the DOM switches with them.
-- **The room** (`room.ts`) is a single shader: a perspective grid with anti-aliased lines that receives the key light's shadows. The opening sequence drives two of its uniforms to draw the grid out from the centre and straighten it from a flat screen grid into the room.
+### The camera
 
-## No stalls
+A pose says what to frame, not where the camera is: a target, a viewing direction, the box that must fit, the share of the window it may fill, and an offset that leaves room for the words. The distance is worked out from the window every frame, so resizing recomposes the picture at once.
 
-Chrome on Windows (ANGLE over Direct3D 11) builds a shader on its first use, and the main thread waits for it. Measured, that was 1.2 s when the models landed and 1.0 s on the first chapter change. What prevents it:
+### Loading and memory
 
-- **Compiling off the main thread.** `Engine.precompile` uses `renderer.compileAsync` (KHR_parallel_shader_compile) on everything about to be drawn. Each object is compiled twice: once for the screen and once for the wipe's snapshot target, which renders in linear colour and needs its own variant of every program.
-- **Clipping planes.** `compile()` can't see a material's own clipping planes, which change the program, so materials with planes (the lettering) are compiled with as many planes set on the renderer.
-- **Probe letters.** Words are built after load, so hidden probe letters (one per distinct glyph vertex layout) let the lettering's programs be compiled early and keep them alive between words.
-- **Float joint indices.** John's joint indices are converted to floats at load. As integers, Direct3D needs a converting variant of every skinned shader, built at first draw and out of reach of any precompile.
-- **Bind-pose bounds.** Skinned meshes take their bounding spheres from the bind pose. Otherwise three.js skins every vertex on the CPU to sort them on the first frame.
-- **Shader logs** are read back only in development; reading them is a synchronous round trip to the GPU.
+Each scene is its own bundle and its own model file (`scenes/index.ts`). The stage builds one scene at a time, the current one first, then its neighbours. Its shaders are compiled before the first draw where the browser can do that in the background. A scene that is neither current nor a neighbour is freed three seconds after it leaves, textures included.
 
-## Tiers
+### Tiers
 
-| Tier | Chosen when | Pixel ratio cap | Shadow map | Antialiasing | John |
-| --- | --- | --- | --- | --- | --- |
-| low | coarse pointer, 4 or fewer cores, or 4 GB or less of memory | 1.25 | 1024 | off | `john-lo.glb` (104k triangles) |
-| medium | everything else | 1.75 | 2048 | on | `john.glb` (147k triangles) |
-| high | 8 or more cores and a window at least 1280 px wide | 2 | 2048 | on | `john.glb` |
+`pickTier` in `engine.ts` chooses once, when the stage starts:
 
-`?quality=` overrides the choice. John is drawn three times a frame (his mesh, its outline and his shadow), so he is most of the scene's triangles. The low tier's model halves his head and thins his headphones, trousers, shoes and strap. The This Website scene renders its live feed at 30 Hz, or 15 Hz on the low tier.
+| Tier | Chosen for | Pixel ratio up to | Antialiasing | Dot spacing |
+| --- | --- | --- | --- | --- |
+| low | touch screens, or at most 4 cores or 4 GB | 1.5 | no | 1.45× |
+| medium | the rest | 1.75 | yes | 1.15× |
+| high | 8 cores or more and a window at least 1280 px wide | 2 | yes | 1× |
 
-## When the studio can't run
+After that, `pace.ts` decides the resolution from the time between frames, about once a second:
 
-- **Stills.** Without WebGL 2, with save-data, with `?nogl`, or after a failed load, every chapter shows a still of its own set where the studio would have stood (`components/studio/Still.tsx`). `npm run stills` renders them from the dev server. Each set is drawn twice, over black and over white, and the difference between the two gives every pixel's coverage. That yields a clean cut-out that sits on either theme. Each still is written at two widths, and the browser picks one.
-- **Reduced motion.** The opening sequence never plays, chapter changes are 0.22 s cross-fades, the pointer parallax is off, and John's idle motion is cut to a quarter, with no jiggle.
-- **`/overview`.** Everything on one page with no studio at all.
+- Frames up to 22 ms are fine. Longer ones for two seconds in a row bring a step down: 85%, 70%, then 55%.
+- **A step down has to pay off.** If two steps don't shorten the frames, the graphics chip isn't the limit, and full sharpness returns. A busy main thread looks like this, and so does a browser that caps itself: an iPhone saving power draws 30 frames a second whatever is on the page.
+- A cap that was there from the start never costs anything, because `__beats` has already shown it. The stage holds its second frame until six callbacks are known, which takes no time on most loads and 80 ms at most at 60 Hz.
+- Once frames keep up again, a step up is tried and undone if they lengthen. Each failed try doubles the wait before the next.
 
-## The asset pipeline
+`tests/pace.test.mjs` runs it against made-up machines: slow, capped, busy, and slow for a while.
 
-1. **Blender builds** (`assets-src/blender/studio/build_*.py`, Blender 5.2, headless). Everything is built procedurally: the character, a rigged and weighted skin with face meshes that carry the expressions as morph targets; the turntable; and the glyphs. Node and material names are the contract with the runtime, and each script's docstring lists it.
-2. **`npm run models`** (`scripts/optimize-models.mjs`).
-   - **Compression.** Vertices are reordered; normals become 8-bit octahedral; the AO colours and skin weights become 8-bit; and every buffer is meshopt-compressed.
-   - **What stays exact.** Positions are deliberately not quantised: the lettering reuses each glyph's geometry without its node, and the deck's moving parts pivot on their nodes, so the usual position quantisation (which folds a scale and offset into the node) would break both. The script refuses to write if a node, transform or skin changed.
-   - **The low tier's John.** It writes `john-lo.glb` with meshoptimizer's simplifier. The hair, arms and shirt stay whole: they sit within a millimetre of other surfaces, and in tests, thinning them let a hair strand or the shirt's outline show through the skin.
-3. **`npm run stills`** re-renders the stills after any change to a set.
+## Input
 
-## Adding a chapter
+`gesture.ts` turns a stream of wheel events into single steps. One swipe moves one stop however long its momentum runs, a second swipe is recognised at once, and reversing works immediately. It is plain code without a DOM, tested in `tests/gesture.test.mjs`.
 
-1. Add its id to `ChapterId` and give it a theme in `src/content/themes.ts`.
-2. Write `src/lib/studio/scenes/<name>.ts`. It needs a set (extend `Set` from `scenes/set.ts`), the `enter`/`exit` functions, wide and compact framings, and the chapter's clips.
-3. Add its entry to `CHAPTERS` in `chapters.ts`, with its title, label, framings, set and hooks. Then add its clips to the clip lookup in `Studio`.
-4. Mark its block on the page with `data-chapter="<id>"`. Job and project entries get this from their content's `chapter` field.
-5. Render its still with `npm run stills -- --only <id>`, then check the framing at a phone size, at 1440×900 and at 16:9, over the scene's whole loop. The words and the nav's labels must stay clear of the set, and the lettering must stay above the nav.
+If the words don't fit, their panel scrolls first, by wheel, touch or arrow keys, and a new gesture at its end turns the page.
 
-## Known limitations
+## When something goes wrong
 
-- The studio needs WebGL 2. Browsers with only WebGL 1 get the stills.
-- On a phone held sideways, the studio and the words share a very short screen. Everything still works, but it is tight.
-- On a wide window much squarer than 16:10 (4:3, 5:4), the studio keeps to the width beside the words, so it stands smaller, with more empty space above and below it.
-- On wide screens the top bar and the nav have no backdrop, so while scrolling, the words pass under them for a moment. On phones each bar stands on a fade.
-- The stills are at most 1400 px wide, so they soften on very large, dense screens.
-- The Guelph scene's phone cord starts as empty geometry and is replaced at runtime, so the warm-up compiles a few programs for the empty version. This costs a little time while warming up and nothing later.
-- Every measurement so far comes from one Windows laptop and emulated phones. See [PERFORMANCE.md](PERFORMANCE.md).
+| Problem | What the visitor gets |
+| --- | --- |
+| No JavaScript | Every stop as its own page, linked by the timeline |
+| No WebGL 2, data saver, or the stage's code fails | Stills instead of the stage |
+| One model won't load | That stop's still; the other stops keep their scenes |
+| The browser takes the graphics context away | Stills after two seconds, the stage again if the context returns |
+| A worker's script never arrives | Its points are sampled on the main thread |
+| The lettering won't load | The same page without the word on the plinth |
+| Last.fm or its key is missing | "Last.fm isn't answering right now", and a favourite album on the sleeve |
+
+## Models
+
+All models come from the scripts in `assets-src/blender/stage`, which share `lib.py`. A script builds each part at the point it turns about, bakes ambient occlusion into vertex colours, and exports a `.glb`. **Object names are the contract**: the scene decides by name how each part is drawn and moved, and every script's docstring lists its names.
+
+`npm run models` compresses the exports with meshopt. It leaves positions and transforms exact, because parts pivot on their nodes, and refuses to write if a node moved. `npm run stills` and `npm run cards` then photograph the running site for the no-WebGL images and the link previews.
+
+## Adding a scene
+
+1. Add an entry to a stop in `src/content/stops.ts`, with a new `SceneKey`, the word for the plinth and an `art` line describing the picture.
+2. Write a Blender script that starts from an existing one, export the model, and run `npm run models -- <key>`.
+3. Write `src/lib/stage/scenes/<key>.ts`. `karbon.ts` is a good one to copy. Free every texture and geometry you create in `dispose`.
+4. Register it in `scenes/index.ts`.
+5. Compose both poses, wide and tall, and check 1440 × 900, 1024 × 768, 390 × 844 and 360 × 640.
+6. Give it a finished picture for `still` and check it with reduced motion on.
+7. Run `npm test`, then `npm run stills -- --only <key>` and `npm run cards -- --only <key>`.
+
+`window.__stage` exposes the running stage in the console: the current scene, `engine.stats`, `engine.timeScale` to slow time down, and `engine.fixedStep` to step it. In development, `/lab` shows the dot renderer on its own.

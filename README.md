@@ -1,101 +1,120 @@
 # john-website
 
-John Nguyen's portfolio, built as a small 3D record-player studio. A character stands behind an oversized turntable. Every section of the site is a track on the record, and every job and project gets its own short animated scene on the deck.
+John Nguyen's portfolio: ten full-screen stops drawn in dots. Each job and project is a small three-dimensional illustration. An optometrist's machine learns to read invoices, a claw machine fishes out IT problems, a miniature Toronto turns green. Every one is a real 3D model, sampled into hundreds of thousands of points and lit by custom shaders, on one WebGL stage that lasts the whole visit.
 
-All the content is plain, semantic HTML in reading order. The WebGL studio behind it only illustrates, and the page is complete without it. Without WebGL, with save-data on, or with `?nogl`, each chapter shows a still of its scene instead. Visitors who want only the facts can open `/overview`, one quiet page with everything on it.
+The words are plain, server-rendered HTML, and the page is complete without the 3D: where WebGL can't run, each stop shows a still of its scene.
 
 ## Quick start
+
+Node 22.18 or newer. (Next alone runs on 20; the tests and the image scripts read TypeScript directly.)
 
 ```bash
 npm install
 npm run dev          # http://localhost:3000
 npm run typecheck    # tsc --noEmit
+npm test             # content rules, scroll gestures, drawing resolution
 npm run build        # production build
 npm start            # serve the production build
 ```
 
-The server-side environment variables live in `.env.local` (ignored by git) and in the Vercel project settings. They are never sent to the browser.
+Three environment variables, all optional, live in `.env.local` (ignored by git) and in the Vercel project settings. They stay on the server.
 
 | Variable | Used by | Without it |
 | --- | --- | --- |
-| `LASTFM_API_KEY` | `/api/lastfm`: the "now spinning" track and the week's top artists | The music section says it can't reach Last.fm. The favourite albums still show. |
-| `EMAIL_USER`, `EMAIL_PASS` | `/api/send_recs`: the album recommendation form, sent through Gmail | The form answers that recommendations are switched off. |
+| `LASTFM_API_KEY` | `/api/lastfm`: what John is listening to | Beyond Coding says Last.fm isn't answering and shows a favourite album instead |
+| `EMAIL_USER`, `EMAIL_PASS` | `/api/send_recs`: the "recommend me something" form, sent through Gmail | The form answers that recommendations are switched off |
 
-### URL flags
+## Getting around
+
+One gesture moves one stop: a wheel or trackpad swipe, an arrow key, Page Up or Down, Space, a touch swipe, or a click on the timeline. Home and End jump to the first and last stop. Every entry has its own address, page title and link preview.
+
+| Stop | Address | On the plinth |
+| --- | --- | --- |
+| 01 Introduction | `/` | An iced matcha latte makes itself |
+| 02 Karbon Digital | `/karbon` | A phoropter brings a scanned invoice into focus |
+| 03 Kal-Polymers | `/kal-polymers` | A recycling line whose factory turns into a chart |
+| 04 Earlier Experience | `/earlier/guelph` | A claw machine full of IT problems |
+| | `/earlier/code-ninjas` | A small inventor against an infinite loop |
+| | `/earlier/roblox` | A musical obstacle course under a giant cursor |
+| 05 Desktop Study Pet | `/study-pet` | A textbook climbs into a computer and comes back as a quiz |
+| 06 Aasha | `/aasha` | A text message crosses a gap in the internet |
+| 07 Chromaticity | `/chromaticity` | A boss fight on a treadmill |
+| 08 Other Creations | `/other/greenshift` | A miniature Toronto |
+| | `/other/this-website` | The site takes itself apart |
+| 09 Beyond Coding | `/beyond` | Records, a sketchbook and a bowl of matcha |
+| 10 Contact | `/contact` | The same matcha, nearly finished |
+
+Flags for testing:
 
 | Flag | Effect |
 | --- | --- |
-| `?nointro` | Skip the opening sequence. |
-| `?intro` | Play the opening sequence even where it normally wouldn't: a deep link, a second visit in the same session, or reduced motion. |
-| `?nogl` | Don't start the studio. You get the HTML page with a still of each scene. |
-| `?quality=low\|medium\|high` | Force a rendering tier. Normally the tier is picked from the device. |
-
-In development, `window.__studio` exposes the running studio (engine, current chapter, stats) for debugging and for the stills script. It doesn't exist in production builds.
+| `?nointro` | Skip the opening |
+| `?nogl` | Don't start the stage: the HTML page with stills |
+| `?quality=low\|medium\|high` | Force a rendering tier; normally the device decides |
 
 ## How it is built
 
-This is the short version. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the details.
+Next.js 15 (App Router), React 19, TypeScript and three.js. The short version is below; [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the rest.
 
-- **One canvas for the whole visit.** A single fixed WebGL 2 canvas sits behind the page. The renderer, the room, the character and the turntable persist for the whole visit, and chapters only change what stands on the deck.
-- **Native scroll drives the story.** The director watches which `[data-chapter]` block crosses the middle of the viewport and tells the studio. Nothing hijacks or traps scrolling. The bottom bar's tracks are ordinary links to anchors, so every section has a direct URL.
-- **Chapters are data plus a scene.** `src/lib/studio/chapters.ts` says how each chapter is framed, whether it is light or dark, and what the deck and record label say. `src/lib/studio/scenes/` holds each chapter's set and behaviour. Sets are built in code from a small kit of parts.
-- **Every chapter change is short and interruptible.** By default a halftone wipe spreads out from the record. A page from the tracklist flies past the lens when you cross between the experience and project sides, and a record sleeve slides across between projects. Scrolling on mid-transition retargets it instead of queueing another.
-- **The character** is a skinned glTF model. Layers drive him: stance, procedural life, authored clips, attention and face. The rig has two-bone IK and spring bones, and expressions are morph targets on separate face meshes.
-- **The look** comes from a custom toon shader. It uses real key-light shadows and baked ambient occlusion, stepped into three tones with a halftone terminator, plus inked outline hulls. Selective colour keeps the scenes almost entirely monochrome: orange marks only what is being acted on.
-- **No stalls.** Every shader is compiled off the main thread before its first draw, and the next chapters' sets are built while the visitor reads. Neither the models arriving nor a first chapter change freezes the page.
-- **It scales down.** Three tiers set the resolution cap, the shadow size and antialiasing, and the low tier also loads a lighter character. Resolution then adapts to the measured frame time.
+- **One stage for the whole visit.** A single canvas, one renderer and one camera sit behind the page. Moving between stops changes what stands on the plinth; nothing reloads.
+- **Real models, drawn as dots.** Models are built by Blender scripts, then sampled in web workers into evenly spread points. Light decides how many of those points show, so tone comes from density, as in ink stippling.
+- **Changes never queue.** Each part of the stage moves toward a target every frame. A new request just moves the targets, so any change can be interrupted or reversed halfway.
+- **Loaded as needed.** Each scene is its own bundle and model. The stage prepares the stops next to the current one and gives back the memory of the rest.
+- **It adapts.** Three tiers set resolution, antialiasing and dot spacing. After that the resolution drops only when fewer pixels really make frames quicker, and it comes back when it can.
 
-[docs/PERFORMANCE.md](docs/PERFORMANCE.md) has the measurements. [docs/ART_DIRECTION.md](docs/ART_DIRECTION.md) covers the research, the visual rules and every scene's concept.
+[docs/ART_DIRECTION.md](docs/ART_DIRECTION.md) explains the visual language and the idea behind each scene. [docs/PERFORMANCE.md](docs/PERFORMANCE.md) has the measurements.
 
-## Repository layout
+## Where things are
 
 ```
-src/app/                    routes: / (the studio), /overview, /work/[slug] (case studies) and the API routes
-src/components/home/        the homepage's HTML: intro panel, experience and project entries, album shelf
-src/components/studio/      StudioProvider (canvas, loading, intro), Director (scroll), Chrome (header, nav), Still
-src/content/                all copy and data: site text, experience, projects, skills, technology icons, themes
-src/lib/studio/             the studio: engine, camera, room, materials, actor and rig, deck, lettering, cable,
-                            transitions, intro
-src/lib/studio/scenes/      one file per chapter, plus the set base they share
-src/lib/motion/             the shared animation-frame ticker, closed-form springs, the reduced-motion hook
-assets-src/blender/studio/  Blender scripts (and .blend files) that build the character, the deck and the lettering
-scripts/                    optimize-models.mjs (npm run models), render-stills.mjs (npm run stills)
-public/models/studio/       the shipped models
-public/images/stills/       the stills shown without WebGL
-docs/                       architecture, art direction, performance
+src/app/                   the page (one catch-all route), the two API routes, /lab (development only)
+src/components/site/       the HTML: panels, top bar, timeline, music, and Experience, which runs the stage
+src/content/               every word on the site (stops.ts), site details, technology icons
+src/lib/stage/             the stage: engine, camera, room, lettering, opening, gestures
+src/lib/stage/stipple/     sampling, the dot shaders, liquids, streams and particles
+src/lib/stage/scenes/      one file per scene
+src/lib/motion/            the shared animation loop and springs
+assets-src/blender/stage/  the Blender scripts that build every model
+scripts/                   model compression, stills and link previews
+public/models/stage/       the shipped models
+tests/                     what the content must and must not say; how gestures become steps; when to draw fewer pixels
 ```
 
-The top-level files in `assets-src/blender/` and `npm run posters` (`scripts/make-posters.mjs`) belong to the previous version of the site and are no longer used.
+## Changing things
 
-## Changing content
+**Words.** Everything is in `src/content/stops.ts`. `npm test` guards the rules that matter: prototypes and projections are called that, no phone number, no résumé download, ten stops in order.
 
-- **Words:** `src/content/site.ts` (intro, nav tracks, about, contact), `experience.ts`, `projects.ts` and `skills.ts`. Use real links only, and never invent a feature or a number.
-- **Technology icons:** `src/content/tech.tsx`, one line per technology, with a local image or a react-icons component. Every technology an entry lists must have an icon.
-- **A new project:** add an entry to `PROJECTS`. It needs a `chapter`, `track`, links, a one-line `scene` description (read by screen readers and shown without WebGL), media and a case study. Give it a chapter with a scene (see "Adding a chapter" in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)). Put its screenshots in `public/images/projects/<slug>/`, with synthetic data only. Then render its still.
+**A technology.** Add one line to `src/content/tech.tsx` with a local image or an icon component.
 
-## Rebuilding the 3D assets
+**A new entry.** Add it to a stop in `stops.ts`, add its scene key to `SceneKey`, write `src/lib/stage/scenes/<key>.ts` and register it in `scenes/index.ts`. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#adding-a-scene) walks through it. Then render its still and link preview.
 
-The character, the turntable and the lettering are built procedurally by Blender scripts (Blender 5.2, run headless). Material and node names are the contract with the runtime. Each script's docstring lists its contract.
+**A model.** The models come from scripts, so a change is an edit and a rebuild (Blender 5.2):
 
 ```bash
-blender --background --factory-startup --python assets-src/blender/studio/build_character.py -- \
-  --out public/models/studio/john.glb --blend assets-src/blender/studio/john.blend
-blender --background --factory-startup --python assets-src/blender/studio/build_deck.py -- \
-  --out public/models/studio/deck.glb --blend assets-src/blender/studio/deck.blend
-blender --background --factory-startup --python assets-src/blender/studio/build_letters.py -- \
-  --out public/models/studio/letters.glb
-
-npm run models    # meshopt-compress the new exports, and derive john-lo.glb (the low tier's lighter John)
-npm run stills    # with `npm run dev` running: re-render the stills shown without WebGL
+blender --background --factory-startup --python assets-src/blender/stage/build_karbon.py -- \
+  --out public/models/stage/karbon.glb
+npm run models -- karbon              # compress it; running this twice is harmless
+npm run stills -- --only karbon       # with the site running: the image shown without WebGL
+npm run cards -- --only karbon        # and the picture for shared links
 ```
 
-`npm run models` keeps every node, transform, position and morph target exact, and refuses to write if anything the code relies on moved. Running it twice changes nothing. `npm run stills -- --only home,karbon` renders some of the stills, and `-- --base <url>` points it at another dev server.
+`stills` and `cards` photograph the running site with the installed Google Chrome. They expect `http://localhost:3000`; pass `--base <url>` for another address.
 
 ## Accessibility and fallbacks
 
-- **Semantic HTML.** Each page has one `h1`. In the tab order the section nav follows the top bar, and a skip link jumps past both. The album shelf is a single tab stop that you move along with the arrow keys.
-- **Pause control.** The bottom bar's pause button stops all animation (WCAG 2.2.2), and the loop stops while the tab is hidden.
-- **Reduced motion.** With `prefers-reduced-motion`, the opening sequence never plays, chapter changes become quick cross-fades, the pointer parallax is off and the character's idle motion is cut to a quarter.
-- **No WebGL.** Without WebGL 2, with save-data, with `?nogl`, or when loading fails, each chapter shows a still of its scene, and nothing 3D is downloaded.
-- **Music.** It never plays by itself, and nothing asks visitors to sign in.
-- **Colour is never the only signal.** The current track is also underlined and marked `aria-current`, and the canvas only illustrates words that are already on the page.
+- **Text first.** Each stop is a heading, a short summary and lists in plain HTML, with a line describing its artwork for screen readers. Without JavaScript every stop still reads as its own page.
+- **Pause.** A button stops all scene motion for the rest of the visit. Moving between stops still works, and scenes arrive finished.
+- **Reduced motion.** With the system setting on, the opening doesn't play, scenes stand finished, and stops change with a short fade.
+- **No WebGL, or data saver on.** Stills take the place of the stage and nothing 3D is downloaded.
+- **When something fails.** A model that won't load shows that stop's still. If the browser takes the graphics away, stills stand in until it gives them back. If a worker's script never arrives, the work happens on the main thread.
+- **Keyboard and touch.** Everything is reachable by keyboard, with visible focus, and controls answer to about 44 px on touch screens.
+
+Nothing plays sound, asks for the webcam or asks visitors to sign in.
+
+## Where the parts come from
+
+- **Models, scenes, shaders and illustrations** were made for this site. There are no third-party 3D models or textures.
+- **Lettering on the plinth:** [Archivo Black](https://fonts.google.com/specimen/Archivo+Black), SIL Open Font License ([copy](assets-src/fonts/ArchivoBlack-OFL.txt)), turned into meshes.
+- **Text:** [Archivo](https://fonts.google.com/specimen/Archivo) and [IBM Plex Mono](https://fonts.google.com/specimen/IBM+Plex+Mono), both SIL Open Font License, served from this site.
+- **Icons:** [Simple Icons](https://simpleicons.org) (CC0) and [Lucide](https://lucide.dev) (ISC) through react-icons, and a few images from the original site. Product names and logos belong to their owners and only say what a project was built with.
+- **Album covers** in Beyond Coding are loaded from Wikimedia while the page runs and aren't stored here. They belong to their owners.
