@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Archivo, IBM_Plex_Mono } from 'next/font/google';
 import '../styles/globals.css';
-import { SITE } from '@/content/site';
+import { GROUND, SITE } from '@/content/site';
 import { STOPS } from '@/content/stops';
 
 const archivo = Archivo({
@@ -17,11 +17,10 @@ export const metadata: Metadata = {
   title: { default: SITE.title, template: `%s · ${SITE.name}` },
   description: SITE.description,
   icons: { icon: '/favicon.ico' },
-  openGraph: { title: SITE.title, description: SITE.description, type: 'website', url: SITE.url },
 };
 
 export const viewport: Viewport = {
-  themeColor: '#0C0F0D',
+  themeColor: GROUND.dark,
   colorScheme: 'dark light',
 };
 

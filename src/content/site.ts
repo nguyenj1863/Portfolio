@@ -6,6 +6,9 @@ export const SITE = {
   url: 'https://nguyenj1863s-projects.vercel.app',
 };
 
+/** the page's ground on dark and light stops (--bg in globals.css), for the browser's own bars */
+export const GROUND = { dark: '#0c0f0d', light: '#f3f4ef' } as const;
+
 export const SOCIALS = [
   { key: 'email', label: 'Email', href: 'mailto:nguyenj1863@gmail.com' },
   { key: 'linkedin', label: 'LinkedIn', href: 'https://www.linkedin.com/in/john-nguyen-a778b420b/' },

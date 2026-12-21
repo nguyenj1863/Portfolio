@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { STOPS, locate, type Entry, type Stop } from '@/content/stops';
-import { SITE } from '@/content/site';
+import { GROUND, SITE } from '@/content/site';
 import { WheelGesture, swipeDirection, wheelPixels } from '@/lib/stage/gesture';
 import type { Shot, Stage } from '@/lib/stage/stage';
 import type { SceneKey } from '@/content/stops';
@@ -77,6 +77,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
     setPath(next.entry.path);
     const html = document.documentElement;
     html.dataset.theme = next.stop.theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', GROUND[next.stop.theme]);
     document.title = next.entry.path === '/' ? SITE.title : `${next.entry.title} · ${SITE.name}`;
     setAnnounce(`${next.stop.label}, ${Number(next.stop.n)} of ${STOPS.length}`);
     const stage = stageRef.current;

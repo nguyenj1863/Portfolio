@@ -9,6 +9,7 @@
     "lint": "next lint",
     "models": "node scripts/optimize-models.mjs",
     "stills": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/render-stills.mjs",
+    "cards": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/render-stills.mjs --cards",
     "typecheck": "tsc --noEmit",
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"tests/*.test.mjs\""
   },

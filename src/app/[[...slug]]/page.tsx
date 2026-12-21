@@ -1,7 +1,7 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
 import { ENTRIES, STOPS, locate } from '@/content/stops';
-import { SITE } from '@/content/site';
+import { GROUND, SITE } from '@/content/site';
 import { Experience } from '@/components/site/Experience';
 
 type Params = { params: Promise<{ slug?: string[] }> };
@@ -18,18 +18,31 @@ export function generateStaticParams() {
 
 const pathOf = (slug?: string[]) => (slug?.length ? `/${slug.join('/')}` : '/');
 
+/** what a search result or a shared link says: every stop has its own words and its own picture */
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const loc = locate(pathOf((await params).slug));
   if (!loc) return {};
   const e = loc.entry;
-  if (e.path === '/') return { title: { absolute: SITE.title }, description: SITE.description, alternates: { canonical: '/' } };
-  const description = [e.summary, e.award].filter(Boolean).join(' ');
+  const home = e.path === '/';
+  const description = home ? SITE.description : [e.summary, e.award].filter(Boolean).join(' ');
   return {
-    title: e.title,
+    title: home ? { absolute: SITE.title } : e.title,
     description,
     alternates: { canonical: e.path },
-    openGraph: { title: `${e.title} · ${SITE.name}`, description, url: e.path },
+    openGraph: {
+      type: 'website',
+      siteName: SITE.name,
+      title: home ? SITE.title : `${e.title} · ${SITE.name}`,
+      description,
+      url: e.path,
+      // npm run cards
+      images: [{ url: `/images/cards/${e.scene}.jpg`, width: 1200, height: 630, alt: e.art }],
+    },
   };
+}
+
+export async function generateViewport({ params }: Params): Promise<Viewport> {
+  return { themeColor: GROUND[locate(pathOf((await params).slug))?.stop.theme ?? 'dark'] };
 }
 
 export default async function Page({ params }: Params) {

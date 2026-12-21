@@ -215,7 +215,7 @@ export const STOPS: Stop[] = [
         word: 'STUDY PET',
         scene: 'studypet',
         kicker: 'Featured project',
-        title: 'Chiikawa — Desktop Study Assistant',
+        title: 'Chiikawa\u00a0— Desktop Study Assistant', // the dash stays with the name when it wraps
         context: 'Personal project · in beta testing',
         period: 'November 2026 – present',
         summary: 'A desktop companion that turns your study materials into surprise quizzes throughout the day, powered by AI running locally.',
@@ -347,7 +347,7 @@ export const STOPS: Stop[] = [
         kicker: 'Beyond coding',
         title: 'Off the clock',
         summary:
-          'When I’m not coding, I’m sketching, flipping through records or trying a new matcha spot. I also make far too many playlists, with a soft spot for hip-hop and R&B.',
+          'When I’m not coding, I’m sketching, flipping through records or trying a new matcha spot. I also make far too many playlists, with a soft spot for hip-\u2060hop and R&B.',
         points: ['I started programming by making games on Roblox.'],
         art: 'A floating still life of what I do off the clock: a pencil sketches in a spiral sketchbook, a bamboo whisk froths a bowl of matcha, and headphones keep the beat while a record turns beside its sleeve. The sleeve shows one of my favourite albums, printed in dots in its own colours, or what I’m playing when Last.fm says, and turns over to the next.',
       },
