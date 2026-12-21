@@ -44,9 +44,6 @@ export interface Dotted {
 
 const HIDDEN = new THREE.MeshBasicMaterial({ visible: false });
 
-/** spacing multiplier per device tier: fewer, slightly larger-spaced points on weaker devices */
-export const TIER_SPACING = { low: 1.5, medium: 1.18, high: 1 } as const;
-
 export async function dotMesh(mesh: THREE.Mesh, spec: DotSpec, spacingScale = 1): Promise<Dotted> {
   const geo = mesh.geometry as THREE.BufferGeometry;
   if (!geo.getAttribute('normal')) geo.computeVertexNormals();

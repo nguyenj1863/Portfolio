@@ -1,10 +1,8 @@
 /**
- * One requestAnimationFrame loop for the whole site.
- *
- * DOM motion (the layout glide) and WebGL rendering subscribe here so they
- * advance with the same dt in the same frame: shared elements never drift
- * apart. Lower `order` runs first: motion writes (0) -> anchor reads (50) ->
- * render (100).
+ * One requestAnimationFrame loop for the whole site. Everything that moves
+ * subscribes here and advances with the same dt in the same frame; lower
+ * `order` runs first (rendering is 100). A hitch or a tab switch never moves
+ * time by more than 50 ms, and the loop stops while the tab is hidden.
  */
 export type TickFn = (dt: number, time: number) => void;
 
@@ -19,7 +17,7 @@ let last = 0;
 let time = 0;
 let running = false;
 let hidden = false;
-const MAX_DT = 1 / 20; // never jump more than 50 ms after a hitch or tab switch
+const MAX_DT = 1 / 20;
 
 function frame(now: number) {
   raf = requestAnimationFrame(frame);
@@ -61,5 +59,3 @@ export function onTick(fn: TickFn, order = 0) {
     if (!subs.length) stop();
   };
 }
-
-export const tickerTime = () => time;

@@ -806,5 +806,3 @@ export class MatchaScene implements StageScene {
     this.pour.dispose();
   }
 }
-
-export const MATCHA_LAYOUT = { glass: GLASS_POS, glassScale: GS };

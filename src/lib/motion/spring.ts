@@ -14,21 +14,6 @@ export interface SpringConfig {
   damping: number;
 }
 
-export const SPRINGS = {
-  /** Layout glide between home and interior pages. */
-  layout: { frequency: 1.05, damping: 1 },
-  /** Slightly softer follower for the lower half of the column. */
-  layoutTrail: { frequency: 0.92, damping: 1 },
-  /** Hover and press feedback. */
-  ui: { frequency: 3.2, damping: 0.86 },
-  /** Character secondary motion (lean, head turns). */
-  body: { frequency: 1.6, damping: 0.72 },
-  /** Eye / look-at targets. */
-  gaze: { frequency: 2.6, damping: 0.92 },
-  /** Point-cloud travel between anchors. */
-  travel: { frequency: 1.15, damping: 0.95 },
-} satisfies Record<string, SpringConfig>;
-
 const EPS = 1e-4;
 
 /** Advance (x, v) toward 0 by dt. Returns [x, v]. Allocation free via out. */
@@ -69,20 +54,20 @@ export class Spring {
   target: number;
   config: SpringConfig;
 
-  constructor(value = 0, config: SpringConfig = SPRINGS.ui) {
+  constructor(value: number, config: SpringConfig) {
     this.value = value;
     this.target = value;
     this.config = config;
   }
 
-  /** Jump without animating (used for reduced motion and first layout). */
+  /** Jump without animating. */
   snap(value: number) {
     this.value = value;
     this.target = value;
     this.velocity = 0;
   }
 
-  /** Add an impulse (px/s or units/s) for reactions. */
+  /** Add an impulse (units/s) for reactions. */
   kick(velocity: number) {
     this.velocity += velocity;
   }
@@ -159,11 +144,3 @@ export class SpringVec {
 }
 
 export const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
-export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-export const smoothstep = (a: number, b: number, x: number) => {
-  const t = clamp((x - a) / (b - a), 0, 1);
-  return t * t * (3 - 2 * t);
-};
-/** Frame-rate independent exponential approach: rate in 1/s. */
-export const damp = (current: number, target: number, rate: number, dt: number) =>
-  target + (current - target) * Math.exp(-rate * dt);

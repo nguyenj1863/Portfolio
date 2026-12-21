@@ -292,8 +292,6 @@ void main() {
 }
 `;
 
-export type LiquidMaterial = THREE.ShaderMaterial;
-
 function pointMaterial(u: LiquidUniforms, spacing: number, kind: 0 | 1 | 2) {
   const cu = colorUniforms('ink', 'paper', 'accent');
   return new THREE.ShaderMaterial({
