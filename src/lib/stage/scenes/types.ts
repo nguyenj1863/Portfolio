@@ -113,6 +113,8 @@ export interface StageScene {
   assemble(k: number): void;
   enter(mode: EnterMode): void;
   leave?(): void;
+  /** the visitor picked one of the technologies (its id in content/tech.ts), or put it away */
+  tech?(id: string | null): void;
   update(dt: number, t: number, motion: Motion): void;
   /** draw what stands on the turntable as contact shadows */
   shadows(pen: ShadowPen): void;

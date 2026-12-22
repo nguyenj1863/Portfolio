@@ -225,6 +225,7 @@ export const STOPS: Stop[] = [
           { id: 'java', how: 'One of the four languages I taught.' },
           { id: 'c', how: 'The lowest-level language I taught.' },
         ],
+        spots: [{ at: [1.55, 1.42, 0] }, { at: [-1.4, 1.42, 0] }, { at: [1.7, 1.06, 0.12] }, { at: [1.52, 0.7, 0.24] }],
         brief: ['Coding Instructor · 2023 to 2024', 'Taught 100+ students'],
         art: 'An obstacle course made of programming blocks. A small square figure runs the program step by step and falls into the gap where one instruction, jump, is missing until you put it in.',
       },

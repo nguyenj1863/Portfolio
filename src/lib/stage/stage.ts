@@ -304,6 +304,7 @@ export class Stage {
     if (id === this.tech) return;
     this.tech = id;
     this.current.labels?.show(id);
+    this.current.scene?.tech?.(id);
     this.opts.onTech?.(this.current.entry.id, id);
   }
 

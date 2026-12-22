@@ -11,7 +11,7 @@ export const SCENE_LOADERS: Record<SceneKey, (ctx: SceneContext) => Promise<Stag
   karbon: (ctx) => import('./karbon').then((m) => m.createKarbon(ctx)),
   kal: (ctx) => import('./kal').then((m) => m.createKal(ctx)),
   guelph: (ctx) => import('./guelph').then((m) => m.createGuelph(ctx)),
-  codeninjas: (ctx) => import('./codeninjas').then((m) => legacy(m.createCodeNinjas)(ctx)),
+  codeninjas: (ctx) => import('./codeninjas').then((m) => m.createCodeNinjas(ctx)),
   roblox: (ctx) => import('./roblox').then((m) => legacy(m.createRoblox)(ctx)),
   studypet: (ctx) => import('./studypet').then((m) => legacy(m.createStudyPet)(ctx)),
   aasha: (ctx) => import('./aasha').then((m) => legacy(m.createAasha)(ctx)),
