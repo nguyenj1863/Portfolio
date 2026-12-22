@@ -14,14 +14,16 @@ export interface KeySpec {
   c: string;
   /** how many keys wide */
   w?: number;
-  /** what is printed on it, where that isn't what it types */
+  /** what is printed on it, where that isn't what it types, and a small line under that */
   text?: string;
+  sub?: string;
   tone?: CapTone;
 }
 
 export interface Key {
   c: string;
   text: string;
+  sub?: string;
   tone: CapTone;
   /** its middle, and its width (metres; x to the right, z toward whoever types) */
   x: number;
@@ -61,7 +63,7 @@ export function layKeys(rows: { keys: KeySpec[]; shift?: number }[], pitch: numb
       const text = k.text ?? (k.c === ' ' ? '' : k.c);
       const wide = text.length > 2 ? 2 : 1;
       if ((n % cols) + wide > cols) n += cols - (n % cols);
-      keys.push({ c: k.c, text, tone: k.tone ?? 'light', x: (x + w / 2) * pitch, z: (r - (rows.length - 1) / 2) * pitch, w: w * pitch - gap, cell: [n % cols, Math.floor(n / cols), wide] });
+      keys.push({ c: k.c, text, sub: k.sub, tone: k.tone ?? 'light', x: (x + w / 2) * pitch, z: (r - (rows.length - 1) / 2) * pitch, w: w * pitch - gap, cell: [n % cols, Math.floor(n / cols), wide] });
       n += wide;
       x += w;
     }
@@ -92,7 +94,10 @@ export class Keyboard {
         g.fillRect(c * PX, r * PX, wide * PX, PX);
         g.fillStyle = t.ink;
         g.font = fonts.sans(k.text.length > 2 ? 720 : 700, k.text.length > 2 ? 34 : 38);
-        g.fillText(k.text, (c + wide / 2) * PX, (r + 0.55) * PX);
+        g.fillText(k.text, (c + wide / 2) * PX, (r + (k.sub ? 0.4 : 0.55)) * PX);
+        if (!k.sub) continue;
+        g.font = fonts.sans(640, 17);
+        g.fillText(k.sub, (c + wide / 2) * PX, (r + 0.8) * PX);
       }
       // the last row: plain colours for the sides
       ORDER.forEach((tone, i) => {

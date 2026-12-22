@@ -320,6 +320,14 @@ export const STOPS: Stop[] = [
           { id: 'react', how: 'Built the dashboard for community health workers.' },
           { id: 'typescript', how: 'Typed the dashboard from end to end.' },
         ],
+        spots: [
+          { at: [-1.46, 1.5, -0.1], compact: [-1.2, 1.94, -0.1] },
+          { at: [-1.4, 1.14, 0.1], compact: [-0.52, 1.92, -0.1] },
+          { at: [1.62, 1.06, 0.1], compact: [0.25, 1.95, -0.1] },
+          { at: [1.66, 1.42, -0.1], compact: [1.08, 1.92, -0.1] },
+          { at: [-1.45, 0.78, 0.2], compact: [-0.84, 1.77, -0.1] },
+          { at: [1.68, 0.7, 0.2], compact: [0.72, 1.76, -0.1] },
+        ],
         links: [
           { label: 'Devpost', href: 'https://devpost.com/software/aasha-ez5c4u', preview: '/images/projects/aasha/dashboard.webp' },
           { label: 'GitHub', href: 'https://github.com/arjunmenon17/Aasha' },
@@ -327,7 +335,7 @@ export const STOPS: Stop[] = [
         ],
         study: true,
         brief: ['Team lead · 2026', 'Maternal health check-ins over SMS'],
-        art: 'A basic phone sends a green text message through a communications tower to a display on a doctor’s desk, which lights up when it lands.',
+        art: 'An ordinary phone with a keypad, a communications mast and a doctor’s display. A check-in rings the phone. The green reply flies to the mast, rides down a wire and drops into the display, where one patient’s tile turns over and moves to its place in a list ordered by severity.',
       },
     ],
   },
