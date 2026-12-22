@@ -315,9 +315,13 @@ function spots(n: number): LabelSpot[] {
     const k = Math.floor(i / 2);
     const t = rows > 1 ? k / (rows - 1) : 0.5;
     const y = 1.52 - t * 0.86 + (side < 0 ? -0.12 : 0);
+    // a narrow screen has no room beside the artwork: two loose rows above it
+    const low = i % 2;
+    const row = low ? Math.floor(n / 2) : Math.ceil(n / 2);
+    const across = row > 1 ? (k / (row - 1)) * 2 - 1 : 0;
     return {
       at: [side * (1.2 + 0.3 * Math.sin(k * 2.1 + (side > 0 ? 0.6 : 2))), y, 0.25 - 0.4 * t],
-      compact: [side * 0.62, 1.78 - k * 0.24 - (side < 0 ? 0.1 : 0), 0.3],
+      compact: [across * (low ? 0.72 : 0.94), (low ? 1.55 : 1.79) + 0.03 * Math.sin(i * 2.6), 0.1],
     };
   });
 }
@@ -343,7 +347,7 @@ export class Labels {
   static async create(kind: LabelKind, tech: readonly TechUse[], places?: LabelSpot[]) {
     const o = new Labels(kind);
     const auto = spots(tech.length);
-    await Promise.all(tech.map((t, i) => o.add(t.id, i, places?.[i] ?? auto[i])));
+    await Promise.all(tech.map((t, i) => o.add(t.id, i, { ...auto[i], ...places?.[i] })));
     o.items.sort((a, b) => a.i - b.i);
     o.bodies.push(...o.items.map((it) => it.body));
     return o;

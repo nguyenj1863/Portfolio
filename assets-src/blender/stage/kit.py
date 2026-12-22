@@ -55,6 +55,41 @@ def along(axis):
     return d.to_track_quat("Z", "Y").to_matrix().to_4x4()
 
 
+def no_uv(bm):
+    """Curves come with texture coordinates nobody asked for."""
+    for name in bm.loops.layers.uv.keys():
+        bm.loops.layers.uv.remove(bm.loops.layers.uv[name])
+
+
+def fillet(points, r=0.02, n=5):
+    """Round the corners of an outline; r is one radius, or one for each corner (0: sharp)."""
+    out = []
+    m = len(points)
+    for i, q in enumerate(points):
+        q = Vector((q[0], q[1]))
+        rad = r[i] if isinstance(r, (list, tuple)) else r
+        a = Vector((points[i - 1][0], points[i - 1][1])) - q
+        b = Vector((points[(i + 1) % m][0], points[(i + 1) % m][1])) - q
+        half = a.angle(b) / 2
+        cut = min(rad / math.tan(half), a.length * 0.49, b.length * 0.49) if rad else 0
+        if cut < 1e-5:
+            out.append((q.x, q.y))
+            continue
+        p0, p1 = q + a.normalized() * cut, q + b.normalized() * cut
+        for k in range(n + 1):
+            t = k / n
+            # a quadratic through the corner is near enough an arc
+            w = p0 * (1 - t) ** 2 + q * 2 * t * (1 - t) + p1 * t * t
+            out.append((w.x, w.y))
+    return out
+
+
+def rrect(w, h, r, n=5, at=(0, 0)):
+    """The outline of a rectangle with round corners."""
+    x, y = at
+    return fillet([(x - w / 2, y - h / 2), (x + w / 2, y - h / 2), (x + w / 2, y + h / 2), (x - w / 2, y + h / 2)], r, n)
+
+
 class Part:
     def __init__(self, kit, name, look, pivot, parent, smooth, extras):
         self.kit, self.name, self.look = kit, name, look
@@ -76,6 +111,14 @@ class Part:
         if m.to_3x3().determinant() < 0:
             bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
         self.pieces.append((bm, tone))
+        return self
+
+    def drop(self, hidden):
+        """Take faces nobody can see off the last piece: hidden(centre, normal) -> bool."""
+        bm = self.pieces[-1][0]
+        bm.normal_update()
+        gone = [f for f in bm.faces if hidden(f.calc_center_median(), f.normal)]
+        bmesh.ops.delete(bm, geom=gone, context="FACES")
         return self
 
     def box(self, size, at=(0, 0, 0), r=0.012, seg=3, rot=None, tone=1.0):
@@ -146,6 +189,7 @@ class Part:
         bpy.data.objects.remove(o)
         bpy.data.curves.remove(cu)
         bpy.data.meshes.remove(me)
+        no_uv(bm)
         bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-5)
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
         return self.add(bm, at, rot, tone, along(axis))
@@ -234,6 +278,7 @@ class Part:
         bpy.data.objects.remove(o)
         bpy.data.curves.remove(cu)
         bpy.data.meshes.remove(me)
+        no_uv(bm)
         bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-5)
         bmesh.ops.dissolve_limit(bm, angle_limit=0.02, verts=bm.verts[:], edges=bm.edges[:])
         bmesh.ops.triangulate(bm, faces=bm.faces[:])

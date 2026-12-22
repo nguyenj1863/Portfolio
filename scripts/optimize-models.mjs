@@ -12,9 +12,11 @@
  * break both. The script refuses to write if a node moved. Node extras (a
  * jug's spout, a pivot) survive untouched.
  *
- * What changes: vertices are reordered for locality; normals become 8-bit
- * octahedral (meshopt's filter); the baked colours (occlusion in red, the
- * painted tone in green) become 8-bit; and every buffer is meshopt-compressed.
+ * What changes: vertices are reordered for locality; positions are rounded to
+ * 1/16384 m, which leaves zeroes for the compressor (0.06 mm; coincident
+ * vertices stay coincident); normals become 8-bit octahedral (meshopt's
+ * filter); the baked colours (occlusion in red, the painted tone in green)
+ * become 8-bit; and every buffer is meshopt-compressed.
  * The loader decodes EXT_meshopt_compression (src/lib/stage/assets.ts). A
  * model that is already compressed is skipped, so running this twice changes
  * nothing.
@@ -60,6 +62,12 @@ for (const file of files) {
     continue;
   }
   const was = layout(doc);
+  if (file !== 'letters.glb')
+    for (const m of doc.getRoot().listMeshes())
+      for (const p of m.listPrimitives()) {
+        const a = p.getAttribute('POSITION').getArray();
+        for (let i = 0; i < a.length; i++) a[i] = Math.round(a[i] * 16384) / 16384;
+      }
   await doc.transform(
     reorder({ encoder: MeshoptEncoder, target: 'size' }),
     // normals are left as floats here: the encoder's octahedral filter packs them into 8 bits

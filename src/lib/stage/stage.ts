@@ -82,6 +82,8 @@ const ROLL = 1.15;
 const DEPTH = 1.15;
 /** from one entry's platform to the next one under it, where they share a stop (m) */
 const STOREY = 2.45;
+/** the height that has to fit on a narrow screen when labels float above the artwork (m) */
+const LABELS_TOP = 1.76;
 /** seconds a scene takes to gather when it arrives after the visitor did */
 const GATHER = 0.7;
 /** the opening, in seconds */
@@ -378,7 +380,7 @@ export class Stage {
         if (c.labels) c.labels.size = compact ? 0.84 : 1;
         c.table.scale.setScalar(this.artScale);
       }
-      Object.assign(c.view, base, c.scene?.view?.(compact));
+      Object.assign(c.view, this.framing(c));
       const { left, right } = { left: half * (1 + this.frame.x), right: half * (1 - this.frame.x) };
       Object.assign(c.world, {
         radius: size.radius,
@@ -392,6 +394,14 @@ export class Stage {
       c.hull.scale.set(size.table, c.view.top, size.table);
       c.hull.position.y = c.view.top / 2;
     }
+  }
+
+  /** how a stop is framed; on a narrow screen its labels float above it, so there has to be room for them */
+  private framing(c: Cell): View {
+    const base = this.compact ? VIEW_COMPACT : VIEW;
+    const view = { ...base, ...c.scene?.view?.(this.compact) };
+    if (this.compact && c.entry.tech.length) view.top = Math.max(view.top, LABELS_TOP);
+    return view;
   }
 
   private get artScale() {
@@ -834,10 +844,9 @@ export class Stage {
     const { row, picks } = this.drive;
     const cam = this.engine.cam;
     const i = Math.max(0, Math.min(this.stops.length - 1, Math.floor(row.x)));
-    const base = this.compact ? VIEW_COMPACT : VIEW;
     for (const s of [i, Math.min(this.stops.length - 1, i + 1)]) {
       const c = this.stops[s][picks[s].at];
-      const want = { ...base, ...c.scene?.view?.(this.compact) };
+      const want = this.framing(c);
       const k = c.root.visible ? paced(real, 5) : 1;
       blendViews(c.view, want, k, c.view);
     }

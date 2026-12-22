@@ -8,7 +8,7 @@ import { legacy } from './legacy';
  */
 export const SCENE_LOADERS: Record<SceneKey, (ctx: SceneContext) => Promise<StageScene>> = {
   matcha: (ctx) => import('./home').then((m) => m.createHome(ctx)),
-  karbon: (ctx) => import('./karbon').then((m) => legacy(m.createKarbon)(ctx)),
+  karbon: (ctx) => import('./karbon').then((m) => m.createKarbon(ctx)),
   kal: (ctx) => import('./kal').then((m) => legacy(m.createKal)(ctx)),
   guelph: (ctx) => import('./guelph').then((m) => legacy(m.createGuelph)(ctx)),
   codeninjas: (ctx) => import('./codeninjas').then((m) => legacy(m.createCodeNinjas)(ctx)),

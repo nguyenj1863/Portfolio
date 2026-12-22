@@ -132,6 +132,7 @@ export const STOPS: Stop[] = [
           { id: 'googlecloud', how: 'Google Vision read the documents before I moved them to Textract.' },
           { id: 'docker', how: 'Ran the services the same way on every machine.' },
         ],
+        spots: [{ at: [1.66, 1.46, 0.1] }, { at: [-1.06, 1.6, 0] }, { at: [1.72, 1.12, 0.2] }, { at: [-1.5, 1.22, 0.1] }, { at: [1.74, 0.8, 0.25] }, { at: [1.66, 0.46, 0.35] }, { at: [-0.4, 1.5, -0.1] }],
         study: true,
         brief: ['AI Engineer · 2026', 'Document intelligence and retrieval'],
         art: 'A small mechanical document processor: rollers pull a scanned invoice under a green light, the machine sorts it into dates, amounts and table rows, and an arm picks out one sentence and hands it back highlighted.',

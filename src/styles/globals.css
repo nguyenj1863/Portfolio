@@ -1156,6 +1156,19 @@ html[data-gl='off'] .tech-list,
   .cta {
     margin-top: 1rem;
   }
+  /* what can be done comes straight after the first sentence, above the fold */
+  .body {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .points {
+    order: 1;
+    align-self: stretch;
+  }
+  .tech-list {
+    order: 2;
+  }
   .still {
     left: 0;
     right: 0;

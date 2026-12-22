@@ -88,10 +88,10 @@ void main() {
     float ring = max(hair(abs(r - uTable * 0.6) / fr, 0.4), hair(abs(r - (uRadius - 0.05)) / fr, 0.4));
     col = mix(col, ink, max(dial * mix(0.24, 0.42, uTurning), ring * 0.12));
     col = mix(col, vec3(0.0), seam * mix(0.65, 0.3, th));
-    // the mark: green, at the front when the sculpture faces the front
+    // the mark: green, seen once the sculpture has been turned away from the front
     float m = atan(sin(d), cos(d)) * r;
     float mark = (1.0 - smoothstep(0.011, 0.011 + fwidth(m), abs(m))) * step(uTable - 0.135, r) * step(r, uTable - 0.03);
-    col = mix(col, acc, mark);
+    col = mix(col, acc, mark * smoothstep(0.03, 0.16, abs(sin(uYaw * 0.5))));
     // and the notch on the ring that it comes back to
     float o = atan(sin(a), cos(a)) * r;
     float notch = (1.0 - smoothstep(0.007, 0.007 + fwidth(o), abs(o))) * step(uTable + 0.02, r) * step(r, uTable + 0.075);

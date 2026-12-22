@@ -76,6 +76,7 @@ export class Kit {
   private readonly byName = new Map<string, Dotted>();
   private shown = 1;
 
+  /** `over` changes the look of single parts, or with '@shell' of every part that has that look */
   static async load(ctx: SceneContext, name: string, over: Record<string, Partial<Look> | string> = {}) {
     const gltf = await loadGLB(`/models/stage/${name}.glb`);
     const kit = new Kit();
@@ -90,8 +91,9 @@ export class Kit {
     await Promise.all(
       meshes.map((m) => {
         const own = over[m.name];
-        const base = LOOKS[typeof own === 'string' ? own : ((m.userData.look as string) ?? 'shell')];
-        return kit.dress(m, (own && typeof own !== 'string' ? { ...base, ...own } : base) as Look, ctx);
+        const name = typeof own === 'string' ? own : ((m.userData.look as string) ?? 'shell');
+        const all = over[`@${name}`];
+        return kit.dress(m, { ...LOOKS[name], ...(typeof all === 'object' ? all : {}), ...(typeof own === 'object' ? own : {}) } as Look, ctx);
       }),
     );
     return kit;
@@ -358,3 +360,30 @@ export abstract class Sculpture implements StageScene {
 
 /** a frame-rate independent approach */
 export const toward = (x: number, to: number, rate: number, dt: number) => x + (to - x) * (1 - Math.exp(-rate * dt));
+
+/**
+ * Gears that mesh. The first one leads; each of the others is given the one it
+ * touches, and turns with it, tooth in gap. Teeth come with the model
+ * (extras.teeth), and a gear is built with a tooth at angle 0.
+ */
+export class Train {
+  private readonly gears: { mesh: THREE.Object3D; teeth: number; at: number; k: number }[] = [];
+
+  /** `axis` z: they face the viewer (a gear on the back turns the same way, seen from the front) */
+  add(mesh: THREE.Object3D, touches?: THREE.Object3D) {
+    const teeth = mesh.userData.teeth as number;
+    const a = touches && this.gears.find((g) => g.mesh === touches);
+    if (!a) this.gears.push({ mesh, teeth, at: 0, k: 1 / teeth });
+    else {
+      const phi = Math.atan2(mesh.position.y - a.mesh.position.y, mesh.position.x - a.mesh.position.x);
+      const pitch = ((((phi - a.at) * a.teeth) / (Math.PI * 2)) % 1) + 1;
+      this.gears.push({ mesh, teeth, at: phi + Math.PI - ((0.5 - pitch) * Math.PI * 2) / teeth, k: -Math.sign(a.k) / teeth });
+    }
+    return this;
+  }
+
+  /** how many teeth have gone by */
+  turn(teeth: number) {
+    for (const g of this.gears) g.mesh.rotation.z = g.at + teeth * g.k * Math.PI * 2;
+  }
+}

@@ -25,6 +25,10 @@ const FRAG = /* glsl */ `
 ${ENV_GLSL}
 ${GATHER_GLSL}
 uniform sampler2D uMap;
+#ifdef SECOND
+uniform sampler2D uSecond;
+uniform float uSplit;
+#endif
 uniform vec4 uCrop;
 uniform float uLit;
 uniform float uGloss;
@@ -41,6 +45,10 @@ void main() {
   vec3 n = normalize(vNv);
   if (!gl_FrontFacing) n = -n;
   vec4 tex = texture2D(uMap, uCrop.xy + vUv * uCrop.zw);
+  #ifdef SECOND
+  // what lies past the split has turned into the second picture
+  tex = mix(tex, texture2D(uSecond, uCrop.xy + vUv * uCrop.zw), step(uSplit, vUv.x));
+  #endif
   if (tex.a < 0.01) discard;
   vec3 col = tex.rgb;
   if (!gl_FrontFacing && uHasBack > 0.5) col = uBack;
@@ -65,6 +73,8 @@ export interface PictureOpts {
   back?: THREE.ColorRepresentation;
   twoSided?: boolean;
   transparent?: boolean;
+  /** another picture that takes over from the right: uSplit is where it starts, 1 (nowhere) .. 0 (everywhere) */
+  second?: THREE.Texture;
 }
 
 export function createPicture(map: THREE.Texture, o: PictureOpts = {}) {
@@ -84,7 +94,9 @@ export function createPicture(map: THREE.Texture, o: PictureOpts = {}) {
       uPokeK: SHARED.uPokeK,
       uBack: { value: new THREE.Color(o.back ?? '#ffffff') },
       uHasBack: { value: o.back ? 1 : 0 },
+      ...(o.second ? { uSecond: { value: o.second }, uSplit: { value: 1 } } : {}),
     },
+    defines: o.second ? { SECOND: '' } : {},
     vertexShader: VERT,
     fragmentShader: FRAG,
     side: o.twoSided || o.back ? THREE.DoubleSide : THREE.FrontSide,
