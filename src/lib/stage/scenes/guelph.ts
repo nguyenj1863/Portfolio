@@ -5,7 +5,8 @@ import { addOutlineNormals, createHullMaterial, createSolidMaterial } from '../s
 import { Sheet } from '../stipple/sheet';
 import { Spring } from '../../motion/spring';
 import { clamp01, easeIn, easeOut, inOut, lerp, smooth } from './motion';
-import { CAPS, ISSUES, KEY, KEYS, LCD, TICKET, drawCaps, drawLcd, drawSticker, drawTicket, type Issue, type Mark } from './guelph.tickets';
+import { Keyboard } from './keyboard';
+import { ISSUES, KEYS, LCD, TICKET, drawLcd, drawSticker, drawTicket, type Issue, type Mark } from './guelph.tickets';
 import type { View } from '../camera';
 import type { EnterMode, Hand, Motion, SceneContext, ShadowPen, StageScene } from './types';
 
@@ -135,9 +136,7 @@ class Guelph extends Sculpture {
   private readonly feedKey = new Spring(0, { frequency: 7, damping: 0.6 });
   private readonly rocker = new Spring(1, { frequency: 7, damping: 0.6 });
 
-  private keys!: THREE.BufferGeometry;
-  private readonly press = KEYS.map(() => new Spring(0, { frequency: 7.5, damping: 0.55 }));
-  private keyDown = -1;
+  private keyboard!: Keyboard;
 
   private shown: Slip | null = null;
 
@@ -271,55 +270,10 @@ class Guelph extends Sculpture {
     });
   }
 
-  /** the keys, one mesh for all of them: a key that goes down moves its own corners */
   private typewriter() {
-    const { kit, fonts } = this;
-    const caps = createPrint(CAPS.cols * CAPS.px, CAPS.rows * CAPS.px, 1);
-    caps.draw((g, w, h) => drawCaps(g, w, h, fonts));
-    const pos: number[] = [];
-    const nor: number[] = [];
-    const uv: number[] = [];
-    const idx: number[] = [];
-    const quad = (a: number[], b: number[], c: number[], d: number[], n: number[], t: [number, number, number, number]) => {
-      const k = pos.length / 3;
-      pos.push(...a, ...b, ...c, ...d);
-      for (let i = 0; i < 4; i++) nor.push(...n);
-      // cells are counted from the top of the picture
-      const [c0, r0, cw, ch] = t;
-      const u0 = c0 / CAPS.cols;
-      const u1 = (c0 + cw) / CAPS.cols;
-      const v0 = 1 - (r0 + ch) / CAPS.rows;
-      const v1 = 1 - r0 / CAPS.rows;
-      uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
-      idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
-    };
-    const inset = 0.0055;
-    for (const key of KEYS) {
-      const w = key.w / 2;
-      const d = (KEY.pitch - KEY.gap) / 2;
-      const [x0, x1, z0, z1] = [key.x - w, key.x + w, key.z - d, key.z + d];
-      const [a0, a1, b0, b1] = [x0 + inset, x1 - inset, z0 + inset * 0.7, z1 - inset * 1.3];
-      const y = KEY.high;
-      const b = 0.002;
-      const green = key.c === '\n';
-      const plain: [number, number, number, number] = [green ? 5 : 1, 4.3, 1, 0.4];
-      quad([a0, y, b1], [a1, y, b1], [a1, y, b0], [a0, y, b0], [0, 1, 0], [key.cell[0] + 0.04, key.cell[1] + 0.04, key.cell[2] - 0.08, 0.92]);
-      quad([x0, b, z1], [x1, b, z1], [a1, y, b1], [a0, y, b1], [0, 0.32, 0.95], plain);
-      quad([x1, b, z0], [x0, b, z0], [a0, y, b0], [a1, y, b0], [0, 0.2, -0.98], plain);
-      quad([x1, b, z1], [x1, b, z0], [a1, y, b0], [a1, y, b1], [0.95, 0.32, 0], plain);
-      quad([x0, b, z0], [x0, b, z1], [a0, y, b1], [a0, y, b0], [-0.95, 0.32, 0], plain);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3).setUsage(THREE.DynamicDrawUsage));
-    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nor), 3));
-    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
-    g.setIndex(idx);
-    g.userData.rest = new Float32Array(pos);
-    this.keys = g;
-    const mesh = new THREE.Mesh(g, kit.own(createPicture(caps.texture, { lit: 0.9 })));
-    mesh.name = 'caps';
-    mesh.position.y = 0.0095;
-    kit.get('keys').add(mesh);
+    this.keyboard = new Keyboard(KEYS, this.fonts, (m) => this.kit.own(m));
+    this.keyboard.mesh.position.y = 0.0095;
+    this.kit.get('keys').add(this.keyboard.mesh);
   }
 
   private handles() {
@@ -330,17 +284,7 @@ class Guelph extends Sculpture {
     this.part('hit_keys', {
       hint: () => (this.text ? 'Enter to print' : 'Type a ticket'),
       click: (at) => {
-        kit.get('keys').worldToLocal(this.art.localToWorld(V.copy(at)));
-        let best = 0;
-        let near = 9;
-        KEYS.forEach((k, i) => {
-          const d = Math.max(0, Math.abs(V.x - k.x) - k.w / 2) + Math.max(0, Math.abs(V.z - k.z) - KEY.pitch / 2);
-          if (d < near) {
-            near = d;
-            best = i;
-          }
-        });
-        this.type(best);
+        this.type(this.keyboard.at(kit.get('keys').worldToLocal(this.art.localToWorld(V.copy(at)))));
       },
     });
     this.part('hit_bell', { hint: 'Ring', tint: [], click: () => this.ring() });
@@ -437,10 +381,9 @@ class Guelph extends Sculpture {
   }
 
   private type(i: number) {
-    this.press[i].kick(-46);
-    this.keyDown = i;
+    this.keyboard.tap(i);
     if (!this.on) return;
-    const c = KEYS[i].c;
+    const c = KEYS.keys[i].c;
     if (c === '\n') {
       const text = this.text.trim();
       this.text = '';
@@ -833,7 +776,7 @@ class Guelph extends Sculpture {
     kit.uniforms('feed').uTint.value = this.on ? 0 : 0.8;
     (kit.uniforms('feed').uTintColor.value as THREE.Color).set('#3A403C');
     kit.get('rocker').rotation.x = this.rocker.value * 0.17;
-    this.pressKeys(dt);
+    this.keyboard.update(dt);
     if (this.dirty) {
       this.dirty = false;
       this.lcd.draw((g, w, h) => drawLcd(g, w, h, { on: this.on, text: this.message ?? (this.text || null), typing: !this.message && !!this.text, count: this.count }, this.fonts));
@@ -984,20 +927,6 @@ class Guelph extends Sculpture {
     if (any) this.sheets.computeBoundingSphere();
   }
 
-  private pressKeys(dt: number) {
-    let moved = false;
-    const pos = this.keys.getAttribute('position') as THREE.BufferAttribute;
-    const rest = this.keys.userData.rest as Float32Array;
-    this.press.forEach((s, i) => {
-      if (Math.abs(s.value) < 1e-3 && Math.abs(s.velocity) < 1e-2) return;
-      s.step(dt);
-      moved = true;
-      const d = THREE.MathUtils.clamp(s.value * 0.012, -0.012, 0.002);
-      for (let k = i * 20; k < i * 20 + 20; k++) pos.setY(k, Math.max(-0.002, rest[k * 3 + 1] + d));
-    });
-    if (moved) pos.needsUpdate = true;
-  }
-
   assemble(k: number) {
     super.assemble(k);
     this.pileHull.visible = k > 0.96;
@@ -1011,6 +940,7 @@ class Guelph extends Sculpture {
 
   dispose() {
     super.dispose();
+    this.keyboard.dispose();
     for (const s of this.slips) {
       s.sheet.dispose();
       s.print.texture.dispose();

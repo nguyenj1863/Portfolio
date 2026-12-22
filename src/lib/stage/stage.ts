@@ -581,6 +581,7 @@ export class Stage {
       reduced: () => this.reduced,
       compact: () => this.compact,
       camera: this.engine.cam.camera,
+      pointer: () => (c === this.current && !this.pointer.at.touch && (this.pointer.inside || this.pointer.holding) ? this.pointer.at : null),
       poke: (at, k = 1) => this.poke(c.table.localToWorld(B.copy(at)), k),
       kick: (k) => {
         if (c === this.current && !this.reduced) this.engine.cam.kick(k);

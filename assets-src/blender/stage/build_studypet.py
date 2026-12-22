@@ -1,543 +1,220 @@
 """
-Study Pet: a miniature desk for a desktop study assistant. A monitor on a
-tall stand with an open textbook lying beneath it, a mechanical keyboard with
-a coiled cable, a mouse, a stack of closed textbooks, loose notes with a
-spiral notepad and a pencil, a small study timer and a box of flashcards.
-Original geometry; no branding, no third-party assets. The companion, the
-quiz window, the answer keys, the pointer and the pages' print are made at
-runtime (src/lib/stage/scenes/studypet.ts).
+Study Pet: a desk with a computer on it, for a pet that wanders around your desktop.
 
-  blender --background --factory-startup --python assets-src/blender/stage/build_studypet.py -- \
-      --out public/models/stage/studypet.glb --renders <dir>
+  blender --background --factory-startup --python assets-src/blender/stage/build_studypet.py
 
-Modelled with Z up, the viewer at -Y (glTF +Z). Origins, and the extras the
-scene reads (in the part's own frame, x right, y up, z toward the viewer):
-  monitor   the screen's centre, on its surface; extras: screen (w, h), top (the panel's top edge, y)
-  keyboard  on the floor under its centre; extras: answers (three key centres x, y of the key tops, z)
-  mouse     on the floor under its centre
-  book_L, book_R  the open textbook's halves, origin on the spine at the height of the pages
-            (the left half turns about it to close); extras: page (w, depth), gutter (dip, width), x0
-  stack     closed textbooks, on the floor
-  notes     loose sheets, a notepad and a pencil, on the floor; extras: slip (where a card slides out)
-  timer     on the floor; extras: display (centre), display_size
-  cardbox   an index-card box on the floor; extras: slot (the newest card's centre), card (w, h), tilt
+The monitor is the point of it: a deep dotted casing with everything a monitor
+has at its back. A small computer beside it does the thinking (the app's
+language model runs on the user's own machine), a keyboard and a mouse lie in
+front, and a tray collects the questions that are known.
+
+  still_*                       what never moves
+  screen                        the monitor's picture (uv, pivot: its middle)
+  bezel                         behind the picture
+  fan                           in the small computer's front (pivot: its middle, turns about z)
+  strip                         its light
+  power                         its button (pivot: middle, moves down)
+  keys                          a node on top of the keyboard's case; the caps are made by the scene
+  mouse > mouse_l, mouse_wheel  (pivot: on the mat; the button's pivot is at its back)
+  tray                          a node in the tray, where the cards pile up
+  sheet_tray                    the tray's label (uv)
+  sheet_sticker_0, _1           stickers on the monitor's back (uv)
+  hit_*                         what the pointer meets
+
+The pet, the question cards and the keycaps are made by src/lib/stage/scenes/studypet.ts.
 """
-
 import math
 import os
 import sys
-
-import bmesh
-import bpy
-from mathutils import Matrix, Vector
+from contextlib import contextmanager
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import lib  # noqa: E402
-
-# the desk, in the stage's terms (x right, h up, z toward the viewer); B() converts to Blender
-MON = (0.0, 0.67, -0.38)       # the screen's centre, on its surface
-SCREEN = (0.94, 0.52)
-BEZEL, CHIN = 0.025, 0.05
-PANEL_D = 0.03
-BOOK = (0.0, 0.026, -0.08)     # the open textbook's spine, at the height of its pages
-PAGE = (0.28, 0.38)            # one page: across, and front to back
-GUTTER = (0.012, 0.035)        # how far the pages dip into the spine, and over what width
-PAGE_X0 = 0.004
-COVER_T = 0.005
-BLOCK_T = 0.02
-KB = (0.0, 0.0, 0.32)
-U = 0.047                      # a key unit
-KB_MARGIN = 0.017
-MOUSE = (0.6, 0.0, 0.34)
-PAD = (0.3, 0.24)              # the mouse pad
-STACK = (-0.8, 0.0, -0.34)
-NOTES = (-0.64, 0.0, 0.02)
-TIMER = (0.62, 0.0, -0.02)
-BOX = (0.82, 0.0, -0.3)
-BOX_ROT = -0.32
-# the small things, scaled up from their first sizes
-MOUSE_S, TIMER_S, BOX_S = 1.9, 1.25, 1.2
-
-
-def B(x, h, z):
-    """stage coordinates (x, height, depth toward the viewer) to Blender's"""
-    return (x, -z, h)
-
-
-def parse_args():
-    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    out = {"out": None, "renders": None}
-    for i, a in enumerate(argv):
-        if a in ("--out", "--renders") and i + 1 < len(argv):
-            out[a[2:]] = argv[i + 1]
-    return out
-
-
-def moved(bm, m):
-    bmesh.ops.transform(bm, matrix=m, verts=bm.verts)
-    return bm
-
-
-def T(x, y, z):
-    return Matrix.Translation((x, y, z))
-
-
-def R(angle, axis):
-    return Matrix.Rotation(angle, 4, axis)
-
-
-RX = R(math.pi / 2, "X")    # +Z -> -Y (to face the viewer)
-
-
-def mirror_x(bm):
-    bmesh.ops.scale(bm, vec=Vector((-1, 1, 1)), verts=bm.verts)
-    bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
-    return bm
-
-
-# --------------------------------------------------------------------------
-# the computer
-# --------------------------------------------------------------------------
-
-def monitor():
-    W = SCREEN[0] + 2 * BEZEL
-    H = SCREEN[1] + BEZEL + CHIN
-    zc = (BEZEL - CHIN) / 2
-    panel = lib.round_box(W, PANEL_D, H, 0.012)
-    moved(panel, T(0, PANEL_D / 2 + 0.001, zc))
-    screen = lib.round_box(SCREEN[0] + 0.004, 0.004, SCREEN[1] + 0.004, 0.0015, seg=1)
-    moved(screen, T(0, 0.002, 0))
-    housing = lib.round_box(0.74, 0.05, 0.44, 0.022)
-    moved(housing, T(0, PANEL_D + 0.025, zc + 0.02))
-    hinge = lib.round_box(0.12, 0.05, 0.1, 0.012)
-    moved(hinge, T(0, PANEL_D + 0.06, 0.0))
-    floor = -MON[1]
-    neck_y = PANEL_D + 0.095
-    neck_l = -floor - 0.022
-    neck = lib.round_box(0.08, 0.032, neck_l, 0.012)
-    moved(neck, T(0, neck_y, (floor + 0.022) / 2))
-    base = lib.round_box(0.38, 0.24, 0.022, 0.01)
-    moved(base, T(0, neck_y - 0.02, floor + 0.011))
-    cam = lib.round_cylinder(0.006, 0.004, 0.001, seg=16)
-    moved(cam, T(0, -0.001, SCREEN[1] / 2 + BEZEL / 2) @ RX)
-    led = lib.round_cylinder(0.0035, 0.003, 0.001, seg=12)
-    moved(led, T(0.43, -0.001, -SCREEN[1] / 2 - CHIN / 2) @ RX)
-    return lib.bm_merge([panel, screen, housing, hinge, neck, base, cam, led])
-
-
-# the keyboard's rows, front to back, in key units (a negative width is a gap)
-KEY_ROWS = [
-    [1.25, 1.25, 1.25, 6.25, 1, 1, 1, 1, 1, 1],
-    [2.25] + [1] * 10 + [1.75, 1, 1],
-    [1.75] + [1] * 11 + [2.25, 1],
-    [1.5] + [1] * 12 + [1.5, 1],
-    [1] * 13 + [2, 1],
-    [1, -0.5, 1, 1, 1, 1, -0.5, 1, 1, 1, 1, -0.5, 1, 1, 1, 1, -0.5, 1],
-]
-ROW_H = [0.012, 0.0125, 0.013, 0.014, 0.015, 0.015]
-FN_GAP = 0.012
-KB_W = 16 * U + 2 * KB_MARGIN
-KB_D = 6 * U + FN_GAP + 2 * KB_MARGIN
-CASE_H = 0.026
-WELL = 0.006
-
-
-def row_y(r):
-    """a row's centre (Blender y, the front at -y)"""
-    return -KB_D / 2 + KB_MARGIN + (r + 0.5) * U + (FN_GAP if r == 5 else 0)
-
-
-def keycap(w, d, h):
-    cap = lib.round_box(w, d, h, 0.0028, seg=2)
-    inset = 0.0042
-    for v in cap.verts:
-        if v.co.z > 0:
-            v.co.x -= math.copysign(inset, v.co.x) if abs(v.co.x) > inset else 0
-            v.co.y -= math.copysign(inset * 0.8, v.co.y) if abs(v.co.y) > inset else 0
-    return moved(cap, T(0, 0, h / 2))
-
-
-def keyboard():
-    pieces = []
-    plate = lib.round_box(KB_W - 0.004, KB_D - 0.004, CASE_H, 0.006)
-    pieces.append(moved(plate, T(0, 0, CASE_H / 2)))
-    # a rim standing proud of the plate, the keys sitting in its well
-    rim_t = 0.012
-    for (sx, sy, x, y) in (
-        (KB_W, rim_t, 0, -KB_D / 2 + rim_t / 2),
-        (KB_W, rim_t, 0, KB_D / 2 - rim_t / 2),
-        (rim_t, KB_D - 2 * rim_t, -KB_W / 2 + rim_t / 2, 0),
-        (rim_t, KB_D - 2 * rim_t, KB_W / 2 - rim_t / 2, 0),
-    ):
-        bar = lib.round_box(sx, sy, CASE_H + WELL, 0.004, seg=2)
-        pieces.append(moved(bar, T(x, y, (CASE_H + WELL) / 2)))
-    knob_at = None
-    for r, row in enumerate(KEY_ROWS):
-        x = -8 * U
-        for i, w in enumerate(row):
-            if w < 0:
-                x += -w * U
-                continue
-            cx = x + w * U / 2
-            x += w * U
-            if r == 5 and i == len(row) - 1:
-                knob_at = (cx, row_y(r))
-                continue
-            cap = keycap(w * U - 0.0065, U - 0.0065, ROW_H[r])
-            pieces.append(moved(cap, T(cx, row_y(r), CASE_H)))
-    knob = lib.round_cylinder(0.016, 0.02, 0.004, seg=28)
-    pieces.append(moved(knob, T(knob_at[0], knob_at[1], CASE_H + 0.01)))
-    for k in range(14):
-        a = 2 * math.pi * k / 14
-        rib = lib.round_box(0.0026, 0.0026, 0.016, 0.0008, seg=1)
-        pieces.append(moved(rib, T(knob_at[0] + math.cos(a) * 0.0163, knob_at[1] + math.sin(a) * 0.0163, CASE_H + 0.01)))
-    pieces.append(cable())
-    # the mouse pad, under where the mouse rests
-    pad = lib.round_box(PAD[0], PAD[1], 0.004, 0.0018, seg=2)
-    pieces.append(moved(pad, T(MOUSE[0] - KB[0], -(MOUSE[2] - KB[2]), 0.002) @ R(-0.08, "Z")))
-    return lib.bm_merge(pieces)
-
-
-def cable():
-    """a coiled cable from the keyboard's back, round the open book to the monitor's base"""
-    pts = [(-0.3, KB_D / 2 - 0.004, 0.012), (-0.31, KB_D / 2 + 0.03, 0.009), (-0.335, 0.3, 0.008), (-0.345, 0.5, 0.004),
-           (-0.33, 0.62, 0.004), (-0.27, 0.71, 0.004), (-0.2, 0.74, 0.008)]
-    path = lib.catmull(pts, 260)
-    fr = lib.frames(path, lambda i, p: (0, 0, 1))
-    out = []
-    # the coil: from just behind the keyboard for a stretch, then plain cable
-    c0, c1 = 0.04, 0.3
-    L = 0.0
-    lens = [0.0]
-    for a, b in zip(path, path[1:]):
-        L += (b - a).length
-        lens.append(L)
-    for i, p in enumerate(path):
-        u = lens[i] / L
-        if c0 < u < c1:
-            k = (u - c0) / (c1 - c0)
-            env = math.sin(math.pi * min(1.0, k * 6, (1 - k) * 6) / 2)
-            a = (lens[i] - c0 * L) / 0.0085 * 2 * math.pi
-            t, n, b = fr[i]
-            p = p + (n * math.cos(a) + b * math.sin(a)) * 0.0085 * env
-        out.append(p)
-    bm, _ = lib.sweep(out, lib.ellipse_profile(0.0032, 0.0032, 8))
-    return bm
-
-
-def mouse():
-    bm = lib.uv_sphere(1.0, 28, 16)
-    for v in bm.verts:
-        x, y, z = v.co
-        sx = 0.03 * (1 + 0.14 * y)
-        h = 0.024 * (1 + 0.22 * y) if z > 0 else 0.004
-        v.co = Vector((x * sx, y * 0.058, z * h + 0.004))
-    wheel = lib.round_cylinder(0.0058, 0.0036, 0.0012, seg=16)
-    moved(wheel, T(0, -0.026, 0.0236) @ R(math.pi / 2, "Y"))
-    return moved(lib.bm_merge([bm, wheel]), Matrix.Scale(MOUSE_S, 4))
-
-
-# --------------------------------------------------------------------------
-# books and papers
-# --------------------------------------------------------------------------
-
-def gutter_y(u):
-    return -GUTTER[0] * math.exp(-u / GUTTER[1])
-
-
-def page_block(n=20):
-    """the right half's pages: from the spine (x 0) out, their top dipping into the gutter"""
-    bm = bmesh.new()
-    W, D = PAGE
-    cols = []
-    for i in range(n + 1):
-        x = PAGE_X0 + W * (i / n) ** 1.7
-        top = gutter_y(x) - 0.0009
-        bot = -BLOCK_T
-        cols.append([bm.verts.new((x, -D / 2, bot)), bm.verts.new((x, D / 2, bot)),
-                     bm.verts.new((x, D / 2, top)), bm.verts.new((x, -D / 2, top))])
-    for a, b in zip(cols, cols[1:]):
-        for k in range(4):
-            bm.faces.new((a[k], b[k], b[(k + 1) % 4], a[(k + 1) % 4]))
-    bm.faces.new(cols[0])
-    bm.faces.new(list(reversed(cols[-1])))
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
-    return bm
-
-
-def book_half():
-    W, D = PAGE
-    cover = lib.round_box(W + 0.014, D + 0.02, COVER_T, 0.002, seg=2)
-    moved(cover, T((W + 0.014) / 2 + 0.001, 0, -BLOCK_T - COVER_T / 2))
-    # the spine's half, curving under the gutter
-    spine = lib.round_box(0.012, D + 0.02, 0.013, 0.004, seg=2)
-    moved(spine, T(0.004, 0, -BLOCK_T - COVER_T + 0.0065))
-    return lib.bm_merge([cover, spine, page_block()])
-
-
-# closed books on the left: (width, depth, thickness, centre x, centre y, turn), stacked
-STACKED = [(0.27, 0.35, 0.052, 0.0, 0.0, 0.0), (0.245, 0.315, 0.044, 0.012, -0.006, -0.1), (0.21, 0.28, 0.038, -0.01, 0.004, 0.12)]
-
-
-def closed_book(w, d, t):
-    board = 0.0045
-    pieces = []
-    for z in (board / 2, t - board / 2):
-        b = lib.round_box(w, d, board, 0.0018, seg=2)
-        pieces.append(moved(b, T(0, 0, z)))
-    pages = lib.round_box(w - 0.012, d - 0.01, t - 2 * board + 0.001, 0.001, seg=1)
-    pieces.append(moved(pages, T(0.005, 0, t / 2)))
-    spine = lib.round_box(0.012, d, t, 0.0055, seg=3)
-    pieces.append(moved(spine, T(-w / 2 + 0.006, 0, t / 2)))
-    return lib.bm_merge(pieces)
-
-
-def book_stack():
-    pieces = []
-    z = 0.0
-    for (w, d, t, x, y, turn) in STACKED:
-        b = closed_book(w, d, t)
-        pieces.append(moved(b, T(x, y, z) @ R(turn, "Z")))
-        z += t
-    return lib.bm_merge(pieces)
-
-
-def stack_tone(co, n):
-    z = 0.0
-    for (w, d, t, x, y, turn) in STACKED:
-        if co.z <= z + t + 1e-4:
-            # into this book's frame
-            c, s = math.cos(-turn), math.sin(-turn)
-            lx = (co.x - x) * c - (co.y - y) * s
-            ly = (co.x - x) * s + (co.y - y) * c
-            if abs(ly) < d / 2 - 0.0049 and lx > -w / 2 + 0.0105:
-                return 0.97  # the pages' edges
-            return (0.35, 0.6, 0.45)[STACKED.index((w, d, t, x, y, turn))]
-        z += t
-    return 0.5
-
-
-NOTE_SHEETS = [(0.17, 0.22, 0.0, 0.0, 0.14), (0.17, 0.22, 0.03, -0.012, -0.18)]
-PAD = (0.15, 0.2, -0.012, 0.012, 0.05)
-PENCIL = (-0.01, -0.02, 0.62, 0.16)  # centre x, y, turn, length
-
-
-def notes():
-    pieces = []
-    z = 0.001
-    for (w, d, x, y, turn) in NOTE_SHEETS:
-        s = lib.round_box(w, d, 0.0018, 0.0006, seg=1)
-        pieces.append(moved(s, T(x, y, z) @ R(turn, "Z")))
-        z += 0.0019
-    w, d, x, y, turn = PAD
-    pad = lib.round_box(w, d, 0.008, 0.0016, seg=2)
-    pieces.append(moved(pad, T(x, y, 0.0045 + 0.004) @ R(turn, "Z")))
-    # the spiral binding along its far edge
-    for k in range(11):
-        ring = lib.torus(0.0052, 0.0011, seg=14, rseg=6)
-        moved(ring, R(math.pi / 2, "Y"))
-        lx = -w / 2 + 0.012 + k * (w - 0.024) / 10
-        pieces.append(moved(ring, T(x, y, 0.0085) @ R(turn, "Z") @ T(lx, d / 2 - 0.004, 0)))
-    px, py, pt, pl = PENCIL
-    body = lib.cylinder(0.0046, 0.0046, pl, seg=6)
-    tip = lib.cylinder(0.0046, 0.0006, 0.022, seg=6)
-    moved(tip, T(0, 0, pl / 2 + 0.011))
-    eraser = lib.round_cylinder(0.0047, 0.014, 0.0015, seg=12)
-    moved(eraser, T(0, 0, -pl / 2 - 0.007))
-    pencil = lib.bm_merge([body, tip, eraser])
-    moved(pencil, T(px, py, 0.0125 + 0.0046) @ R(pt, "Z") @ R(math.pi / 2, "Y"))
-    pieces.append(pencil)
-    return lib.bm_merge(pieces)
-
-
-def notes_tone(co, n):
-    px, py, pt, pl = PENCIL
-    # along the pencil's axis
-    ax = Vector((math.cos(pt), math.sin(pt), 0))
-    rel = Vector((co.x - px, co.y - py, 0))
-    along = rel.dot(ax)
-    off = (rel - ax * along).length
-    if co.z > 0.0128 and off < 0.0062 and abs(along) < pl / 2 + 0.035:
-        if along > pl / 2 + 0.004:
-            return 0.85  # the sharpened wood
-        if along < -pl / 2:
-            return 0.6  # the eraser
-        return 0.3
-    if co.z > 0.0128:
-        return 0.28  # the spiral
-    if co.z > 0.0046:
-        return 0.92  # the notepad
-    return 1.0  # loose sheets
-
-
-def timer():
-    body = lib.round_box(0.095, 0.075, 0.085, 0.017, seg=4)
-    moved(body, T(0, 0, 0.0425))
-    disp = lib.round_box(0.07, 0.004, 0.032, 0.003, seg=1)
-    moved(disp, T(0, -0.0375 - 0.0006, 0.052))
-    pieces = [body, disp]
-    for x in (-0.022, 0.022):
-        b = lib.round_cylinder(0.0085, 0.007, 0.0022, seg=18)
-        pieces.append(moved(b, T(x, 0.004, 0.085 + 0.0025)))
-    return moved(lib.bm_merge(pieces), Matrix.Scale(TIMER_S, 4))
-
-
-# the card box: outer size, wall
-BOX_W, BOX_D, BOX_H, WALL = 0.22, 0.15, 0.09, 0.006
-CARD = (0.19, 0.1)
-CARD_TILT = 0.14
-SLOT_Y = -0.05
-
-
-def cardbox():
-    pieces = []
-    bottom = lib.round_box(BOX_W, BOX_D, WALL, 0.002, seg=1)
-    pieces.append(moved(bottom, T(0, 0, WALL / 2)))
-    front_h = BOX_H * 0.72
-    for (sx, sy, sz, x, y) in (
-        (BOX_W, WALL, front_h, 0, -BOX_D / 2 + WALL / 2),
-        (BOX_W, WALL, BOX_H, 0, BOX_D / 2 - WALL / 2),
-        (WALL, BOX_D, BOX_H, -BOX_W / 2 + WALL / 2, 0),
-        (WALL, BOX_D, BOX_H, BOX_W / 2 - WALL / 2, 0),
-    ):
-        w = lib.round_box(sx, sy, sz, 0.0025, seg=2)
-        pieces.append(moved(w, T(x, y, sz / 2)))
-    # the side walls slope down to the front
-    # (cut by moving their front-top corners down)
-    # the collection: cards standing, leaning back, two dividers with tabs
-    for k in range(13):
-        y = -0.03 + k * 0.0072
-        divider = k in (4, 10)
-        h = 0.105 if not divider else 0.108
-        c = lib.round_box(CARD[0] + (0.006 if divider else 0), 0.0024 if not divider else 0.003, h, 0.0008, seg=1)
-        moved(c, T(0, 0, h / 2))
-        if divider:
-            tab = lib.round_box(0.05, 0.003, 0.018, 0.002, seg=1)
-            moved(tab, T(-0.06 if k == 4 else 0.05, 0, h + 0.008))
-            c = lib.bm_merge([c, tab])
-        lean = 0.1 + 0.03 * math.sin(k * 1.7)
-        pieces.append(moved(c, T(0, y, WALL) @ R(-lean, "X")))
-    bm = lib.bm_merge(pieces)
-    for v in bm.verts:
-        if abs(abs(v.co.x) - (BOX_W / 2 - WALL / 2)) < WALL and v.co.z > front_h - 0.001:
-            # slope the side walls' tops from the back wall's height to the front's
-            k = (v.co.y + BOX_D / 2) / BOX_D
-            v.co.z = front_h + (BOX_H - front_h) * min(1.0, max(0.0, k)) ** 0.8
-    return moved(bm, Matrix.Scale(BOX_S, 4))
-
-
-def box_tone(co, n):
-    co = co / BOX_S
-    inner_x = BOX_W / 2 - WALL - 1e-4
-    if abs(co.x) < inner_x and -0.045 < co.y < BOX_D / 2 - WALL - 1e-4 and co.z > WALL + 1e-4:
-        return 0.97  # the cards
-    return 0.42
-
-
-# --------------------------------------------------------------------------
-
-def paint(by):
-    S = SCREEN
-
-    def mon_tone(co, n):
-        if abs(co.x) <= S[0] / 2 + 0.003 and abs(co.z) <= S[1] / 2 + 0.003 and co.y <= 0.0045:
-            return 0.035  # the screen
-        if co.y < 0.0006 and abs(co.z - (S[1] / 2 + BEZEL / 2)) < 0.008 and abs(co.x) < 0.008:
-            return 0.06  # the camera
-        if co.y < 0.0006 and abs(co.z + S[1] / 2 + CHIN / 2) < 0.006 and abs(co.x - 0.43) < 0.006:
-            return 1.0  # the power light
-        if co.z < -MON[1] + 0.023:
-            return 0.55  # the base
-        if co.y < 0.004:
-            return 0.32  # the bezel
-        return 0.46
-    lib.paint_tone(by["monitor"], mon_tone)
-
-    def kb_tone(co, n):
-        if co.x > KB_W / 2 + 0.03 and co.z < 0.0045:
-            return 0.2  # the mouse pad
-        if co.z > CASE_H + 0.0002 and abs(co.x) < KB_W / 2 - 0.0125 and abs(co.y) < KB_D / 2 - 0.0125:
-            return 0.95  # keycaps and the knob
-        if abs(co.y) > KB_D / 2 + 0.002 or abs(co.x) > KB_W / 2 + 0.002:
-            return 0.4  # the cable
-        return 0.36
-    lib.paint_tone(by["keyboard"], kb_tone)
-    lib.paint_tone(by["mouse"], lambda co, n: 0.2 if (abs(co.x) < 0.006 * MOUSE_S and co.z > 0.02 * MOUSE_S and co.y < -0.012 * MOUSE_S) else 0.9)
-    def page_tone(co, n):
-        x = abs(co.x)
-        if PAGE_X0 - 1e-4 <= x <= PAGE_X0 + PAGE[0] + 1e-4 and abs(co.y) <= PAGE[1] / 2 + 1e-4 and co.z >= -BLOCK_T - 1e-4:
-            return 0.98  # the pages
-        return 0.38
-    for name in ("book_L", "book_R"):
-        lib.paint_tone(by[name], page_tone)
-    lib.paint_tone(by["stack"], stack_tone)
-    lib.paint_tone(by["notes"], notes_tone)
-    def timer_tone(co, n):
-        co = co / TIMER_S
-        if co.y < -0.0377 and abs(co.x) < 0.036 and abs(co.z - 0.052) < 0.017:
-            return 0.04  # the display
-        return 0.3 if co.z > 0.0855 else 0.62
-    lib.paint_tone(by["timer"], timer_tone)
-    lib.paint_tone(by["cardbox"], box_tone)
-
-
-def main():
-    args = parse_args()
-    lib.reset_scene()
-    objs = []
-
-    def add(name, bm, loc=(0, 0, 0), rot_z=0.0, mat="Ceramic"):
-        o = lib.to_object(name, bm, mat)
-        o.location = loc
-        o.rotation_euler = (0, 0, rot_z)
-        objs.append(o)
-        return o
-
-    m = add("monitor", monitor(), loc=B(*MON))
-    m["screen"] = [SCREEN[0], SCREEN[1]]
-    m["top"] = SCREEN[1] / 2 + BEZEL
-    k = add("keyboard", keyboard(), loc=B(*KB))
-    caps = row_y(2)
-    k["answers"] = [[x, CASE_H + ROW_H[2], -caps] for x in (-0.17, 0.0, 0.17)]
-    add("mouse", mouse(), loc=B(*MOUSE), rot_z=-0.5)
-    for side in ("L", "R"):
-        bm = book_half()
-        if side == "L":
-            mirror_x(bm)
-        b = add("book_" + side, bm, loc=B(*BOOK))
-        b["page"] = [PAGE[0], PAGE[1]]
-        b["gutter"] = [GUTTER[0], GUTTER[1]]
-        b["x0"] = PAGE_X0
-    add("stack", book_stack(), loc=B(*STACK), rot_z=0.22)
-    n = add("notes", notes(), loc=B(*NOTES), rot_z=-0.1)
-    n["slip"] = [0.0, 0.004, 0.0]
-    t = add("timer", timer(), loc=B(*TIMER), rot_z=0.32)
-    t["display"] = [0.0, 0.052 * TIMER_S, (0.0375 + 0.0027) * TIMER_S]
-    t["display_size"] = [0.064 * TIMER_S, 0.026 * TIMER_S]
-    c = add("cardbox", cardbox(), loc=B(*BOX), rot_z=BOX_ROT)
-    c["slot"] = [0.0, (WALL + CARD[1] / 2) * BOX_S, -SLOT_Y * BOX_S]
-    c["card"] = [CARD[0] * BOX_S, CARD[1] * BOX_S]
-    c["tilt"] = CARD_TILT
-
-    by = {o.name: o for o in objs}
-    bpy.context.view_layer.update()
-    for o in objs:
-        lib.smooth_by_angle(o, 38)
-    grounded = ["keyboard", "mouse", "stack", "notes", "timer", "cardbox"]
-    for name in by:
-        if name in grounded:
-            lib.bake_ao([by[name]], [by[name]], rays=12, dist=0.03, floor_z=0.0)
-        else:
-            lib.bake_ao([by[name]], [by[name]], rays=10, dist=0.03)
-    paint(by)
-    for o in objs:
-        print("PART", o.name, len(o.data.vertices), "verts")
-    if args["out"]:
-        lib.export_objects(args["out"], objs)
-    if args["renders"]:
-        cam = lib.preview_setup((1400, 800), (0.11, 0.11, 0.115))
-        lib.render_turnaround(cam, args["renders"], "sp_all", Vector((0.0, 0.0, 0.42)), 2.6, yaws=(0, -25), elev=16, dist=9)
-
-
-main()
+from kit import Kit, fillet, rrect  # noqa: E402
+
+k = Kit("studypet")
+STILL = {look: k.part(f"still_{look}", look) for look in ("shell", "mid", "dark", "steel", "graphite", "rubber", "white", "green")}
+
+
+@contextmanager
+def still(look):
+    yield STILL[look]
+
+
+DY = 0.30  # the desk's top
+W, H = 1.68, 1.05  # the monitor, and its picture
+SW, SH = 1.62, 0.972
+MY, MZ = DY + 0.115 + H / 2, -0.20
+
+# ---------------------------------------------------------------------------
+# the desk
+# ---------------------------------------------------------------------------
+DW, DD = 2.04, 0.92
+with still("mid") as p:
+    p.plate(rrect(DW, DD, 0.06, 5), 0.036, at=(0, DY - 0.018, 0), axis="y", bevel=0.007)
+    p.drop(lambda c, n: n.y < -0.9)
+with still("white") as p:
+    # legs that lean out a little, and what holds them together
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            p.tube([(sx * 0.80, DY - 0.036, sz * 0.31), (sx * 0.88, 0.006, sz * 0.37)], 0.021, seg=16, smooth=False, taper=lambda u: 1 - 0.28 * u)
+        p.tube([(sx * 0.824, 0.17, -0.33), (sx * 0.824, 0.17, 0.33)], 0.0105, seg=10, smooth=False)
+    p.tube([(-0.824, 0.17, 0), (0.824, 0.17, 0)], 0.0105, seg=10, smooth=False)
+with still("steel") as p:
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            p.cyl(0.030, 0.008, (sx * 0.80, DY - 0.040, sz * 0.31), bevel=0.001, seg=20, bseg=1)
+
+# ---------------------------------------------------------------------------
+# the monitor
+# ---------------------------------------------------------------------------
+with still("shell") as p:
+    # the frame, a shell behind it, and a second, smaller step (no dots where one covers the other)
+    p.plate(rrect(W, H, 0.036, 6), 0.052, at=(0, MY, MZ - 0.004), bevel=0.010, holes=[rrect(SW + 0.004, SH + 0.004, 0.012, 3)[::-1]])
+    p.drop(lambda c, n: n.z < -0.9)
+    p.plate(rrect(W - 0.02, H - 0.02, 0.03, 5), 0.016, at=(0, MY, MZ - 0.034), bevel=0.003, bseg=1, holes=[rrect(1.20, 0.70, 0.07, 6, at=(0, -0.02))[::-1]])
+    p.drop(lambda c, n: n.z > 0.9)
+    p.plate(rrect(1.24, 0.74, 0.09, 6), 0.075, at=(0, MY - 0.02, MZ - 0.076), bevel=0.022, bseg=3)
+    p.drop(lambda c, n: n.z > 0.9)
+with k.part("bezel", "rubber") as p:
+    # the black edge round the picture, and what is behind it when it is off
+    p.plate(rrect(SW + 0.004, SH + 0.004, 0.012, 3), 0.010, at=(0, MY, MZ + 0.006), bevel=0)
+with still("rubber") as p:
+    # vents at the back, above and below
+    for i in range(21):
+        x = -0.42 + i * 0.042
+        p.box((0.016, 0.075, 0.014), (x, MY + 0.262, MZ - 0.1135), r=0.002, seg=1, rot=(0, 0, 14))
+    # what is plugged in
+    p.box((0.46, 0.052, 0.012), (0.23, MY - 0.300, MZ - 0.112), r=0.004, seg=1)
+    # feet of the foot
+    for x in (-0.2, 0.2):
+        p.box((0.05, 0.006, 0.2), (x, DY + 0.003, MZ + 0.02), r=0)
+with still("graphite") as p:
+    # a camera nobody turned on, with its cover shut
+    p.box((0.13, 0.026, 0.034), (0, MY + H / 2 + 0.010, MZ - 0.006), r=0.008, seg=2)
+    # a plate for the arm, the arm, and its foot
+    p.plate(rrect(0.24, 0.24, 0.03, 4), 0.022, at=(0, MY - 0.03, MZ - 0.122), bevel=0.004, bseg=1)
+    p.cyl(0.036, 0.15, (0, MY - 0.03, MZ - 0.158), axis="x", bevel=0.006, seg=26)
+    p.plate(rrect(0.50, 0.30, 0.045, 5), 0.016, at=(0, DY + 0.014, MZ + 0.02), axis="y", bevel=0.005)
+with still("steel") as p:
+    n = MZ - 0.158
+    p.plate(rrect(0.115, 0.60, 0.02, 3), 0.026, at=(0, DY + 0.31, n), bevel=0.005, holes=[rrect(0.05, 0.10, 0.024, 5, at=(0, -0.10))[::-1]])
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            p.screw(0.012, (sx * 0.088, MY - 0.03 + sy * 0.088, MZ - 0.134), axis=(0, 0, -1))
+    # plugs
+    for i, (x, w) in enumerate(((0.06, 0.05), (0.15, 0.066), (0.245, 0.042), (0.33, 0.03), (0.395, 0.03))):
+        p.box((w, 0.026, 0.022), (x, MY - 0.300, MZ - 0.122), r=0.003, seg=1, tone=0.8)
+with still("green") as p:
+    p.cyl(0.0062, 0.006, (W / 2 - 0.05, MY - H / 2 + 0.0165, MZ + 0.0225), axis="z", bevel=0, seg=14)
+with still("rubber") as p:
+    # cables: through the arm's hole, along the desk to the small computer, and one that goes its own way
+    y = MY - 0.300
+    z = MZ - 0.135
+    p.tube([(0.06, y, z), (0.06, y - 0.05, z - 0.06), (0.03, DY + 0.24, z - 0.07), (0.0, DY + 0.20, z - 0.01), (-0.06, DY + 0.12, z + 0.09), (-0.22, DY + 0.012, z + 0.10), (-0.52, DY + 0.010, -0.29), (-0.80, DY + 0.012, -0.24), (-0.86, DY + 0.045, -0.145)], 0.0085, seg=8, samples=64)
+    p.tube([(0.15, y, z), (0.15, y - 0.06, z - 0.05), (0.06, DY + 0.25, z - 0.06), (0.0, DY + 0.215, z - 0.012), (0.09, DY + 0.10, z + 0.06), (0.14, DY + 0.012, z + 0.05), (0.34, DY + 0.010, -0.34), (0.42, DY + 0.008, -0.44), (0.43, DY - 0.05, -0.475), (0.43, 0.10, -0.47), (0.45, 0.012, -0.50), (0.60, 0.010, -0.66)], 0.0085, seg=8, samples=80)
+
+with k.part("screen", "own", pivot=(0, MY, MZ + 0.0125)) as p:
+    p.sheet(SW, SH, nx=10, ny=6)
+
+# ---------------------------------------------------------------------------
+# the small computer
+# ---------------------------------------------------------------------------
+CX, CZ, CW, CH, CD = -0.885, 0.045, 0.20, 0.36, 0.34
+FY = DY + 0.012 + CH / 2 + 0.05
+with still("dark") as p:
+    p.box((CW, CH, CD), (CX, DY + 0.012 + CH / 2, CZ), r=0.018, seg=3)
+with still("rubber") as p:
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            p.cyl(0.014, 0.014, (CX + sx * 0.07, DY + 0.007, CZ + sz * 0.13), bevel=0, seg=12)
+    # its front, open where the fan is
+    p.plate(rrect(CW - 0.024, CH - 0.024, 0.012, 3), 0.008, at=(CX, DY + 0.012 + CH / 2, CZ + CD / 2 + 0.003), bevel=0.002, bseg=1, holes=[[(0.074 * math.cos(-a * math.pi / 18), FY - (DY + 0.012 + CH / 2) + 0.074 * math.sin(-a * math.pi / 18)) for a in range(36)]])
+    # the way in for air at its side, and ports behind
+    for i in range(9):
+        p.box((0.004, 0.012, 0.20), (CX + CW / 2 + 0.001, DY + 0.07 + i * 0.026, CZ - 0.02), r=0)
+    p.box((0.13, 0.09, 0.006), (CX, DY + 0.10, CZ - CD / 2 - 0.002), r=0.003, seg=1)
+    for i in range(5):
+        p.box((0.13, 0.010, 0.004), (CX, DY + 0.20 + i * 0.022, CZ - CD / 2 - 0.001), r=0)
+with still("graphite") as p:
+    p.cyl(0.072, 0.004, (CX, FY, CZ + CD / 2 + 0.0015), axis="z", bevel=0, seg=40)
+with still("steel") as p:
+    p.ring(0.0755, 0.0036, at=(CX, FY, CZ + CD / 2 + 0.008), axis="z", seg=44, rseg=6)
+    for i in range(3):
+        p.box((0.026, 0.012, 0.012), (CX - 0.04 + i * 0.04, DY + 0.105, CZ - CD / 2 - 0.007), r=0.002, seg=1)
+with k.part("fan", "white", pivot=(CX, FY, CZ + CD / 2 + 0.010)) as p:
+    p.cyl(0.018, 0.012, (0, 0, 0), axis="z", bevel=0.003, seg=20, bseg=1)
+    for i in range(7):
+        a = i * 2 * math.pi / 7
+        pts = []
+        for u, r in ((-0.20, 0.016), (0.34, 0.066), (0.86, 0.060), (0.42, 0.016)):
+            pts.append((r * math.cos(a + u), r * math.sin(a + u)))
+        p.plate(fillet(pts, 0.006, 2), 0.004, at=(0, 0, -0.002), bevel=0.001, bseg=1)
+with k.part("strip", "green") as p:
+    p.box((CW - 0.07, 0.010, 0.006), (CX, DY + 0.052, CZ + CD / 2 + 0.008), r=0.002, seg=1)
+with k.part("power", "white", pivot=(CX, DY + 0.012 + CH, CZ + 0.10)) as p:
+    p.cyl(0.021, 0.014, (0, 0.004, 0), bevel=0.003, seg=24)
+    p.ring(0.010, 0.002, at=(0, 0.0112, 0), seg=20, rseg=5, tone="green")
+
+# ---------------------------------------------------------------------------
+# keyboard, mouse, tray
+# ---------------------------------------------------------------------------
+KX, KZ = -0.262, 0.235
+k.pivot("keys", (KX, DY + 0.030, KZ), rot=(6.5, 0, 0))
+with k.part("board", "graphite", parent="keys") as p:
+    p.plate(rrect(0.915, 0.332, 0.026, 4), 0.030, at=(0, -0.012, 0), axis="y", bevel=0.007)
+    p.box((0.86, 0.006, 0.006), (0, -0.012, 0.166), r=0, tone="green")
+with k.part("board_plate", "rubber", parent="keys") as p:
+    p.plate(rrect(0.884, 0.302, 0.012, 3), 0.004, at=(0, 0.0035, 0), axis="y", bevel=0)
+with still("rubber") as p:
+    p.box((0.78, 0.022, 0.03), (KX, DY + 0.011, KZ - 0.115), r=0.004, seg=1)
+    p.box((0.78, 0.007, 0.02), (KX, DY + 0.004, KZ + 0.12), r=0)
+    p.tube([(KX + 0.10, DY + 0.032, KZ - 0.165), (KX + 0.11, DY + 0.028, KZ - 0.20), (KX + 0.05, DY + 0.009, KZ - 0.25), (KX - 0.05, DY + 0.009, KZ - 0.32), (KX - 0.02, DY + 0.009, -0.18), (0.02, DY + 0.03, -0.30)], 0.0062, seg=7, samples=36)
+
+TX, TZ = 0.625, 0.225
+with still("dark") as p:
+    p.plate(rrect(0.33, 0.32, 0.024, 4), 0.007, at=(TX, DY + 0.0035, TZ), axis="y", bevel=0.002, bseg=1)
+k.pivot("mouse", (TX, DY + 0.007, TZ + 0.01))
+with k.part("mouse_body", "white", parent="mouse") as p:
+    # an egg cut off flat at the bottom
+    p.ball(0.5, (0, 0.006, 0), seg=26, squash=(0.078, 0.076, 0.128))
+    p.drop(lambda c, n: c.y < -0.002)
+    p.box((0.0024, 0.03, 0.058), (0, 0.036, -0.036), r=0, tone="rubber")
+with k.part("mouse_l", "white", pivot=(-0.016, 0.0445, -0.004), parent="mouse") as p:
+    p.box((0.026, 0.004, 0.044), (0, -0.0012, -0.021), r=0.002, seg=1, rot=(-9, 0, 9), tone=0.94)
+with k.part("mouse_wheel", "green", pivot=(0, 0.0405, -0.030), parent="mouse") as p:
+    p.cyl(0.0105, 0.009, (0, 0, 0), axis="x", bevel=0.002, seg=16, bseg=1)
+
+BX, BZ = 0.905, 0.10
+with still("white") as p:
+    p.box((0.196, 0.008, 0.20), (BX, DY + 0.004, BZ), r=0.002, seg=1)
+    for s in (-1, 1):
+        p.box((0.008, 0.062, 0.20), (BX + s * 0.094, DY + 0.031, BZ), r=0.002, seg=1)
+    p.box((0.196, 0.062, 0.008), (BX, DY + 0.031, BZ - 0.096), r=0.002, seg=1)
+    p.box((0.196, 0.040, 0.008), (BX, DY + 0.020, BZ + 0.096), r=0.002, seg=1)
+k.pivot("tray", (BX, DY + 0.008, BZ - 0.002))
+for i, (x, y, w, h, a) in enumerate(((0.43, 0.02, 0.25, 0.25, -9), (-0.45, -0.07, 0.19, 0.25, 7))):
+    k.pivot(f"at_sticker_{i}", (x, MY + y, MZ - 0.1225), rot=(0, 180, a))
+    with k.part(f"sheet_sticker_{i}", "own", parent=f"at_sticker_{i}") as p:
+        p.sheet(w, h, nx=6, ny=6)
+with k.part("sheet_tray", "own") as p:
+    p.sheet(0.15, 0.028, at=(BX, DY + 0.021, BZ + 0.1012))
+
+# ---------------------------------------------------------------------------
+# what the pointer meets
+# ---------------------------------------------------------------------------
+with k.part("hit_screen", "stand") as p:
+    p.box((W, H, 0.03), (0, MY, MZ - 0.004), r=0)
+with k.part("hit_back", "stand") as p:
+    p.box((1.24, 0.74, 0.06), (0, MY - 0.02, MZ - 0.09), r=0)
+with k.part("hit_pc", "stand") as p:
+    p.box((CW + 0.01, CH + 0.03, CD + 0.03), (CX, DY + 0.02 + CH / 2, CZ), r=0)
+with k.part("hit_keys", "stand", parent="keys") as p:
+    p.box((0.92, 0.05, 0.335), (0, 0.004, 0), r=0)
+with k.part("hit_mouse", "stand") as p:
+    p.box((0.33, 0.06, 0.32), (TX, DY + 0.03, TZ), r=0)
+with k.part("hit_tray", "stand") as p:
+    p.box((0.20, 0.09, 0.21), (BX, DY + 0.045, BZ), r=0)
+
+for part in STILL.values():
+    k.finish(part)
+k.export(dist=0.14)

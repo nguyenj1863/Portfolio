@@ -47,6 +47,8 @@ export interface SceneContext {
   compact: () => boolean;
   /** the stage's camera, for things that turn to the viewer */
   camera: THREE.PerspectiveCamera;
+  /** where the visitor's mouse is on the stage (-1..1, y up); null when it isn't */
+  pointer(): { readonly x: number; readonly y: number } | null;
   /** a ring runs over the sculpture's surface from this point (turntable frame) */
   poke(at: THREE.Vector3, strength?: number): void;
   /** the camera feels a knock */

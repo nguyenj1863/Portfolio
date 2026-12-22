@@ -1,0 +1,12 @@
+# Where things come from
+
+Everything on the stage that is not listed here was made for this site: the models are built by the scripts in `assets-src/blender/stage`, and the prints on them (screens, tickets, labels, stickers) are drawn in code beside the scene that uses them.
+
+## Study Pet (`public/images/stage/study-pet`)
+
+- `fifo-*.webp`, `stable-*.webp`, `bst-*.webp`, `hash-*.webp`, `dead-*.webp` and `library.webp` are pictures of the real app. Its own popup and library widgets were drawn off screen at three times their size, with a temporary database holding five questions and the names of three sample documents that were made up for this. No study material, account or settings of a real person is in them. The popup's glass is flattened onto a plain grey-green (it is see-through in the app).
+- `pet.webp` holds the frames of the four animations the app ships with. **The characters are Chiikawa, third-party artwork.** They belong to their rights holders, they are not covered by this repository's licence, and they appear only to show the project as it is. No model, drawing or label of this site is derived from them, and removing them means removing this one file and `studypet.pet.ts`.
+
+## Fonts, icons
+
+See the README.

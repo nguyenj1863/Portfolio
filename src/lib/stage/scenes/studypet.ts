@@ -1,1682 +1,1055 @@
 import * as THREE from 'three';
-import { loadGLB, meshesOf } from '../assets';
-import { dotMesh, type Dotted } from '../stipple/dotted';
-import { createSolidMaterial } from '../stipple/materials';
-import { ENV, PALETTE } from '../palette';
-import { PLINTH_SHADOWS, createLetterMaterial } from '../type';
-import { DotTrail } from '../annotate';
-import { backOut, clamp01, easeIn, easeOut, inOut, key, sampleTrack, smooth, win, type Key } from './motion';
-import { TechObjects, rrect, type Placement } from '../techobjects';
-import { checkGeometry, pointerGeometry, roundedBlock } from './shapes';
-import { createLabelMaterial, fontFamilies, type LabelMaterial } from '../label';
-import { canvasOf, circlePath, penOf, quadratic, textureOf, vec, type Fam, type Pen } from './canvas';
-import { drawTextbook, type BookItem, type BookPage } from '../paper';
-import type { CameraPose } from './legacy';
-import type { EnterMode, SceneContext, StageScene } from './legacy';
+import { Kit, Sculpture, toward } from './kit';
+import { createPicture, createPrint, loadPicture, printFonts, rigid, type Fonts, type Print } from '../stipple/picture';
+import { Spring } from '../../motion/spring';
+import { clamp01, easeOut, inOut, lerp, smooth, win } from './motion';
+import { Keyboard, layKeys, type KeySpec } from './keyboard';
+import { BANK, DESKTOP, NOTE, drawCursor, drawDesktop, drawKnown, drawNote, drawSticker, passage, type Question } from './studypet.desktop';
+import { Card, type Button } from './studypet.card';
+import { Pet, type Clip } from './studypet.pet';
+import type { View } from '../camera';
+import type { Post } from '../physics';
+import type { EnterMode, Hand, Motion, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
- * Study Pet: the surprise quiz.
+ * Study Pet: the pet lives on a desktop, and asks about what is open on it.
  *
- * A miniature desk on the plinth: a monitor on a tall stand with an open
- * physics textbook lying beneath it, a mechanical keyboard, a mouse, closed
- * books and loose notes, a small study timer and a box of flashcards. A
- * little owl, the desktop companion (an original character), perches on the
- * monitor.
- *
- * The book gathers itself and opens. Its figure, its formula, a sentence and
- * the key terms lift off the pages (the paper is left blank where they were)
- * and fly into the screen, which reads them and writes questions on this
- * computer, then goes back to an ordinary desktop. A little later a quiz
- * window springs up from behind the monitor (the owl jumps), leaps over it
- * and lands in front; the question types itself, three keys rise out of the
- * keyboard with answers on them, and the pointer leaves the screen, hovers
- * over one, moves to another and clicks. The key turns green and a check
- * pops; the window folds in half into a finished flashcard and drops into
- * the card box. The book closes and dissolves; the desk is as it was.
- *
- * Each loop ends with a variation: the timer rings, a study plan assembles on
- * the screen, a question slides out of the notes, or (while the book is being
- * read) a flashcard jumps out of it.
- *
- * Everything is a function of the loop's time, and of which loop it is.
+ * A passage of the document is marked, the small computer beside the monitor
+ * thinks (the app's language model runs on the visitor's own machine), and the
+ * passage comes out of the screen as a card: on its back the passage, on its
+ * front the app's real popup with a question about it. The pet has climbed out
+ * to hold it. A right answer goes on the pile of things that are known; a
+ * wrong one goes back into the document and is asked again soon, which is how
+ * the app plans its reviews.
  */
 
-/** the desk's scale and place on the plinth (set back from the lettering at its front) */
-const WS = 1.3;
-const WX = 0;
-const WZ = -0.24;
+const DY = 0.3;
+const W = 1.68;
+const SW = 1.62;
+const SH = 0.972;
+const MY = DY + 0.115 + 1.05 / 2;
+const MZ = -0.2;
+const TOP = MY + 1.05 / 2;
+/** where the taskbar begins, in the room */
+const BAR = MY + (0.5 - (DESKTOP.h - DESKTOP.bar) / DESKTOP.h) * SH;
+/** the pet, on the screen and out of it */
+const SMALL = 0.17;
+const BIG = 0.29;
+const G = 7.6;
+const PC = new THREE.Vector3(-0.885, DY + 0.38, 0.05);
 
-const TECH: Placement[] = [
-  { id: 'cpp20', kind: 'note', at: [-1.08, 1.4, -0.9], compact: [-0.62, 1.62, -0.7], scale: 0.62, tilt: 0.07 },
-  { id: 'qt', kind: 'note', at: [-1.3, 0.86, -0.5], compact: [-0.84, 1.3, -0.4], scale: 0.6, tilt: -0.08 },
-  { id: 'docker', kind: 'card', at: [1.12, 1.44, -0.9], compact: [0.56, 1.7, -0.7], scale: 0.68 },
-  { id: 'ollama', kind: 'card', at: [1.34, 0.92, -0.5], compact: [0.8, 1.36, -0.4], scale: 0.68 },
+const ROWS: KeySpec[][] = [
+  [{ c: '\x1b', text: 'Esc', tone: 'grey' }, ...[...'1234567890-='].map((c) => ({ c })), { c: '\b', text: '\u232B', w: 2, tone: 'grey' }],
+  [{ c: '\t', text: 'Tab', w: 1.5, tone: 'grey' }, ...[...'QWERTYUIOP[]'].map((c) => ({ c })), { c: '\\', w: 1.5, tone: 'grey' }],
+  [{ c: '', text: 'Caps', w: 1.75, tone: 'grey' }, ...[..."ASDFGHJKL;'"].map((c) => ({ c })), { c: '\n', text: 'Enter', w: 2.25, tone: 'green' }],
+  [{ c: '', text: 'Shift', w: 2.25, tone: 'grey' }, ...[...'ZXCVBNM,./'].map((c) => ({ c })), { c: '', text: 'Shift', w: 2.75, tone: 'grey' }],
+  [{ c: '', text: 'Ctrl', w: 1.25, tone: 'grey' }, { c: '', text: 'Fn', w: 1.25, tone: 'grey' }, { c: '', text: 'Alt', w: 1.25, tone: 'grey' }, { c: ' ', w: 6.25 }, { c: '', text: 'Alt', w: 1.25, tone: 'grey' }, { c: '', text: '\u2190', w: 1.25, tone: 'grey' }, { c: '', text: '\u2192', w: 1.25, tone: 'grey' }, { c: '', text: 'Ctrl', w: 1.25, tone: 'grey' }],
 ];
 
-const POSE_WIDE: CameraPose = { target: [0.0, 0.48, -0.2], az: 0, el: 20, fov: 26, fit: [2.85, 2.5], frac: [0.6, 0.86], shift: [0.28, 0.03] };
-const POSE_COMPACT: CameraPose = { target: [0.0, 0.42, -0.3], az: 0, el: 21, fov: 32, fit: [2.95, 2.75], frac: [0.98, 0.42], shift: [0, 0.4] };
+/**
+ * rest: no question is out; think: the passage is marked; up: its card is on
+ * the way; ask: waiting for an answer; turn: answered, it turns over; told:
+ * right or wrong; down: it goes on the pile or back into the document
+ */
+type Phase = 'rest' | 'think' | 'up' | 'ask' | 'turn' | 'told' | 'down';
+type Place = 'screen' | 'desk' | 'keys' | 'top' | 'floor' | 'away';
 
-/** the loop (seconds) */
-const T = {
-  bookIn: 0.3,
-  open: 1.1,
-  opened: 1.9,
-  /** the items lift one after another; each rises, then flies into the screen */
-  lift0: 2.2,
-  liftDt: 0.42,
-  rise: 0.5,
-  fly: 1.2,
-  think: 6.3,
-  ready: 7.0,
-  desk: 7.7,
-  /** the quiz springs up behind the monitor, peeks, leaps over it and lands in front */
-  pop: 9.2,
-  peek: 9.55,
-  leap: 9.95,
-  landed: 10.65,
-  type0: 10.95,
-  type1: 11.9,
-  keys: 12.05,
-  /** the pointer leaves the screen, hovers one answer, moves to another, clicks */
-  leave: 12.75,
-  hover: 13.55,
-  move: 14.1,
-  pick: 14.5,
-  click: 15.0,
-  green: 15.06,
-  sink: 15.9,
-  fold: 16.3,
-  folded: 16.95,
-  shrink: 17.3,
-  over: 18.15,
-  dropped: 18.45,
-  home: 17.7,
-  close: 19.2,
-  closed: 19.9,
-  gone: 20.6,
-  /** the variation */
-  vary: 21.0,
-  len: 25.6,
-  still: 15.5,
+const V = new THREE.Vector3();
+const U = new THREE.Vector3();
+const C = new THREE.Vector3();
+const Q = new THREE.Quaternion();
+const E = new THREE.Euler();
+const M = new THREE.Matrix4();
+const ONE = new THREE.Quaternion();
+/** lying in the tray: face down, the top of the writing away from the viewer */
+const LYING = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, Math.PI, 0, 'YXZ'));
+const PILE = 9;
+/** the size of a card on the pile, against the one that was held up */
+const TINY = 0.15;
+
+const curve = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, u: number, out: THREE.Vector3) => {
+  const v = 1 - u;
+  return out.set(a.x * v * v + 2 * b.x * v * u + c.x * u * u, a.y * v * v + 2 * b.y * v * u + c.y * u * u, a.z * v * v + 2 * b.z * v * u + c.z * u * u);
 };
 
-/** the book's flashcard (every fourth loop, while the book is read) */
-const BC = { jump: 4.9, top: 5.35, over: 6.15, dropped: 6.45 };
-/** a question from the notes */
-const NQ = { out: 21.2, up: 21.75, fly: 22.3, in: 23.2, toast: 25.3 };
-/** the timer runs out and rings */
-const TR = { ff: 21.2, ring: 22.2, end: 23.8 };
-
-const ITEMS: BookItem[] = ['figure', 'formula', 'sentence', 'force', 'mass', 'accel'];
-const SIDE: Record<BookItem, 'L' | 'R'> = { figure: 'R', formula: 'L', sentence: 'L', force: 'R', mass: 'R', accel: 'R' };
-/** how much each grows as it rises (the words most, to be read) */
-const GROW: Record<BookItem, number> = { figure: 1.25, formula: 1.5, sentence: 1.5, force: 2.4, mass: 2.4, accel: 2.1 };
-/** where on the screen each one lands (the screen's own units, from its centre) */
-/** where each lands on the screen: on its own row of the list it is read into (two columns, three rows) */
-const INTO: [number, number][] = [[-0.19, 0.024], [0.1, 0.024], [-0.19, -0.024], [0.1, -0.024], [-0.19, -0.071], [0.1, -0.071]];
-const READ_NAMES = ['Figure 2.4', 'F = m a', 'Definition', 'force', 'mass', 'acceleration'];
-
-/** the quiz window */
-const QW = 0.5;
-const QH = 0.36;
-const QD = 0.026;
-/** the answer keys: legends left to right, which is right, and their size */
-const ANSWERS = ['m·v', 'm·a', '½mv²'];
-const RIGHT = 1;
-const KEY_W = 0.13;
-const KEY_L = 0.085;
-const KEY_H = 0.046;
-const KEY_RISE = 0.07;
-
-const SCREEN_PX: [number, number] = [1024, 566];
-const CARD_PX: [number, number] = [1000, 360];
-
-const V1 = new THREE.Vector3();
-const V2 = new THREE.Vector3();
-const V3 = new THREE.Vector3();
-const Q1 = new THREE.Quaternion();
-const Q2 = new THREE.Quaternion();
-const E1 = new THREE.Euler();
-const UP = new THREE.Vector3(0, 1, 0);
-const XA = new THREE.Vector3(1, 0, 0);
-
-const within = (t: number, a: number, b: number) => t >= a && t < b;
-
-// ---------------------------------------------------------------------------
-// drawn things (white on transparent: the label shader colours them)
-// ---------------------------------------------------------------------------
-
-interface ScreenState {
-  view: 'desk' | 'import' | 'plan';
-  /** items read */
-  got: number;
-  /** reading, writing questions, ready */
-  phase: number;
-  spin: number;
-  /** plan rows shown (the last one still sliding in) */
-  rows: number;
-  /** none, a question from the notes, when the next quiz is */
-  toast: number;
-  now: boolean;
-  timer: string;
-}
-
-function paintScreen(p: Pen, s: ScreenState) {
-  const { g, font, txt, box, tick } = p;
-  const [W, H] = SCREEN_PX;
-  g.clearRect(0, 0, W, H);
-  const panel = (x: number, y: number, w: number, h: number, title: string, right?: string) => {
-    box(x, y, w, h, 18, 0.07, 0.5);
-    g.globalAlpha = 0.3;
-    g.fillRect(x + 2, y + 54, w - 4, 2);
-    g.globalAlpha = 1;
-    txt(title, x + 24, y + 37, font(700, 27));
-    if (right) txt(right, x + w - 24, y + 36, font(500, 20, true), 0.6, 'right');
-  };
-  // the menu bar and the dock
-  g.globalAlpha = 0.1;
-  g.fillRect(0, 0, W, 36);
-  g.globalAlpha = 1;
-  txt('Study Pet', 20, 25, font(700, 20), 0.85);
-  txt('10:24', W - 20, 25, font(500, 19, true), 0.8, 'right');
-  for (let i = 0; i < 5; i++) box(W / 2 - 140 + i * 58, H - 64, 44, 44, 12, 0.1, 0.4, 2.5);
-  if (s.view === 'desk') {
-    panel(52, 62, 452, 316, 'Study sets', '3');
-    const sets: [string, number][] = [
-      ['Physics · ch. 2', 0.72],
-      ['Cell biology', 0.45],
-      ['Linear algebra', 0.2],
-    ];
-    sets.forEach(([name, k], i) => {
-      const y = 62 + 104 + i * 70;
-      txt(name, 76, y, font(600, 26), 0.92);
-      box(76, y + 16, 300, 10, 5, 0, 0.35, 2);
-      box(76, y + 16, 300 * k, 10, 5, 0.85, 0);
-    });
-    panel(540, 62, 432, 188, 'Next quiz');
-    txt(s.now ? 'now' : 'in 24 min', 564, 62 + 126, font(800, 56));
-    txt('from Physics · ch. 2', 564, 62 + 162, font(500, 20, true), 0.6);
-    box(540, 278, 268, 80, 40, 0.08, 0.5);
-    txt(s.timer, 578, 332, font(600, 40, true), 0.95);
-    g.beginPath();
-    g.moveTo(760, 302);
-    g.lineTo(782, 318);
-    g.lineTo(760, 334);
-    g.closePath();
-    g.globalAlpha = 0.85;
-    g.fill();
-    g.globalAlpha = 1;
-  } else if (s.view === 'import') {
-    const x = 170;
-    const y = 62;
-    const w = 684;
-    const h = 412;
-    panel(x, y, w, h, 'Reading', 'Physics · ch. 2');
-    txt(s.phase === 2 ? 'Your questions are ready' : 'Reading your textbook', x + 28, y + 110, font(800, 38));
-    box(x + 28, y + 134, w - 56, 18, 9, 0, 0.4, 2.5);
-    const k = s.phase >= 1 ? 1 : s.got / ITEMS.length;
-    if (k > 0) box(x + 28, y + 134, Math.max(18, (w - 56) * k), 18, 9, 0.9, 0);
-    READ_NAMES.forEach((n, i) => {
-      if (i >= s.got) return;
-      const cx = x + 28 + (i % 2) * 320;
-      const cy = y + 204 + Math.floor(i / 2) * 52;
-      tick(cx, cy - 22, 26);
-      txt(n, cx + 40, cy, font(600, 26), 0.9);
-    });
-    if (s.phase === 0) txt(`${s.got} of ${ITEMS.length}`, x + 28, y + h - 30, font(500, 22, true), 0.65);
-    else if (s.phase === 1) {
-      g.lineWidth = 4;
-      g.beginPath();
-      g.arc(x + 44, y + h - 38, 12, s.spin, s.spin + 4.4);
-      g.stroke();
-      txt('Writing questions on this computer', x + 72, y + h - 30, font(600, 24), 0.85);
-    } else {
-      tick(x + 28, y + h - 60, 30, 5);
-      txt('6 questions ready', x + 70, y + h - 30, font(700, 26), 0.95);
-    }
-  } else {
-    const x = 170;
-    const y = 62;
-    const w = 684;
-    const h = 420;
-    panel(x, y, w, h, 'Study plan', 'this week');
-    const rows: [string, string, number][] = [
-      ['Mon', 'Forces, ch. 2', 0.5],
-      ['Tue', 'Cell biology', 0.35],
-      ['Wed', 'Review 12 cards', 0.25],
-      ['Thu', 'Physics quiz', 0.35],
-      ['Fri', 'Rest', 0],
-    ];
-    rows.forEach(([d, task, k], i) => {
-      const u = clamp01(s.rows - i);
-      if (u <= 0) return;
-      const e = easeOut(u);
-      const yy = y + 110 + i * 62;
-      const dx = (1 - e) * 70;
-      txt(d, x + 28 + dx, yy, font(600, 24, true), 0.65 * e);
-      txt(task, x + 110 + dx, yy, font(600, 27), 0.95 * e);
-      if (k > 0) {
-        g.globalAlpha = 0.85 * e;
-        g.beginPath();
-        g.roundRect(x + 430 + dx, yy - 18, 220 * k, 16, 8);
-        g.fill();
-        g.globalAlpha = 1;
-      }
-    });
-  }
-  if (s.toast) {
-    box(W - 412, H - 172, 384, 98, 20, 0.12, 0.6);
-    txt(s.toast === 1 ? 'New question from your notes' : 'Next quiz in 24 min', W - 388, H - 128, font(700, 24));
-    txt(s.toast === 1 ? 'Notes · page 3' : 'Physics · ch. 2', W - 388, H - 96, font(500, 19, true), 0.6);
-  }
-}
-
-const QUESTION = "Newton's second law:\nF = ?";
-
-function paintQuizTop(p: Pen, shown: number, caret: boolean) {
-  const { g, font, txt } = p;
-  const [W, H] = CARD_PX;
-  g.clearRect(0, 0, W, H);
-  // a small sparkle before the title
-  g.beginPath();
-  const sx = 58;
-  const sy = 46;
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 - Math.PI / 2;
-    const r = i % 2 === 0 ? 22 : 7;
-    g.lineTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r);
-  }
-  g.closePath();
-  g.fill();
-  txt('Surprise quiz', 94, 64, font(800, 46));
-  txt('Physics · ch. 2', W - 40, 62, font(500, 30, true), 0.65, 'right');
-  g.globalAlpha = 0.3;
-  g.fillRect(40, 92, W - 80, 4);
-  g.globalAlpha = 1;
-  const text = QUESTION.slice(0, shown);
-  const [a, b] = text.split('\n');
-  txt(a ?? '', 40, 182, font(600, 52));
-  if (b !== undefined) txt(b, 40, 318, font(800, 120));
-  if (caret) {
-    g.font = b !== undefined ? font(800, 120) : font(600, 52);
-    const w = g.measureText(b ?? a ?? '').width;
-    const y = b !== undefined ? 318 : 182;
-    const hgt = b !== undefined ? 96 : 44;
-    g.fillRect(40 + w + 8, y - hgt, b !== undefined ? 10 : 6, hgt + 6);
-  }
-}
-
-function paintQuizBottom(p: Pen, done: boolean, xp: number) {
-  const { g, font, txt, box, tick } = p;
-  g.clearRect(0, 0, CARD_PX[0], CARD_PX[1]);
-  if (!done) {
-    txt('Answer on your keyboard', 40, 86, font(500, 36, true), 0.75);
-    // three keys, outlined
-    for (let i = 0; i < 3; i++) box(40 + i * 96, 132, 76, 60, 12, 0, 0.55, 4);
-    txt('Question 1 of 6', 40, 318, font(500, 28, true), 0.5);
-  } else {
-    tick(36, 40, 96, 14);
-    txt('Correct', 150, 124, font(800, 88));
-    box(40, 190, 640, 34, 17, 0, 0.7, 4);
-    box(40, 190, Math.max(34, 640 * xp), 34, 17, 0.95, 0);
-    txt('XP', 704, 218, font(700, 30, true), 0.9);
-    txt('Next quiz later today', 40, 318, font(500, 30, true), 0.6);
-  }
-}
-
-function paintCard(p: Pen, front: string, back: string, check: boolean) {
-  const { g, font, txt, tick } = p;
-  const [W, H] = CARD_PX;
-  g.clearRect(0, 0, W, H);
-  g.font = font(800, 128);
-  const big = g.measureText(front).width > W - 120 ? 96 : 128;
-  txt(front, W / 2, 210, font(800, big), 1, 'center');
-  txt(back, W / 2, 296, font(500, 36, true), 0.7, 'center');
-  if (check) {
-    g.lineWidth = 7;
-    g.beginPath();
-    g.arc(W - 74, 70, 34, 0, Math.PI * 2);
-    g.stroke();
-    tick(W - 98, 46, 48, 8);
-  }
-}
-
-type Eyes = 'open' | 'down' | 'side' | 'wide' | 'blink' | 'happy';
-
-/** one of the owl's eyes: a ring (its facial disc) and a pupil */
-function eyeTexture(kind: Eyes) {
-  const c = canvasOf(128, 128);
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#fff';
-  g.strokeStyle = '#fff';
-  g.lineCap = 'round';
-  const cx = 64;
-  const cy = 64;
-  if (kind === 'blink' || kind === 'happy') {
-    g.lineWidth = 12;
-    g.beginPath();
-    if (kind === 'blink') g.arc(cx, cy - 18, 38, Math.PI * 0.25, Math.PI * 0.75);
-    else g.arc(cx, cy + 22, 34, Math.PI * 1.18, Math.PI * 1.82);
-    g.stroke();
-  } else {
-    const wide = kind === 'wide';
-    g.lineWidth = wide ? 9 : 11;
-    g.beginPath();
-    g.arc(cx, cy, wide ? 56 : 50, 0, Math.PI * 2);
-    g.stroke();
-    const [dx, dy] = kind === 'down' ? [0, 16] : kind === 'side' ? [16, 8] : [0, 0];
-    g.beginPath();
-    g.arc(cx + dx, cy + dy, wide ? 11 : 20, 0, Math.PI * 2);
-    g.fill();
-  }
-  return textureOf(c);
-}
-
-function legendTexture(fam: Fam, s: string) {
-  const c = canvasOf(320, 200);
-  const p = penOf(c, fam);
-  p.g.font = p.font(800, 104);
-  const px = p.g.measureText(s).width > 280 ? 84 : 104;
-  p.txt(s, 160, 136, p.font(800, px), 1, 'center');
-  return textureOf(c);
-}
-
-// ---------------------------------------------------------------------------
-
-interface Item {
-  name: BookItem;
-  mesh: THREE.Mesh;
-  mat: LabelMaterial;
-  /** its path, dotted behind it, and how far along the path (by length) it is at each step of its time */
-  trail: DotTrail;
-  along: number[];
-  /** its place on the page, flat */
-  on: THREE.Vector3;
-  flat: THREE.Quaternion;
-  up: THREE.Vector3;
-  via: THREE.Vector3;
-  into: THREE.Vector3;
-  t0: number;
-}
-
-interface Page {
-  art: BookPage;
-  mesh: THREE.Mesh;
-  mask: number;
-}
-
-interface AnswerKey {
-  group: THREE.Group;
-  cap: THREE.Mesh;
-  mat: THREE.ShaderMaterial;
-  legend: LabelMaterial;
-  at: THREE.Vector3;
-  /** when the visitor last pressed it, and the hover */
-  poke: number;
-  hover: number;
-  want: number;
-}
-
-interface Card {
-  root: THREE.Group;
-  body: THREE.Mesh;
-  label: LabelMaterial;
-}
-
-interface Ring {
-  trail: DotTrail;
-  accent: boolean;
-  t: number;
-  p: THREE.Vector3;
-  r: number;
-  dur: number;
-  face: boolean;
-}
-
-interface Owl {
-  root: THREE.Group;
-  body: THREE.Group;
-  torso: THREE.Mesh;
-  wings: THREE.Group[];
-  eyes: THREE.Mesh[];
-  eyeMat: LabelMaterial;
-  eyeTex: Record<Eyes, THREE.Texture>;
-  perch: THREE.Vector3;
-}
-
-interface Beat {
-  t: number;
-  k: 'pop' | 'correct' | 'land' | 'thud' | 'ring' | 'click';
-  /** only in loops where round % 4 is this */
-  every?: number;
-}
-
 export async function createStudyPet(ctx: SceneContext): Promise<StageScene> {
-  const s = new StudyPetScene(ctx);
+  const s = new StudyPet(ctx, 260);
   await s.build();
   return s;
 }
 
-class StudyPetScene implements StageScene {
-  readonly group = new THREE.Group();
-  readonly parts: Dotted[] = [];
-  points = 0;
-  pickables: THREE.Object3D[] = [];
+class StudyPet extends Sculpture {
+  readonly origin = new THREE.Vector3(0, 1.05, -0.1);
+  readonly posts: Post[] = [-0.66, -0.33, 0, 0.33, 0.66].map((x) => ({ x, z: MZ, r: 0.1, y0: DY + 0.1, y1: TOP }));
+  private fonts!: Fonts;
+  private card!: Card;
+  private pet!: Pet;
+  private keyboard!: Keyboard;
+  private library!: CanvasImageSource;
+  private pics!: { desktop: Print; note: Print; cursor: Print; known: Print };
 
-  private world = new THREE.Group();
-  private solids = new THREE.Group();
-  private node: Record<string, THREE.Mesh> = {};
-  private fam: Fam = { sans: 'sans-serif', mono: 'monospace' };
-  private book: Dotted[] = [];
-  private pages: Record<'L' | 'R', Page> = {} as Record<'L' | 'R', Page>;
-  private items: Item[] = [];
-  private screen!: { canvas: HTMLCanvasElement; pen: Pen; texture: THREE.CanvasTexture; mat: LabelMaterial; key: string; since: number };
-  private display!: { canvas: HTMLCanvasElement; pen: Pen; texture: THREE.CanvasTexture; mat: LabelMaterial; key: string };
-  private quiz!: {
-    root: THREE.Group;
-    hinge: THREE.Group;
-    mat: THREE.ShaderMaterial;
-    topMat: THREE.ShaderMaterial;
-    top: { pen: Pen; texture: THREE.CanvasTexture; mat: LabelMaterial; key: string };
-    bottom: { pen: Pen; texture: THREE.CanvasTexture; mat: LabelMaterial; key: string };
-    back: { texture: THREE.CanvasTexture; mat: LabelMaterial; plane: THREE.Mesh };
-    track: Key[];
-    fly: Key[];
-  };
-  private keys: AnswerKey[] = [];
-  private check!: THREE.Mesh;
-  private cursor!: { group: THREE.Group; mesh: THREE.Mesh; track: Key[]; rest: THREE.Vector3 };
-  private owl!: Owl;
-  private slots: Card[] = [];
-  private bookCard!: Card;
-  private noteCard!: Card;
-  private rings: Ring[] = [];
-  private tech!: TechObjects;
-  private letter!: THREE.ShaderMaterial;
-  private emerald!: THREE.ShaderMaterial;
-  private keyMat!: () => THREE.ShaderMaterial;
-  private beats: Beat[] = [];
-  private textures: THREE.Texture[] = [];
+  private phase: Phase = 'rest';
+  /** until something happens by itself (s) */
+  private wait = 2;
+  /** the visitor asked for this question, so it isn't taken away while they think */
+  private wanted = false;
+  private readonly queue: Question[] = [...BANK];
+  private q: Question = BANK[0];
+  private picked = 0;
+  private pressed: string | null = null;
+  private over = false;
 
-  /** where things are, in the desk's frame */
-  private at = {
-    screen: new THREE.Vector3(),
-    screenSize: [0.94, 0.52] as [number, number],
-    slot: new THREE.Vector3(),
-    slotQ: new THREE.Quaternion(),
-    slotStep: new THREE.Vector3(),
-    cardSize: [0.228, 0.082] as [number, number],
-    mouse: new THREE.Vector3(),
-    timer: new THREE.Vector3(),
-    notes: new THREE.Vector3(),
-    bookR: new THREE.Vector3(),
-  };
+  // the card
+  private flight: { kind: 'out' | 'turn' | 'tray' | 'page'; t: number; dur: number; done: () => void } | null = null;
+  private readonly tip = { x: new Spring(0.3, { frequency: 2.6, damping: 0.5 }), y: new Spring(0.62, { frequency: 2.8, damping: 0.55 }), z: new Spring(0.3, { frequency: 2.8, damping: 0.6 }) };
+  private readonly sway = new Spring(0, { frequency: 1.5, damping: 0.24 });
+  private readonly nod = new Spring(0, { frequency: 1.9, damping: 0.26 });
+  private swapped = false;
+  private readonly from = new THREE.Vector3();
 
-  seq = 0;
-  private prev = 0;
-  private round = 0;
-  private playing = false;
-  private reduced: boolean;
-  private clock = 0;
-  private appear = 0;
-  private scatter = 0.6;
-  private bookK = 0;
-  /** cards in the box so far (the newest in front), and when the last one landed */
-  private cards = 0;
-  private landT = -9;
-  private camLocal = new THREE.Vector3();
-  private tip = new THREE.Vector3();
-  /** the timer: when it was last started (clock), and when it last rang */
-  private timerStart = 0;
-  /** clicks by the visitor (clock times) */
-  private poke = { owl: -9, timer: -9, box: -9, monitor: -9, mouse: -9, cursor: -9, book: -9, notes: -9 };
-  /** the loop in which the timer was last started again, and what it shows */
-  private timerRound = -1;
-  private timerDigits = '25:00';
-  /** how far the book's flashcard had got last frame (to count it in when it drops) */
-  private bookCardU = -1;
-  /** a card is dropping into the box (the newest slot waits for it) */
-  private dropping = false;
+  // the pet
+  private place: Place = 'screen';
+  private way: 'task' | 'hand' | 'air' = 'task';
+  private readonly v = new THREE.Vector3();
+  private readonly held = new THREE.Vector3();
+  private step = 0;
+  private trick = 0;
+  private lastKey = -1;
 
-  constructor(private readonly ctx: SceneContext) {
-    this.reduced = ctx.reduced;
+  // the desktop
+  private marks!: THREE.Mesh;
+  private lines: { x: number; y: number; w: number; h: number }[] = [];
+  private marked = 0;
+  private marking = 0;
+  private text = '';
+  private readonly lit = new Spring(1, { frequency: 4.4, damping: 0.62 });
+  private on = true;
+  private minute = '';
+  private cursor!: THREE.Mesh;
+  private readonly mouse = { x: 0.2, y: 0.1, home: new THREE.Vector3(), nib: new Spring(0, { frequency: 7, damping: 0.5 }) };
+
+  // the small computer
+  private think = 0;
+  private spin = 2;
+  private readonly button = new Spring(0, { frequency: 7, damping: 0.5 });
+
+  // the pile
+  private pile!: THREE.InstancedMesh;
+  private known = 0;
+  private readonly lift = new Spring(0, { frequency: 4.4, damping: 0.3 });
+
+  view(compact: boolean): Partial<View> {
+    return compact ? { top: 1.72, el: 13 } : { top: 1.62, el: 11.5 };
+  }
+
+  /** where it stands while it waits for an answer */
+  private get spot() {
+    return V.set(this.ctx.compact() ? 0.05 : 0.335, DY, 0.415);
   }
 
   async build() {
-    const S = this.ctx.spacing / WS;
-    const [gltf, pageL, pageR] = await Promise.all([loadGLB('/models/stage/studypet.glb'), drawTextbook('L'), drawTextbook('R')]);
-    this.fam = fontFamilies();
-    try {
-      await Promise.all([document.fonts.load(`800 120px ${this.fam.sans}`), document.fonts.load(`600 40px ${this.fam.mono}`)]);
-    } catch {
-      // fallback fonts still draw
-    }
-    const meshes = meshesOf(gltf.scene);
-    const get = (n: string) => {
-      const x = meshes.get(n);
-      if (!x) throw new Error(`studypet.glb: no ${n}`);
-      this.node[n] = x;
-      return x;
+    const dir = '/images/stage/study-pet';
+    const small = Object.fromEntries('mouse_l mouse_wheel board board_plate still_rubber still_graphite fan strip power still_green'.split(' ').map((n) => [n, { hull: 0 }]));
+    const [kit, fonts, sheet, library] = await Promise.all([
+      Kit.load(this.ctx, 'studypet', { '@mid': { albedo: 0.4 }, bezel: { hull: 0, poked: false }, ...small }),
+      printFonts(),
+      loadPicture(`${dir}/pet.webp`),
+      loadPicture(`${dir}/library.webp`),
+    ]);
+    this.use(kit);
+    this.fonts = fonts;
+    this.library = library.image as CanvasImageSource;
+    const own = (m: THREE.ShaderMaterial) => kit.own(m);
+
+    this.pics = {
+      desktop: createPrint(DESKTOP.w, DESKTOP.h, 2),
+      note: createPrint(NOTE[2], NOTE[3], 2),
+      cursor: createPrint(24, 32, 3),
+      known: createPrint(160, 116, 1),
     };
-    this.group.name = 'scene:studypet';
-    this.world.scale.setScalar(WS);
-    this.world.position.set(WX, 0, WZ);
-    this.group.add(this.world);
-    this.world.add(this.solids);
-    const NAMES = ['monitor', 'keyboard', 'mouse', 'book_L', 'book_R', 'stack', 'notes', 'timer', 'cardbox'];
-    for (const n of NAMES) this.world.add(get(n));
-    const n = this.node;
-    for (const m of Object.values(n)) m.updateMatrix();
+    const screen = kit.get('screen');
+    screen.material = own(rigid(createPicture(this.pics.desktop.texture, { gloss: 0.1 })));
+    this.pics.cursor.draw((g) => drawCursor(g));
+    this.pics.known.draw((g, w, h) => drawKnown(g, w, h));
 
-    // the pages: dotted sheets printed from a canvas, lying on the page blocks
-    const pageMesh = (side: 'L' | 'R', art: BookPage) => {
-      const half = n[`book_${side}`];
-      const [pw, pd] = (half.userData.page as number[]) ?? [0.28, 0.38];
-      const [gd, gw] = (half.userData.gutter as number[]) ?? [0.012, 0.035];
-      const x0 = (half.userData.x0 as number) ?? 0.004;
-      const geo = new THREE.PlaneGeometry(pw, pd, 30, 6);
-      geo.rotateX(-Math.PI / 2);
-      const pos = geo.getAttribute('position') as THREE.BufferAttribute;
-      const sx = side === 'R' ? 1 : -1;
-      for (let i = 0; i < pos.count; i++) {
-        const x = pos.getX(i) + sx * (x0 + pw / 2);
-        pos.setX(i, x);
-        pos.setY(i, -gd * Math.exp(-Math.abs(x) / gw) + 0.0004);
-      }
-      geo.computeVertexNormals();
-      const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial());
-      mesh.name = `page_${side}`;
-      half.add(mesh);
-      this.pages[side] = { art, mesh, mask: 0 };
-      return mesh;
-    };
-    const sheetL = pageMesh('L', pageL);
-    const sheetR = pageMesh('R', pageR);
-
-    const prop = (mesh: THREE.Mesh, f: number, hull = 0.8, albedo = 0.9) => dotMesh(mesh, { spacing: S * f, albedo, rim: 0.3, hull });
-    const page = (mesh: THREE.Mesh, art: BookPage, seed: string) =>
-      dotMesh(mesh, { spacing: S * 0.56, map: art.texture, albedo: 1.3, rim: 0, ao: 0, hull: 0, contrast: 1.2, seed });
-    const jobs: Promise<Dotted>[] = [
-      prop(n.monitor, 1, 0.9),
-      prop(n.keyboard, 0.8, 0.7, 0.95),
-      prop(n.mouse, 0.8, 0.7),
-      prop(n.book_L, 0.85, 0.6),
-      prop(n.book_R, 0.85, 0.6),
-      page(sheetL, pageL, 'pageL'),
-      page(sheetR, pageR, 'pageR'),
-      prop(n.stack, 0.9, 0.7),
-      prop(n.notes, 0.8, 0.6),
-      prop(n.timer, 0.8, 0.7),
-      prop(n.cardbox, 0.85, 0.7),
-    ];
-    const [done, tech] = await Promise.all([Promise.all(jobs), TechObjects.create('note', TECH, this.ctx.camera)]);
-    for (const d of done) {
-      this.parts.push(d);
-      this.points += d.count;
-    }
-    this.book = [done[3], done[4], done[5], done[6]];
-    this.tech = tech;
-    this.group.add(tech.group);
-
-    this.letter = createLetterMaterial();
-    this.emerald = createSolidMaterial({ face: [PALETTE.emeraldBright, PALETTE.emerald], side: [PALETTE.emerald, PALETTE.emeraldDeep], spec: 0.3 });
-    this.keyMat = () =>
-      createSolidMaterial({ face: [ENV.dark.letter, ENV.light.letter], side: [ENV.dark.letterSide, ENV.light.letterSide], faceAxis: [0, 1, 0], spec: 0.05 });
-
-    this.anchors();
-    this.buildScreen();
-    this.buildDisplay();
-    this.buildItems();
-    this.buildQuiz();
-    this.buildKeys();
-    this.buildCursor();
-    this.buildOwl();
-    this.buildCards();
-    this.buildRings();
-    this.beats = [
-      { t: T.pop + 0.05, k: 'pop' },
-      { t: T.click, k: 'click' },
-      { t: T.green, k: 'correct' },
-      { t: T.over, k: 'land' },
-      { t: T.dropped, k: 'thud' },
-      ...[0, 1, 2, 3, 4, 5].map((i): Beat => ({ t: TR.ring + i * 0.27, k: 'ring', every: 0 })),
-    ];
-
-    this.pickables = [
-      this.owl.torso,
-      ...this.keys.map((k) => k.cap),
-      this.cursor.mesh,
-      n.timer,
-      n.book_L,
-      n.book_R,
-      sheetL,
-      sheetR,
-      n.notes,
-      n.cardbox,
-      n.monitor,
-      n.mouse,
-      ...tech.pickables,
-    ];
-    this.enter('still');
-  }
-
-  /** where things are, from the model (in the desk's frame) */
-  private anchors() {
-    const n = this.node;
-    const mon = n.monitor;
-    const [sw, sh] = (mon.userData.screen as number[]) ?? [0.94, 0.52];
-    this.at.screenSize = [sw, sh];
-    this.at.screen.copy(mon.position);
-    const box = n.cardbox;
-    const slot = (box.userData.slot as number[]) ?? [0, 0.067, 0.06];
-    const [cw] = (box.userData.card as number[]) ?? [0.228, 0.12];
-    const tilt = (box.userData.tilt as number) ?? 0.14;
-    // a finished card has the folded window's proportions; it stands with its top among the pack's
-    this.at.cardSize = [cw, (cw * QH) / 2 / QW];
-    const top = 0.124;
-    this.at.slot.set(slot[0], top - this.at.cardSize[1] / 2, slot[2]).applyMatrix4(box.matrix);
-    this.at.slotQ.copy(box.quaternion).multiply(Q1.setFromAxisAngle(XA, -tilt));
-    this.at.slotStep.set(0, 0, -0.017).applyQuaternion(box.quaternion);
-    this.at.mouse.copy(n.mouse.position);
-    const disp = (n.timer.userData.display as number[]) ?? [0, 0.065, 0.05];
-    this.at.timer.set(disp[0], disp[1], disp[2]).applyMatrix4(n.timer.matrix);
-    this.at.notes.set(0, 0.02, 0).applyMatrix4(n.notes.matrix);
-    this.at.bookR.set(0.16, 0.004, 0.04).applyMatrix4(n.book_R.matrix);
-  }
-
-  /** a point on the screen (its own units from its centre), lifted toward the viewer */
-  private onScreen(x: number, y: number, lift: number, out: THREE.Vector3) {
-    return out.copy(this.at.screen).add(V3.set(x, y, lift));
-  }
-
-  private buildScreen() {
-    const mon = this.node.monitor;
-    const [sw, sh] = this.at.screenSize;
-    const canvas = canvasOf(SCREEN_PX[0], SCREEN_PX[1]);
-    const texture = textureOf(canvas);
-    this.textures.push(texture);
-    const mat = createLabelMaterial(texture, false);
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(sw * 0.985, sh * 0.985), mat);
-    plane.position.set(0, 0, 0.0018);
-    plane.renderOrder = 4;
-    mon.add(plane);
-    this.screen = { canvas, pen: penOf(canvas, this.fam), texture, mat, key: '', since: 9 };
-  }
-
-  private buildDisplay() {
-    const canvas = canvasOf(256, 104);
-    const texture = textureOf(canvas);
-    this.textures.push(texture);
-    const mat = createLabelMaterial(texture, false);
-    const t = this.node.timer;
-    const [dw, dh] = (t.userData.display_size as number[]) ?? [0.08, 0.0325];
-    const d = (t.userData.display as number[]) ?? [0, 0.065, 0.05];
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(dw * 0.92, dh * 0.92), mat);
-    plane.position.set(d[0], d[1], d[2] + 0.0012);
-    plane.renderOrder = 4;
-    t.add(plane);
-    this.display = { canvas, pen: penOf(canvas, this.fam), texture, mat, key: '' };
-  }
-
-  /** the crisp copies of what lifts off the pages */
-  private buildItems() {
-    ITEMS.forEach((name, i) => {
-      const side = SIDE[name];
-      const pg = this.pages[side];
-      const art = pg.art;
-      const [u0, v0, u1, v1] = art.fields[name];
-      const W = art.ink.width;
-      const H = art.ink.height;
-      const px = [Math.floor(u0 * W), Math.floor((1 - v1) * H), Math.ceil(u1 * W), Math.ceil((1 - v0) * H)];
-      const c = canvasOf(px[2] - px[0], px[3] - px[1]);
-      c.getContext('2d')!.drawImage(art.ink, px[0], px[1], c.width, c.height, 0, 0, c.width, c.height);
-      const tex = textureOf(c);
-      this.textures.push(tex);
-      const half = this.node[`book_${side}`];
-      const [pw, pd] = (half.userData.page as number[]) ?? [0.28, 0.38];
-      const x0 = (half.userData.x0 as number) ?? 0.004;
-      const w = (u1 - u0) * pw;
-      const h = (v1 - v0) * pd;
-      const mat = createLabelMaterial(tex, true);
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
-      mesh.name = `item:${name}`;
-      mesh.renderOrder = 5;
-      mesh.visible = false;
-      this.solids.add(mesh);
-      // its place on the (open) page, in the desk's frame
-      const uc = (u0 + u1) / 2;
-      const vc = (v0 + v1) / 2;
-      const lx = side === 'R' ? x0 + uc * pw : -(x0 + pw) + uc * pw;
-      const on = vec(lx, 0.0022, -(vc - 0.5) * pd).applyMatrix4(half.matrix);
-      const flat = new THREE.Quaternion().setFromAxisAngle(XA, -Math.PI / 2);
-      const up = on.clone().add(vec(0, 0.1, 0.03));
-      const into = this.onScreen(INTO[i][0], INTO[i][1], 0.02, new THREE.Vector3());
-      const via = up.clone().lerp(into, 0.5).add(vec(0, 0.2, 0.2));
-      const it: Item = { name, mesh, mat, trail: new DotTrail(160, 1.7, 'ink'), along: [], on, flat, up, via, into, t0: T.lift0 + i * T.liftDt };
-      // the path it will take, sampled evenly in time
-      const N = 48;
-      const pts: THREE.Vector3[] = [];
-      for (let k = 0; k <= N; k++) pts.push(this.itemAt(it, it.t0 + (k / N) * (T.rise + T.fly), new THREE.Vector3()));
-      let L = 0;
-      const lens = [0];
-      for (let k = 1; k <= N; k++) lens.push((L += pts[k].distanceTo(pts[k - 1])));
-      it.along = lens.map((x) => x / Math.max(1e-6, L));
-      it.trail.set([pts], 0.012);
-      it.trail.fade = 0;
-      this.solids.add(it.trail.points);
-      this.items.push(it);
+    // what lies on the picture: the marker's lines, the typed note, the cursor
+    const mg = new THREE.BufferGeometry();
+    mg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(4 * 4 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    mg.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(4 * 4 * 3).map((_, i) => (i % 3 === 2 ? 1 : 0)), 3));
+    mg.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(4 * 4 * 2), 2));
+    mg.setIndex(Array.from({ length: 4 }, (_, i) => [0, 1, 2, 0, 2, 3].map((k) => i * 4 + k)).flat());
+    const ink = createPrint(4, 4, 1);
+    ink.draw((g, w, h) => {
+      g.fillStyle = '#A6F0BF';
+      g.fillRect(0, 0, w, h);
     });
-  }
+    const marker = own(rigid(createPicture(ink.texture, { transparent: true })));
+    // like a real one, it darkens the paper and leaves the letters
+    marker.blending = THREE.CustomBlending;
+    marker.blendSrc = THREE.DstColorFactor;
+    marker.blendDst = THREE.ZeroFactor;
+    marker.depthWrite = false;
+    this.marks = new THREE.Mesh(mg, marker);
+    this.marks.frustumCulled = false;
+    this.marks.renderOrder = 1;
+    this.marks.position.z = 0.0035;
+    screen.add(this.marks);
 
-  private buildQuiz() {
-    const mat = createLetterMaterial();
-    const root = new THREE.Group();
-    root.name = 'quiz';
-    const bottomBody = new THREE.Mesh(roundedBlock(QW, QH / 2, QD, 0.022, 0.006), mat);
-    bottomBody.position.y = -QH / 4;
-    root.add(bottomBody);
-    // the top half turns about the front edge of the fold
-    const hinge = new THREE.Group();
-    hinge.position.set(0, 0, QD / 2);
-    root.add(hinge);
-    const topMat = createLetterMaterial();
-    const topBody = new THREE.Mesh(roundedBlock(QW, QH / 2, QD, 0.022, 0.006), topMat);
-    topBody.position.set(0, QH / 4, -QD / 2);
-    hinge.add(topBody);
-    const face = (parent: THREE.Object3D, y: number, z: number, back: boolean) => {
-      const canvas = canvasOf(CARD_PX[0], CARD_PX[1]);
-      const texture = textureOf(canvas);
-      this.textures.push(texture);
-      const m = createLabelMaterial(texture, true);
-      const plane = new THREE.Mesh(new THREE.PlaneGeometry(QW - 0.03, QH / 2 - 0.02), m);
-      plane.position.set(0, y, z);
-      if (back) plane.rotation.x = Math.PI;
-      plane.renderOrder = 4;
-      parent.add(plane);
-      return { pen: penOf(canvas, this.fam), texture, mat: m, key: '', plane };
-    };
-    const bottom = face(root, -QH / 4, QD / 2 + 0.0015, false);
-    const top = face(hinge, QH / 4, 0.0015, false);
-    const back = face(hinge, QH / 4, -QD - 0.0015, true);
-    paintCard(back.pen, 'F = m a', "Newton's second law", true);
-    back.texture.needsUpdate = true;
-    this.solids.add(root);
+    const note = new THREE.Mesh(new THREE.PlaneGeometry((NOTE[2] / DESKTOP.w) * SW, (NOTE[3] / DESKTOP.h) * SH), own(rigid(createPicture(this.pics.note.texture))));
+    const [nx, ny] = this.local(NOTE[0] + NOTE[2] / 2, NOTE[1] + NOTE[3] / 2);
+    note.position.set(nx, ny, 0.003);
+    screen.add(note);
+    this.write('');
 
-    const scr = this.at.screen;
-    const hide = vec(0.2, scr.y - 0.16, scr.z - 0.18);
-    const peek = vec(0.22, scr.y + 0.31, scr.z - 0.18);
-    const crouch = vec(0.22, scr.y + 0.27, scr.z - 0.18);
-    const front = vec(0.16, scr.y + 0.03, scr.z + 0.25);
-    const over = vec(0.2, scr.y + 0.84, scr.z + 0.02);
-    // key rotations are [x, y, z]: tipped back a little to face the viewer above
-    const facing = [-0.2, 0, 0] as const;
-    const track = [
-      key(T.pop, hide.toArray(), [0, 0, 0]),
-      key(T.peek, peek.toArray(), [0, 0, -0.06], (x) => backOut(x, 2.2)),
-      key(T.leap, crouch.toArray(), [0, 0, -0.03]),
-      key(T.landed, front.toArray(), facing, inOut, over.toArray()),
-    ];
-    // after the fold: the finished card, shrinking, then off to the box
-    const qf = new THREE.Quaternion().setFromEuler(E1.set(facing[0], facing[1], facing[2], 'YXZ'));
-    const card0 = front.clone().add(vec(0, -QH / 4, QD).applyQuaternion(qf));
-    const lifted = card0.clone().add(vec(0.08, 0.12, 0.08));
-    const above = this.at.slot.clone().add(vec(0, 0.2, 0));
-    const fq = new THREE.Euler().setFromQuaternion(this.at.slotQ, 'YXZ');
-    const fly = [
-      key(T.folded, card0.toArray(), facing),
-      key(T.shrink, lifted.toArray(), [0.1, -0.25, 0.06]),
-      key(T.over, above.toArray(), [fq.x, fq.y, fq.z], inOut, lifted.clone().lerp(above, 0.5).add(vec(0, 0.24, 0.1)).toArray()),
-      key(T.dropped, this.at.slot.toArray(), [fq.x, fq.y, fq.z], easeIn),
-    ];
-    this.quiz = { root, hinge, mat, topMat, top, bottom, back, track, fly };
-  }
+    const pointer = own(rigid(createPicture(this.pics.cursor.texture, { transparent: true })));
+    pointer.depthWrite = false;
+    this.cursor = new THREE.Mesh(new THREE.PlaneGeometry((24 / DESKTOP.w) * SW * 1.15, (32 / DESKTOP.h) * SH * 1.15).translate((12 / DESKTOP.w) * SW * 1.15, -(16 / DESKTOP.h) * SH * 1.15, 0), pointer);
+    this.cursor.renderOrder = 8;
+    this.cursor.position.z = 0.02;
+    screen.add(this.cursor);
 
-  private buildKeys() {
-    const kb = this.node.keyboard;
-    const answers = (kb.userData.answers as number[][]) ?? [
-      [-0.17, 0.039, 0.03],
-      [0, 0.039, 0.03],
-      [0.17, 0.039, 0.03],
-    ];
-    const geo = new THREE.ExtrudeGeometry(rrect(KEY_W - 0.016, KEY_L - 0.016, 0.016), {
-      depth: KEY_H - 0.016,
-      bevelEnabled: true,
-      bevelThickness: 0.008,
-      bevelSize: 0.008,
-      bevelSegments: 3,
-      curveSegments: 6,
+    this.keyboard = new Keyboard(layKeys(ROWS.map((keys) => ({ keys })), 0.0585, 0.0062, 0.019, 10), fonts, own);
+    this.keyboard.mesh.position.y = 0.0062;
+    kit.get('keys').add(this.keyboard.mesh);
+
+    const tag = createPrint(300, 56, 1);
+    tag.draw((g, w, h) => {
+      g.fillStyle = '#F7F7F2';
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = '#151816';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = fonts.sans(760, 37);
+      g.fillText('Known', w / 2, h / 2 + 2);
     });
-    geo.rotateX(-Math.PI / 2);
-    geo.translate(0, 0.008, 0);
-    ANSWERS.forEach((s, i) => {
-      const mat = this.keyMat();
-      const cap = new THREE.Mesh(geo, mat);
-      cap.name = `answer:${s}`;
-      const tex = legendTexture(this.fam, s);
-      this.textures.push(tex);
-      const legend = createLabelMaterial(tex, true);
-      const plane = new THREE.Mesh(new THREE.PlaneGeometry(KEY_W * 0.8, KEY_W * 0.5), legend);
-      plane.rotation.x = -Math.PI / 2;
-      plane.position.y = KEY_H + 0.0016;
-      plane.renderOrder = 4;
-      const group = new THREE.Group();
-      group.add(cap, plane);
-      group.visible = false;
-      this.solids.add(group);
-      const at = vec(answers[i][0], answers[i][1], answers[i][2]).applyMatrix4(kb.matrix);
-      this.keys.push({ group, cap, mat, legend, at, poke: -9, hover: 0, want: 0 });
+    kit.get('sheet_tray').material = own(createPicture(tag.texture, { lit: 0.6 }));
+
+    for (let i = 0; i < 2; i++) {
+      const s = createPrint(i ? 190 : 250, 250, 1);
+      s.draw((g, w, h) => drawSticker(g, w, h, i, fonts));
+      kit.get(`sheet_sticker_${i}`).material = own(createPicture(s.texture, { lit: 0.35, transparent: true }));
+    }
+
+    // the pile of cards
+    const one = new THREE.BoxGeometry(1.08 * TINY, 0.007, 0.78 * TINY);
+    const uv = one.getAttribute('uv') as THREE.BufferAttribute;
+    // only the top shows the print, the sides are paper
+    for (let i = 0; i < uv.count; i++) if (Math.floor(i / 4) !== 2) uv.setXY(i, 0.03, 0.97);
+    this.pile = new THREE.InstancedMesh(one, own(createPicture(this.pics.known.texture, { lit: 0.8 })), PILE);
+    this.pile.frustumCulled = false;
+    kit.get('tray').add(this.pile);
+
+    this.card = new Card(fonts, own);
+    this.art.add(this.card.node);
+    this.pet = new Pet(sheet, own);
+    this.art.add(this.pet.node, this.pet.shadow);
+    this.pet.size = SMALL;
+    this.pet.p.set(-0.42, BAR, MZ + 0.03);
+    this.pet.play('right');
+
+    this.mouse.home.copy(kit.get('mouse').position);
+    kit.uniforms('strip').uTintColor.value.set('#7DFFB9');
+    this.turnTo(BANK[0]);
+    this.show(0);
+    this.stack();
+    this.handles();
+    // the first question is ready before anyone asks
+    await this.card.write(BANK[0]);
+    this.offer();
+  }
+
+  /** a point of the desktop, on the screen's own sheet */
+  private local(x: number, y: number): [number, number] {
+    return [(x / DESKTOP.w - 0.5) * SW, (0.5 - y / DESKTOP.h) * SH];
+  }
+
+  private handles() {
+    const kit = this.kit;
+    this.part('hit_screen', { hint: () => (this.idle ? 'Ask me something' : ''), click: (at) => (this.click(), this.idle && this.on ? this.ask(true) : this.ctx.poke(at, 0.4)) });
+    this.part('hit_back', { hint: '', click: (at) => this.ctx.poke(at, 0.7) });
+    this.part('hit_pc', { hint: () => (this.on ? 'The model runs in here' : 'Switched off'), tint: ['fan'], click: () => (this.click(), this.idle && this.on ? this.ask(true) : this.purr()) });
+    this.part('power', { hint: () => (this.on ? 'Switch it off' : 'Switch it on'), tint: ['power'], click: () => this.power(!this.on) });
+    this.part('hit_keys', {
+      hint: () => (this.text ? 'Keep typing' : 'Type a note'),
+      press: (at) => this.type(this.keyboard.at(kit.get('keys').worldToLocal(this.art.localToWorld(V.copy(at)))), true),
+      click: () => {},
     });
-    const check = new THREE.Mesh(checkGeometry(0.075, 0.018), this.emerald);
-    check.name = 'check';
-    check.visible = false;
-    this.solids.add(check);
-    this.check = check;
-  }
-
-  private buildCursor() {
-    const group = new THREE.Group();
-    group.name = 'pointer';
-    const mesh = new THREE.Mesh(pointerGeometry(0.085), createLetterMaterial());
-    mesh.name = 'pointer:arrow';
-    group.add(mesh);
-    this.solids.add(group);
-    const rest = this.onScreen(0.27, -0.11, 0.04, new THREE.Vector3());
-    const hover = (k: AnswerKey) => k.at.clone().add(vec(0.048, KEY_RISE + KEY_H + 0.03, 0.035));
-    const k1 = hover(this.keys[RIGHT]);
-    const k2 = hover(this.keys[2]);
-    const track = [
-      key(T.leave, rest.toArray()),
-      key(T.hover, k2.toArray(), [0, 0, 0], inOut, rest.clone().lerp(k2, 0.5).add(vec(0.1, 0.12, 0.12)).toArray()),
-      key(T.move, k2.toArray()),
-      key(T.pick, k1.toArray(), [0, 0, 0], inOut, k1.clone().lerp(k2, 0.5).add(vec(0, 0.04, 0)).toArray()),
-      key(T.fold, k1.toArray()),
-      key(T.home, rest.toArray(), [0, 0, 0], inOut, k1.clone().lerp(rest, 0.5).add(vec(0.12, 0.05, 0.1)).toArray()),
-    ];
-    this.cursor = { group, mesh, track, rest };
-  }
-
-  private buildOwl() {
-    const mat = createLetterMaterial();
-    const root = new THREE.Group();
-    root.name = 'owl';
-    const body = new THREE.Group();
-    root.add(body);
-    const torso = new THREE.Mesh(new THREE.SphereGeometry(0.06, 32, 24), mat);
-    torso.name = 'owl:body';
-    torso.scale.set(1, 1.12, 0.92);
-    torso.position.y = 0.067;
-    body.add(torso);
-    const wings: THREE.Group[] = [];
-    for (const s of [-1, 1]) {
-      const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.042, 14), mat);
-      tuft.position.set(s * 0.032, 0.128, -0.006);
-      tuft.rotation.z = -s * 0.42;
-      body.add(tuft);
-      const pivot = new THREE.Group();
-      pivot.position.set(s * 0.054, 0.096, -0.006);
-      const wing = new THREE.Mesh(new THREE.SphereGeometry(0.034, 18, 12), mat);
-      wing.scale.set(0.34, 1, 0.72);
-      wing.position.set(s * 0.006, -0.03, 0);
-      pivot.add(wing);
-      body.add(pivot);
-      wings.push(pivot);
-      const foot = new THREE.Mesh(new THREE.SphereGeometry(0.011, 12, 8), mat);
-      foot.scale.set(1, 0.55, 1.3);
-      foot.position.set(s * 0.022, 0.004, 0.032);
-      body.add(foot);
-    }
-    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.0095, 0.024, 10), mat);
-    beak.position.set(0, 0.073, 0.056);
-    beak.rotation.x = 2.5;
-    body.add(beak);
-    const kinds: Eyes[] = ['open', 'down', 'side', 'wide', 'blink', 'happy'];
-    const eyeTex = {} as Record<Eyes, THREE.Texture>;
-    for (const k of kinds) eyeTex[k] = eyeTexture(k);
-    this.textures.push(...Object.values(eyeTex));
-    const eyeMat = createLabelMaterial(eyeTex.open, true);
-    const eyes: THREE.Mesh[] = [];
-    // each eye sits on the body's surface, facing out along it
-    const a = 0.06;
-    const b = 0.06 * 1.12;
-    const c = 0.06 * 0.92;
-    for (const s of [-1, 1]) {
-      const x = s * 0.027;
-      const y = 0.02;
-      const z = c * Math.sqrt(Math.max(0, 1 - (x / a) ** 2 - (y / b) ** 2));
-      const nrm = vec(x / (a * a), y / (b * b), z / (c * c)).normalize();
-      const eye = new THREE.Mesh(new THREE.PlaneGeometry(0.04, 0.04), eyeMat);
-      eye.position.set(x, 0.067 + y, z).addScaledVector(nrm, 0.0025);
-      eye.quaternion.setFromUnitVectors(vec(0, 0, 1), nrm);
-      eye.renderOrder = 4;
-      body.add(eye);
-      eyes.push(eye);
-    }
-    this.solids.add(root);
-    const mon = this.node.monitor;
-    const top = (mon.userData.top as number) ?? 0.285;
-    const perch = vec(-0.3, mon.position.y + top, mon.position.z - 0.016);
-    root.position.copy(perch);
-    this.owl = { root, body, torso, wings, eyes, eyeMat, eyeTex, perch };
-  }
-
-  private buildCards() {
-    const [cw, ch] = this.at.cardSize;
-    const geo = roundedBlock(cw, ch, 0.006, 0.01, 0.002);
-    const make = (tex: THREE.Texture) => {
-      const mat = createLetterMaterial();
-      const body = new THREE.Mesh(geo, mat);
-      const label = createLabelMaterial(tex, true);
-      const plane = new THREE.Mesh(new THREE.PlaneGeometry(cw * 0.94, ch * 0.88), label);
-      plane.position.z = 0.0042;
-      plane.renderOrder = 4;
-      const root = new THREE.Group();
-      root.add(body, plane);
-      root.visible = false;
-      this.solids.add(root);
-      return { root, body, label };
+    this.part('hit_mouse', { hint: '', click: () => this.click() });
+    this.part('hit_tray', {
+      hint: () => (this.known ? `${this.known} known so far` : 'Right answers go here'),
+      click: () => this.lift.kick(1.1),
+    });
+    this.parts.push({
+      meshes: [this.pet.body],
+      hint: 'Pick it up',
+      cursor: 'grab',
+      liftable: true,
+      click: () => this.perform(),
+      grab: (hand) => this.take(hand),
+    });
+    // the card and its buttons
+    const words: Record<Button, () => string> = {
+      a: () => this.q.options[0],
+      b: () => this.q.options[1],
+      c: () => this.q.options[2],
+      check: () => 'Check it',
+      later: () => 'Ask me later',
+      skip: () => 'Skip this one',
+      close: () => 'Close',
+      done: () => 'Next question',
     };
-    for (let i = 0; i < 4; i++) this.slots.push(make(this.quiz.back.texture));
-    const bc = canvasOf(CARD_PX[0], CARD_PX[1]);
-    paintCard(penOf(bc, this.fam), 'acceleration', 'a = Δv / Δt', false);
-    const bt = textureOf(bc);
-    this.textures.push(bt);
-    this.bookCard = make(bt);
-    this.bookCard.body.name = 'card:book';
-    const qc = canvasOf(512, 384);
-    const qp = penOf(qc, this.fam);
-    qp.txt('?', 256, 300, qp.font(800, 300), 1, 'center');
-    const qt = textureOf(qc);
-    this.textures.push(qt);
-    const mat = createLetterMaterial();
-    const body = new THREE.Mesh(roundedBlock(0.1, 0.075, 0.006, 0.01, 0.002), mat);
-    const label = createLabelMaterial(qt, true);
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(0.09, 0.0675), label);
-    plane.position.z = 0.0042;
-    plane.renderOrder = 4;
-    const root = new THREE.Group();
-    root.add(body, plane);
-    root.visible = false;
-    this.solids.add(root);
-    this.noteCard = { root, body, label };
-  }
-
-  private buildRings() {
-    const circle = circlePath();
-    for (let i = 0; i < 8; i++) {
-      const accent = i >= 5;
-      const trail = new DotTrail(56, accent ? 2.4 : 2.0, accent ? 'accent' : 'ink');
-      trail.set([circle], 0.12);
-      trail.draw = 1;
-      trail.fade = 0;
-      this.solids.add(trail.points);
-      this.rings.push({ trail, accent, t: -9, p: new THREE.Vector3(), r: 0.1, dur: 0.5, face: false });
-    }
+    for (const [id, mesh] of this.card.buttons)
+      this.parts.push({
+        meshes: [mesh],
+        hint: words[id],
+        hover: (on) => {
+          this.over = on;
+          this.card.hover(on ? id : null);
+        },
+        click: () => (this.click(), this.pushed(id)),
+      });
+    this.parts.push({
+      meshes: [this.card.body, this.card.back],
+      hint: '',
+      hover: (on) => (this.over = on),
+      click: (at) => {
+        this.sway.kick((at.x - this.tip.x.value) * 3.4);
+        this.nod.kick(-0.9);
+      },
+    });
   }
 
   // -------------------------------------------------------------------------
+  // questions
+  // -------------------------------------------------------------------------
 
-  pose(compact: boolean): CameraPose {
-    return compact ? POSE_COMPACT : POSE_WIDE;
+  private get idle() {
+    return this.phase === 'rest';
   }
 
-  enter(mode: EnterMode) {
-    this.reduced = mode === 'still';
-    this.playing = mode !== 'still';
-    this.seq = mode === 'still' ? T.still : 0;
-    if (mode === 'still') {
-      this.round = 0;
-      this.cards = 2;
-    }
-    this.prev = this.seq - 1e-3;
-    this.landT = -9;
-    for (const r of this.rings) r.t = -9;
-    this.apply(0);
+  /** the document shows the page this question comes from */
+  private turnTo(q: Question) {
+    this.q = q;
+    this.paint();
+    const g = this.pics.desktop.g;
+    g.save();
+    this.lines = passage(g, q, this.fonts).map(({ box }) => ({ x: box[0] - 5, y: box[1] - 1, w: box[2] + 10, h: box[3] + 1 }));
+    g.restore();
   }
 
-  hover(o: THREE.Object3D | null) {
-    this.tech.hover(o && this.tech.owns(o) ? o : null);
-    for (const k of this.keys) k.want = o === k.cap ? 1 : 0;
+  private paint() {
+    const now = new Date();
+    this.minute = `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`;
+    this.pics.desktop.draw((g) => drawDesktop(g, this.q, this.library, this.minute, this.fonts));
   }
 
-  pick(o: THREE.Object3D) {
-    if (this.tech.owns(o)) {
-      this.tech.poke(o);
+  /** a passage is marked and a question made of it */
+  private ask(wanted = false) {
+    if (this.phase !== 'rest' || !this.on) return;
+    this.wanted = wanted;
+    const q = this.queue[0];
+    this.phase = 'think';
+    if (this.reduced) {
+      this.turnTo(q);
+      this.marking = 1;
+      this.show(1);
+      void this.card.write(q).then(() => {
+        this.stood();
+        this.speak();
+      });
       return;
     }
-    const n = this.node;
-    const now = this.clock;
-    if (o === this.owl.torso) this.poke.owl = now;
-    else if (o === n.timer) this.poke.timer = now;
-    else if (o === n.cardbox) this.poke.box = now;
-    else if (o === n.monitor) this.poke.monitor = now;
-    else if (o === n.mouse) this.poke.mouse = now;
-    else if (o === this.cursor.mesh) {
-      this.poke.cursor = now;
-      this.ring(true, this.tip, 0.05, true);
-    } else if (o === n.notes) {
-      if (now - this.poke.notes > 2.6) this.poke.notes = now;
-    } else if (o === n.book_L || o === n.book_R || o === this.pages.L.mesh || o === this.pages.R.mesh) {
-      if (this.bookK > 0.95 && now - this.poke.book > 1.9) this.poke.book = now;
-    } else {
-      const k = this.keys.find((x) => x.cap === o);
-      if (k) {
-        k.poke = now;
-        if (this.keys.indexOf(k) === RIGHT) this.ring(true, V1.copy(k.group.position).add(V2.set(0, KEY_H, 0)), 0.09, false);
-      }
-    }
+    const start = this.now;
+    if (this.q !== q) this.turnTo(q);
+    this.marked = 0;
+    this.marking = 1;
+    void this.card.write(q).then(
+      () => {
+        // the pictures may take a moment on a slow line; the marker doesn't wait for them
+        this.tasks.run('leave', 0, () => {}, () => this.release(), Math.max(0, 0.85 - (this.now - start)));
+      },
+      () => {
+        this.phase = 'rest';
+        this.wait = 6;
+      },
+    );
+    if (this.way !== 'hand') this.tasks.after('station', this.place === 'screen' ? 0.55 : 0.2, () => this.station());
+    this.offer();
   }
 
-  update(dt: number) {
-    if (this.playing) {
-      this.seq += dt;
-      if (this.seq >= T.len) {
-        this.seq -= T.len;
-        this.prev -= T.len;
-        this.round++;
-      }
+  /** the passage leaves the page */
+  private release() {
+    if (this.phase !== 'think') return;
+    this.phase = 'up';
+    this.passageAt(this.from);
+    this.card.node.visible = true;
+    this.tip.x.snap(this.spot.x);
+    this.tip.y.snap(this.head(this.spot.y));
+    this.tip.z.snap(this.spot.z - 0.1);
+    this.sway.snap(0);
+    this.nod.snap(0);
+    this.flight = {
+      kind: 'out',
+      t: 0,
+      dur: 0.95,
+      done: () => {
+        this.stood();
+        this.nod.kick(1.1);
+        this.pet.squash.kick(-3.4);
+      },
+    };
+  }
+
+  private passageAt(out: THREE.Vector3) {
+    const l = this.lines;
+    const [x, y] = this.local(l[0].x + 178, (l[0].y + l[l.length - 1].y + l[0].h) / 2);
+    return out.set(x, MY + y, MZ + 0.06);
+  }
+
+  /** it stands, and waits for an answer */
+  private stood() {
+    this.phase = 'ask';
+    this.wait = this.wanted ? 60 : 20;
+    this.card.node.visible = true;
+    if (this.way === 'task') this.pet.play('wave', 1, () => this.pet.play('idle'));
+    if (this.wanted) this.speak();
+    this.offer();
+  }
+
+  private speak() {
+    const { ask, options } = this.q;
+    this.ctx.say(`${ask} ${options.join(', ')}.`);
+  }
+
+  private pushed(id: Button) {
+    if (this.phase === 'ask') {
+      const i = 'abc'.indexOf(id);
+      if (i >= 0) this.choose(i);
+      else if (id === 'check') this.check();
+      else this.put(id === 'skip' ? 'skip' : 'later');
+    } else if (this.phase === 'told') this.next();
+  }
+
+  /** an answer is picked, and a moment later checked */
+  private choose(i: number) {
+    this.picked = i;
+    this.card.show(`sel${i as 0 | 1 | 2}`);
+    this.tasks.after('check', this.reduced ? 0.05 : 0.42, () => this.check());
+  }
+
+  private check() {
+    if (this.phase !== 'ask') return;
+    this.tasks.stop('check');
+    this.phase = 'turn';
+    this.swapped = false;
+    if (this.reduced) {
+      this.card.show(String(this.picked) as '0' | '1' | '2');
+      this.card.tall.snap(this.card.tall.target);
+      this.told();
+      return;
     }
-    this.clock += dt;
-    this.apply(dt);
-    this.tech.setCompact(this.ctx.compact());
-    this.tech.update(dt);
+    this.flight = { kind: 'turn', t: 0, dur: 0.82, done: () => this.told() };
+  }
+
+  /** right or wrong, and why */
+  private told() {
+    this.phase = 'told';
+    this.wait = 7;
+    const right = this.picked === this.q.right;
+    this.ctx.say(`${right ? 'Correct.' : `Not quite. The answer is ${this.q.options[this.q.right]}.`} ${this.q.passage}`);
+    if (right) this.cheer();
+    else this.sulk();
+    this.offer();
+  }
+
+  /** the queue: what was right goes to the end, what was wrong comes back after one other question */
+  private next(wanted = true) {
+    if (this.phase !== 'told') return;
+    const right = this.picked === this.q.right;
+    this.queue.splice(this.queue.indexOf(this.q), 1);
+    if (right) this.queue.push(this.q);
+    else this.queue.splice(1, 0, this.q);
+    this.again = wanted;
+    if (right) this.down('tray');
+    else this.down('page');
+  }
+  /** the visitor wants the next one right away */
+  private again = false;
+
+  private put(why: 'later' | 'skip') {
+    if (this.phase !== 'ask') return;
+    this.tasks.stop('check');
+    this.queue.splice(this.queue.indexOf(this.q), 1);
+    if (why === 'skip') this.queue.push(this.q);
+    else this.queue.splice(1, 0, this.q);
+    this.again = why === 'skip';
+    this.down('page');
+  }
+
+  private down(kind: 'tray' | 'page') {
+    this.phase = 'down';
+    this.over = false;
+    this.card.hover(null);
+    const done = () => {
+      this.card.node.visible = false;
+      if (kind === 'tray') {
+        this.known++;
+        this.lift.kick(0.5);
+        this.stack();
+      }
+      this.marking = 0;
+      this.phase = 'rest';
+      this.wait = this.again ? 0.25 : 4.5;
+      if (this.again) this.wanted = true;
+      this.offer();
+      if (this.reduced && this.again) this.ask(true);
+      else if (this.way === 'task' && !this.tasks.has('pet')) this.roam();
+    };
+    if (this.reduced) done();
+    else this.flight = { kind, t: 0, dur: kind === 'tray' ? 0.86 : 0.7, done };
+    this.offer();
+  }
+
+  /** the same things for keyboards and screen readers; a pressed button keeps its place */
+  private offer() {
+    const list = this.actions;
+    list.length = 0;
+    const add = (id: string, label: string, run: () => void) =>
+      list.push({
+        id,
+        label,
+        run: () => {
+          this.pressed = id;
+          run();
+        },
+      });
+    const ids = ['one', 'two', 'three'];
+    if (this.phase === 'ask' || this.phase === 'up') {
+      this.q.options.forEach((o, i) => add(ids[i], `Answer: ${o}`, () => this.phase === 'ask' && this.choose(i)));
+      add('four', 'Skip this question', () => this.put('skip'));
+    } else {
+      const at = this.pressed && ['one', 'two', 'three', 'four'].includes(this.pressed) ? this.pressed : 'one';
+      add(at, this.phase === 'told' ? 'Next question' : 'Ask me a question', () => (this.phase === 'told' ? this.next() : this.ask(true)));
+    }
+    add('pet', 'Play with the pet', () => this.perform());
+    add('power', this.on ? 'Switch the computer off' : 'Switch the computer on', () => this.power(!this.on));
+    this.ctx.changed();
   }
 
   // -------------------------------------------------------------------------
+  // the desktop and what stands around it
+  // -------------------------------------------------------------------------
 
-  private apply(dt: number) {
-    const t = this.seq;
-    this.group.updateMatrixWorld(true);
-    this.camLocal.copy(this.ctx.camera.position);
-    this.world.worldToLocal(this.camLocal);
-    this.events(this.prev, t);
-    this.prev = t;
-    this.bookState(t);
-    this.flight(t);
-    this.quizState(t);
-    this.answerKeys(t, dt);
-    this.pointer(t);
-    this.companion(t, dt);
-    this.variations(t);
-    this.box();
-    this.paint(t, dt);
-    this.effects();
+  private write(text: string) {
+    this.text = text;
+    this.pics.note.draw((g, w, h) => drawNote(g, w, h, text, this.fonts));
   }
 
-  private every(b: Beat) {
-    return b.every === undefined || this.round % 4 === b.every;
+  private type(i: number, own = false) {
+    this.keyboard.tap(i);
+    const c = this.keyboard.board.keys[i].c;
+    if (!this.on) return;
+    if (c === '\n') {
+      if (own && this.phase === 'told') this.next();
+      else if (own) this.ask(true);
+      if (this.text) this.write('');
+    } else if (c === '\x1b') {
+      if (own) this.put('later');
+    } else if (c === '\b') this.write(this.text.slice(0, -1));
+    else if (c && c !== '\t' && this.text.length < 30) this.write(this.text + (this.text ? c.toLowerCase() : c));
   }
 
-  private events(a: number, b: number) {
-    if (a === b || this.reduced) return;
-    for (const e of this.beats) if (e.t > a && e.t <= b && this.every(e)) this.fire(e);
+  /** the little mouse clicks when the visitor does */
+  private click() {
+    this.mouse.nib.kick(26);
   }
 
-  private fire(e: Beat) {
-    switch (e.k) {
-      case 'pop':
-        this.ring(false, this.owl.perch, 0.09, true, 0.45);
-        break;
-      case 'click':
-        this.ring(true, this.tip, 0.05, true, 0.4);
-        break;
-      case 'correct': {
-        const k = this.keys[RIGHT];
-        this.ring(true, V1.copy(k.group.position).add(V2.set(0, KEY_H, 0)), 0.11, false, 0.6);
-        break;
+  /** how much of the passage is marked, line by line */
+  private show(k: number) {
+    this.marked = k;
+    const pos = this.marks.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const all = this.lines.reduce((a, l) => a + l.w, 0);
+    let left = k * all;
+    for (let i = 0; i < 4; i++) {
+      const l = this.lines[i];
+      const w = l ? Math.max(0, Math.min(l.w, left)) : 0;
+      left -= l?.w ?? 0;
+      const [x0, y0] = l ? this.local(l.x, l.y + l.h) : [0, 0];
+      const [x1, y1] = l ? this.local(l.x + w, l.y) : [0, 0];
+      pos.setXYZ(i * 4, x0, y0, 0);
+      pos.setXYZ(i * 4 + 1, x1, y0, 0);
+      pos.setXYZ(i * 4 + 2, x1, y1, 0);
+      pos.setXYZ(i * 4 + 3, x0, y1, 0);
+    }
+    pos.needsUpdate = true;
+    this.marks.visible = k > 0.001;
+  }
+
+  private purr() {
+    this.think = Math.max(this.think, 1);
+  }
+
+  private power(on: boolean) {
+    if (this.on === on) return;
+    this.button.kick(-3);
+    this.on = on;
+    this.lit.target = on ? 1 : 0;
+    this.tasks.stop('boot');
+    if (on) {
+      this.paint();
+      this.wait = 1.6;
+    } else {
+      this.tasks.stop('leave');
+      this.tasks.stop('check');
+      this.tasks.after('boot', 5, () => this.power(true));
+      if (this.phase !== 'rest') {
+        // the question goes with it
+        this.phase = 'rest';
+        this.flight = null;
+        this.card.hover(null);
+        this.over = false;
+        this.tasks.run('fold', 0.22, (u) => this.card.node.scale.set(1, Math.max(0.001, 1 - u), 1), () => (this.card.node.visible = false));
+        this.show(0);
+        this.marking = 0;
       }
-      case 'land':
-        this.landed();
-        break;
-      case 'thud':
-        this.ring(false, V1.copy(this.at.slot).add(V2.set(0, 0.05, 0)), 0.12, false, 0.5);
-        break;
-      case 'ring':
-        this.ring(false, V1.copy(this.at.timer).add(V2.set(0, 0.02, 0)), 0.12, true, 0.6);
-        break;
+      // and the pet falls out of the screen
+      if (this.place === 'screen' && this.way === 'task' && !this.reduced) {
+        this.tasks.stop('pet');
+        this.tasks.stop('station');
+        this.drop(this.v.set(0.25, 1.5, 1.5));
+      } else if (this.place === 'screen' && this.reduced) this.put0();
     }
+    this.offer();
   }
 
-  /** a card is on its way down into the box: the others make room */
-  private landed() {
-    this.cards++;
-    this.landT = this.clock;
+  /** straight to its place, without the way there */
+  private put0() {
+    this.tasks.stop('pet');
+    this.way = 'task';
+    this.place = 'desk';
+    this.pet.p.copy(this.spot);
+    this.pet.flat = 0;
+    this.pet.size = BIG;
+    this.pet.play('idle');
   }
 
-  private ring(accent: boolean, p: THREE.Vector3, r: number, face: boolean, dur = 0.5) {
-    let it: Ring | null = null;
-    for (const x of this.rings) if (x.accent === accent && (!it || x.t < it.t)) it = x;
-    if (!it) return;
-    it.t = this.clock;
-    it.p.copy(p);
-    it.r = r;
-    it.face = face;
-    it.dur = dur;
-  }
-
-  // --- the book --------------------------------------------------------------
-
-  private bookState(t: number) {
-    const gather = win(t, T.bookIn, T.open);
-    const leave = win(t, T.closed, T.gone);
-    this.bookK = t < T.bookIn || t >= T.gone ? 0 : smooth(gather) * (1 - smooth(leave));
-    const shut = t < T.open ? 1 : t < T.opened ? 1 - inOut(win(t, T.open, T.opened)) : t < T.close ? 0 : inOut(win(t, T.close, T.closed));
-    this.node.book_L.rotation.z = -Math.PI * shut;
-    this.node.book_L.visible = this.node.book_R.visible = this.bookK > 0.001;
-    const a = this.appear * this.bookK;
-    for (const d of this.book) {
-      d.material.uniforms.uAppear.value = a;
-      d.material.uniforms.uScatter.value = this.bookK < 0.999 ? 0.22 : this.scatter;
-      if (d.paper) d.paper.visible = a > 0.9;
-      if (d.hull) (d.hull.material as THREE.Material).visible = a > 0.95;
+  private stack() {
+    const n = Math.min(PILE, this.known);
+    this.pile.visible = n > 0;
+    this.pile.count = Math.max(1, n);
+    for (let i = 0; i < n; i++) {
+      const a = Math.sin(i * 12.9 + 1) * 0.16;
+      const up = Math.max(0, this.lift.value) * (0.03 + i * 0.02);
+      M.compose(V.set(Math.sin(i * 7.3) * 0.006, 0.0045 + i * 0.0074 + up, Math.cos(i * 5.1) * 0.006), Q.setFromEuler(E.set(0, a + up * 2, 0)), U.set(1, 1, 1));
+      this.pile.setMatrixAt(i, M);
     }
-    // the pages lose what has lifted off them; they are printed again while the book is away
-    for (const side of ['L', 'R'] as const) {
-      let mask = 0;
-      if (this.bookK > 0) {
-        this.items.forEach((it, i) => {
-          if (SIDE[it.name] === side && t >= it.t0) mask |= 1 << i;
-        });
-      }
-      this.printPage(side, mask);
-    }
+    this.pile.instanceMatrix.needsUpdate = true;
   }
 
-  private printPage(side: 'L' | 'R', mask: number) {
-    const pg = this.pages[side];
-    if (pg.mask === mask) return;
-    pg.mask = mask;
-    const c = pg.art.canvas;
-    const g = c.getContext('2d')!;
-    g.globalAlpha = 1;
-    g.drawImage(pg.art.pristine, 0, 0);
-    g.fillStyle = '#fff';
-    this.items.forEach((it, i) => {
-      if (!(mask & (1 << i))) return;
-      const [u0, v0, u1, v1] = pg.art.fields[it.name];
-      g.fillRect(u0 * c.width, (1 - v1) * c.height, (u1 - u0) * c.width, (v1 - v0) * c.height);
+  // -------------------------------------------------------------------------
+  // the pet
+  // -------------------------------------------------------------------------
+
+  /** the height of the tail's tip over a pet that stands at y */
+  private head(y: number) {
+    return y + BIG * 1.03 + 0.03;
+  }
+
+  private hop(x: number, y: number, z: number, place: Place, then?: () => void, high = 0.16, dur?: number) {
+    const from = this.pet.p.clone();
+    const to = new THREE.Vector3(x, y, z);
+    const [f0, f1] = [this.pet.flat, place === 'screen' ? 1 : 0];
+    const [s0, s1] = [this.pet.size, place === 'screen' ? SMALL : BIG];
+    const t = dur ?? 0.34 + from.distanceTo(to) * 0.3;
+    this.way = 'task';
+    this.place = 'away';
+    this.pet.play(x < from.x - 0.02 ? 'left' : x > from.x + 0.02 ? 'right' : 'fall');
+    this.pet.squash.kick(4);
+    this.tasks.run(
+      'pet',
+      t,
+      (u) => {
+        const p = this.pet.p.lerpVectors(from, to, u);
+        // over whatever is on the way
+        p.y = lerp(from.y, to.y, u) + 4 * (high + Math.max(0, to.y - from.y) * 0.15) * u * (1 - u);
+        this.pet.flat = lerp(f0, f1, smooth(clamp01(u * 1.6)));
+        this.pet.size = lerp(s0, s1, smooth(u));
+      },
+      () => {
+        this.place = place;
+        this.pet.p.copy(to);
+        this.pet.squash.kick(-5.4);
+        this.pet.play('idle');
+        if (then) then();
+      },
+    );
+  }
+
+  private walk(x: number, then?: () => void) {
+    const from = this.pet.p.x;
+    const way = x - from;
+    const speed = this.place === 'screen' ? 0.17 : 0.24;
+    this.way = 'task';
+    this.pet.play(way < 0 ? 'left' : 'right');
+    this.tasks.run('pet', Math.max(0.05, Math.abs(way) / speed), (u) => (this.pet.p.x = from + way * u), () => {
+      this.pet.play('idle');
+      if (then) then();
     });
-    pg.art.texture.needsUpdate = true;
   }
 
-  /** where an item is at time t (rising off its page, then flying) */
-  private itemAt(it: Item, t: number, out: THREE.Vector3) {
-    const up = it.t0 + T.rise;
-    if (t < up) return out.lerpVectors(it.on, it.up, easeOut(win(t, it.t0, up)));
-    return quadratic(it.up, it.via, it.into, inOut(win(t, up, up + T.fly)), out);
+  /** to its place under the question */
+  private station() {
+    if (this.way === 'hand' || this.way === 'air') return;
+    const { x, y, z } = this.spot;
+    const p = this.pet.p;
+    this.tasks.stop('roam');
+    if (this.place === 'desk' && Math.abs(p.x - x) < 0.04) {
+      if (this.phase === 'rest' || this.phase === 'think') this.pet.play('idle');
+      return;
+    }
+    if (this.place === 'desk' && Math.abs(p.x - x) < 0.24) this.walk(x);
+    else this.hop(x, y, z, 'desk', () => this.phase === 'ask' && this.pet.play('wave', 1, () => this.pet.play('idle')), this.place === 'top' ? 0.1 : 0.24);
   }
 
-  /** the words, the formula and the figure on their way into the screen */
-  private flight(t: number) {
-    const camQ = this.ctx.camera.quaternion;
-    const lk = this.labelK();
-    for (const it of this.items) {
-      const up = it.t0 + T.rise;
-      const end = up + T.fly;
-      const on = t >= it.t0 && t < end && this.bookK > 0.5;
-      it.mesh.visible = on;
-      // its trail draws itself behind it and fades once it is in
-      const tau = clamp01((t - it.t0) / (T.rise + T.fly));
-      const f = tau * (it.along.length - 1);
-      const k0 = Math.floor(f);
-      const k1 = Math.min(it.along.length - 1, k0 + 1);
-      it.trail.draw = it.along[k0] + (it.along[k1] - it.along[k0]) * (f - k0);
-      const after = t - end;
-      it.trail.fade = t < it.t0 || this.reduced || this.bookK <= 0.5 ? 0 : (after < 0 ? 0.5 : Math.max(0, 0.5 * (1 - after / 0.6))) * lk;
-      if (!on) continue;
-      const g = GROW[it.name];
-      if (t < up) {
-        const u = win(t, it.t0, up);
-        it.mesh.position.lerpVectors(it.on, it.up, easeOut(u));
-        it.mesh.quaternion.slerpQuaternions(it.flat, camQ, smooth(u));
-        it.mesh.scale.setScalar(1 + (g - 1) * easeOut(u));
-        it.mat.uniforms.uOnLight.value = 1 - smooth(clamp01(u * 2.5));
-        it.mat.uniforms.uOpacity.value = lk;
+  /** what it does with nobody asking anything: a little of everything, in turn */
+  private roam() {
+    if (this.phase !== 'rest' || !this.here || this.reduced || this.way !== 'task') return;
+    const on = (s = 0.7) => this.tasks.after('roam', s, () => this.roam());
+    const k = this.step++ % 6;
+    if (this.place === 'screen') {
+      if (this.on) this.walk(this.pet.p.x > 0 ? -0.5 : 0.5, () => on(0.4));
+      else this.station();
+    } else if (this.place === 'top') this.walk(this.pet.p.x > 0 ? -0.35 : 0.4, () => on());
+    else if (k === 1 || k === 4) {
+      // over the keys, which types something
+      this.hop(-0.62, DY + 0.052, 0.27, 'keys', () => this.walk(0.1, () => this.hop(this.spot.x, DY, this.spot.z, 'desk', () => on())));
+    } else if (k === 3) this.hop(0.5, TOP, MZ, 'top', () => this.walk(-0.2, () => on()), 0.12, 0.8);
+    else if (k === 5 && this.on) this.hop(0.3, BAR, MZ + 0.03, 'screen', () => this.walk(-0.5, () => on()));
+    else this.pet.play(k === 0 ? 'skip' : 'stomp', 3, () => {
+      this.pet.play('idle');
+      on(0.5);
+    });
+  }
+
+  private cheer() {
+    if (this.reduced) return;
+    if (this.way !== 'task') return;
+    const p = this.pet.p;
+    this.pet.play('twirl', 2, () => this.pet.play('idle'));
+    this.pet.squash.kick(5);
+    this.nod.kick(-1.5);
+    // in front of the card, so it can be seen
+    for (let i = 0; i < 72; i++) {
+      const a = (i / 72) * Math.PI * 2;
+      const r = 0.45 + ((i * 7) % 10) / 9;
+      this.fx.spawn({ x: p.x + Math.cos(a) * 0.14, y: p.y + 0.2, z: p.z + 0.08, vx: Math.cos(a) * r, vy: 1.5 + ((i * 13) % 10) * 0.13, vz: 0.1 + Math.abs(Math.sin(a)) * r * 0.4, life: 1.2 + ((i * 3) % 7) * 0.12, size: 1.8 + (i % 4) * 0.7, accent: i % 3 === 0 ? 'matcha' : i % 3 === 1, floor: DY + 0.01 });
+    }
+  }
+
+  private sulk() {
+    if (this.reduced) return;
+    this.sway.kick(1.5);
+    if (this.way === 'task') this.pet.play('stomp', 2, () => this.pet.play('idle'));
+  }
+
+  /** a click on it: another of its animations, as in the app */
+  private perform() {
+    if (this.way !== 'task') return;
+    const list: Clip[] = this.phase === 'rest' ? ['skip', 'fire', 'twirl', 'stomp'] : ['twirl', 'skip', 'stomp'];
+    const clip = list[this.trick++ % list.length];
+    if (this.reduced) return;
+    this.tasks.stop('pet');
+    this.tasks.stop('roam');
+    if (this.place === 'away') return this.drop(this.v.set(0, 0.4, 0));
+    this.pet.squash.kick(4.5);
+    this.pet.play(clip, clip === 'fire' ? 3 : 2, () => {
+      this.pet.play('idle');
+      this.tasks.after('roam', 0.8, () => this.roam());
+    });
+  }
+
+  private take(hand: Hand) {
+    if (this.reduced) return null;
+    this.tasks.stop('pet');
+    this.tasks.stop('roam');
+    this.tasks.stop('station');
+    this.way = 'hand';
+    this.place = 'away';
+    this.pet.play('held');
+    this.held.copy(hand.at);
+    return {
+      move: (h: Hand) => void this.held.copy(h.at),
+      release: (h: Hand) => {
+        this.v.copy(h.v).clampLength(0, 4.2);
+        this.drop(this.v);
+      },
+    };
+  }
+
+  /** let go in mid air */
+  private drop(v: THREE.Vector3) {
+    this.v.copy(v);
+    this.way = 'air';
+    this.place = 'away';
+    this.pet.play('fall');
+    this.pet.lean.kick(-v.x * 2.4);
+  }
+
+  /** what is under a point: how high, and what it is */
+  private under(x: number, z: number, y: number): [number, Place] {
+    if (Math.abs(x) < W / 2 && Math.abs(z - MZ) < 0.13 && y > TOP - 0.05) return [TOP, 'top'];
+    if (Math.abs(x + 0.262) < 0.47 && Math.abs(z - 0.235) < 0.17 && y > DY) return [DY + 0.052, 'keys'];
+    if (Math.abs(x) < 1.03 && Math.abs(z) < 0.47 && y > DY - 0.05) return [DY, 'desk'];
+    return [0, 'floor'];
+  }
+
+  private fall(dt: number) {
+    const p = this.pet.p;
+    const v = this.v;
+    v.y -= G * dt;
+    v.x *= Math.exp(-0.5 * dt);
+    // it comes down in front of the monitor, on the desk if it can
+    if (v.y < 0 && p.y < 0.9 && Math.abs(p.x) < 1.1) p.z = toward(p.z, 0.4, 5, dt);
+    v.z *= Math.exp(-2 * dt);
+    p.addScaledVector(v, dt);
+    this.pet.flat = toward(this.pet.flat, 0, 9, dt);
+    this.pet.size = toward(this.pet.size, BIG, 9, dt);
+    const r = Math.hypot(p.x, p.z);
+    if (r > 1.5) {
+      p.x *= 1.5 / r;
+      p.z *= 1.5 / r;
+      v.x *= -0.3;
+    }
+    const [y, place] = this.under(p.x, p.z, p.y);
+    if (p.y > y || v.y > 0) return;
+    p.y = y;
+    const hard = Math.min(1, -v.y / 3.4);
+    this.pet.squash.kick(-3 - hard * 6);
+    if (v.y < -1.5) {
+      // once more, lower
+      v.y *= -0.28;
+      v.x *= 0.5;
+      v.z = 0;
+      if (place === 'desk') this.ctx.poke(p, 0.35 * hard);
+      if (place === 'keys') for (const dx of [-0.05, 0.05]) this.type(this.keyboard.at({ x: p.x + dx + 0.262, z: 0.02 }));
+      return;
+    }
+    this.way = 'task';
+    this.place = place;
+    this.pet.play('idle');
+    if (this.phase === 'rest') this.tasks.after('roam', 0.9, () => (this.place === 'floor' ? this.station() : this.roam()));
+    else if (place !== 'desk') this.tasks.after('station', 0.6, () => this.station());
+  }
+
+  // -------------------------------------------------------------------------
+  // time
+  // -------------------------------------------------------------------------
+
+  protected begin(mode: EnterMode) {
+    if (mode === 'still') {
+      this.put0();
+      this.wanted = false;
+      if (this.phase === 'rest') this.ask();
+      return;
+    }
+    if (this.phase === 'rest') {
+      this.wait = mode === 'first' ? 0.7 : 1.1;
+      if (this.place === 'screen' && !this.tasks.has('pet')) this.walk(0.5, () => this.tasks.after('roam', 0.4, () => this.roam()));
+      else if (!this.tasks.has('pet')) this.tasks.after('roam', 0.6, () => this.roam());
+    }
+  }
+
+  tech(id: string | null) {
+    if (!id) return;
+    if (id === 'ollama') this.purr();
+    else if (id === 'qt' && this.phase === 'rest') this.ask(true);
+    else this.perform();
+  }
+
+  protected tick(dt: number, m: Motion) {
+    const { kit, pet, card } = this;
+    const now = new Date();
+    if (this.on && this.here && this.minute !== `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`) this.paint();
+
+    // what happens by itself
+    if (this.here && dt > 0 && !this.reduced) {
+      const busy = this.over || this.way !== 'task';
+      if (this.phase === 'rest' && this.on) {
+        this.wait -= dt;
+        if (this.wait <= 0 && this.way === 'task') this.ask(this.wanted && this.again);
+      } else if ((this.phase === 'ask' || this.phase === 'told') && !busy) {
+        this.wait -= dt;
+        if (this.wait <= 0) {
+          if (this.phase === 'told') this.next(false);
+          else {
+            this.wanted = false;
+            this.put('later');
+          }
+        }
+      }
+    }
+
+    // the marker, and the machine that makes a question of it
+    if (this.marking && this.marked < 1) this.show(Math.min(1, this.marked + dt * 1.45));
+    else if (!this.marking && this.marked > 0) this.show(Math.max(0, this.marked - Math.max(dt, 0.001) * 3));
+    const thinks = this.on && this.phase === 'think' ? 1 : 0;
+    this.think = Math.max(thinks, this.think - dt * 0.7);
+    this.spin = toward(this.spin, this.on ? 2.4 + this.think * 30 : 0, this.on ? 5 : 1.1, dt);
+    kit.get('fan').rotation.z -= this.spin * dt;
+    kit.tint('strip', this.on ? 0.25 + this.think * (0.5 + 0.25 * Math.sin(this.t * 26)) : 0);
+    if (this.think > 0.55 && this.here && Math.random() < dt * 26) this.fx.spawn({ x: PC.x + (Math.random() - 0.5) * 0.13, y: PC.y, z: PC.z + (Math.random() - 0.5) * 0.2, vx: 0.05, vy: 0.34, vz: 0, life: 0.8, size: 1.1, accent: true, g: -0.05, drag: 0.6 });
+    this.button.step(dt);
+    kit.get('power').position.y = DY + 0.372 + Math.min(0, this.button.value) * 0.03;
+
+    // the picture goes out in a line, and comes back
+    const screen = kit.get('screen');
+    if (!this.lit.settled || !this.on) {
+      this.lit.step(dt);
+      const k = Math.max(0, this.lit.value);
+      const line = clamp01(k * 3.2);
+      screen.scale.set(0.02 + 0.98 * smooth(line), Math.max(0.004, k > 0.3 ? (k - 0.3) / 0.7 : 0.004), 1);
+      screen.visible = k > 0.02;
+    } else if (screen.scale.y !== 1) screen.scale.set(1, 1, 1);
+
+    this.follow(dt);
+    this.keyboard.update(dt);
+    if (!this.lift.settled) {
+      this.lift.step(dt);
+      this.stack();
+    }
+
+    this.carry(dt, m);
+    this.hold(dt, m);
+    card.update(dt);
+    const ground = this.way === 'hand' || this.place === 'away' || this.place === 'floor' ? this.under(pet.p.x, pet.p.z, pet.p.y)[0] : pet.p.y;
+    pet.update(dt, m.yaw, ground);
+  }
+
+  /** the little mouse and its cursor do what the visitor's own does */
+  private follow(dt: number) {
+    const at = this.ctx.pointer();
+    const o = this.mouse;
+    if (at) {
+      o.x = toward(o.x, THREE.MathUtils.clamp((at.x - (this.ctx.compact() ? 0 : 0.2)) / 0.62, -1, 1), 15, dt);
+      o.y = toward(o.y, THREE.MathUtils.clamp((at.y - 0.05) / 0.72, -1, 1), 15, dt);
+    }
+    this.cursor.position.x = o.x * SW * 0.48;
+    this.cursor.position.y = o.y * SH * 0.46;
+    const node = this.kit.get('mouse');
+    node.position.set(o.home.x + o.x * 0.085, o.home.y, o.home.z - o.y * 0.07);
+    node.rotation.y = -o.x * 0.16;
+    o.nib.step(dt);
+    this.kit.get('mouse_l').rotation.x = Math.max(0, o.nib.value) * 0.09;
+  }
+
+  /** the pet in the hand, in the air, or on its feet */
+  private carry(dt: number, m: Motion) {
+    const { pet } = this;
+    if (this.way === 'hand') {
+      const p = pet.p;
+      const x = p.x;
+      p.x = toward(p.x, this.held.x, 22, dt);
+      p.y = toward(p.y, Math.max(0.02, this.held.y - pet.size * 0.72), 22, dt);
+      p.z = toward(p.z, Math.max(this.held.z, 0.22), 14, dt);
+      pet.flat = toward(pet.flat, 0, 12, dt);
+      pet.size = toward(pet.size, BIG, 10, dt);
+      if (dt > 0) pet.lean.target = THREE.MathUtils.clamp(((p.x - x) / dt) * -0.22, -0.7, 0.7);
+      return;
+    }
+    pet.lean.target = this.place === 'screen' ? 0 : THREE.MathUtils.clamp(-m.ax * 0.02, -0.25, 0.25);
+    if (this.way === 'air') {
+      const n = Math.max(1, Math.ceil(dt / 0.012));
+      for (let i = 0; i < n && this.way === 'air'; i++) this.fall(dt / n);
+      return;
+    }
+    // each step presses a key
+    if (this.place === 'keys') {
+      const k = Math.floor((pet.p.x + 1) / 0.062);
+      if (k !== this.lastKey) {
+        this.lastKey = k;
+        this.type(this.keyboard.at({ x: pet.p.x + 0.262, z: 0.03 + ((k * 7) % 3) * 0.02 }));
+      }
+    }
+  }
+
+  /** the card: above the pet, or on its way */
+  private hold(dt: number, m: Motion) {
+    const { card, pet, tip } = this;
+    if (!card.node.visible || this.tasks.has('fold')) return;
+    const wide = this.ctx.compact() ? 0.3 : 0.55;
+    tip.x.target = THREE.MathUtils.clamp(this.way === 'task' && this.place === 'away' ? this.spot.x : pet.p.x, -wide, wide + 0.06);
+    tip.y.target = THREE.MathUtils.clamp(this.head(pet.p.y), this.head(DY), this.head(DY) + 0.16);
+    tip.z.target = this.spot.z - 0.1;
+    for (const s of [tip.x, tip.y, tip.z]) s.step(dt);
+    this.sway.target = THREE.MathUtils.clamp(tip.x.velocity * 0.22 - m.ax * 0.03, -0.4, 0.4);
+    this.nod.target = THREE.MathUtils.clamp(m.az * 0.025, -0.2, 0.2);
+    this.sway.step(dt);
+    this.nod.step(dt);
+    const size = this.ctx.compact() ? 1.5 : 1;
+    const at = C.set(tip.x.value, tip.y.value + Math.sin(this.t * 1.7) * 0.004, tip.z.value);
+    // leaning back a little, to the viewer's eyes
+    Q.setFromEuler(E.set(-0.06 + this.nod.value * 0.3, this.sway.value * 0.6, -this.sway.value * 0.16, 'YXZ'));
+    const f = this.flight;
+    if (!f) return card.stand(at, Q, size);
+
+    f.t += dt;
+    const u = clamp01(f.t / f.dur);
+    const mid = card.middle;
+    if (f.kind === 'turn') {
+      const a = inOut(u) * Math.PI * 2;
+      if (a > Math.PI / 2 && !this.swapped) {
+        // it changes while only its edge can be seen
+        this.swapped = true;
+        card.show(String(this.picked) as '0' | '1' | '2');
+      }
+      at.y += Math.sin(u * Math.PI) * 0.05;
+      card.stand(at, Q.multiply(QA.setFromAxisAngle(UP, a)), size);
+    } else {
+      const home = U.set(0, mid * size, 0).applyQuaternion(Q).add(at);
+      if (f.kind === 'tray') {
+        const tray = this.kit.get('tray').position;
+        const end = V.set(tray.x, tray.y + 0.01 + Math.min(PILE, this.known) * 0.0074, tray.z);
+        const over = OVER.set((home.x + end.x) / 2 + 0.12, home.y + 0.35, home.z + 0.05);
+        const k = smooth(u);
+        curve(home.clone(), over, end, k, AT);
+        card.fly(AT, Q.slerp(LYING, smooth(win(u, 0.08, 0.86))), lerp(size, TINY, easeOut(win(u, 0.05, 0.95))));
       } else {
-        const u = win(t, up, end);
-        const e = inOut(u);
-        quadratic(it.up, it.via, it.into, e, it.mesh.position);
-        it.mesh.quaternion.copy(camQ);
-        it.mesh.scale.setScalar(g * (1 - 0.78 * easeIn(u)));
-        it.mat.uniforms.uOnLight.value = 0;
-        it.mat.uniforms.uOpacity.value = lk * (1 - smooth(win(u, 0.82, 1)));
+        const page = this.passageAt(V);
+        const over = OVER.set(lerp(page.x, home.x, 0.4), Math.max(page.y, home.y) + 0.06, 0.52);
+        // out of the page: the passage first, then it turns to the question
+        const k = f.kind === 'out' ? smooth(u) : 1 - smooth(u);
+        curve(page, over, home.clone(), k, AT);
+        const a = Math.PI * (1 - inOut(win(k, 0.22, 0.95)));
+        card.fly(AT, Q.slerp(ONE, 1 - k).multiply(QA.setFromAxisAngle(UP, f.kind === 'out' ? -a : a)), lerp(0.58, size, easeOut(win(k, 0, 0.9))));
       }
     }
-  }
-
-  // --- the quiz ----------------------------------------------------------------
-
-  private quizState(t: number) {
-    const q = this.quiz;
-    const on = t >= T.pop && t < T.dropped;
-    q.root.visible = on;
-    this.dropping = within(t, T.over, T.dropped);
-    if (!on) return;
-    const fold = inOut(win(t, T.fold, T.folded));
-    q.hinge.rotation.x = Math.PI * fold;
-    q.back.plane.visible = t >= T.fold;
-    // once it has turned over, the top half's back is the face we see
-    (q.topMat.uniforms.uFaceAxis.value as THREE.Vector3).set(0, 0, fold > 0.5 ? -1 : 1);
-    if (t < T.folded) {
-      sampleTrack(q.track, t, q.root.position, q.root.quaternion);
-      // a somersault over the monitor, and a bounce on landing
-      if (t >= T.leap && t < T.landed) q.root.quaternion.multiply(Q1.setFromAxisAngle(XA, Math.PI * 2 * inOut(win(t, T.leap, T.landed))));
-      const s = t - T.landed;
-      if (s > 0 && s < 0.6) q.root.position.y += -Math.exp(-s * 9) * Math.sin(s * 22) * 0.02;
-      // a little shiver when it first appears
-      const p = t - T.pop;
-      if (p < 0.5) q.root.rotation.z += Math.sin(p * 40) * 0.03 * (1 - p / 0.5);
-      q.root.scale.setScalar(1);
-    } else {
-      // the finished card: placed by its own centre, which is below and in front of the fold
-      sampleTrack(q.fly, t, V1, q.root.quaternion);
-      const k = 1 - (1 - this.at.cardSize[0] / QW) * smooth(win(t, T.folded, T.shrink + 0.2));
-      q.root.scale.setScalar(k);
-      V2.set(0, -QH / 4, QD).multiplyScalar(k).applyQuaternion(q.root.quaternion);
-      q.root.position.copy(V1).sub(V2);
+    if (u >= 1) {
+      this.flight = null;
+      f.done();
     }
   }
 
-  private answerKeys(t: number, dt: number) {
-    const camQ = this.ctx.camera.quaternion;
-    const hoverAt = (i: number) => (i === 2 ? within(t, T.hover - 0.1, T.move + 0.1) : i === RIGHT ? within(t, T.pick - 0.1, T.click) : false);
-    this.keys.forEach((k, i) => {
-      const p0 = T.keys + i * 0.15;
-      const rise = backOut(win(t, p0, p0 + 0.45), 1.6);
-      const down = i === RIGHT ? smooth(win(t, T.fold + 0.25, T.fold + 0.65)) : smooth(win(t, T.sink, T.sink + 0.35));
-      const up = t < T.dropped ? rise * (1 - down) : 0;
-      k.hover += (k.want - k.hover) * Math.min(1, dt * 10);
-      const auto = hoverAt(i) ? 1 : 0;
-      const lift = 0.012 * Math.max(auto, k.hover);
-      const pk = (this.clock - k.poke) / 0.22;
-      const press = pk >= 0 && pk < 1 ? Math.sin(Math.PI * pk) : 0;
-      const click = i === RIGHT ? Math.sin(Math.PI * win(t, T.click, T.click + 0.16)) : 0;
-      const y = -KEY_H - 0.006 + (KEY_H + 0.006 + KEY_RISE) * up + lift * up - 0.022 * Math.max(press, click) * up;
-      k.group.visible = up > 0.001;
-      k.group.position.copy(k.at).add(V1.set(0, y, 0));
-      // they tip toward the viewer as they come up
-      k.group.rotation.set(0.5 * smooth(clamp01(up)), 0, 0);
-      k.group.scale.setScalar(0.6 + 0.4 * clamp01(up));
-      const right = i === RIGHT && t >= T.green && t < T.dropped;
-      // a wrong key shakes when the visitor presses it
-      if (i !== RIGHT && press > 0) k.group.rotation.z = Math.sin(pk * Math.PI * 6) * 0.08;
-      else k.group.rotation.z = 0;
-      k.cap.material = right ? this.emerald : k.mat;
-      k.mat.uniforms.uTint.value = Math.max(k.hover * 0.15, i === RIGHT ? press * 0.6 : 0);
-      k.legend.uniforms.uHover.value = 0;
-      k.legend.uniforms.uOpacity.value = this.labelK();
-    });
-    // the check pops above the right answer, faces the viewer, and goes as the window folds
-    const kr = this.keys[RIGHT];
-    const pop = backOut(win(t, T.green + 0.04, T.green + 0.4), 2.2);
-    const gone = smooth(win(t, T.fold, T.fold + 0.3));
-    const s = pop * (1 - gone);
-    this.check.visible = s > 0.002 && t < T.dropped;
-    if (this.check.visible) {
-      this.check.position.copy(kr.group.position).add(V1.set(0.0, KEY_H + 0.075 + Math.sin(this.clock * 3) * 0.006, 0.03));
-      this.check.quaternion.copy(camQ);
-      this.check.scale.setScalar(s);
-    }
+  assemble(k: number) {
+    super.assemble(k);
+    this.marks.visible = k > 0.98 && this.marked > 0.001;
   }
 
-  private pointer(t: number) {
-    const c = this.cursor;
-    sampleTrack(c.track, t, this.tip, Q1);
-    // a little drift while it waits on the screen
-    const rest = clamp01(1 - this.tip.distanceTo(c.rest) / 0.04);
-    const wig = (this.clock - this.poke.mouse) / 0.9;
-    const w = wig >= 0 && wig < 1 ? Math.sin(Math.PI * wig) : 0;
-    V1.set(Math.sin(this.clock * 0.8) * 0.012 * rest + Math.cos(wig * Math.PI * 4) * 0.03 * w, Math.sin(this.clock * 1.1 + 1) * 0.008 * rest + Math.sin(wig * Math.PI * 4) * 0.03 * w, 0);
-    c.group.position.copy(this.tip).add(V1);
-    c.group.quaternion.copy(this.ctx.camera.quaternion);
-    c.group.rotateZ(0.1);
-    const click = Math.sin(Math.PI * win(t, T.click, T.click + 0.16));
-    const pk = (this.clock - this.poke.cursor) / 0.25;
-    const dip = Math.max(click, pk >= 0 && pk < 1 ? Math.sin(Math.PI * pk) : 0);
-    c.group.scale.setScalar(1 - 0.16 * dip);
-    // the mouse on the desk follows the pointer, a little
-    const m = this.node.mouse;
-    const dx = c.group.position.x - c.rest.x;
-    const dy = c.group.position.y - c.rest.y;
-    m.position.set(this.at.mouse.x + dx * 0.16, this.at.mouse.y, this.at.mouse.z - dy * 0.1);
-    m.scale.set(1, 1 - 0.06 * dip, 1);
-  }
-
-  // --- the owl -------------------------------------------------------------------
-
-  private companion(t: number, dt: number) {
-    const o = this.owl;
-    const r = this.round % 4;
-    const now = this.clock;
-    const pk = (now - this.poke.owl) / 0.9;
-    const poked = pk >= 0 && pk < 1;
-    const ringing = r === 0 && within(t, TR.ring, TR.end);
-    const dozing = r === 3 && within(t, T.vary + 0.5, T.len - 0.6);
-    // hops: startled by the quiz, happy at the answer, at the timer, and when clicked
-    const hop = (a: number, len: number, h: number) => {
-      const u = (t - a) / len;
-      return u >= 0 && u < 1 ? Math.sin(Math.PI * u) * h : 0;
-    };
-    let y = hop(T.pop + 0.05, 0.42, 0.07) + hop(T.green + 0.1, 0.4, 0.05) + hop(T.green + 0.55, 0.36, 0.035);
-    if (r === 0) y += hop(TR.ring + 0.05, 0.36, 0.05);
-    if (poked) y += Math.sin(Math.PI * pk) * 0.06;
-    if (this.reduced) y = 0;
-    o.root.position.copy(o.perch).add(V1.set(0, y, 0));
-    // where it looks
-    let eyes: Eyes = 'open';
-    let yaw = 0;
-    let lean = 0;
-    if (within(t, T.bookIn + 0.4, T.lift0 + 2.6)) {
-      eyes = 'down';
-      lean = 0.22;
-    }
-    if (within(t, T.pop, T.pop + 0.6)) eyes = 'wide';
-    else if (within(t, T.leap, T.green)) {
-      eyes = 'side';
-      yaw = 0.55;
-      lean = 0.15;
-    } else if (within(t, T.green, T.green + 1.3)) eyes = 'happy';
-    if (ringing && t < TR.ring + 0.7) eyes = 'wide';
-    if (dozing) eyes = 'blink';
-    if (poked) eyes = 'happy';
-    // a blink now and then
-    if (eyes === 'open' && now % 3.7 < 0.13) eyes = 'blink';
-    if (this.reduced) eyes = 'happy';
-    o.eyeMat.uniforms.uMap.value = o.eyeTex[eyes];
-    o.eyeMat.uniforms.uOpacity.value = this.labelK();
-    const ease = 1 - Math.exp(-dt * 6);
-    o.body.rotation.y += (yaw - o.body.rotation.y) * ease;
-    o.body.rotation.x += (lean - o.body.rotation.x) * ease;
-    if (this.reduced) o.body.rotation.set(0.1, 0.3, 0);
-    // breathing; slower and deeper asleep
-    o.body.scale.set(1, 1 + Math.sin(now * (dozing ? 1.4 : 2.6)) * (dozing ? 0.03 : 0.012), 1);
-    // wings flap when happy or startled
-    const flap = within(t, T.green, T.green + 1.0) || within(t, T.pop, T.pop + 0.45) || poked || (ringing && t < TR.ring + 0.5);
-    const f = flap && !this.reduced ? 0.6 + Math.sin(now * 28) * 0.45 : 0.05;
-    const wk = 1 - Math.exp(-dt * 25);
-    o.wings.forEach((w, i) => {
-      const s = i === 0 ? -1 : 1;
-      w.rotation.z += (s * f - w.rotation.z) * (dt === 0 ? 1 : wk);
-    });
-  }
-
-  // --- the card box ----------------------------------------------------------------
-
-  private box() {
-    const shift = easeOut(clamp01((this.clock - this.landT) / 0.32));
-    const n = Math.min(3, this.cards);
-    const riffle = (this.clock - this.poke.box) / 0.9;
-    this.slots.forEach((c, i) => {
-      // the fourth only shows while it slides back into the pack
-      const show = (i < n && !(i === 0 && this.dropping)) || (i === 3 && this.cards > 3 && shift < 1);
-      c.root.visible = show;
-      if (!show) return;
-      const back = i - (1 - shift);
-      c.root.position.copy(this.at.slot).addScaledVector(this.at.slotStep, Math.max(0, back));
-      if (i === 3) c.root.position.y -= 0.05 * shift;
-      c.root.quaternion.copy(this.at.slotQ);
-      const rr = riffle * 3 - i * 0.5;
-      if (rr > 0 && rr < 1) c.root.position.y += Math.sin(Math.PI * rr) * 0.04;
-      c.label.uniforms.uOpacity.value = this.labelK();
-    });
-  }
-
-  // --- the variations --------------------------------------------------------------
-
-  private variations(t: number) {
-    const r = this.round % 4;
-    const now = this.clock;
-    // a flashcard jumps out of the book (every fourth loop, or when the book is clicked)
-    const pb = now - this.poke.book;
-    let u = -1;
-    if (pb >= 0 && pb < BC.dropped - BC.jump) u = pb;
-    else if (r === 3 && !this.reduced) u = t - BC.jump;
-    this.flyCard(this.bookCard, u, this.at.bookR, BC.dropped - BC.jump);
-    const down = BC.over - BC.jump;
-    if (this.bookCardU < down && u >= down && u < BC.dropped - BC.jump) this.landed();
-    if (this.bookCardU >= 0 && this.bookCardU < BC.dropped - BC.jump && (u >= BC.dropped - BC.jump || u < 0)) {
-      this.ring(false, V1.copy(this.at.slot).add(V2.set(0, 0.05, 0)), 0.12, false, 0.5);
-    }
-    this.bookCardU = u;
-    if (u >= down && u < BC.dropped - BC.jump) this.dropping = true;
-    // a question slides out of the notes and goes into the screen
-    const pn = now - this.poke.notes;
-    let v = -1;
-    if (pn >= 0 && pn < NQ.in - NQ.out) v = pn;
-    else if (r === 2 && !this.reduced) v = t - NQ.out;
-    this.question(v);
-    // the timer: running down in real time; once in a while it runs out and rings
-    const tm = this.display;
-    let left = 1500 - ((now - this.timerStart) % 1500);
-    let blink = false;
-    let shake = 0;
-    if (r === 0 && !this.reduced && within(t, TR.ff, TR.end)) {
-      if (t < TR.ring) left *= 1 - easeIn(win(t, TR.ff, TR.ring));
-      else {
-        left = 0;
-        blink = (t - TR.ring) % 0.4 < 0.2;
-        shake = 1 - win(t, TR.end - 0.3, TR.end);
-      }
-    } else if (r === 0 && t >= TR.end && this.timerRound !== this.round) {
-      // it starts again
-      this.timerStart = now;
-      this.timerRound = this.round;
-    }
-    const pt = (now - this.poke.timer) / 1.2;
-    if (pt >= 0 && pt < 1) {
-      shake = Math.max(shake, 1 - pt);
-      blink = blink || pt % 0.33 < 0.17;
-      if (Math.floor(pt * 4) !== Math.floor((pt - 1 / 60 / 1.2) * 4)) this.ring(false, V1.copy(this.at.timer).add(V2.set(0, 0.02, 0)), 0.1, true, 0.5);
-    }
-    if (this.reduced) left = 1500;
-    const mm = Math.floor(left / 60);
-    const ss = Math.floor(left % 60);
-    const digits = `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
-    this.timerDigits = digits;
-    const keyStr = `${digits}${blink ? '_' : ''}`;
-    if (keyStr !== tm.key) {
-      tm.key = keyStr;
-      const { g, txt, font } = tm.pen;
-      g.clearRect(0, 0, tm.canvas.width, tm.canvas.height);
-      if (!blink) txt(digits, 128, 80, font(600, 76, true), 1, 'center');
-      tm.texture.needsUpdate = true;
-    }
-    tm.mat.uniforms.uOpacity.value = this.labelK();
-    const tn = this.node.timer;
-    tn.rotation.z = shake > 0 ? Math.sin(now * 46) * 0.05 * shake : 0;
-    tn.position.y = shake > 0 ? Math.abs(Math.sin(now * 23)) * 0.01 * shake : 0;
-  }
-
-  /** a finished card flying from somewhere into the box */
-  private flyCard(c: Card, u: number, from: THREE.Vector3, len: number) {
-    const on = u >= 0 && u < len;
-    c.root.visible = on;
-    if (!on) return;
-    const camQ = this.ctx.camera.quaternion;
-    const jump = BC.top - BC.jump;
-    const over = BC.over - BC.jump;
-    if (u < jump) {
-      const k = u / jump;
-      c.root.position.copy(from).add(V1.set(0, 0.2 * easeOut(k), 0.04 * k));
-      // from lying in the book to upright, with a flip
-      Q1.setFromAxisAngle(XA, -Math.PI / 2);
-      c.root.quaternion.slerpQuaternions(Q1, camQ, smooth(k)).multiply(Q2.setFromAxisAngle(XA, Math.PI * 2 * inOut(k)));
-      c.root.scale.setScalar(0.5 + 0.5 * easeOut(k));
-    } else if (u < over) {
-      const k = inOut((u - jump) / (over - jump));
-      const a = V1.copy(from).add(V2.set(0, 0.2, 0.04));
-      const b = V3.copy(this.at.slot).add(V2.set(0, 0.2, 0));
-      const mid = a.clone().lerp(b, 0.5).add(V2.set(0, 0.22, 0.05));
-      quadratic(a, mid, b, k, c.root.position);
-      c.root.quaternion.slerpQuaternions(camQ, this.at.slotQ, k);
-      c.root.scale.setScalar(1);
-    } else {
-      const k = easeIn(clamp01((u - over) / (len - over)));
-      c.root.position.copy(this.at.slot).add(V1.set(0, 0.2 * (1 - k), 0));
-      c.root.quaternion.copy(this.at.slotQ);
-      c.root.scale.setScalar(1);
-    }
-    c.label.uniforms.uOpacity.value = this.labelK();
-  }
-
-  /** a question card out of the notes, into the screen */
-  private question(u: number) {
-    const c = this.noteCard;
-    const len = NQ.in - NQ.out;
-    const on = u >= 0 && u < len;
-    c.root.visible = on;
-    if (!on) return;
-    const camQ = this.ctx.camera.quaternion;
-    const a = this.at.notes;
-    const slide = NQ.up - NQ.out;
-    const rise = NQ.fly - NQ.out;
-    if (u < slide) {
-      const k = easeOut(u / slide);
-      c.root.position.copy(a).add(V1.set(0.04 + 0.08 * k, 0.004, 0.02 + 0.03 * k));
-      c.root.quaternion.setFromAxisAngle(XA, -Math.PI / 2);
-      c.root.scale.setScalar(1);
-    } else if (u < rise) {
-      const k = (u - slide) / (rise - slide);
-      c.root.position.copy(a).add(V1.set(0.12, 0.004 + 0.2 * easeOut(k), 0.05));
-      Q1.setFromAxisAngle(XA, -Math.PI / 2);
-      c.root.quaternion.slerpQuaternions(Q1, camQ, smooth(k)).multiply(Q2.setFromAxisAngle(UP, Math.PI * 2 * inOut(k)));
-      c.root.scale.setScalar(1 + 0.4 * easeOut(k));
-    } else {
-      const k = inOut((u - rise) / (len - rise));
-      const from = V1.copy(a).add(V2.set(0.12, 0.204, 0.05));
-      const to = this.onScreen(-0.1, -0.02, 0.02, V3);
-      const mid = from.clone().lerp(to, 0.5).add(V2.set(0, 0.2, 0.15));
-      quadratic(from, mid, to, k, c.root.position);
-      c.root.quaternion.copy(camQ);
-      c.root.scale.setScalar(1.4 * (1 - 0.75 * easeIn(k)));
-    }
-    c.label.uniforms.uOpacity.value = this.labelK() * (u > len - 0.15 ? (len - u) / 0.15 : 1);
-  }
-
-  // --- the screen ------------------------------------------------------------------
-
-  private paint(t: number, dt: number) {
-    const r = this.round % 4;
-    const now = this.clock;
-    const got = this.items.filter((it) => t >= it.t0 + T.rise + T.fly).length;
-    const reading = within(t, T.lift0 + 0.15, T.desk) && !this.reduced;
-    const planning = r === 1 && within(t, T.vary + 0.2, T.len - 0.3) && !this.reduced;
-    const view: ScreenState['view'] = reading ? 'import' : planning ? 'plan' : 'desk';
-    const phase = t >= T.ready ? 2 : t >= T.think ? 1 : 0;
-    const rows = planning ? Math.min(5, (t - (T.vary + 0.4)) / 0.42) : 0;
-    let toast = 0;
-    if ((r === 2 && within(t, NQ.in - 0.1, NQ.toast)) || within(now - this.poke.notes, NQ.in - NQ.out - 0.1, NQ.in - NQ.out + 2)) toast = 1;
-    else if (within(now - this.poke.monitor, 0, 2.4)) toast = 2;
-    const state: ScreenState = {
-      view,
-      got,
-      phase,
-      spin: phase === 1 ? Math.floor(now * 10) * 0.6 : 0,
-      rows,
-      toast,
-      now: within(t, T.pop, T.dropped),
-      timer: this.timerDigits,
-    };
-    const k = `${view}|${got}|${phase}|${state.spin.toFixed(1)}|${rows.toFixed(2)}|${toast}|${state.now}|${state.timer}`;
-    const sc = this.screen;
-    sc.since += dt;
-    if (k !== sc.key && (sc.since > 0.045 || !this.playing)) {
-      sc.key = k;
-      sc.since = 0;
-      paintScreen(sc.pen, state);
-      sc.texture.needsUpdate = true;
-    }
-    sc.mat.uniforms.uOpacity.value = this.labelK();
-    // the quiz window's faces
-    const q = this.quiz;
-    const shown = Math.round(QUESTION.length * win(t, T.type0, T.type1));
-    const caret = t < T.type1 + 0.4 && t >= T.type0 && now % 0.5 < 0.3;
-    const tk = `${shown}|${caret}`;
-    if (q.root.visible && tk !== q.top.key) {
-      q.top.key = tk;
-      paintQuizTop(q.top.pen, shown, caret);
-      q.top.texture.needsUpdate = true;
-    }
-    const done = t >= T.green;
-    const xp = 0.55 + 0.2 * easeOut(win(t, T.green + 0.2, T.green + 0.9));
-    const bk = `${done}|${done ? xp.toFixed(2) : ''}`;
-    if (q.root.visible && bk !== q.bottom.key) {
-      q.bottom.key = bk;
-      paintQuizBottom(q.bottom.pen, done, xp);
-      q.bottom.texture.needsUpdate = true;
-    }
-    const lk = this.labelK();
-    q.top.mat.uniforms.uOpacity.value = lk;
-    q.bottom.mat.uniforms.uOpacity.value = lk;
-    q.back.mat.uniforms.uOpacity.value = lk;
-    // the answer, in emerald
-    q.bottom.mat.uniforms.uHover.value = done ? 1 : 0;
-  }
-
-  private effects() {
-    const mk = this.labelK();
-    for (const r of this.rings) {
-      const u = (this.clock - r.t) / r.dur;
-      if (u < 0 || u >= 1) {
-        r.trail.fade = 0;
-        continue;
-      }
-      const pts = r.trail.points;
-      pts.position.copy(r.p);
-      pts.scale.setScalar(r.r * (0.3 + 0.7 * easeOut(u)));
-      if (r.face) pts.quaternion.setFromUnitVectors(UP, V2.copy(this.camLocal).sub(r.p).normalize());
-      else pts.quaternion.identity();
-      r.trail.fade = (1 - u) * mk;
-    }
-  }
-
-  private labelK() {
-    return clamp01((this.appear - 0.6) / 0.4);
-  }
-
-  // -------------------------------------------------------------------------
-
-  setPresence(appear: number, scatter = 0.6) {
-    this.appear = appear;
-    this.scatter = scatter;
-    for (const d of this.parts) {
-      if (this.book.includes(d)) continue;
-      d.material.uniforms.uAppear.value = appear;
-      d.material.uniforms.uScatter.value = scatter;
-      if (d.paper) d.paper.visible = appear > 0.9;
-      if (d.hull) (d.hull.material as THREE.Material).visible = appear > 0.95;
-    }
-    this.bookState(this.seq);
-    this.tech.setPresence(appear);
-    this.solids.visible = appear > 0.75;
-    const lk = this.labelK();
-    this.screen.mat.uniforms.uOpacity.value = lk;
-    this.display.mat.uniforms.uOpacity.value = lk;
-    this.owl.eyeMat.uniforms.uOpacity.value = lk;
-  }
-
-  castShadows(strength: number) {
-    const sh = PLINTH_SHADOWS.value;
-    const at = (x: number) => WX + x * WS;
-    const z = (v: number) => WZ + v * WS;
-    const n = this.node;
-    sh[0].set(at(0), z(n.monitor.position.z - 0.1), 0.24 * WS, 0.42 * strength);
-    sh[1].set(at(0), z(n.keyboard.position.z), 0.36 * WS, 0.32 * strength);
-    sh[2].set(at(-0.78), z(-0.24), 0.24 * WS, 0.36 * strength);
-    sh[3].set(at(0.74), z(-0.18), 0.22 * WS, 0.34 * strength);
+  shadows(pen: ShadowPen) {
+    pen(0, 0, 1.02, 0.46, 0, 0.4, 1);
+    pen(-0.86, 0, 0.05, 0.4, 0, 0.35, 1);
+    pen(0.86, 0, 0.05, 0.4, 0, 0.35, 1);
   }
 
   dispose() {
-    this.group.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.geometry) m.geometry.dispose();
-      const mat = m.material as THREE.Material | THREE.Material[] | undefined;
-      if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
-      else mat?.dispose();
-    });
-    for (const k of this.keys) k.mat.dispose();
-    for (const t of this.textures) t.dispose();
-    this.pages.L.art.texture.dispose();
-    this.pages.R.art.texture.dispose();
-    this.tech.dispose();
+    super.dispose();
+    this.card.dispose();
+    this.pet.dispose();
+    this.keyboard.dispose();
+    for (const p of Object.values(this.pics)) p.texture.dispose();
   }
 }
+
+const UP = new THREE.Vector3(0, 1, 0);
+const QA = new THREE.Quaternion();
+const OVER = new THREE.Vector3();
+const AT = new THREE.Vector3();

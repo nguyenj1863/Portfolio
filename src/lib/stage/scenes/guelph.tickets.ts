@@ -1,4 +1,5 @@
 import type { Fonts } from '../stipple/picture';
+import { layKeys } from './keyboard';
 
 /** The tickets of the help desk, its display, its keys. The requests are made up. */
 
@@ -177,66 +178,15 @@ export function drawSticker(g: G, w: number, h: number, f: Fonts) {
   g.fillText('TRY OFF AND ON', w / 2, h * 0.54);
 }
 
-// ---------------------------------------------------------------------------
-// the keyboard
-// ---------------------------------------------------------------------------
-
-export interface Key {
-  /** what it types; '\b' and '\n' take back and send */
-  c: string;
-  x: number;
-  z: number;
-  w: number;
-  /** its part of the picture: column, row and how many columns */
-  cell: [number, number, number];
-}
-
-export const KEY = { pitch: 0.0635, gap: 0.0068, high: 0.022 };
-const ROWS = ['QWERTYUIOP', 'ASDFGHJKL\b', 'ZXCVBNM.?', ' \n'];
-
-export const KEYS: Key[] = [];
-{
-  let n = 0;
-  ROWS.forEach((row, r) => {
-    const widths = [...row].map((c) => (c === ' ' ? 5.4 : c === '\n' ? 2.6 : c === '\b' ? 1 : 1));
-    const all = widths.reduce((a, b) => a + b, 0);
-    const shift = r === 2 ? -0.15 : 0;
-    let x = -all / 2 + shift;
-    [...row].forEach((c, i) => {
-      const wide = c === '\n' ? 2 : 1;
-      if ((n % 8) + wide > 8) n += 8 - (n % 8);
-      KEYS.push({ c, x: (x + widths[i] / 2) * KEY.pitch, z: (r - 1.5) * KEY.pitch, w: widths[i] * KEY.pitch - KEY.gap, cell: [n % 8, Math.floor(n / 8), wide] });
-      n += wide;
-      x += widths[i];
-    });
-  });
-}
-export const CAPS = { cols: 8, rows: 5, px: 64 };
-
-export function drawCaps(g: G, w: number, h: number, f: Fonts) {
-  const s = CAPS.px;
-  g.fillStyle = '#F7F7F3';
-  g.fillRect(0, 0, w, h);
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  for (const k of KEYS) {
-    const [c, r, wide] = k.cell;
-    if (k.c === ' ') continue;
-    if (k.c === '\n') {
-      g.fillStyle = '#17B268';
-      g.fillRect(c * s, r * s, wide * s, s);
-      g.fillStyle = '#06110B';
-      g.font = f.sans(720, 34);
-      g.fillText('Enter', (c + wide / 2) * s, (r + 0.54) * s);
-      continue;
-    }
-    g.fillStyle = INK;
-    g.font = f.sans(700, 38);
-    g.fillText(k.c === '\b' ? '⌫' : k.c, (c + 0.5) * s, (r + 0.55) * s);
-  }
-  // the last row: plain colours for the sides
-  g.fillStyle = '#C9CBC6';
-  g.fillRect(0, 4 * s, 4 * s, s);
-  g.fillStyle = '#0F7D48';
-  g.fillRect(4 * s, 4 * s, 4 * s, s);
-}
+/** the keyboard's rows: enough to type a complaint */
+export const KEYS = layKeys(
+  [
+    { keys: [...'QWERTYUIOP'].map((c) => ({ c })) },
+    { keys: [...[...'ASDFGHJKL'].map((c) => ({ c })), { c: '\b', text: '\u232B' }] },
+    { keys: [...'ZXCVBNM.?'].map((c) => ({ c })), shift: -0.15 },
+    { keys: [{ c: ' ', w: 5.4 }, { c: '\n', w: 2.6, text: 'Enter', tone: 'green' }] },
+  ],
+  0.0635,
+  0.0068,
+  0.022,
+);

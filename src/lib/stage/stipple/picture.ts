@@ -115,6 +115,12 @@ export function createPicture(map: THREE.Texture, o: PictureOpts = {}) {
   });
 }
 
+/** for flat things in several layers, like a screen: a ripple goes past them instead of through them */
+export function rigid(m: THREE.ShaderMaterial) {
+  if (m.uniforms.uPoke) m.uniforms.uPoke = { value: new THREE.Vector4(0, 0, 0, -1) };
+  return m;
+}
+
 /** a picture file, ready for the shader */
 export function loadPicture(url: string): Promise<THREE.Texture> {
   return new THREE.TextureLoader().loadAsync(url).then((t) => {

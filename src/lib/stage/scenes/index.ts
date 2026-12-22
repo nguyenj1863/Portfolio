@@ -13,7 +13,7 @@ export const SCENE_LOADERS: Record<SceneKey, (ctx: SceneContext) => Promise<Stag
   guelph: (ctx) => import('./guelph').then((m) => m.createGuelph(ctx)),
   codeninjas: (ctx) => import('./codeninjas').then((m) => m.createCodeNinjas(ctx)),
   roblox: (ctx) => import('./roblox').then((m) => m.createRoblox(ctx)),
-  studypet: (ctx) => import('./studypet').then((m) => legacy(m.createStudyPet)(ctx)),
+  studypet: (ctx) => import('./studypet').then((m) => m.createStudyPet(ctx)),
   aasha: (ctx) => import('./aasha').then((m) => legacy(m.createAasha)(ctx)),
   chromaticity: (ctx) => import('./chromaticity').then((m) => legacy(m.createChromaticity)(ctx)),
   greenshift: (ctx) => import('./greenshift').then((m) => legacy(m.createGreenShift)(ctx)),
