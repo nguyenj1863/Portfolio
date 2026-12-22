@@ -1,371 +1,281 @@
 """
-University of Guelph: the IT-support claw machine. A cabinet with a glass
-play area full of everyday technical problems, a gantry with an emerald
-claw, a chute to the prize door, controls and a counter. Original design.
+University of Guelph: a help desk whose printer never stops.
 
-  blender --background --factory-startup --python assets-src/blender/stage/build_guelph.py -- \
-      --out public/models/stage/guelph.glb --renders <dir>
+  blender --background --factory-startup --python assets-src/blender/stage/build_guelph.py
 
-Modelled with Z up, the viewer at -Y (glTF +Z). Objects:
-  cabinet     the base with the control ledge, prize door and counter window.
-              extras: bed (play-area floor height), door (prize door centre), window (counter), chute (x, y of the chute)
-  frame       corner posts, the header with its marquee, the rails under the roof
-  glass       the play area's four panes
-  chute       the chute's walls above the bed
-  bridge      the gantry bar across the rails (moves along x); origin at its centre
-  carriage    rides the bridge (moves along y); origin under it, where the cable leaves
-  hub         the claw's hub; origin at its top (the cable's end)
-  prong       one finger of the claw, hinged at its origin, hanging down (-Z); used three times
-  stick       the joystick, pivot at its base
-  button, button2   the big round buttons, origin at their base
-  frame extras: bulbs (the marquee's 32 bulbs), marquee (centre of its face), marquee_size
-  p_lock, p_wifi, p_star, p_code, p_mouse, p_cable, p_error, p_key   the problems, origin at their centres
+Tickets come up out of the printer onto an easel; a stamp on a sprung arm swings
+down on them like a mousetrap; stamped, they fly onto the pile beside it. There
+is a bell to ring and a keyboard to type on. Behind the desk hangs what every
+help desk has: a cable nobody can untangle, and a power bar plugged into itself.
+
+  still_*                 all that never moves, by look: desk, printer, easel, tangle
+  sign                    hangs under the desk's front edge, turns about its upper edge (x)
+  hammer > pad            the stamp's arm; its pivot is the hinge, modelled as it lies on the paper
+  cutter                  the toothed bar at the slot (moves along y)
+  roll                    the paper roll behind the easel, turns about x
+  lcd                     the printer's display (uv)
+  feed, rocker            the button that asks for paper, and the power switch (turns about x)
+  board                   the keyboard's case; the keys are made by the scene
+  bell, plunger           the plunger moves along y
+  strip_light             the power bar's light
+
+Tickets, the pile and the keys are made by the scene (src/lib/stage/scenes/guelph.ts).
 """
-
 import math
 import os
+import random
 import sys
-
-import bmesh
-import bpy
-from mathutils import Matrix, Vector
+from contextlib import contextmanager
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import lib  # noqa: E402
+from kit import Kit, fillet, rrect  # noqa: E402
 
-W = 0.9
-D = 0.68
-BASE = 0.56
-BED = 0.6
-ROOF = 1.4
-HEAD = 0.28
-CX, CY = 0.0, -0.02   # machine centre on the plinth
-CHUTE = (-0.31, -0.2)  # chute centre (local x, y)
+DY = 0.34  # the desk's top
+PX, PW = -0.46, 0.70  # the printer: middle and width
+P1 = 0.62  # its top
+TILT = 22.0  # how far the easel leans back
+CO, SI = math.cos(math.radians(TILT)), math.sin(math.radians(TILT))
+SLOT = (0.625, 0.055)  # (y, z) where the paper comes out
+HINGE, OFF = 0.55, 0.036  # along the easel, and off it
+STAMP = 0.35  # from the hinge to the middle of the stamp
+KX, KZ = 0.285, 0.215  # the keyboard
+BELL = (0.785, 0.19)
 
-
-def parse_args():
-    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    out = {"out": None, "renders": None}
-    for i, a in enumerate(argv):
-        if a in ("--out", "--renders") and i + 1 < len(argv):
-            out[a[2:]] = argv[i + 1]
-    return out
+k = Kit("guelph")
+STILL = {look: k.part(f"still_{look}", look) for look in ("shell", "mid", "dark", "steel", "graphite", "rubber", "white")}
 
 
-def moved(bm, m):
-    bmesh.ops.transform(bm, matrix=m, verts=bm.verts)
-    return bm
+@contextmanager
+def still(look):
+    yield STILL[look]
 
 
-def T(x, y, z):
-    return Matrix.Translation((x, y, z))
+def side(points, r, n=5):
+    """An outline given as (z, y), for plates extruded along x."""
+    return fillet([(-z, y) for z, y in points], r, n)
 
 
-RX = Matrix.Rotation(math.pi / 2, 4, "X")   # +Z -> -Y (front)
-RY = Matrix.Rotation(math.pi / 2, 4, "Y")   # +Z -> +X
+def easel(s, out=0.0):
+    """(y, z) of a point s up the easel and `out` in front of it."""
+    return (SLOT[0] + s * CO + out * SI, SLOT[1] - s * SI + out * CO)
 
 
-def gltf(v):
-    return [round(v[0], 5), round(v[2], 5), round(-v[1], 5)]
+# ---------------------------------------------------------------------------
+# the desk
+# ---------------------------------------------------------------------------
+with still("mid") as p:
+    p.plate(rrect(1.86, 0.82, 0.05, 6), 0.034, at=(0.0, DY - 0.017, -0.02), axis="y", bevel=0.007)
+    p.drop(lambda c, n: n.y < -0.9)
+with still("graphite") as p:
+    # two frames of square tube, and a rail between them at the back
+    for x in (-0.82, 0.82):
+        for z in (-0.35, 0.30):
+            p.box((0.034, DY - 0.05, 0.034), (x, (DY - 0.05) / 2 + 0.016, z), r=0.005, seg=1)
+            p.cyl(0.024, 0.012, (x, 0.006, z), bevel=0, seg=16)
+        p.box((0.034, 0.03, 0.64), (x, DY - 0.049, -0.025), r=0.004, seg=1)
+        p.box((0.028, 0.026, 0.64), (x, 0.075, -0.025), r=0.004, seg=1)
+    p.box((1.62, 0.03, 0.026), (0.0, DY - 0.06, -0.35), r=0.004, seg=1)
 
+with k.part("sign", "rubber", pivot=(0.0, DY - 0.05, 0.37)) as p:
+    p.plate(rrect(1.16, 0.178, 0.016, 4), 0.018, at=(0, -0.094, 0), bevel=0.004)
+with k.part("signword", "white", parent="sign") as p:
+    p.text("HELP DESK", 0.15, 0.008, at=(0, -0.096, 0.012), bevel=0.0015, spacing=1.1, res=4)
+with k.part("signrings", "steel", parent="sign") as p:
+    for x in (-0.49, 0.49):
+        p.ring(0.013, 0.003, at=(x, -0.002, 0), axis="x", seg=18, rseg=5)
 
-def cabinet():
-    pieces = []
-    body = lib.round_box(W, D, BASE, 0.03)
-    pieces.append(moved(body, T(0, 0, BASE / 2)))
-    # bed of the play area
-    bed = lib.round_box(W - 0.06, D - 0.06, BED - BASE + 0.01, 0.01)
-    pieces.append(moved(bed, T(0, 0, (BED + BASE) / 2)))
-    # the control ledge: a sloped shelf across the front
-    ledge = lib.round_box(W - 0.04, 0.16, 0.06, 0.02)
-    moved(ledge, Matrix.Rotation(0.32, 4, "X"))
-    pieces.append(moved(ledge, T(0, -D / 2 - 0.06, BASE - 0.06)))
-    # joystick base and button collars on the ledge
-    jb = lib.round_cylinder(0.04, 0.02, 0.006, seg=28)
-    pieces.append(moved(jb, T(-0.2, -D / 2 - 0.07, BASE - 0.025) @ Matrix.Rotation(0.32, 4, "X")))
-    for x in (0.08, 0.22):
-        col = lib.round_cylinder(0.036, 0.016, 0.005, seg=28)
-        pieces.append(moved(col, T(x, -D / 2 - 0.07, BASE - 0.025) @ Matrix.Rotation(0.32, 4, "X")))
-    # prize door: a recessed frame with a hinged flap
-    door = lib.round_box(0.22, 0.03, 0.18, 0.012)
-    pieces.append(moved(door, T(CHUTE[0], -D / 2 - 0.006, 0.2)))
-    flap = lib.round_box(0.17, 0.012, 0.13, 0.008)
-    pieces.append(moved(flap, T(CHUTE[0], -D / 2 - 0.02, 0.2)))
-    # counter window and coin plate
-    win = lib.round_box(0.3, 0.02, 0.1, 0.012)
-    pieces.append(moved(win, T(0.19, -D / 2 - 0.004, 0.34)))
-    coin = lib.round_box(0.08, 0.016, 0.12, 0.01)
-    pieces.append(moved(coin, T(0.2, -D / 2 - 0.004, 0.16)))
-    slot = lib.round_box(0.008, 0.01, 0.05, 0.003)
-    pieces.append(moved(slot, T(0.2, -D / 2 - 0.013, 0.18)))
-    # feet and a kick plate
+# ---------------------------------------------------------------------------
+# the printer
+# ---------------------------------------------------------------------------
+with still("shell") as p:
+    prof = [(-0.31, DY + 0.016), (0.16, DY + 0.016), (0.178, DY + 0.06), (0.128, P1 - 0.05), (0.075, P1), (-0.31, P1)]
+    p.plate(side(prof, [0.02, 0.012, 0.03, 0.04, 0.03, 0.05]), PW, at=(PX, 0, 0), axis="x", bevel=0.016, bseg=3)
+    # the seam of the lid, and a grip on either side of it
+    p.box((PW + 0.004, 0.005, 0.40), (PX, P1 - 0.085, -0.10), r=0, tone=0.2)
+with still("rubber") as p:
     for sx in (-1, 1):
-        for sy in (-1, 1):
-            f = lib.round_cylinder(0.035, 0.03, 0.006, seg=20)
-            pieces.append(moved(f, T(sx * (W / 2 - 0.06), sy * (D / 2 - 0.06), 0.0)))
-    kick = lib.round_box(W - 0.02, 0.02, 0.05, 0.008)
-    pieces.append(moved(kick, T(0, -D / 2 - 0.004, 0.04)))
-    return lib.bm_merge(pieces)
+        for z in (-0.24, 0.10):
+            p.cyl(0.026, 0.018, (PX + sx * 0.28, DY + 0.009, z), bevel=0.003, seg=18)
+        for i in range(7):
+            p.box((0.005, 0.012, 0.16), (PX + sx * (PW / 2 + 0.001), DY + 0.075 + i * 0.021, -0.12), r=0)
+    # the slot
+    p.box((0.45, 0.012, 0.03), (PX, P1 + 0.001, SLOT[1] + 0.004), r=0.003, seg=1)
+    # sockets on the back
+    p.box((0.075, 0.045, 0.012), (PX + 0.16, DY + 0.075, -0.312), r=0.004, seg=1)
+    p.box((0.05, 0.03, 0.012), (PX + 0.03, DY + 0.07, -0.312), r=0.004, seg=1)
+with still("white") as p:
+    p.box((0.37, 0.10, 0.004), (PX - 0.02, DY + 0.175, -0.3125), r=0.001, seg=1)
 
+# the front panel: it slopes with the casing
+FY, FZ = DY + 0.135, 0.1535
+SLOPE = -math.degrees(math.atan2(0.178 - 0.128, (P1 - 0.05) - (DY + 0.06)))
+k.pivot("panel", (PX, FY, FZ), rot=(SLOPE, 0, 0))
+with k.part("panelplate", "dark", parent="panel") as p:
+    p.plate(rrect(0.61, 0.128, 0.018), 0.01, at=(0, 0, 0.003), bevel=0.003)
+with k.part("lcd", "own", parent="panel") as p:
+    p.sheet(0.30, 0.0944, at=(-0.13, 0, 0.0145))
+with k.part("feedring", "rubber", parent="panel") as p:
+    p.lathe([(0.0, 0.007), (0.043, 0.007), (0.043, 0.012), (0.036, 0.013), (0.0, 0.013)], at=(0.12, 0, 0), axis="z", seg=30)
+    p.plate(rrect(0.066, 0.094, 0.01), 0.008, at=(0.235, 0, 0.0095), bevel=0.002, bseg=1)
+with k.part("feed", "green", pivot=(0.12, 0, 0.013), parent="panel") as p:
+    p.lathe([(0.0, 0.016), (0.02, 0.015), (0.0295, 0.01), (0.031, 0.0), (0.031, -0.006)], axis="z", seg=34)
+with k.part("rocker", "white", pivot=(0.235, 0, 0.011), parent="panel") as p:
+    p.box((0.044, 0.068, 0.018), (0, 0, 0.0), r=0.003, seg=2)
+    p.box((0.005, 0.018, 0.003), (0, 0.018, 0.0088), r=0, tone=0.1)
+    p.ring(0.008, 0.0022, at=(0, -0.018, 0.0088), axis="z", seg=20, rseg=5, tone=0.1)
 
-def frame():
-    pieces = []
-    h = ROOF - BED
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            post = lib.round_box(0.045, 0.045, h, 0.01)
-            pieces.append(moved(post, T(sx * (W / 2 - 0.0225), sy * (D / 2 - 0.0225), BED + h / 2)))
-    head = lib.round_box(W, D, HEAD, 0.04)
-    pieces.append(moved(head, T(0, 0, ROOF + HEAD / 2)))
-    marquee = lib.round_box(W - 0.1, 0.03, HEAD - 0.08, 0.02)
-    pieces.append(moved(marquee, T(0, -D / 2 - 0.01, ROOF + HEAD / 2)))
-    # bulbs round the marquee
-    n = 16
+# the roll, and what it turns on
+RY, RZ, RR = 0.757, -0.205, 0.112
+with k.part("roll", "white", pivot=(PX, RY, RZ)) as p:
+    prof = [(0.03, -0.20), (RR, -0.20), (RR, 0.20), (0.03, 0.20), (0.03, -0.20)]
+    p.lathe(prof, axis="x", seg=48)
+    for s in (-1, 1):
+        for j in range(5):
+            p.ring(0.044 + j * 0.0132, 0.0011, at=(s * 0.2003, 0, 0), axis="x", seg=40, rseg=4, tone=0.55)
+        p.box((0.0015, 0.05, 0.004), (s * 0.201, 0.075, 0), r=0, tone=0.3)
+with still("graphite") as p:
+    p.cyl(0.013, 0.46, (PX, RY, RZ), axis="x", bevel=0.002, seg=18)
+    for s in (-1, 1):
+        p.plate(side([(-0.05, P1 - 0.01), (0.05, P1 - 0.01), (0.026, RY + 0.012), (-0.026, RY + 0.012)], [0, 0, 0.02, 0.02], 4), 0.014, at=(PX + s * 0.222, 0, RZ), axis="x", bevel=0.003, bseg=1)
+        p.cyl(0.021, 0.012, (PX + s * 0.234, RY, RZ), axis="x", bevel=0.003, seg=22, bseg=1)
+
+# ---------------------------------------------------------------------------
+# the easel the paper climbs, and the stamp
+# ---------------------------------------------------------------------------
+y, z = easel(0.2725)
+with still("dark") as p:
+    p.plate(rrect(0.49, 0.565, 0.02), 0.014, at=(PX, y, z), rot=(-TILT, 0, 0), bevel=0.004)
+with still("steel") as p:
+    # the edges the paper runs between
+    for s in (-1, 1):
+        y0, z0 = easel(0.0, 0.016)
+        y1, z1 = easel(0.50, 0.016)
+        p.tube([(PX + s * 0.222, y0, z0), (PX + s * 0.222, y1, z1)], 0.006, seg=8, smooth=False)
+        for q in (0.06, 0.44):
+            yy, zz = easel(q, 0.01)
+            p.box((0.02, 0.012, 0.014), (PX + s * 0.223, yy, zz), r=0.002, seg=1, rot=(-TILT, 0, 0))
+        # struts behind
+        ya, za = easel(0.46, -0.012)
+        p.tube([(PX + s * 0.20, ya, za), (PX + s * 0.20, P1 - 0.005, -0.27)], 0.0085, seg=8, smooth=False)
+HY, HZ = easel(HINGE, OFF)
+with still("graphite") as p:
+    # the hinge: ears on the easel, an axle through them, and the spring wound on it
+    for s in (-1, 1):
+        yy, zz = easel(HINGE - 0.03, 0.012)
+        p.box((0.022, 0.10, 0.056), (PX + s * 0.229, yy, zz), r=0.006, seg=2, rot=(-TILT, 0, 0))
+        p.cyl(0.021, 0.034, (PX + s * 0.244, HY, HZ), axis="x", bevel=0.004, seg=24, bseg=1)
+with still("steel") as p:
+    p.cyl(0.0095, 0.50, (PX, HY, HZ), axis="x", bevel=0.001, seg=16)
+    for s in (-1, 1):
+        n, turns = 78, 7
+        p.tube([(PX + s * (0.045 + 0.075 * i / n), HY + 0.0165 * math.cos(2 * math.pi * turns * i / n), HZ + 0.0165 * math.sin(2 * math.pi * turns * i / n)) for i in range(n + 1)], 0.0036, seg=5, smooth=False)
+
+# lying on the paper: the arm hangs along -y, the paper is on the -z side
+k.pivot("hinge", (PX, HY, HZ), rot=(-TILT, 0, 0))
+with k.part("hammer", "steel", parent="hinge") as p:
+    for s in (-1, 1):
+        p.box((0.017, 0.34, 0.014), (s * 0.170, -0.165, 0.004), r=0.004, seg=2)
+        p.cyl(0.019, 0.017, (s * 0.170, 0, 0), axis="x", bevel=0.003, seg=22, bseg=1)
+        p.cyl(0.0075, 0.024, (s * 0.170, -STAMP + 0.012, 0.006), axis="x", bevel=0.001, seg=12, tone=0.6)
+    p.cyl(0.006, 0.33, (0, -0.13, 0.004), axis="x", bevel=0.001, seg=12)
+with k.part("block", "graphite", parent="hammer") as p:
+    p.box((0.324, 0.135, 0.036), (0, -STAMP, 0.017), r=0.01)
+    p.box((0.24, 0.08, 0.024), (0, -STAMP, 0.043), r=0.008)
+    # the knob a hand would push
+    p.lathe([(0.0, 0.098), (0.028, 0.096), (0.037, 0.085), (0.035, 0.07), (0.017, 0.061), (0.015, 0.052), (0.0, 0.052)], at=(0, -STAMP, 0), axis="z", seg=32)
+with k.part("pad", "green", parent="hammer") as p:
+    p.box((0.31, 0.12, 0.011), (0, -STAMP, -0.0045), r=0.003, seg=1)
+with k.part("padword", "rubber", parent="hammer") as p:
+    # the word and its frame, which face the paper the wrong way round
+    import bmesh
+
+    p.text("RESOLVED", 0.055, 0.006, at=(0, 0, 0), bevel=0, res=3, spacing=1.04)
+    bm = p.pieces[-1][0]
+    for v in bm.verts:
+        v.co = (v.co.x, v.co.y - STAMP, -0.0125 - v.co.z)
+    bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
+    w, h = 0.286, 0.098
+    p.plate(rrect(w, h, 0.012, 3), 0.006, at=(0, -STAMP, -0.0125), rot=(0, 180, 0), bevel=0, holes=[rrect(w - 0.016, h - 0.016, 0.007, 3)[::-1]])
+
+with k.part("cutter", "steel", pivot=(PX, *easel(0.012, 0.03))) as p:
+    teeth = [(-0.215, 0.0)]
+    n = 42
     for i in range(n):
-        x = -W / 2 + 0.07 + i * (W - 0.14) / (n - 1)
-        for z in (ROOF + 0.026, ROOF + HEAD - 0.026):
-            b = lib.uv_sphere(0.009, 10, 6)
-            pieces.append(moved(b, T(x, -D / 2 - 0.006, z)))
-    # rails under the roof
-    for sy in (-1, 1):
-        rail = lib.round_box(W - 0.08, 0.03, 0.03, 0.008)
-        pieces.append(moved(rail, T(0, sy * (D / 2 - 0.07), ROOF - 0.03)))
-    return lib.bm_merge(pieces)
+        x = -0.215 + 0.43 * i / n
+        teeth += [(x, 0.0), (x + 0.005, 0.009)]
+    teeth += [(0.215, 0.0), (0.215, -0.016), (-0.215, -0.016)]
+    p.plate(teeth[1:], 0.004, rot=(-TILT, 0, 0), bevel=0)
+    p.box((0.45, 0.014, 0.014), (0, -0.018, 0.004), r=0.003, seg=1, rot=(-TILT, 0, 0))
 
+# ---------------------------------------------------------------------------
+# the keyboard and the bell
+# ---------------------------------------------------------------------------
+k.pivot("keys", (KX, DY + 0.032, KZ), rot=(9, 0, 0))
+with k.part("board", "graphite", parent="keys") as p:
+    p.plate(rrect(0.69, 0.30, 0.022), 0.026, at=(0, -0.004, 0), axis="y", bevel=0.006)
+    p.box((0.655, 0.004, 0.266), (0, 0.0085, 0), r=0.001, seg=1, tone=0.3)
+with still("rubber") as p:
+    # its lead: round the back of the pile and over the edge
+    p.tube([(KX - 0.28, DY + 0.036, KZ - 0.13), (KX - 0.30, DY + 0.02, KZ - 0.19), (KX - 0.24, DY + 0.012, -0.10), (KX - 0.23, DY + 0.011, -0.24), (KX - 0.20, DY + 0.012, -0.36), (KX - 0.18, DY + 0.006, -0.432), (KX - 0.17, DY - 0.06, -0.452), (0.13, 0.24, -0.49)], 0.0085, seg=6, samples=54)
 
-def glass():
-    pieces = []
-    h = ROOF - BED - 0.01
-    zc = BED + h / 2
-    for sy in (-1, 1):
-        g = lib.round_box(W - 0.06, 0.006, h, 0.002, seg=1)
-        pieces.append(moved(g, T(0, sy * (D / 2 - 0.02), zc)))
-    for sx in (-1, 1):
-        g = lib.round_box(0.006, D - 0.06, h, 0.002, seg=1)
-        pieces.append(moved(g, T(sx * (W / 2 - 0.02), 0, zc)))
-    bm = lib.bm_merge(pieces)
-    bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if e.calc_length() > 0.08], cuts=6, use_grid_fill=True)
-    return bm
+with k.part("bell", "steel", pivot=(BELL[0], DY, BELL[1])) as p:
+    p.lathe([(0.0, 0.102), (0.022, 0.1005), (0.054, 0.088), (0.078, 0.065), (0.088, 0.036), (0.0905, 0.027), (0.0905, 0.023), (0.084, 0.023)], seg=48)
+with still("rubber") as p:
+    p.lathe([(0.0, 0.022), (0.095, 0.022), (0.099, 0.017), (0.099, 0.002), (0.095, 0.0), (0.0, 0.0)], at=(BELL[0], DY, BELL[1]), seg=44)
+with k.part("plunger", "green", pivot=(BELL[0], DY + 0.102, BELL[1])) as p:
+    p.lathe([(0.0, 0.031), (0.013, 0.029), (0.0195, 0.023), (0.0195, 0.016), (0.008, 0.013), (0.007, -0.01)], seg=24)
 
+# ---------------------------------------------------------------------------
+# behind the desk
+# ---------------------------------------------------------------------------
+rnd = random.Random(11)
+C = (0.06, 0.205, -0.55)
+SX, SY, SZ = 0.52, 0.262, -0.392  # the power bar, on the rail
+IN = SX - 0.135  # where the tangle ends up
+pts = [(PX + 0.16, DY + 0.075, -0.32), (PX + 0.17, DY + 0.06, -0.41), (PX + 0.23, DY - 0.02, -0.47), (-0.10, 0.24, -0.52)]
+a = b = 0.0
+for i in range(74):
+    # wander over a lumpy ball, one loop after another in a different plane
+    a += 1.05 + rnd.random() * 0.75
+    b += 0.33 + rnd.random() * 0.5
+    r = 0.115 + 0.05 * math.sin(i * 1.7) + rnd.random() * 0.03
+    pts.append((C[0] + 1.35 * r * math.cos(a) * math.cos(b * 0.7) + 0.02 * math.sin(i), C[1] + r * math.sin(a), C[2] + 0.62 * r * math.sin(b) * math.cos(a * 0.5) + 0.05 * math.sin(a * 1.3)))
+pts += [(0.22, 0.13, -0.55), (0.30, 0.13, -0.57), (0.365, 0.19, -0.56), (IN, 0.25, -0.52), (IN, SY, -0.475), (IN, SY, -0.44)]
+with still("rubber") as p:
+    p.tube(pts, 0.0105, seg=6, samples=430)
+    p.box((0.036, 0.036, 0.042), (IN, SY, SZ - 0.045), r=0.005, seg=1)
+with still("white") as p:
+    p.box((0.46, 0.088, 0.046), (SX, SY, SZ), r=0.01, seg=2)
+with still("rubber") as p:
+    for i in range(5):
+        p.cyl(0.0235, 0.004, (SX - 0.135 + i * 0.068, SY, SZ - 0.0235), axis="z", bevel=0, seg=18)
+    # its own lead comes out of one end and goes back into the last of its sockets
+    x = SX + 0.137
+    p.tube([(SX + 0.228, SY, SZ), (SX + 0.262, SY - 0.005, SZ - 0.006), (SX + 0.30, SY - 0.05, SZ - 0.05), (SX + 0.27, SY - 0.13, SZ - 0.12), (SX + 0.18, SY - 0.13, SZ - 0.17), (x, SY - 0.05, SZ - 0.165), (x, SY, SZ - 0.11), (x, SY, SZ - 0.06)], 0.0105, seg=6, samples=54)
+    p.box((0.038, 0.038, 0.044), (x, SY, SZ - 0.045), r=0.005, seg=1)
+with k.part("strip_light", "green") as p:
+    p.box((0.024, 0.036, 0.008), (SX + 0.198, SY, SZ - 0.0245), r=0.002, seg=1)
+with k.part("sticker", "own") as p:
+    p.sheet(0.36, 0.09, at=(PX - 0.02, DY + 0.175, -0.3165), rot=(0, 180, 0))
 
-def chute():
-    pieces = []
-    s = 0.2
-    hgt = 0.16
-    for k, (dx, dy, sx, sy) in enumerate([(0, -s / 2, s, 0.012), (0, s / 2, s, 0.012), (-s / 2, 0, 0.012, s), (s / 2, 0, 0.012, s)]):
-        wall = lib.round_box(sx, sy, hgt, 0.004, seg=2)
-        pieces.append(moved(wall, T(CHUTE[0] + dx, CHUTE[1] + dy, BED + hgt / 2)))
-    lip = lib.torus(0.14, 0.008, seg=4, rseg=8)
-    moved(lip, Matrix.Rotation(math.pi / 4, 4, "Z"))
-    pieces.append(moved(lip, T(CHUTE[0], CHUTE[1], BED + hgt)))
-    return lib.bm_merge(pieces)
+# ---------------------------------------------------------------------------
+# what the pointer meets
+# ---------------------------------------------------------------------------
+with k.part("hit_hammer", "stand", parent="hammer") as p:
+    p.box((0.37, 0.27, 0.18), (0, -STAMP + 0.02, 0.03), r=0)
+with k.part("hit_feed", "stand", parent="panel") as p:
+    p.box((0.10, 0.12, 0.06), (0.12, 0, 0.02), r=0)
+with k.part("hit_rocker", "stand", parent="panel") as p:
+    p.box((0.095, 0.12, 0.06), (0.235, 0, 0.02), r=0)
+with k.part("hit_keys", "stand", parent="keys") as p:
+    p.box((0.68, 0.06, 0.295), (0, 0.02, 0), r=0)
+with k.part("hit_bell", "stand") as p:
+    p.box((0.2, 0.16, 0.2), (BELL[0], DY + 0.07, BELL[1]), r=0)
+with k.part("hit_tangle", "stand") as p:
+    p.box((0.52, 0.34, 0.3), (C[0], C[1], C[2]), r=0)
+with k.part("hit_strip", "stand") as p:
+    p.box((0.6, 0.24, 0.2), (SX + 0.03, SY - 0.06, SZ - 0.08), r=0)
 
-
-def bridge():
-    pieces = []
-    bar = lib.round_box(0.05, D - 0.1, 0.035, 0.01)
-    pieces.append(bar)
-    for sy in (-1, 1):
-        wheel = lib.round_box(0.07, 0.04, 0.05, 0.012)
-        pieces.append(moved(wheel, T(0, sy * (D / 2 - 0.07), 0.01)))
-    return lib.bm_merge(pieces)
-
-
-def carriage():
-    box = lib.round_box(0.1, 0.09, 0.05, 0.014)
-    moved(box, T(0, 0, 0.035))
-    spool = lib.round_cylinder(0.022, 0.06, 0.004, seg=20)
-    return lib.bm_merge([box, moved(spool, T(0, 0, 0.006) @ RY)])
-
-
-def hub():
-    prof = [(0.0, 0.0), (0.014, 0.0), (0.016, -0.012), (0.04, -0.03), (0.042, -0.06), (0.03, -0.075), (0.0, -0.075)]
-    return lib.lathe(lib.densify(prof, 0.006), segments=36)
-
-
-def prong():
-    """A finger hinged at the origin, hanging down and curling inward (toward +X) at its tip."""
-    pts = [Vector((0, 0, 0)), Vector((-0.014, 0, -0.065)), Vector((-0.006, 0, -0.13)), Vector((0.034, 0, -0.18))]
-    path = lib.catmull(pts, 18)
-    prof = lib.rrect_profile(0.03, 0.016, 0.005)
-    bm, _ = lib.sweep(path, prof, up_fn=lambda i, p: (0, 1, 0))
-    knuckle = lib.round_cylinder(0.013, 0.034, 0.003, seg=16)
-    return lib.bm_merge([bm, moved(knuckle, RX)])
-
-
-def stick():
-    shaft = lib.round_cylinder(0.008, 0.1, 0.002, seg=12)
-    ball = lib.uv_sphere(0.024, 20, 10)
-    return lib.bm_merge([moved(shaft, T(0, 0, 0.05)), moved(ball, T(0, 0, 0.11))])
-
-
-def button():
-    b = lib.round_cylinder(0.03, 0.025, 0.01, seg=28)
-    return moved(b, T(0, 0, 0.0125))
-
-
-# --------------------------------------------------------------------------
-# the problems
-# --------------------------------------------------------------------------
-def p_lock():
-    body = lib.round_box(0.09, 0.04, 0.075, 0.014)
-    sh = lib.torus(0.03, 0.008, seg=32, rseg=10)
-    bmesh.ops.delete(sh, geom=[v for v in sh.verts if v.co.y < -0.002], context="VERTS")
-    moved(sh, RX)
-    legs = [moved(lib.round_cylinder(0.008, 0.03, 0.002, seg=12), T(sx * 0.03, 0, 0.045)) for sx in (-1, 1)]
-    return lib.bm_merge([body, moved(sh, T(0, 0, 0.058))] + legs)
-
-
-def p_wifi():
-    pieces = []
-    prof = [(0.008 * math.cos(t), 0.008 * math.sin(t)) for t in [2 * math.pi * i / 10 for i in range(10)]]
-    for r in (0.028, 0.055, 0.082):
-        pts = [Vector((math.cos(a) * r, 0, math.sin(a) * r - 0.03)) for a in [math.radians(45 + 90 * i / 20) for i in range(21)]]
-        bm, _ = lib.sweep(pts, prof, up_fn=lambda i, p: (0, 1, 0))
-        pieces.append(bm)
-    dot = lib.uv_sphere(0.013, 16, 8)
-    pieces.append(moved(dot, T(0, 0, -0.03)))
-    return lib.bm_merge(pieces)
-
-
-def p_star():
-    pieces = []
-    for k in range(3):
-        arm = lib.round_box(0.13, 0.034, 0.03, 0.012)
-        pieces.append(moved(arm, Matrix.Rotation(math.pi / 2 + k * math.pi / 3, 4, "Y")))
-    return lib.bm_merge(pieces)
-
-
-def p_code():
-    body = lib.round_box(0.13, 0.03, 0.06, 0.012)
-    pieces = [body]
-    for i in range(6):
-        d = lib.round_box(0.014, 0.008, 0.022, 0.003, seg=1)
-        pieces.append(moved(d, T(-0.044 + i * 0.0176, -0.016, 0.0)))
-    ring = lib.torus(0.012, 0.004, seg=16, rseg=6)
-    pieces.append(moved(ring, T(-0.075, 0, 0.0) @ RX))
-    return lib.bm_merge(pieces)
-
-
-def p_mouse():
-    bm = lib.uv_sphere(1.0, 28, 14)
-    for v in bm.verts:
-        v.co.x *= 0.044
-        v.co.y *= 0.066
-        v.co.z *= 0.036
-        if v.co.z < 0:
-            v.co.z *= 0.25
-    wheel = lib.round_cylinder(0.008, 0.008, 0.002, seg=12)
-    cable_pts = [Vector((0, 0.064, 0.0)), Vector((0, 0.1, 0.01)), Vector((0.03, 0.13, 0.0)), Vector((0.07, 0.13, -0.005))]
-    cable, _ = lib.sweep(lib.catmull(cable_pts, 16), [(0.004 * math.cos(t), 0.004 * math.sin(t)) for t in [2 * math.pi * i / 6 for i in range(6)]],
-                         up_fn=lambda i, p: (0, 0, 1))
-    return lib.bm_merge([bm, moved(wheel, T(0, -0.03, 0.033) @ RY), cable])
-
-
-def p_cable():
-    plug = lib.round_box(0.032, 0.05, 0.022, 0.005)
-    clip = lib.round_box(0.016, 0.03, 0.006, 0.002)
-    pts = [Vector((0, 0.025, 0)), Vector((0, 0.07, 0.01)), Vector((0.05, 0.1, 0.02)), Vector((0.09, 0.06, 0.0)), Vector((0.06, 0.01, -0.01)),
-           Vector((0.0, 0.04, 0.02)), Vector((-0.04, 0.1, 0.0))]
-    cable, _ = lib.sweep(lib.catmull(pts, 40), [(0.006 * math.cos(t), 0.006 * math.sin(t)) for t in [2 * math.pi * i / 8 for i in range(8)]],
-                         up_fn=lambda i, p: (0, 0, 1))
-    return lib.bm_merge([plug, moved(clip, T(0, -0.005, 0.014)), cable])
-
-
-def p_error():
-    win = lib.round_box(0.13, 0.024, 0.1, 0.01)
-    bar = lib.round_box(0.13, 0.026, 0.022, 0.008)
-    xa = lib.round_box(0.05, 0.01, 0.012, 0.004)
-    xb = lib.round_box(0.05, 0.01, 0.012, 0.004)
-    moved(xa, Matrix.Rotation(math.pi / 4, 4, "Y"))
-    moved(xb, Matrix.Rotation(-math.pi / 4, 4, "Y"))
-    return lib.bm_merge([win, moved(bar, T(0, 0, 0.04)), moved(xa, T(0, -0.014, -0.01)), moved(xb, T(0, -0.014, -0.01))])
-
-
-def p_key():
-    bm = lib.round_box(0.07, 0.07, 0.045, 0.012)
-    for v in bm.verts:
-        if v.co.z > 0:
-            v.co.x *= 0.82
-            v.co.y *= 0.82
-    return bm
-
-
-def paint_tones(by):
-    def cab_tone(co, n):
-        # (the counter's window stays white: dark digits on a light page)
-        if co.y < -D / 2 - 0.02 and abs(co.x - CHUTE[0]) < 0.08 and abs(co.z - 0.2) < 0.06:
-            return 0.55   # the door's flap
-        if co.z > BED - 0.005 and n.z > 0.8:
-            return 0.85
-        return 1.0
-    lib.paint_tone(by["cabinet"], cab_tone)
-
-    def frame_tone(co, n):
-        if co.y < -D / 2 - 0.02 and ROOF + 0.05 < co.z < ROOF + HEAD - 0.05:
-            return 0.9
-        return 1.0
-    lib.paint_tone(by["frame"], frame_tone)
-    lib.paint_tone(by["p_lock"], lambda co, n: 0.2 if abs(co.x) < 0.007 and abs(co.z + 0.008) < 0.016 and co.y < -0.018 else (0.7 if co.z > 0.04 else 1.0))
-    lib.paint_tone(by["p_code"], lambda co, n: 0.3 if co.y < -0.017 and abs(co.z) < 0.012 and -0.05 < co.x < 0.05 else 1.0)
-    lib.paint_tone(by["p_error"], lambda co, n: 0.45 if co.z > 0.03 else 1.0)
-    lib.paint_tone(by["p_mouse"], lambda co, n: 0.55 if abs(co.x) < 0.003 and co.y < -0.012 and co.z > 0 else 1.0)
-
-
-def main():
-    args = parse_args()
-    lib.reset_scene()
-    objs = []
-
-    def add(name, bm, loc=(0, 0, 0), mat="Ceramic"):
-        o = lib.to_object(name, bm, mat)
-        o.location = loc
-        objs.append(o)
-        return o
-
-    cab = add("cabinet", cabinet(), loc=(CX, CY, 0))
-    cab["bed"] = BED
-    cab["door"] = gltf((CHUTE[0], -D / 2 - 0.02, 0.2))
-    cab["window"] = gltf((0.19, -D / 2 - 0.016, 0.34))
-    cab["chute"] = gltf((CHUTE[0], CHUTE[1], BED + 0.16))
-    cab["roof"] = ROOF
-    cab["span"] = [round(W / 2 - 0.1, 4), round(D / 2 - 0.1, 4)]
-    fr = add("frame", frame(), loc=(CX, CY, 0))
-    n = 16
-    fr["bulbs"] = [gltf((CX - W / 2 + 0.07 + i * (W - 0.14) / (n - 1), CY - D / 2 - 0.012, z)) for z in (ROOF + 0.026, ROOF + HEAD - 0.026) for i in range(n)]
-    fr["marquee"] = gltf((CX, CY - D / 2 - 0.026, ROOF + HEAD / 2))
-    fr["marquee_size"] = [round(W - 0.14, 4), round(HEAD - 0.1, 4)]
-    add("glass", glass(), loc=(CX, CY, 0), mat="GlassMat")
-    add("chute", chute(), loc=(CX, CY, 0))
-    add("bridge", bridge(), loc=(CX, CY, ROOF - 0.07))
-    add("carriage", carriage(), loc=(CX, CY, ROOF - 0.12))
-    add("hub", hub(), loc=(CX, CY, ROOF - 0.3))
-    add("prong", prong(), loc=(CX, CY, ROOF - 0.36))
-    st = add("stick", stick(), loc=(CX - 0.2, CY - D / 2 - 0.07, BASE - 0.02))
-    st.rotation_euler = (0.32, 0, 0)
-    bt = add("button", button(), loc=(CX + 0.08, CY - D / 2 - 0.07, BASE - 0.02))
-    bt.rotation_euler = (0.32, 0, 0)
-    b2 = add("button2", button(), loc=(CX + 0.22, CY - D / 2 - 0.07, BASE - 0.02))
-    b2.rotation_euler = (0.32, 0, 0)
-    for name, fn in (("p_lock", p_lock), ("p_wifi", p_wifi), ("p_star", p_star), ("p_code", p_code), ("p_mouse", p_mouse),
-                     ("p_cable", p_cable), ("p_error", p_error), ("p_key", p_key)):
-        add(name, fn())
-    by = {o.name: o for o in objs}
-    for o in objs:
-        lib.smooth_by_angle(o, 38)
-    lib.bake_ao([by["cabinet"], by["frame"]], [by["cabinet"], by["frame"], by["chute"]], rays=14, dist=0.08)
-    for n in ("chute", "bridge", "carriage", "hub", "p_lock", "p_wifi", "p_star", "p_code", "p_mouse", "p_cable", "p_error", "p_key"):
-        lib.bake_ao([by[n]], [by[n]], rays=10, dist=0.03)
-    paint_tones(by)
-    for o in objs:
-        print("PART", o.name, len(o.data.vertices), "verts", len(o.data.polygons), "faces")
-    if args["out"]:
-        lib.export_objects(args["out"], objs)
-    if args["renders"]:
-        cam = lib.preview_setup((800, 900), (0.11, 0.11, 0.115))
-        lib.render_turnaround(cam, args["renders"], "guelph_all", Vector((0, 0, 0.85)), 2.0, yaws=(0, -30), elev=10, dist=8)
-        small = ["hub", "prong", "stick", "p_lock", "p_wifi", "p_star", "p_code", "p_mouse", "p_cable", "p_error", "p_key"]
-        lib.render_object_sheet([by[n] for n in small], args["renders"], "part", res=(420, 420), elev=18, yaws=(0, 35))
-
-
-main()
+for part in STILL.values():
+    k.finish(part)
+k.export(dist=0.12)

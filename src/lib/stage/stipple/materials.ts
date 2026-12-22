@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SHARED, ENV_GLSL, BURST_GLSL, GATHER_GLSL, POKE_GLSL, COLORS, envUniforms, colorUniforms } from '../shared';
+import { SHARED, ENV_GLSL, BURST_GLSL, GATHER_GLSL, POKE_GLSL, COLORS, envUniforms, colorUniforms, PLACE_GLSL } from '../shared';
 
 /**
  * The stipple look. A dotted object is drawn in up to three layers:
@@ -384,14 +384,16 @@ export function createPaperMaterial(opts: { shade?: number; side?: THREE.Side } 
 
 const HULL_VERT = /* glsl */ `
 ${POKE_GLSL}
+${PLACE_GLSL}
 attribute vec3 outlineNormal;
 uniform float uPx;
 uniform vec2 uRes;
 uniform float uWidth;
 void main() {
-  vec3 wp = poked((modelMatrix * vec4(position, 1.0)).xyz, normalize(mat3(modelMatrix) * normal));
+  mat4 m = placeOf();
+  vec3 wp = poked((m * vec4(position, 1.0)).xyz, normalize(mat3(m) * normal));
   vec4 clip = projectionMatrix * viewMatrix * vec4(wp, 1.0);
-  vec3 nv = normalize(normalMatrix * outlineNormal);
+  vec3 nv = viewNormal(outlineNormal);
   vec4 cn = projectionMatrix * vec4(nv, 0.0);
   vec2 d = cn.xy;
   float l = length(d);
@@ -500,6 +502,7 @@ const SOLID_VERT = /* glsl */ `
 #ifdef POKED
 ${POKE_GLSL}
 #endif
+${PLACE_GLSL}
 #ifdef USE_BAKED
 attribute vec4 color;
 varying vec2 vBaked;
@@ -514,19 +517,20 @@ varying vec2 vUv;
 varying float vHeight;
 #endif
 void main() {
+  mat4 m = placeOf();
+  vec4 at = m * vec4(position, 1.0);
   #ifdef FLOOR
-  vHeight = (modelMatrix * vec4(position, 1.0)).y;
+  vHeight = at.y;
   #endif
   #ifdef USE_BAKED
   vBaked = color.rg;
   #endif
-  vNv = normalize(normalMatrix * normal);
+  vNv = viewNormal(normal);
   vNo = normal;
   #ifdef POKED
-  vec4 mv = viewMatrix * vec4(poked((modelMatrix * vec4(position, 1.0)).xyz, normalize(mat3(modelMatrix) * normal)), 1.0);
-  #else
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  at.xyz = poked(at.xyz, normalize(mat3(m) * normal));
   #endif
+  vec4 mv = viewMatrix * at;
   vPv = mv.xyz;
   #ifdef USE_UV
   vUv = uv;

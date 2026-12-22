@@ -53,6 +53,8 @@ export interface SceneContext {
   kick(amount: number): void;
   /** letters within `reach` of a point (turntable frame) get a splash of matcha and a push */
   splash(at: THREE.Vector3, reach: number, strength: number): void;
+  /** letters within `reach` of a point are pushed away from it */
+  push(at: THREE.Vector3, reach: number, strength: number): void;
   /** the title's letters fall over one after another from this side */
   topple(from: 'left' | 'right'): void;
   /** a line for people who don't see the stage (a polite live region) */

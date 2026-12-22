@@ -98,6 +98,10 @@ interface Form {
   deep?: number;
   bevel?: number;
   steps?: number;
+  /** how far the bevel reaches out for its depth */
+  spread?: number;
+  /** a last change to the plate */
+  form?: (plate: THREE.BufferGeometry) => void;
   /** anything more than the plate itself, in the plate's material */
   extra?: (depth: number) => THREE.BufferGeometry[];
 }
@@ -274,8 +278,20 @@ function form(kind: LabelKind, lw: number, lh: number): Form {
       };
     }
     case 'key': {
-      const side = Math.max(w, h) * 1.02;
-      return { shape: rrect(side, side, 0.036), dx: 0, dy: 0, w: side, h: side, deep: DEEP * 2.3, bevel: 0.02, steps: 4 };
+      // a keycap: its top is smaller than its foot and sits a little toward the back; a long name gets a wide key
+      const H = h * 0.96;
+      const W = Math.max(H, w * 1.02);
+      const deep = 0.018;
+      const bevel = 0.052;
+      const lean = 0.17;
+      return {
+        shape: rrect(W, H, 0.03), dx: 0, dy: lean * (deep / 2 + bevel), w: W + bevel * 1.2, h: H + bevel * 1.2, deep, bevel, steps: 1, spread: 0.62,
+        form: (g) => {
+          const p = g.getAttribute('position');
+          for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + lean * Math.abs(p.getZ(i)));
+          g.computeVertexNormals();
+        },
+      };
     }
     case 'layer':
     default:
@@ -366,8 +382,9 @@ export class Labels {
     const f = form(this.kind, lw, lh);
     const deep = f.deep ?? DEEP;
     const bevel = f.bevel ?? BEVEL;
-    const plate = new THREE.ExtrudeGeometry(f.shape, { depth: deep, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.8, bevelSegments: f.steps ?? 2, curveSegments: 10 });
+    const plate = new THREE.ExtrudeGeometry(f.shape, { depth: deep, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * (f.spread ?? 0.8), bevelSegments: f.steps ?? 2, curveSegments: 10 });
     plate.translate(0, 0, -deep / 2);
+    f.form?.(plate);
     const geo = merge([plate, ...(f.extra?.(deep) ?? [])]);
     geo.computeBoundingBox();
     const solid = createSolidMaterial({

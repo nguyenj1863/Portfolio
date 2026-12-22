@@ -1,1015 +1,1022 @@
 import * as THREE from 'three';
-import { LuPower, LuRefreshCw } from 'react-icons/lu';
-import { loadGLB, meshesOf } from '../assets';
-import { dotMesh, type Dotted } from '../stipple/dotted';
-import { createSolidMaterial } from '../stipple/materials';
-import { PALETTE } from '../palette';
-import { PLINTH_SHADOWS } from '../type';
-import { backOut, clamp01, easeOut, inOut, lerp, smooth } from './motion';
-import { TechObjects, type Placement } from '../techobjects';
-import { createLabelMaterial, drawLabel, paintLabel, type Label, type LabelMaterial, type LabelSpec } from '../label';
-import { DotTrail } from '../annotate';
-import type { CameraPose } from './legacy';
-import type { EnterMode, SceneContext, StageScene } from './legacy';
+import { Kit, Sculpture, TONE, toward } from './kit';
+import { createPicture, createPrint, printFonts, type Fonts, type Print } from '../stipple/picture';
+import { addOutlineNormals, createHullMaterial, createSolidMaterial } from '../stipple/materials';
+import { Sheet } from '../stipple/sheet';
+import { Spring } from '../../motion/spring';
+import { clamp01, easeIn, easeOut, inOut, lerp, smooth } from './motion';
+import { CAPS, ISSUES, KEY, KEYS, LCD, TICKET, drawCaps, drawLcd, drawSticker, drawTicket, type Issue, type Mark } from './guelph.tickets';
+import type { View } from '../camera';
+import type { EnterMode, Hand, Motion, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
- * University of Guelph: the IT-support claw machine.
+ * University of Guelph: a help desk whose printer never stops.
  *
- * A glass cabinet heaped with everyday technical problems (padlocks, Wi-Fi
- * signals, password stars, authentication codes, mice, network cable, error
- * windows, stray keys) and an emerald claw that fishes them out one at a
- * time and drops them down the chute. Each comes out of the prize door as a
- * green check mark and hops into the counter; new problems keep dropping in
- * from the top.
+ * Tickets climb out of the printer onto an easel, a stamp swings down like a
+ * mousetrap and leaves RESOLVED on them, and they fly onto the pile. The pile
+ * leans further with every one, until it doesn't.
  *
- * Now and then the claw grabs two at once, a padlock slips out of its grip
- * and it tries again, a cable winds itself round the claw, or an oversized
- * password star sticks in the chute and has to be pushed through.
+ * A visitor can pull the paper (another one comes at once), let the stamp
+ * down, ring the bell, look at a ticket, type one of their own, and, of
+ * course, turn it off and on again.
  */
 
-const T = { start: 0.3, end: 5.4 } as const;
+const DY = 0.34;
+const PX = -0.46;
+const TILT = (22 * Math.PI) / 180;
+const CO = Math.cos(TILT);
+const SI = Math.sin(TILT);
+const SLOT = { y: 0.625, z: 0.055 };
+const W = TICKET.w / 1000;
+const H = TICKET.h / 1000;
+/** a ticket that is all the way out, and where on the easel the stamp lands */
+const FULL = 0.5;
+const LANDS = 0.2;
+/** how far off the easel the paper runs */
+const OFF = 0.026;
+/** the arm: up and waiting, and hanging without power */
+const UP = (-152 * Math.PI) / 180;
+const LIMP = (-14 * Math.PI) / 180;
+const ROLL = 0.112;
+const PILE = { x: 0.34, z: -0.175 };
+const THICK = 0.011;
+/** how many sheets the pile can take, and how many are there to begin with */
+const MOST = 50;
+const FOUND = 34;
+const LOOSE = 52;
+const DESK = { x: 0, z: -0.02, hx: 0.92, hz: 0.4 };
+const BELL = { x: 0.785, z: 0.19 };
 
-const MS = 1.12; // the machine's scale on the plinth
-// set back from the lettering on the plinth's edge, so it hides none of the cabinet's front
-const AT = new THREE.Vector3(0.02, 0, -0.36);
-const ITEM_S = 1.25;
-const BIG = 1.6;
-const HUB_Y = 1.18; // the hub's top at rest (machine units)
-const SPOOL_Y = 1.266; // where the cable leaves the carriage
-const HUB_H = 0.075;
-const PRONG_R = 0.036;
-const CLOSED = 0.05;
-const OPEN = -0.75;
-const MIN_HUB = 0.86; // the lowest the hub's top goes (the fingers stop at the floor)
-const G = 4.2;
-const COUNT_FROM = 49;
+const V = new THREE.Vector3();
+const U = new THREE.Vector3();
+const Q = new THREE.Quaternion();
+const M = new THREE.Matrix4();
+const E = new THREE.Euler();
+const ONE = new THREE.Vector3(1, 1, 1);
+const X = new THREE.Vector3(1, 0, 0);
+const Y = new THREE.Vector3(0, 1, 0);
 
-type Kind = 'lock' | 'wifi' | 'star' | 'code' | 'mouse' | 'cable' | 'error' | 'key';
-const UPRIGHT: Kind[] = ['lock', 'wifi', 'star', 'code', 'error'];
-/** the heap: kind, x, z (machine units; the bed runs x -0.42..0.42, z -0.29..0.33), oversized */
-const PILE: [Kind, number, number, boolean?][] = [
-  ['mouse', -0.1, 0.21],
-  ['key', 0.05, 0.22],
-  ['cable', 0.2, 0.2],
-  ['key', 0.34, 0.21],
-  ['code', -0.31, 0.04],
-  ['error', -0.13, 0.07],
-  ['wifi', 0.04, 0.06],
-  ['lock', 0.2, 0.07],
-  ['mouse', 0.34, 0.05],
-  ['lock', -0.28, -0.09],
-  ['star', -0.1, -0.08],
-  ['error', 0.08, -0.08],
-  ['key', 0.25, -0.1],
-  ['wifi', -0.25, -0.21],
-  ['code', -0.05, -0.21],
-  ['star', 0.17, -0.2, true],
-  ['star', 0.35, -0.19],
-];
-
-type Variant = 'normal' | 'slip' | 'multi' | 'tangle' | 'squeeze';
-/** the first visit's run of the machine */
-const SCRIPT: [Kind | 'big', Variant][] = [
-  ['error', 'normal'],
-  ['lock', 'slip'],
-  ['wifi', 'multi'],
-  ['cable', 'tangle'],
-  ['big', 'squeeze'],
-];
-
-const KEYS: Placement[] = [
-  { legend: 'Ctrl', at: [-0.94, 1.56, -0.46], compact: [-0.8, 1.78, -0.5], tilt: 0.06 },
-  { legend: 'Alt', at: [-1.1, 1.0, -0.12], compact: [-0.86, 1.1, -0.1], tilt: -0.05 },
-  { legend: 'Power', glyph: LuPower, at: [-0.98, 0.46, -0.5], compact: [-0.84, 0.5, -0.4], tilt: -0.04 },
-  { legend: 'Del', at: [0.98, 1.64, -0.5], compact: [0.8, 1.8, -0.5], tilt: -0.06 },
-  { legend: 'F5', glyph: LuRefreshCw, at: [1.1, 0.96, -0.1], compact: [0.86, 1.02, -0.1], tilt: 0.05 },
-];
-
-// a little above the cabinet, looking down over the lettering into the glass
-const POSE_WIDE: CameraPose = { target: [0.02, 0.86, 0.25], az: 0, el: 14, fov: 26, fit: [3.0, 2.62], frac: [0.6, 0.86], shift: [0.26, 0.03] };
-const POSE_COMPACT: CameraPose = { target: [0.02, 0.86, 0.25], az: 0, el: 15, fov: 32, fit: [2.9, 2.75], frac: [0.98, 0.42], shift: [0, 0.4] };
-
-const V1 = new THREE.Vector3();
-const V2 = new THREE.Vector3();
-const UP = new THREE.Vector3(0, 1, 0);
-
-interface Problem {
-  node: THREE.Object3D;
-  kind: Kind;
-  big: boolean;
-  home: THREE.Vector3;
-  rot: THREE.Euler;
-  /** half height and half width, scaled */
-  half: number;
-  hw: number;
-  state: 'pile' | 'held' | 'slip' | 'fall' | 'stuck' | 'gone' | 'drop';
+/** something flat that falls through the air */
+interface Flat {
+  p: THREE.Vector3;
+  v: THREE.Vector3;
+  q: THREE.Quaternion;
+  yaw: number;
+  phase: number;
+  rest: boolean;
+  /** what it lies on, once it lies */
   t: number;
-  vy: number;
-  /** held: offset from the hub's top, and the claw's spin when it was taken */
-  off: THREE.Vector3;
-  spin0: number;
-  jiggle: number;
 }
 
-interface Pose {
-  x: number;
-  z: number;
-  drop: number;
-  open: number;
-  spin: number;
-}
+const flat = (): Flat => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), yaw: 0, phase: Math.random() * 9, rest: false, t: 0 });
 
-interface Step {
-  d: number;
-  to?: Partial<Pose>;
-  ease?: (k: number) => number;
-  start?: () => void;
-  run?: (k: number, dt: number) => void;
-  end?: () => void;
-}
+type Mode = 'off' | 'easel' | 'fly' | 'top' | 'hand' | 'loose' | 'show';
 
-interface Check {
-  node: THREE.Object3D;
-  t: number;
-  on: boolean;
-  from: THREE.Vector3;
-}
-
-const hash = (i: number, k: number) => {
-  const s = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453;
-  return s - Math.floor(s);
-};
-
-/** the heap under the problems: higher at the back, nothing over the chute */
-function heap(x: number, z: number) {
-  const back = smooth(clamp01((0.22 - z) / 0.44));
-  const sides = smooth(clamp01((0.42 - Math.abs(x)) / 0.07));
-  const chute = smooth(clamp01((-0.17 - x) / 0.07)) * smooth(clamp01((z - 0.08) / 0.06));
-  return Math.max(0, (0.07 * back + 0.008 * Math.sin(x * 37 + 1.3) * Math.sin(z * 29)) * sides * (1 - chute));
+interface Slip extends Flat {
+  sheet: Sheet;
+  node: THREE.Group;
+  print: Print;
+  issue: Issue;
+  no: number;
+  marks: Mark[];
+  mode: Mode;
+  /** how much of it has come out (m) */
+  f: number;
+  curl: number;
+  size: number;
+  p0: THREE.Vector3;
+  q0: THREE.Quaternion;
 }
 
 export async function createGuelph(ctx: SceneContext): Promise<StageScene> {
-  const s = new GuelphScene(ctx);
+  const s = new Guelph(ctx, 160);
   await s.build();
   return s;
 }
 
-class GuelphScene implements StageScene {
-  readonly group = new THREE.Group();
-  readonly parts: Dotted[] = [];
-  points = 0;
-  pickables: THREE.Object3D[] = [];
+class Guelph extends Sculpture {
+  readonly origin = new THREE.Vector3(-0.2, 0.9, 0.1);
+  private fonts!: Fonts;
+  private readonly slips: Slip[] = [];
+  /** the one on the easel */
+  private cur: Slip | null = null;
+  private pulled = false;
+  private gap = 0.2;
+  private queue = 0;
+  private next = 0;
+  private count = 30;
+  private typed: Issue | null = null;
 
-  private machine = new THREE.Group();
-  private node: Record<string, THREE.Mesh> = {};
-  private bedTop = 0.605;
-  private chute = new THREE.Vector3();
-  private door = new THREE.Vector3();
-  private window = new THREE.Vector3();
+  private readonly arm = new Spring(UP, { frequency: 2.4, damping: 0.32 });
+  private swinging = false;
+  private readonly sign = new Spring(0, { frequency: 1.5, damping: 0.13 });
+  private readonly cut = new Spring(0, { frequency: 9, damping: 0.4 });
 
-  // the claw
-  private claw = new THREE.Group();
-  private pivots: THREE.Group[] = [];
-  private cable!: DotTrail;
-  private glints!: DotTrail;
-  private cur: Pose = { x: 0, z: 0, drop: 0, open: 0, spin: 0 };
-  private from: Pose = { x: 0, z: 0, drop: 0, open: 0, spin: 0 };
-  private steps: Step[] = [];
-  private stepT = 0;
-  private rest = 0;
-  private cycle = 0;
-  private held: Problem[] = [];
-  private wanted: Problem | null = null;
-  private shake = 0;
-  private vel = new THREE.Vector2();
-  private sway = new THREE.Vector2();
-  private swayV = new THREE.Vector2();
-  private prev = new THREE.Vector2();
+  private pile!: THREE.InstancedMesh;
+  private pileHull!: THREE.InstancedMesh;
+  private high = 0;
+  private readonly lie = Array.from({ length: MOST + 2 }, () => ({ x: 0, z: 0, yaw: 0 }));
+  private readonly wobble = new Spring(0, { frequency: 1.7, damping: 0.16 });
+  private falling = false;
 
-  // the cabinet
-  private problems: Problem[] = [];
-  private hovered: Problem | null = null;
-  private checks: Check[] = [];
-  private bulbs: THREE.Mesh[] = [];
-  private chase = 0;
-  private flash = 0;
-  private press = [0, 0];
-  private stickRot = new THREE.Euler();
-  private buttonAt: THREE.Vector3[] = [];
-  private counter!: { label: Label; mat: LabelMaterial; n: number; shown: number; spec: (n: number) => LabelSpec };
-  private marquee!: LabelMaterial;
-  private emerald!: THREE.ShaderMaterial;
-  private keysDown: { key: string; t: number }[] = [];
+  private sheets!: THREE.InstancedMesh;
+  private readonly loose: (Flat & { on: boolean; issue: number; size: number })[] = [];
+  private spare = 0;
+  private yaw = 0;
 
-  private tech!: TechObjects;
-  seq: number = T.end;
-  private playing = false;
-  private reduced: boolean;
-  private clock = 0;
-  private appear = 0;
-  private entered = false;
+  private on = true;
+  private lcd!: Print;
+  private message: string | null = null;
+  private text = '';
+  private dirty = true;
+  private rings = 0;
+  private readonly ding = new Spring(0, { frequency: 11, damping: 0.08 });
+  private readonly plunge = new Spring(0, { frequency: 8, damping: 0.5 });
+  private readonly feedKey = new Spring(0, { frequency: 7, damping: 0.6 });
+  private readonly rocker = new Spring(1, { frequency: 7, damping: 0.6 });
 
-  constructor(private readonly ctx: SceneContext) {
-    this.reduced = ctx.reduced;
+  private keys!: THREE.BufferGeometry;
+  private readonly press = KEYS.map(() => new Spring(0, { frequency: 7.5, damping: 0.55 }));
+  private keyDown = -1;
+
+  private shown: Slip | null = null;
+
+  view(compact: boolean): Partial<View> {
+    return compact ? { top: 1.5, el: 13 } : { top: 1.54, el: 11.5 };
   }
 
   async build() {
-    const S = this.ctx.spacing / MS;
-    const gltf = await loadGLB('/models/stage/guelph.glb');
-    const m = meshesOf(gltf.scene);
-    const get = (n: string) => {
-      const x = m.get(n);
-      if (!x) throw new Error(`guelph.glb: no ${n}`);
-      this.node[n] = x;
-      return x;
-    };
-    this.group.name = 'scene:guelph';
-    this.machine.position.copy(AT);
-    this.machine.scale.setScalar(MS);
-    this.group.add(this.machine);
+    const [kit, fonts] = await Promise.all([Kit.load(this.ctx, 'guelph', { '@shell': { albedo: 1.14 }, '@mid': { albedo: 0.8 }, '@dark': { albedo: 0.4 } }), printFonts()]);
+    this.use(kit);
+    this.fonts = fonts;
+    this.lcd = createPrint(LCD.w, LCD.h, 1.5);
+    kit.get('lcd').material = kit.own(createPicture(this.lcd.texture, { gloss: 0.3 }));
+    (kit.uniforms('pad').uTintColor.value as THREE.Color).set('#26D980');
+    kit.uniforms('pad').uTint.value = 1;
+    const sticker = createPrint(320, 80, 1);
+    sticker.draw((g, w, h) => drawSticker(g, w, h, fonts));
+    kit.get('sticker').material = kit.own(createPicture(sticker.texture, { lit: 0.5 }));
 
-    const cab = get('cabinet');
-    const cu = cab.userData as Record<string, number[] | number>;
-    this.bedTop = (cu.bed as number) + 0.005;
-    // these are in the cabinet's frame
-    this.chute.fromArray(cu.chute as number[]).add(cab.position);
-    this.door.fromArray(cu.door as number[]).add(cab.position);
-    this.window.fromArray(cu.window as number[]).add(cab.position);
-    const frame = get('frame');
-    const glass = get('glass');
-    const chute = get('chute');
-    const bridge = get('bridge');
-    const carriage = get('carriage');
-    const stick = get('stick');
-    const b1 = get('button');
-    const b2 = get('button2');
-    this.stickRot.copy(stick.rotation);
-    this.buttonAt = [b1.position.clone(), b2.position.clone()];
-    this.machine.add(cab, frame, glass, chute, bridge, carriage, stick, b1, b2);
-
-    // the heap the problems lie on
-    const mound = this.buildMound();
-    this.machine.add(mound);
-
-    // the problems: dotted once per kind and cloned (the oversized star dotted on its own)
-    const kinds: Kind[] = ['lock', 'wifi', 'star', 'code', 'mouse', 'cable', 'error', 'key'];
-    const templates = new Map<Kind, THREE.Mesh>();
-    for (const k of kinds) templates.set(k, get(`p_${k}`));
-    const bigStar = templates.get('star')!.clone();
-    bigStar.name = 'p_star_big';
-
-    const jobs: Promise<Dotted>[] = [
-      dotMesh(cab, { spacing: S, albedo: 0.92, rim: 0.3, hull: 0.9 }),
-      dotMesh(frame, { spacing: S, albedo: 0.92, rim: 0.3, hull: 0.9 }),
-      dotMesh(glass, { spacing: S * 1.1, glass: true, haze: 0.006, twoSided: true, rim: 0, max: 50000 }),
-      dotMesh(chute, { spacing: S, albedo: 0.9, rim: 0.3, hull: 0.7, twoSided: true }),
-      dotMesh(bridge, { spacing: S * 0.85, albedo: 0.9, rim: 0.3, hull: 0.8 }),
-      dotMesh(carriage, { spacing: S * 0.85, albedo: 0.9, rim: 0.3, hull: 0.8 }),
-      dotMesh(stick, { spacing: S * 0.8, albedo: 0.9, rim: 0.3, hull: 0.7 }),
-      dotMesh(b1, { spacing: S * 0.8, albedo: 0.9, rim: 0.3, hull: 0.7 }),
-      dotMesh(b2, { spacing: S * 0.8, albedo: 0.9, rim: 0.3, hull: 0.7 }),
-      dotMesh(mound, { spacing: S, albedo: 0.95, rim: 0.2, seed: 'mound' }),
-      ...kinds.map((k) => dotMesh(templates.get(k)!, { spacing: (S * 0.8) / ITEM_S, albedo: 0.94, rim: 0.35, hull: 0.6, seed: k })),
-      dotMesh(bigStar, { spacing: (S * 0.8) / (ITEM_S * BIG), albedo: 0.94, rim: 0.35, hull: 0.6, seed: 'bigstar' }),
-    ];
-    const [done, tech] = await Promise.all([Promise.all(jobs), TechObjects.create('keycap', KEYS, this.ctx.camera)]);
-    for (const d of done) {
-      this.parts.push(d);
-      this.points += d.count;
-    }
-    this.tech = tech;
-    this.group.add(tech.group);
-
-    this.emerald = createSolidMaterial({ face: [PALETTE.emeraldBright, PALETTE.emerald], side: [PALETTE.emerald, PALETTE.emeraldDeep], spec: 0.3 });
-    this.buildClaw(get('hub'), get('prong'));
-    this.buildPile(templates, bigStar);
-    this.buildChecks();
-    this.buildBulbs(frame);
-    await this.buildLabels(cab, frame);
-
-    this.pickables = [cab, frame, stick, b1, b2, ...this.problems.map((p) => p.node), ...tech.pickables];
-    this.reset('first');
-  }
-
-  // -------------------------------------------------------------------------
-
-  private buildMound() {
-    const geo = new THREE.PlaneGeometry(0.84, 0.62, 42, 31);
-    geo.rotateX(-Math.PI / 2);
-    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
-    const col = new Float32Array(pos.count * 3);
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const z = pos.getZ(i) + 0.02;
-      pos.setY(i, heap(x, z));
-      pos.setZ(i, z);
-      // a broken surface: more small things underneath
-      const tone = 0.72 + 0.28 * Math.abs(Math.sin(x * 61 + Math.sin(z * 47) * 2) * Math.sin(z * 53 + x * 9));
-      col[i * 3] = 1;
-      col[i * 3 + 1] = tone;
-      col[i * 3 + 2] = 1;
-    }
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial());
-    mesh.name = 'mound';
-    mesh.position.y = this.bedTop + 0.001;
-    return mesh;
-  }
-
-  private buildClaw(hub: THREE.Mesh, prong: THREE.Mesh) {
-    hub.position.set(0, 0, 0);
-    hub.material = this.emerald;
-    this.claw.add(hub);
-    prong.position.set(0, 0, 0);
-    prong.material = this.emerald;
-    for (let k = 0; k < 3; k++) {
-      const a = (k / 3) * Math.PI * 2 + Math.PI / 6;
-      const pivot = new THREE.Group();
-      pivot.position.set(Math.cos(a) * PRONG_R, -HUB_H + 0.004, -Math.sin(a) * PRONG_R);
-      pivot.rotation.order = 'YXZ';
-      pivot.rotation.y = a + Math.PI;
-      pivot.add(k === 0 ? prong : prong.clone());
-      hub.add(pivot);
-      this.pivots.push(pivot);
-    }
-    this.machine.add(this.claw);
-    this.cable = new DotTrail(90, 2.1, 'ink');
-    this.machine.add(this.cable.points);
-    // a few strokes of reflection on the front glass
-    this.glints = new DotTrail(160, 1.7, 'ink');
-    const z = 0.348;
-    const line = (ax: number, ay: number, bx: number, by: number) => [new THREE.Vector3(ax, ay, z), new THREE.Vector3(bx, by, z)];
-    this.glints.set([line(-0.37, 1.33, -0.15, 1.07), line(-0.31, 1.35, -0.22, 1.24), line(0.25, 0.88, 0.38, 0.73)], 0.011);
-    this.glints.draw = 1;
-    this.machine.add(this.glints.points);
-  }
-
-  private buildPile(templates: Map<Kind, THREE.Mesh>, bigStar: THREE.Mesh) {
-    PILE.forEach(([kind, x, z, big], i) => {
-      const t = big ? bigStar : templates.get(kind)!;
-      const node = t.clone(true);
-      node.name = `problem:${kind}${big ? ':big' : ''}`;
-      const s = ITEM_S * (big ? BIG : 1);
-      node.scale.setScalar(s);
-      t.geometry.computeBoundingBox();
-      const b = t.geometry.boundingBox!;
-      const half = ((b.max.y - b.min.y) / 2) * s;
-      const hw = (Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2) * s;
-      const upright = UPRIGHT.includes(kind);
-      const rot = upright
-        ? new THREE.Euler(-0.14 + (hash(i, 1) - 0.5) * 0.16, (hash(i, 2) - 0.5) * 0.7, (hash(i, 3) - 0.5) * 0.3)
-        : new THREE.Euler(0, hash(i, 2) * Math.PI * 2, 0);
-      const home = new THREE.Vector3(x, this.bedTop + heap(x, z) + half * (upright ? 0.96 : 1), z);
-      this.machine.add(node);
-      this.problems.push({ node, kind, big: !!big, home, rot, half, hw, state: 'pile', t: 0, vy: 0, off: new THREE.Vector3(), spin0: 0, jiggle: 0 });
-    });
-  }
-
-  private buildChecks() {
-    const s = new THREE.Shape();
-    s.moveTo(-0.052, 0.004);
-    s.lineTo(-0.018, -0.034);
-    s.lineTo(0.056, 0.046);
-    s.lineTo(0.04, 0.062);
-    s.lineTo(-0.018, -0.002);
-    s.lineTo(-0.036, 0.02);
-    s.lineTo(-0.052, 0.004);
-    const geo = new THREE.ExtrudeGeometry(s, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 2 });
-    geo.translate(0, 0, -0.011);
-    for (let i = 0; i < 4; i++) {
-      const node = new THREE.Mesh(geo, this.emerald);
-      node.name = 'check';
+    for (let i = 0; i < 6; i++) {
+      const print = createPrint(TICKET.w, TICKET.h, 1.3);
+      const mat = kit.own(createPicture(print.texture, { lit: 0.3, back: '#EDEBE3' }));
+      const sheet = new Sheet(W, H, mat, 10, 18);
+      const node = new THREE.Group();
+      node.add(sheet.mesh);
       node.visible = false;
-      this.machine.add(node);
-      this.checks.push({ node, t: 0, on: false, from: new THREE.Vector3() });
+      kit.root.add(node);
+      const s: Slip = {
+        ...flat(),
+        sheet,
+        node,
+        print,
+        issue: ISSUES[0],
+        no: 0,
+        marks: [],
+        mode: 'off',
+        f: 0,
+        curl: 0,
+        size: 1,
+        p0: new THREE.Vector3(),
+        q0: new THREE.Quaternion(),
+      };
+      this.slips.push(s);
+      this.parts.push({
+        meshes: [sheet.mesh],
+        hint: () => (this.shown === s ? 'Put back' : s.mode === 'easel' ? 'Pull' : 'Read'),
+        cursor: 'grab',
+        liftable: true,
+        click: () => (this.shown === s ? this.unshow() : this.show(s)),
+        grab: (hand) => (s.mode === 'easel' ? this.pull(s, hand) : this.carry(s, hand)),
+      });
     }
+    this.stack();
+    this.scatter();
+    this.typewriter();
+    this.handles();
+    this.settle(FOUND);
+    this.tick(0, this.motion);
   }
 
-  private buildBulbs(frame: THREE.Mesh) {
-    const at = (frame.userData.bulbs as number[][]) ?? [];
-    const geo = new THREE.SphereGeometry(0.011, 12, 8);
-    for (const p of at) {
-      const b = new THREE.Mesh(geo, this.emerald);
-      b.position.set(p[0], p[1], p[2]);
-      b.visible = false;
-      this.machine.add(b);
-      this.bulbs.push(b);
+  /** the pile: many copies of one sheet, with ink between them */
+  private stack() {
+    const g = new THREE.BoxGeometry(W, THICK * 0.94, H);
+    const mat = createSolidMaterial({ face: TONE.white as [string, string], side: TONE.white as [string, string], faceAxis: [0, 1, 0], spec: 0, poked: true });
+    this.kit.own(mat);
+    addOutlineNormals(g);
+    this.pile = new THREE.InstancedMesh(g, mat, MOST + 2);
+    this.pileHull = new THREE.InstancedMesh(g, createHullMaterial(0.8), MOST + 2);
+    this.pileHull.instanceMatrix = this.pile.instanceMatrix;
+    this.pile.frustumCulled = this.pileHull.frustumCulled = false;
+    this.pile.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.kit.root.add(this.pile, this.pileHull);
+    this.lie.forEach((l) => this.toss(l));
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(W * 1.06, 1, H * 1.02), new THREE.MeshBasicMaterial({ visible: false }));
+    hit.name = 'hit_pile';
+    this.kit.root.add(hit);
+    this.hitPile = hit;
+    this.parts.push({ meshes: [hit], hint: 'Push', click: () => this.nudge() });
+  }
+  private hitPile!: THREE.Mesh;
+
+  private toss(l: { x: number; z: number; yaw: number }) {
+    l.x = (Math.random() - 0.5) * 0.022;
+    l.z = (Math.random() - 0.5) * 0.022;
+    l.yaw = (Math.random() - 0.5) * 0.13;
+  }
+
+  /** what is left of a pile that has fallen over */
+  private scatter() {
+    const atlas = createPrint(TICKET.w * ISSUES.length, TICKET.h, 0.6);
+    atlas.draw((g) => {
+      ISSUES.forEach((issue, i) => {
+        g.save();
+        g.translate(i * TICKET.w, 0);
+        g.beginPath();
+        g.rect(0, 0, TICKET.w, TICKET.h);
+        g.clip();
+        drawTicket(g, TICKET.w, TICKET.h, issue, 11 + i, [{ x: 192 + (i % 3) * 14, y: 296 + (i % 2) * 10, a: -0.16 + (i % 4) * 0.08 }], this.fonts);
+        g.restore();
+      });
+    });
+    const g = new THREE.PlaneGeometry(W, H, 4, 4);
+    // a sheet that has been through a printer is never quite flat
+    const p = g.getAttribute('position');
+    for (let i = 0; i < p.count; i++) p.setZ(i, 0.05 * (p.getY(i) / H) ** 2 + 0.02 * (p.getX(i) / W) ** 2);
+    g.computeVertexNormals();
+    const cells = new Float32Array(LOOSE * 4);
+    for (let i = 0; i < LOOSE; i++) cells.set([(i % ISSUES.length) / ISSUES.length, 0, 1 / ISSUES.length, 1], i * 4);
+    g.setAttribute('aCell', new THREE.InstancedBufferAttribute(cells, 4));
+    const mat = this.kit.own(createPicture(atlas.texture, { lit: 0.4, back: '#E6E4DC', cells: true }));
+    this.sheets = new THREE.InstancedMesh(g, mat, LOOSE);
+    this.sheets.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.sheets.frustumCulled = false;
+    this.kit.root.add(this.sheets);
+    for (let i = 0; i < LOOSE; i++) this.loose.push({ ...flat(), on: false, issue: i % ISSUES.length, size: 0 });
+    this.parts.push({
+      meshes: [this.sheets],
+      hint: 'Read',
+      click: (at) => {
+        let best: (typeof this.loose)[number] | null = null;
+        for (const o of this.loose) if (o.on && (!best || o.p.distanceToSquared(at) < best.p.distanceToSquared(at))) best = o;
+        const s = best && this.slips.find((x) => x.mode === 'off');
+        if (!best || !s) return;
+        best.on = false;
+        best.size = 0;
+        this.write(s, ISSUES[best.issue], 11 + best.issue, [{ x: 196, y: 300, a: -0.12 }]);
+        s.p.copy(best.p);
+        s.q.copy(best.q);
+        this.show(s);
+      },
+    });
+  }
+
+  /** the keys, one mesh for all of them: a key that goes down moves its own corners */
+  private typewriter() {
+    const { kit, fonts } = this;
+    const caps = createPrint(CAPS.cols * CAPS.px, CAPS.rows * CAPS.px, 1);
+    caps.draw((g, w, h) => drawCaps(g, w, h, fonts));
+    const pos: number[] = [];
+    const nor: number[] = [];
+    const uv: number[] = [];
+    const idx: number[] = [];
+    const quad = (a: number[], b: number[], c: number[], d: number[], n: number[], t: [number, number, number, number]) => {
+      const k = pos.length / 3;
+      pos.push(...a, ...b, ...c, ...d);
+      for (let i = 0; i < 4; i++) nor.push(...n);
+      // cells are counted from the top of the picture
+      const [c0, r0, cw, ch] = t;
+      const u0 = c0 / CAPS.cols;
+      const u1 = (c0 + cw) / CAPS.cols;
+      const v0 = 1 - (r0 + ch) / CAPS.rows;
+      const v1 = 1 - r0 / CAPS.rows;
+      uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
+      idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    };
+    const inset = 0.0055;
+    for (const key of KEYS) {
+      const w = key.w / 2;
+      const d = (KEY.pitch - KEY.gap) / 2;
+      const [x0, x1, z0, z1] = [key.x - w, key.x + w, key.z - d, key.z + d];
+      const [a0, a1, b0, b1] = [x0 + inset, x1 - inset, z0 + inset * 0.7, z1 - inset * 1.3];
+      const y = KEY.high;
+      const b = 0.002;
+      const green = key.c === '\n';
+      const plain: [number, number, number, number] = [green ? 5 : 1, 4.3, 1, 0.4];
+      quad([a0, y, b1], [a1, y, b1], [a1, y, b0], [a0, y, b0], [0, 1, 0], [key.cell[0] + 0.04, key.cell[1] + 0.04, key.cell[2] - 0.08, 0.92]);
+      quad([x0, b, z1], [x1, b, z1], [a1, y, b1], [a0, y, b1], [0, 0.32, 0.95], plain);
+      quad([x1, b, z0], [x0, b, z0], [a0, y, b0], [a1, y, b0], [0, 0.2, -0.98], plain);
+      quad([x1, b, z1], [x1, b, z0], [a1, y, b0], [a1, y, b1], [0.95, 0.32, 0], plain);
+      quad([x0, b, z0], [x0, b, z1], [a0, y, b1], [a0, y, b0], [-0.95, 0.32, 0], plain);
     }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nor), 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
+    g.setIndex(idx);
+    g.userData.rest = new Float32Array(pos);
+    this.keys = g;
+    const mesh = new THREE.Mesh(g, kit.own(createPicture(caps.texture, { lit: 0.9 })));
+    mesh.name = 'caps';
+    mesh.position.y = 0.0095;
+    kit.get('keys').add(mesh);
   }
 
-  private async buildLabels(cab: THREE.Mesh, frame: THREE.Mesh) {
-    const spec = (n: number): LabelSpec => ({ text: String(n).padStart(3, '0'), sub: 'RESOLVED TODAY', subScale: 0.5, font: 'mono', weight: 500, px: 64 });
-    const [label, mq] = await Promise.all([drawLabel(spec(COUNT_FROM)), drawLabel({ text: 'HELP DESK', weight: 700, px: 72 })]);
-    const mat = createLabelMaterial(label.texture, false);
-    const h = 0.066;
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(h * label.aspect, h), mat);
-    plane.position.copy(this.window).sub(cab.position);
-    plane.position.z += 0.003;
-    plane.renderOrder = 4;
-    cab.add(plane);
-    this.counter = { label, mat, n: COUNT_FROM, shown: COUNT_FROM, spec };
-
-    this.marquee = createLabelMaterial(mq.texture, false);
-    const mh = 0.1;
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(mh * mq.aspect, mh), this.marquee);
-    const at = (frame.userData.marquee as number[]) ?? [0, 1.54, 0.386];
-    sign.position.set(at[0], at[1], at[2] + 0.003).sub(frame.position);
-    sign.renderOrder = 4;
-    frame.add(sign);
-  }
-
-  // -------------------------------------------------------------------------
-
-  pose(compact: boolean): CameraPose {
-    return compact ? POSE_COMPACT : POSE_WIDE;
-  }
-
-  private reset(mode: EnterMode) {
-    for (const p of this.problems) {
-      p.state = 'pile';
-      p.t = 0;
-      p.vy = 0;
-      p.node.visible = true;
-      p.node.scale.setScalar(ITEM_S * (p.big ? BIG : 1));
-    }
-    for (const c of this.checks) {
-      c.on = false;
-      c.node.visible = false;
-    }
-    this.held = [];
-    this.steps = [];
-    this.stepT = 0;
-    this.rest = 0;
-    this.cycle = 0;
-    this.wanted = null;
-    this.shake = 0;
-    this.chase = 0;
-    this.flash = 0;
-    this.sway.set(0, 0);
-    this.swayV.set(0, 0);
-    this.counter.n = COUNT_FROM;
-    // parked over the chute
-    Object.assign(this.cur, { x: this.chute.x, z: this.chute.z, drop: 0, open: 0, spin: 0 });
-    if (mode === 'still') {
-      // the finished picture: the claw open over an error window, about to take it
-      const p = this.problems.find((x) => x.kind === 'error')!;
-      Object.assign(this.cur, { x: p.home.x, z: p.home.z, drop: this.dropFor([p]) * 0.6, open: 0.8, spin: 0 });
-      this.counter.n = COUNT_FROM + 1;
-    }
-    this.prev.set(this.cur.x, this.cur.z);
-    this.vel.set(0, 0);
-  }
-
-  enter(mode: EnterMode) {
-    this.reduced = mode === 'still';
-    this.seq = mode === 'first' ? 0 : T.end;
-    this.playing = mode === 'first';
-    if (mode !== 'again' || !this.entered) this.reset(mode);
-    this.entered = true;
-    this.applyClaw(0);
-    this.updateProblems(0);
-  }
-
-  private problemOf(o: THREE.Object3D) {
-    return this.problems.find((p) => p.node === o) ?? null;
-  }
-
-  hover(o: THREE.Object3D | null) {
-    this.tech.hover(o && this.tech.owns(o) ? o : null);
-    const p = o ? this.problemOf(o) : null;
-    this.hovered = p && p.state === 'pile' ? p : null;
-  }
-
-  pick(o: THREE.Object3D) {
-    if (this.tech.owns(o)) {
-      const key = this.tech.poke(o);
-      if (key?.legend) this.keyPressed(key.legend);
-      return;
-    }
-    const p = this.problemOf(o);
-    if (p) {
-      // the claw goes for the one you chose next
-      if (p.state === 'pile') {
-        this.wanted = p;
-        p.jiggle = 1;
-        if (!this.steps.length) this.rest = 0;
-      }
-      return;
-    }
-    if (o.name === 'button') this.press[0] = 1;
-    if (o.name === 'button2') this.press[1] = 1;
-    this.chase = Math.max(this.chase, 1.2);
-    this.shake = Math.max(this.shake, 0.6);
-  }
-
-  /** Ctrl, Alt and Del pressed together restart the machine: lights, and every problem hops */
-  private keyPressed(key: string) {
-    this.keysDown = this.keysDown.filter((k) => this.clock - k.t < 2.5 && k.key !== key);
-    this.keysDown.push({ key, t: this.clock });
-    const all = ['Ctrl', 'Alt', 'Del'].every((k) => this.keysDown.some((d) => d.key === k));
-    if (all) {
-      this.keysDown = [];
-      this.flash = 1.4;
-      for (const p of this.problems) if (p.state === 'pile') p.jiggle = 1.4;
-    }
-  }
-
-  update(dt: number) {
-    if (this.playing) {
-      this.seq = Math.min(T.end, this.seq + dt);
-      if (this.seq >= T.end) this.playing = false;
-    }
-    this.clock += dt;
-    if (!this.reduced && this.seq >= T.start) this.runClaw(dt);
-    this.applyClaw(dt);
-    this.updateProblems(dt);
-    this.updateChecks(dt);
-    this.updateCabinet(dt);
-    this.tech.setCompact(this.ctx.compact());
-    this.tech.update(dt);
-  }
-
-  // -------------------------------------------------------------------------
-  // planning
-
-  private inPile(kind?: Kind | 'big') {
-    return this.problems.filter((p) => p.state === 'pile' && (kind === undefined || (kind === 'big' ? p.big : p.kind === kind && !p.big)));
-  }
-
-  /** how far the hub drops to take these (its fingers stop at the floor) */
-  private dropFor(ps: Problem[]) {
-    const top = Math.max(...ps.map((p) => p.home.y + p.half));
-    return HUB_Y - Math.max(MIN_HUB, top + HUB_H + 0.012);
-  }
-
-  /** how far open the fingers stay round something this wide */
-  private gripFor(hw: number) {
-    const phi = Math.max(OPEN, Math.min(CLOSED, (PRONG_R - 0.9 * hw - 0.034) / 0.18));
-    return (CLOSED - phi) / (CLOSED - OPEN);
-  }
-
-  private travel(ax: number, az: number, bx: number, bz: number) {
-    return 0.35 + Math.hypot(bx - ax, bz - az) * 1.35;
-  }
-
-  private plan() {
-    let variant: Variant = 'normal';
-    let target: Problem | null = null;
-    if (this.wanted && this.wanted.state === 'pile') {
-      target = this.wanted;
-    } else if (this.cycle < SCRIPT.length) {
-      const [want, v] = SCRIPT[this.cycle];
-      const c = this.inPile(want);
-      target = c[0] ?? null;
-      variant = v;
-    }
-    this.wanted = null;
-    if (!target) {
-      const c = this.inPile();
-      if (!c.length) {
-        this.rest = 0.5;
-        return;
-      }
-      target = c[Math.floor(Math.random() * c.length)];
-      variant = 'normal';
-    }
-    if (this.cycle >= SCRIPT.length || variant === 'normal') {
-      // the problem decides what happens to it
-      if (target.big) variant = 'squeeze';
-      else if (target.kind === 'cable') variant = 'tangle';
-      else if (target.kind === 'lock' && Math.random() < 0.6) variant = 'slip';
-      else if (variant === 'normal' && this.cycle >= SCRIPT.length && Math.random() < 0.25) variant = 'multi';
-    }
-    this.cycle++;
-    const take = [target];
-    if (variant === 'multi') {
-      const next = this.inPile()
-        .filter((p) => p !== target && !p.big)
-        .sort((a, b) => a.home.distanceTo(target!.home) - b.home.distanceTo(target!.home))[0];
-      if (next && next.home.distanceTo(target.home) < 0.24) take.push(next);
-    }
-    this.steps = this.cycleSteps(take, variant);
-    this.stepT = 0;
-  }
-
-  private cycleSteps(take: Problem[], variant: Variant): Step[] {
-    const P = take[0];
-    const tx = take.reduce((a, p) => a + p.home.x, 0) / take.length;
-    const tz = take.reduce((a, p) => a + p.home.z, 0) / take.length;
-    const drop = this.dropFor(take);
-    const hw = take.length > 1 ? Math.max(...take.map((p) => p.hw)) + take[0].home.distanceTo(take[1].home) / 2 : P.hw;
-    const grip = this.gripFor(hw);
-    const cx = this.chute.x;
-    const cz = this.chute.z;
-    const steps: Step[] = [
-      { d: this.travel(this.cur.x, this.cur.z, tx, tz), to: { x: tx, z: tz } },
-      { d: 0.2, to: { open: 1 }, ease: easeOut },
-      { d: 0.48, to: { drop }, start: () => (this.press[0] = 1) },
-      { d: 0.2, to: { open: grip }, end: () => this.grab(take) },
-      { d: 0.16 },
-    ];
-    if (variant === 'slip') {
-      steps.push(
-        // halfway up, it slips out
-        { d: 0.5, to: { drop: drop * 0.45 }, run: (k) => (P.jiggle = Math.max(P.jiggle, k)), end: () => this.slip(P) },
-        { d: 0.55, run: (k) => (this.shake = Math.sin(k * Math.PI) * 0.8) },
-        { d: 0.2, to: { open: 1 }, ease: easeOut },
-        // the second attempt, and a firmer grip
-        { d: 0.45, to: { drop } },
-        { d: 0.2, to: { open: Math.max(0, grip - 0.12) }, end: () => this.grab([P]) },
-        { d: 0.16 },
-      );
-    }
-    if (variant === 'tangle') {
-      // the cable winds round the claw as it rises, jerks, and unwinds
-      steps.push(
-        { d: 0.95, to: { drop: 0, spin: Math.PI * 4 } },
-        { d: 0.45, run: (k) => (this.shake = Math.sin(k * Math.PI) * 1) },
-        { d: 0.8, to: { spin: 0 } },
-      );
-    } else steps.push({ d: 0.55, to: { drop: 0 } });
-    steps.push(
-      { d: this.travel(tx, tz, cx, cz), to: { x: cx, z: cz } },
-      { d: 0.14, to: { open: 1 }, ease: easeOut, end: () => this.release() },
-      { d: 0.3, to: { open: 0 } },
+  private handles() {
+    const kit = this.kit;
+    this.part('hit_hammer', { hint: 'Stamp', tint: ['block'], click: () => this.swing(true) });
+    this.part('hit_feed', { hint: 'Next ticket', tint: [], click: () => this.more() });
+    this.part('hit_rocker', { hint: () => (this.on ? 'Turn it off' : 'And on again'), tint: [], click: () => this.power(!this.on) });
+    this.part('hit_keys', {
+      hint: () => (this.text ? 'Enter to print' : 'Type a ticket'),
+      click: (at) => {
+        kit.get('keys').worldToLocal(this.art.localToWorld(V.copy(at)));
+        let best = 0;
+        let near = 9;
+        KEYS.forEach((k, i) => {
+          const d = Math.max(0, Math.abs(V.x - k.x) - k.w / 2) + Math.max(0, Math.abs(V.z - k.z) - KEY.pitch / 2);
+          if (d < near) {
+            near = d;
+            best = i;
+          }
+        });
+        this.type(best);
+      },
+    });
+    this.part('hit_bell', { hint: 'Ring', tint: [], click: () => this.ring() });
+    this.part('hit_tangle', { hint: 'Untangle', click: (at) => this.ctx.poke(at, 1.1) });
+    this.part('hit_strip', { hint: 'Plugged into itself', click: (at) => this.ctx.poke(at, 0.8) });
+    this.actions.push(
+      { id: 'bell', label: 'Ring the bell for another ticket', run: () => this.ring() },
+      { id: 'stamp', label: 'Stamp the ticket', run: () => this.swing(true) },
+      { id: 'read', label: 'Read the ticket on top', run: () => (this.shown ? this.unshow() : this.show(this.slips.find((s) => s.mode === 'top') ?? this.cur)) },
+      { id: 'power', label: 'Turn the printer off and on again', run: () => this.power(!this.on) },
     );
-    if (variant === 'squeeze') {
-      // it sticks in the chute: the claw comes down and pushes it through
-      const top = this.chute.y + P.half * 1.55;
-      const push = HUB_Y - (top + HUB_H + 0.15);
-      steps.push(
-        { d: 0.55 },
-        { d: 0.45, to: { drop: push } },
-        { d: 0.18, to: { drop: push + 0.04 }, end: () => this.pushThrough(P) },
-        { d: 0.45, to: { drop: 0 } },
-      );
-    }
-    this.rest = 0.45 + Math.random() * 0.35;
-    return steps;
   }
 
   // -------------------------------------------------------------------------
-  // the claw
+  // what it can do
+  // -------------------------------------------------------------------------
 
-  private runClaw(dt: number) {
-    if (!this.steps.length) {
-      this.rest -= dt;
-      if (this.rest <= 0) this.plan();
+  private write(s: Slip, issue: Issue, no: number, marks: Mark[] = []) {
+    s.issue = issue;
+    s.no = no;
+    s.marks = marks;
+    s.print.draw((g, w, h) => drawTicket(g, w, h, issue, no, marks, this.fonts));
+  }
+
+  /** a new ticket starts to come out */
+  private fresh() {
+    const s = this.slips.find((x) => x.mode === 'off');
+    if (!s) return;
+    this.count++;
+    this.dirty = true;
+    const issue = this.typed ?? ISSUES[this.next++ % ISSUES.length];
+    this.typed = null;
+    this.write(s, issue, this.count);
+    s.mode = 'easel';
+    s.f = 0.02;
+    s.t = 0;
+    s.curl = 0;
+    s.size = 1;
+    this.cur = s;
+  }
+
+  private more() {
+    this.feedKey.kick(-24);
+    if (!this.on) return;
+    this.queue = Math.min(6, this.queue + 1);
+    this.gap = 0;
+    this.ctx.say('Another ticket.');
+  }
+
+  private ring() {
+    this.plunge.kick(-30);
+    this.ding.kick(9);
+    this.ctx.poke(V.set(BELL.x, DY + 0.08, BELL.z), 0.45);
+    this.rings++;
+    this.tasks.after('quiet', 1.6, () => (this.rings = 0));
+    if (!this.on) return;
+    this.queue = Math.min(8, this.queue + 1);
+    this.gap = 0;
+    if (this.rings === 4) this.flash('One at a time.');
+    this.ctx.say('Ding. Another ticket.');
+  }
+
+  /** the display says something for a moment */
+  private flash(text: string, sec = 1.8) {
+    this.message = text;
+    this.dirty = true;
+    this.tasks.after('flash', sec, () => {
+      this.message = null;
+      this.dirty = true;
+    });
+  }
+
+  private power(on: boolean) {
+    if (on === this.on) return;
+    this.on = on;
+    this.rocker.target = on ? 1 : -1;
+    this.ctx.say(on ? 'The printer is on again. It works now.' : 'The printer is off.');
+    if (on) {
+      this.tasks.stop('again');
+      this.arm.config = { frequency: 2.4, damping: 0.32 };
+      this.arm.target = UP;
+      this.flash('It works now.', 1.6);
+      this.gap = 0.9;
+    } else {
+      // without power the arm just drops
+      this.tasks.stop('swing');
+      this.swinging = false;
+      this.arm.config = { frequency: 1.1, damping: 0.22 };
+      this.arm.target = LIMP;
+      this.queue = 0;
+      this.tasks.after('again', 6, () => this.power(true));
+    }
+    this.dirty = true;
+  }
+
+  private type(i: number) {
+    this.press[i].kick(-46);
+    this.keyDown = i;
+    if (!this.on) return;
+    const c = KEYS[i].c;
+    if (c === '\n') {
+      const text = this.text.trim();
+      this.text = '';
+      if (text) {
+        const s = text.charAt(0) + text.slice(1).toLowerCase();
+        this.typed = { text: s, fix: /HELLO|HI\b/.test(text) ? 'Hello to you.' : /OFF|ON/.test(text) ? 'That usually helps.' : 'Looking into it.' };
+        this.queue = Math.max(1, this.queue);
+        this.gap = 0;
+        this.flash('Printing...', 1.2);
+      } else this.more();
       return;
     }
-    const st = this.steps[0];
-    if (this.stepT === 0) {
-      this.from = { ...this.cur };
-      st.start?.();
-    }
-    this.stepT += dt;
-    const k = Math.min(1, this.stepT / st.d);
-    const e = (st.ease ?? inOut)(k);
-    if (st.to) for (const key of Object.keys(st.to) as (keyof Pose)[]) this.cur[key] = lerp(this.from[key], st.to[key]!, e);
-    st.run?.(k, dt);
-    if (k >= 1) {
-      st.end?.();
-      this.steps.shift();
-      this.stepT = 0;
-    }
-  }
-
-  private hubTop() {
-    return HUB_Y - this.cur.drop;
-  }
-
-  private grab(ps: Problem[]) {
-    const top = this.hubTop();
-    for (const p of ps) {
-      if (p.state !== 'pile') continue;
-      p.state = 'held';
-      p.t = 0;
-      p.off.set(p.home.x - this.cur.x, p.home.y - top, p.home.z - this.cur.z);
-      p.spin0 = this.cur.spin;
-      this.held.push(p);
-    }
-  }
-
-  private release() {
-    this.held.forEach((p, i) => {
-      p.state = 'fall';
-      p.t = -i * 0.12;
-      p.vy = 0;
+    if (c === '\b') this.text = this.text.slice(0, -1);
+    else if (this.text.length < 26) this.text += c;
+    this.message = null;
+    this.dirty = true;
+    this.tasks.after('forget', 9, () => {
+      this.text = '';
+      this.dirty = true;
     });
-    this.held = [];
   }
 
-  private slip(p: Problem) {
-    this.held = this.held.filter((x) => x !== p);
-    p.state = 'slip';
-    p.t = 0;
-    p.vy = 0.3;
+  /** the stamp comes down, whether or not there is anything under it */
+  private swing(asked = false) {
+    if (this.swinging || !this.on) return;
+    this.swinging = true;
+    const from = this.arm.value;
+    this.tasks.run(
+      'swing',
+      0.27,
+      (_u, t) => {
+        const back = UP - 0.16;
+        this.arm.value = t < 0.12 ? lerp(from, back, easeOut(t / 0.12)) : lerp(back, 0, easeIn(clamp01((t - 0.12) / 0.13)));
+        this.arm.velocity = 0;
+      },
+      () => {
+        this.arm.value = 0;
+        this.hit(asked);
+        this.tasks.after('lift', 0.09, () => {
+          this.swinging = false;
+          this.arm.target = UP;
+          this.arm.velocity = -9;
+        });
+      },
+    );
   }
 
-  private pushThrough(p: Problem) {
-    if (p.state === 'stuck') {
-      p.state = 'fall';
-      p.t = 0;
-      p.vy = -1.4;
-      // squeezed narrow, so it doesn't catch on the rim again
-      p.node.scale.x = ITEM_S * BIG * 0.7;
+  private hit(asked: boolean) {
+    const s = this.cur;
+    if (s && s.f > LANDS - 0.02) {
+      s.marks.push({ x: 200 + (Math.random() - 0.5) * 18, y: (s.f - LANDS) * 1000 + (Math.random() - 0.5) * 12, a: -0.09 + (Math.random() - 0.5) * 0.13 });
+      this.write(s, s.issue, s.no, s.marks);
+      if (asked) this.ctx.say(`${s.issue.text} Resolved. ${s.issue.fix}`);
+    }
+    V.set(PX, SLOT.y + LANDS * CO, SLOT.z - LANDS * SI + 0.03);
+    this.ctx.poke(V, asked ? 0.9 : 0.5);
+    this.ctx.kick(asked ? 0.7 : 0.18);
+    if (asked) this.ctx.push(V.set(PX, 0, 1.2), 0.9, 0.35);
+    this.sign.kick(asked ? 2.6 : 1.1);
+    this.wobble.kick(asked ? 0.9 : 0.35);
+    for (const o of this.loose) if (o.on && o.rest && Math.random() < 0.4 && asked) (o.v.y = 0.5 + Math.random() * 0.5), (o.rest = false);
+    for (let i = 0; i < 12; i++) {
+      const a = Math.random() * Math.PI * 2;
+      this.fx.spawn({ x: PX + Math.cos(a) * 0.14, y: SLOT.y + LANDS * CO + Math.sin(a) * 0.05, z: SLOT.z - LANDS * SI + 0.03, vx: Math.cos(a) * (0.4 + Math.random() * 0.5), vy: Math.sin(a) * 0.4 + 0.2, vz: 0.2 + Math.random() * 0.3, life: 0.5, size: 0.8 + Math.random() * 0.7, g: 0.8, drag: 2 });
     }
   }
 
-  /** where the claw is: carriage, hub, fingers, cable; the stick follows it */
-  private applyClaw(dt: number) {
-    const c = this.cur;
-    this.node.bridge.position.x = c.x;
-    this.node.carriage.position.x = c.x;
-    this.node.carriage.position.z = c.z;
-    // a little pendulum under the carriage
-    if (dt > 0) {
-      const vx = (c.x - this.prev.x) / dt;
-      const vz = (c.z - this.prev.y) / dt;
-      const ax = (vx - this.vel.x) / dt;
-      const az = (vz - this.vel.y) / dt;
-      this.vel.set(vx, vz);
-      this.swayV.x += (-ax * 0.012 - this.sway.x * 55) * dt;
-      this.swayV.y += (-az * 0.012 - this.sway.y * 55) * dt;
-      this.swayV.multiplyScalar(Math.exp(-dt * 3.2));
-      this.sway.addScaledVector(this.swayV, dt);
-      this.sway.clampScalar(-0.05, 0.05);
+  // -------------------------------------------------------------------------
+  // tickets
+  // -------------------------------------------------------------------------
+
+  /** where a ticket on the easel is, as a flat thing in the room */
+  private poseOnEasel(s: Slip) {
+    const mid = s.f - H / 2;
+    s.p.set(PX, SLOT.y + mid * CO + OFF * SI, SLOT.z - mid * SI + OFF * CO);
+    s.q.setFromAxisAngle(X, -TILT);
+  }
+
+  private topOf() {
+    return DY + this.high * THICK;
+  }
+
+  /** off the easel and through the air to the pile */
+  private send(s: Slip, dur = 0.6) {
+    if (s.mode === 'easel') this.poseOnEasel(s);
+    if (this.cur === s) this.cur = null;
+    s.mode = 'fly';
+    s.t = 0;
+    s.p0.copy(s.p);
+    s.q0.copy(s.q);
+    s.yaw = (Math.random() - 0.5) * 0.22;
+    s.phase = Math.random() < 0.5 ? -1 : 1;
+    this.tasks.run(
+      `fly${this.slips.indexOf(s)}`,
+      dur,
+      (u) => {
+        const k = inOut(u) * 0.75 + u * u * 0.25;
+        V.set(PILE.x, this.topOf() + 0.004, PILE.z);
+        s.p.lerpVectors(s.p0, V, k);
+        s.p.y += Math.sin(u * Math.PI) * (0.2 + Math.max(0, V.y - s.p0.y) * 0.4);
+        // off the easel first, then across
+        s.p.z += Math.sin(Math.min(1, u * 1.25) * Math.PI) * 0.2;
+        E.set(-Math.PI / 2, 0, s.yaw, 'YXZ');
+        Q.setFromEuler(E);
+        s.q.slerpQuaternions(s.q0, Q, smooth(u));
+        s.q.multiply(Q.setFromAxisAngle(Y, Math.sin(u * Math.PI) * 0.7 * s.phase));
+        s.curl = Math.sin(u * Math.PI) * 0.085;
+        s.size = lerp(s.size, 1, u);
+      },
+      () => this.land(s),
+    );
+  }
+
+  private land(s: Slip) {
+    // the one that was on top is one of many now
+    for (const o of this.slips) if (o.mode === 'top') this.free(o);
+    s.mode = 'top';
+    s.curl = 0.012;
+    s.size = 1;
+    const l = this.lie[this.high];
+    this.toss(l);
+    s.yaw = l.yaw;
+    this.high++;
+    this.wobble.kick(0.25);
+    for (let i = 0; i < 7; i++)
+      this.fx.spawn({ x: PILE.x + (Math.random() - 0.5) * 0.4, y: this.topOf() - 0.01, z: PILE.z + 0.22, vx: (Math.random() - 0.5) * 0.7, vy: 0.1 + Math.random() * 0.2, vz: 0.2 + Math.random() * 0.3, life: 0.45, size: 0.8, g: 0.3, drag: 3 });
+    if (this.high >= MOST) this.topple();
+  }
+
+  private free(s: Slip) {
+    s.mode = 'off';
+    s.node.visible = false;
+    if (this.cur === s) this.cur = null;
+  }
+
+  private nudge() {
+    this.wobble.kick(1.6);
+    if (this.high > 14 && Math.random() < 0.4 + this.high / 60) this.topple();
+  }
+
+  /** the pile has had enough */
+  private topple() {
+    if (this.falling) return;
+    this.falling = true;
+    this.wobble.kick(2.6);
+    this.flash('Oh no.', 2);
+    this.ctx.say('The pile of tickets falls over.');
+    this.tasks.after('fall', 0.34, () => {
+      const keep = 9;
+      const dir = 0.4 + Math.random() * 0.5;
+      const top = this.slips.find((s) => s.mode === 'top');
+      if (top) this.free(top);
+      for (let i = this.high - 1; i >= keep; i--) {
+        const k = (i - keep) / (MOST - keep);
+        this.placed(i, V, U);
+        this.drift(V.x, V.y, V.z, this.lie[i].yaw).v.set(Math.sin(dir) * (0.5 + k * 1.7) + (Math.random() - 0.5) * 0.9, 0.3 + k * 0.7 + Math.random() * 0.4, Math.cos(dir) * (0.5 + k * 1.9) + (Math.random() - 0.5) * 0.9);
+      }
+      this.high = Math.min(this.high, keep);
+      this.ctx.kick(0.5);
+      this.ctx.push(V.set(0.5, 0, 1.1), 1.1, 0.8);
+      this.falling = false;
+    });
+  }
+
+  /** a sheet that isn't on the pile any more */
+  private drift(x: number, y: number, z: number, yaw: number) {
+    const o = this.loose[this.spare++ % LOOSE];
+    o.on = true;
+    o.rest = false;
+    o.size = 1;
+    o.t = 0;
+    o.yaw = yaw;
+    o.phase = Math.random() * 9;
+    o.p.set(x, y, z);
+    E.set(-Math.PI / 2, 0, yaw, 'YXZ');
+    o.q.setFromEuler(E);
+    return o;
+  }
+
+  private overPile(x: number, z: number) {
+    return Math.abs(x - PILE.x) < W * 0.55 && Math.abs(z - PILE.z) < H * 0.52;
+  }
+
+  /** how high something flat lies at a place */
+  private floorAt(x: number, z: number) {
+    if (this.overPile(x, z)) return this.topOf();
+    if (Math.hypot(x - BELL.x, z - BELL.z) < 0.16) return DY + 0.07;
+    if (Math.abs(x - 0.285) < 0.42 && Math.abs(z - 0.215) < 0.2) return DY + 0.066;
+    if (Math.abs(x - DESK.x) < DESK.hx && Math.abs(z - DESK.z) < DESK.hz) return DY;
+    return Math.hypot(x, z) < 1.84 ? 0 : -0.24;
+  }
+
+  /** paper falls the way paper falls; true when it has come to rest */
+  private flutter(o: Flat, dt: number, lift = 0) {
+    o.t += dt;
+    if (o.rest) return true;
+    const s = Math.sin(o.t * 5.2 + o.phase);
+    o.v.y -= 7.4 * dt;
+    // it rides on the air once it has slowed down
+    o.v.y += Math.max(0, -o.v.y - 0.55) * Math.min(1, dt * 11);
+    o.v.x += (Math.cos(o.phase * 3) * s * 2.6 - o.v.x * 1.5) * dt;
+    o.v.z += (Math.sin(o.phase * 3) * s * 2.6 - o.v.z * 1.5) * dt;
+    o.p.addScaledVector(o.v, dt);
+    o.yaw += Math.sin(o.phase) * dt * 1.2;
+    E.set(-Math.PI / 2 + s * 0.42, 0, o.yaw + Math.cos(o.t * 3.1 + o.phase) * 0.2, 'YXZ');
+    o.q.slerp(Q.setFromEuler(E), Math.min(1, dt * 7));
+    const y = this.floorAt(o.p.x, o.p.z) + 0.005 + lift;
+    if (o.p.y <= y) {
+      o.p.y = y;
+      E.set(-Math.PI / 2, 0, o.yaw, 'YXZ');
+      o.q.setFromEuler(E);
+      o.v.set(0, 0, 0);
+      o.rest = true;
+      o.t = 0;
+      return true;
     }
-    this.prev.set(c.x, c.z);
-    this.shake = Math.max(0, this.shake - dt * 0.9);
-    const shake = Math.sin(this.clock * 26) * 0.012 * this.shake;
-    const len = SPOOL_Y - this.hubTop();
-    const sx = this.sway.x * (0.4 + len) + shake;
-    const sz = this.sway.y * (0.4 + len);
-    this.claw.position.set(c.x + sx, this.hubTop(), c.z + sz);
-    this.claw.rotation.set(sz * 1.6, c.spin, -sx * 1.6);
-    const phi = lerp(CLOSED, OPEN, c.open);
-    for (const p of this.pivots) p.rotation.z = phi;
-    // the cable: straight, or twisted into coils while the claw is wound round
-    const twist = Math.min(1, Math.abs(c.spin) / (Math.PI * 2));
-    const path: THREE.Vector3[] = [];
-    const n = twist > 0.01 ? 28 : 2;
+    return false;
+  }
+
+  /** pull at the paper: it comes, tears off, and there is another one behind it */
+  private pull(s: Slip, hand: Hand) {
+    this.pulled = true;
+    let last = hand.at.y * CO - hand.at.z * SI;
+    let mine: ReturnType<typeof this.carry> = null;
+    return {
+      move: (h: Hand) => {
+        if (mine) return mine.move(h);
+        const at = h.at.y * CO - h.at.z * SI;
+        const d = at - last;
+        last = at;
+        this.pay(s, Math.max(-0.01, Math.min(0.12, d)));
+        if (s.f > FULL + 0.05) {
+          // off it comes
+          this.poseOnEasel(s);
+          this.cur = null;
+          this.pulled = false;
+          this.cut.kick(-5);
+          this.gap = 0.05;
+          this.ctx.say(`${s.issue.text}`);
+          mine = this.carry(s, h);
+        }
+      },
+      release: (h: Hand) => {
+        this.pulled = false;
+        mine?.release(h);
+      },
+    };
+  }
+
+  private pay(s: Slip, d: number) {
+    s.f = Math.max(0.02, s.f + d);
+    this.kit.get('roll').rotation.x += d / ROLL;
+  }
+
+  private carry(s: Slip, hand: Hand) {
+    if (s.mode === 'fly' || s.mode === 'off') return null;
+    if (this.shown === s) {
+      this.shown = null;
+      this.tasks.stop('unshow');
+    }
+    if (s.mode === 'top') this.high = Math.max(0, this.high - 1);
+    s.mode = 'hand';
+    s.t = 0;
+    const off = s.p.clone().sub(hand.at);
+    const move = (h: Hand) => {
+      // it comes toward whoever is holding it, clear of the stamp
+      off.lerp(U.set(-Math.sin(this.yaw) * 0.3, -0.06, Math.cos(this.yaw) * 0.3), 0.12);
+      s.v.copy(h.at).add(off).sub(s.p).multiplyScalar(16);
+    };
+    move(hand);
+    return {
+      move,
+      release: (h: Hand) => {
+        s.mode = 'loose';
+        s.rest = false;
+        s.t = 0;
+        s.v.copy(h.v).multiplyScalar(0.7).clampLength(0, 3.6);
+      },
+    };
+  }
+
+  /** somebody wants to read one */
+  private show(s: Slip | null) {
+    if (!s || s.mode === 'fly' || s.mode === 'hand') return;
+    if (this.shown) this.unshow();
+    if (s.mode === 'easel') {
+      if (s.f < FULL * 0.8) return;
+      this.poseOnEasel(s);
+      this.cur = null;
+      this.gap = 0.5;
+    }
+    if (s.mode === 'top') this.high = Math.max(0, this.high - 1);
+    s.mode = 'show';
+    s.t = 0;
+    this.shown = s;
+    this.ctx.say(`${s.issue.text}${s.marks.length ? ` ${s.issue.fix}` : ''}`);
+    this.tasks.after('unshow', 6, () => this.unshow());
+  }
+
+  private unshow() {
+    const s = this.shown;
+    if (!s) return;
+    this.shown = null;
+    this.tasks.stop('unshow');
+    this.send(s, 0.55);
+  }
+
+  // -------------------------------------------------------------------------
+  // the story
+  // -------------------------------------------------------------------------
+
+  protected begin(mode: EnterMode) {
+    if (mode === 'still') {
+      this.settle(FOUND);
+      return;
+    }
+    if (mode === 'first') {
+      this.gap = 0.05;
+      this.queue = 1;
+    } else if (this.high < 14) this.high = FOUND;
+  }
+
+  /** as it is found: one ticket stamped and waiting, a pile beside it */
+  private settle(high: number) {
+    this.tasks.clear();
+    this.swinging = false;
+    for (const s of this.slips) this.free(s);
+    for (const o of this.loose) {
+      o.on = false;
+      o.size = 0;
+    }
+    this.high = high;
+    this.arm.value = this.arm.target = UP;
+    this.arm.velocity = 0;
+    const top = this.slips[0];
+    this.write(top, ISSUES[2], this.count - 1, [{ x: 204, y: 300, a: -0.1 }]);
+    top.mode = 'top';
+    top.yaw = this.lie[high - 1].yaw;
+    top.curl = 0.012;
+    top.size = 1;
+    const s = this.slips[1];
+    this.write(s, ISSUES[0], this.count, [{ x: 198, y: 302, a: -0.11 }]);
+    s.mode = 'easel';
+    s.f = FULL;
+    s.size = 1;
+    this.cur = s;
+    this.next = 1;
+    this.gap = 0.35;
+  }
+
+  leave() {
+    super.leave();
+    if (this.shown) this.unshow();
+    if (!this.on) this.power(true);
+  }
+
+  // -------------------------------------------------------------------------
+  // the frame
+  // -------------------------------------------------------------------------
+
+  protected tick(dt: number, m: Motion) {
+    const kit = this.kit;
+    this.yaw = m.yaw;
+    if (dt > 0 && this.on) this.print(dt);
+
+    this.arm.step(this.swinging ? 0 : dt);
+    // it rests against the paper at the latest
+    if (this.arm.value > 0) {
+      this.arm.value = 0;
+      this.arm.velocity *= -0.35;
+    }
+    kit.get('hammer').rotation.x = this.arm.value;
+    this.sign.step(dt);
+    kit.get('sign').rotation.x = this.sign.value * 0.12 + (this.reduced ? 0 : 0.012 * Math.sin(this.t * 1.7));
+    this.cut.step(dt);
+    kit.get('cutter').position.y = SLOT.y + 0.012 * CO + 0.03 * SI + Math.min(0.012, this.cut.value * 0.02);
+
+    this.layTickets(dt, m);
+    this.layPile(dt);
+    this.laySheets(dt);
+
+    // buttons, the bell, the display
+    this.plunge.step(dt);
+    this.ding.step(dt);
+    this.feedKey.step(dt);
+    this.rocker.step(dt);
+    kit.get('plunger').position.y = DY + 0.102 + Math.min(0.002, this.plunge.value * 0.012);
+    kit.get('bell').rotation.set(this.ding.value * 0.05, 0, this.ding.value * 0.08);
+    kit.get('feed').position.z = 0.013 + Math.min(0.002, this.feedKey.value * 0.01);
+    kit.uniforms('feed').uTint.value = this.on ? 0 : 0.8;
+    (kit.uniforms('feed').uTintColor.value as THREE.Color).set('#3A403C');
+    kit.get('rocker').rotation.x = this.rocker.value * 0.17;
+    this.pressKeys(dt);
+    if (this.dirty) {
+      this.dirty = false;
+      this.lcd.draw((g, w, h) => drawLcd(g, w, h, { on: this.on, text: this.message ?? (this.text || null), typing: !this.message && !!this.text, count: this.count }, this.fonts));
+    }
+  }
+
+  private print(dt: number) {
+    const s = this.cur;
+    if (!s) {
+      // with less motion, only when somebody asks for one
+      if (this.reduced && !this.queue) return;
+      this.gap -= dt;
+      if (this.gap <= 0) {
+        this.fresh();
+        if (this.queue) this.queue--;
+      }
+      return;
+    }
+    if (this.pulled || this.swinging) return;
+    const hurry = this.queue > 0 ? 1.7 : 1;
+    if (s.f < FULL) {
+      // line by line
+      const beat = 0.55 + 0.45 * Math.sign(Math.sin(this.t * 52));
+      this.pay(s, Math.min(FULL - s.f, dt * 0.62 * hurry * beat * 1.4));
+      this.cut.kick(beat > 0.6 ? 0.05 : -0.05);
+      if (s.f >= FULL) s.t = 0;
+      return;
+    }
+    s.t += dt * hurry;
+    if (!s.marks.length) {
+      if (s.t > 0.22) this.swing();
+    } else if (s.t > 0.95 && (!this.reduced || this.queue) && !this.swinging && this.arm.value < -0.9) {
+      this.cut.kick(-3.4);
+      this.send(s);
+      this.gap = this.queue ? 0.1 : 0.45;
+    }
+  }
+
+  private layTickets(dt: number, m: Motion) {
+    for (const s of this.slips) {
+      const on = s.mode !== 'off';
+      s.node.visible = on;
+      if (!on) continue;
+      if (s.mode === 'easel') {
+        // up the easel in front of the slot, straight down into the printer behind it
+        s.node.position.set(PX, SLOT.y + OFF * SI, SLOT.z + OFF * CO);
+        s.node.quaternion.setFromAxisAngle(X, -TILT);
+        s.node.scale.setScalar(1);
+        const loose = 0.018 * smooth(clamp01((s.f - 0.2) / 0.25));
+        s.sheet.bend((x, y, out) => {
+          const at = s.f - H / 2 + y;
+          if (at >= 0) out.set(x, at, loose * (at / FULL) ** 3 + 0.003 * (1 + Math.sin(x * 9)));
+          else out.set(x, at * CO, at * SI);
+        });
+        continue;
+      }
+      if (s.mode === 'hand') {
+        s.t += dt;
+        s.p.addScaledVector(s.v, dt);
+        // held by its upper edge, it swings behind the hand
+        E.set(THREE.MathUtils.clamp(-0.15 + s.v.z * 0.16, -0.9, 0.7), 0, THREE.MathUtils.clamp(-s.v.x * 0.14, -0.7, 0.7), 'YXZ');
+        s.q.slerp(Q.setFromEuler(E), 1 - Math.exp(-dt * 9));
+        s.curl = toward(s.curl, 0.03 + Math.min(0.06, s.v.length() * 0.03), 8, dt);
+      } else if (s.mode === 'loose') {
+        const down = this.flutter(s, dt);
+        s.curl = toward(s.curl, down ? 0.014 : 0.05, 6, dt);
+        if (down) {
+          if (this.overPile(s.p.x, s.p.z) && s.p.y > DY) this.land(s);
+          else if (s.t > 5) {
+            // it becomes one of the sheets lying about
+            const o = this.drift(s.p.x, s.p.y, s.p.z, s.yaw);
+            o.rest = true;
+            this.free(s);
+            s.node.visible = false;
+            continue;
+          }
+        }
+      } else if (s.mode === 'show') {
+        s.t += dt;
+        const c = Math.cos(m.yaw);
+        const n = Math.sin(m.yaw);
+        const small = this.ctx.compact();
+        const x = small ? 0 : 0.14;
+        const z = 0.98;
+        V.set(c * x - n * z, small ? 0.95 : 0.93, n * x + c * z);
+        const k = this.reduced ? 1 : 1 - Math.exp(-dt * 9);
+        s.p.lerp(V, k);
+        E.set(-0.13, -m.yaw, 0, 'YXZ');
+        s.q.slerp(Q.setFromEuler(E), k);
+        s.size += ((small ? 2.05 : 1.95) - s.size) * k;
+        s.curl = toward(s.curl, 0.01, 6, dt);
+      } else if (s.mode === 'top') {
+        this.placed(Math.max(0, this.high - 1), V, U);
+        s.p.set(V.x, this.topOf() + 0.003, V.z);
+        E.set(-Math.PI / 2, 0, s.yaw, 'YXZ');
+        s.q.setFromEuler(E);
+      }
+      s.node.position.copy(s.p);
+      s.node.quaternion.copy(s.q);
+      s.node.scale.setScalar(s.size);
+      const c = s.curl;
+      s.sheet.bend((x, y, out) => out.set(x, y, c * ((y / (H / 2)) ** 2 - 0.35) + c * 0.45 * (x / (W / 2)) ** 2 - c * 0.2 * Math.sin(y * 9 + s.phase)));
+    }
+  }
+
+  /** where the i-th sheet of the pile lies */
+  private placed(i: number, p: THREE.Vector3, r: THREE.Vector3) {
+    const l = this.lie[i];
+    const k = i / MOST;
+    const sway = this.wobble.value * k * k;
+    const lean = this.falling ? 0.1 : 0;
+    p.set(PILE.x + l.x + 0.055 * k * k + sway * 0.16 + lean * k * k, DY + (i + 0.5) * THICK, PILE.z + l.z + 0.03 * k * k + sway * 0.1 + lean * k * k * 0.8);
+    r.set(0, l.yaw, 0);
+  }
+
+  private layPile(dt: number) {
+    this.wobble.step(dt);
+    const n = this.high;
     for (let i = 0; i < n; i++) {
-      const u = i / (n - 1);
-      const r = 0.011 * twist * Math.sin(u * Math.PI);
-      const a = u * Math.PI * 2 * (1 + 3 * twist) + c.spin;
-      path.push(new THREE.Vector3(c.x + sx * u + Math.cos(a) * r, lerp(SPOOL_Y, this.hubTop() + 0.004, u), c.z + sz * u + Math.sin(a) * r));
+      this.placed(i, V, U);
+      M.compose(V, Q.setFromAxisAngle(Y, U.y), ONE);
+      this.pile.setMatrixAt(i, M);
     }
-    this.cable.set([path], 0.008);
-    this.cable.draw = 1;
-    this.cable.fade = clamp01((this.appear - 0.7) / 0.3);
-    // the joystick leans the way the claw travels
-    const st = this.node.stick;
-    st.rotation.copy(this.stickRot);
-    st.rotation.x += Math.max(-0.35, Math.min(0.35, this.vel.y * 0.9));
-    st.rotation.z += Math.max(-0.35, Math.min(0.35, -this.vel.x * 0.9));
+    this.pile.count = this.pileHull.count = n;
+    this.pile.instanceMatrix.needsUpdate = true;
+    const tall = Math.max(0.02, this.high * THICK);
+    this.hitPile.scale.y = tall;
+    this.hitPile.position.set(PILE.x + 0.02, DY + tall / 2 - 0.004, PILE.z);
   }
 
-  // -------------------------------------------------------------------------
-  // the problems
-
-  private updateProblems(dt: number) {
-    const ch = this.chute;
-    for (const p of this.problems) {
-      p.t += dt;
-      p.jiggle = Math.max(0, p.jiggle - dt * 1.6);
-      const n = p.node;
-      const scale = ITEM_S * (p.big ? BIG : 1);
-      switch (p.state) {
-        case 'pile': {
-          const hop = Math.sin(Math.min(1, p.jiggle) * Math.PI) * 0.03;
-          const wob = (p === this.hovered ? 0.06 : 0) + p.jiggle * 0.12;
-          n.position.copy(p.home);
-          n.position.y += hop;
-          n.rotation.copy(p.rot);
-          n.rotation.z += Math.sin(this.clock * 17 + p.home.x * 9) * wob;
-          n.scale.setScalar(scale);
-          break;
-        }
-        case 'held': {
-          const dSpin = this.cur.spin - p.spin0;
-          V1.copy(p.off).applyAxisAngle(UP, dSpin);
-          n.position.copy(this.claw.position).add(V1);
-          n.rotation.copy(p.rot);
-          n.rotation.y += dSpin;
-          // a little swing in the claw's grip
-          n.rotation.x += this.claw.rotation.x + p.jiggle * Math.sin(this.clock * 21) * 0.12;
-          n.rotation.z += this.claw.rotation.z;
-          break;
-        }
-        case 'slip': {
-          // out of the claw and back onto the heap, with a bounce
-          p.vy -= G * dt;
-          n.position.y += p.vy * dt;
-          const k = 1 - Math.exp(-dt * 7);
-          n.position.x += (p.home.x - n.position.x) * k;
-          n.position.z += (p.home.z - n.position.z) * k;
-          n.rotation.z += dt * 3;
-          if (n.position.y <= p.home.y) {
-            n.position.y = p.home.y;
-            if (p.vy < -0.6) p.vy = -p.vy * 0.28;
-            else {
-              p.state = 'pile';
-              p.jiggle = 0.6;
-            }
-          }
-          break;
-        }
-        case 'fall': {
-          if (p.t < 0) {
-            // waiting its turn in the claw's opening fingers
-            break;
-          }
-          p.vy -= G * dt;
-          n.position.y += p.vy * dt;
-          const k = 1 - Math.exp(-dt * 8);
-          n.position.x += (ch.x - n.position.x) * k;
-          n.position.z += (ch.z - n.position.z) * k;
-          n.rotation.x += dt * 2;
-          // too wide for the chute: it sticks on the rim
-          if (p.big && p.vy < -0.2 && n.position.y - p.half * 0.45 <= ch.y && n.scale.x > scale * 0.8) {
-            p.state = 'stuck';
-            p.t = 0;
-            p.vy = 0;
-            n.position.y = ch.y + p.half * 0.45;
-            break;
-          }
-          if (n.position.y + p.half < ch.y - 0.03) {
-            p.state = 'gone';
-            p.t = 0;
-            n.visible = false;
-            this.spawnCheck();
-          }
-          break;
-        }
-        case 'stuck': {
-          // it wobbles and squeezes; the claw comes to push (or it gets through on its own)
-          const k = clamp01(p.t / 0.9);
-          const w = Math.sin(p.t * 24) * 0.04 * (1 - k * 0.5);
-          n.scale.set(scale * (1 - 0.16 * k + w), scale * (1 + 0.1 * k - w), scale);
-          if (p.t > 3) this.pushThrough(p);
-          break;
-        }
-        case 'gone': {
-          // a new problem drops in where it was
-          if (p.t > 1.5) {
-            p.state = 'drop';
-            p.t = 0;
-            p.vy = 0;
-            n.visible = true;
-            n.position.set(p.home.x, 1.3, p.home.z);
-            n.scale.setScalar(0.01);
-            n.rotation.copy(p.rot);
-          }
-          break;
-        }
-        case 'drop': {
-          p.vy -= G * dt;
-          n.position.y += p.vy * dt;
-          n.rotation.y += dt * 2;
-          n.scale.setScalar(scale * Math.max(0.01, backOut(Math.min(1, p.t / 0.25), 2)));
-          if (n.position.y <= p.home.y) {
-            n.position.y = p.home.y;
-            if (p.vy < -0.7) p.vy = -p.vy * 0.3;
-            else {
-              p.state = 'pile';
-              p.jiggle = 0.5;
-            }
-          }
-          break;
+  private laySheets(dt: number) {
+    let any = false;
+    this.loose.forEach((o, i) => {
+      if (o.on) {
+        any = true;
+        if (dt > 0) this.flutter(o, dt, (i % 9) * 0.0016);
+        // they are cleared away in the end
+        if (o.rest && o.t > 14) {
+          o.size = Math.max(0, o.size - dt * 3);
+          if (o.size <= 0) o.on = false;
         }
       }
-      if (p.state === 'fall' && p.big) {
-        // squeezed through: it narrows as it goes
-        n.scale.x = Math.min(n.scale.x, scale);
-      }
-    }
-  }
-
-  // -------------------------------------------------------------------------
-  // check marks, the counter and the lights
-
-  private spawnCheck() {
-    const c = this.checks.find((x) => !x.on);
-    if (!c) {
-      this.count();
-      return;
-    }
-    c.on = true;
-    c.t = -0.22;
-  }
-
-  private count() {
-    this.counter.n += 1;
-    if (this.counter.n === 50) this.flash = 1.4;
-    else this.chase = Math.max(this.chase, 1.1);
-  }
-
-  private updateChecks(dt: number) {
-    const door = this.door;
-    const win = this.window;
-    for (const c of this.checks) {
-      if (!c.on) continue;
-      c.t += dt;
-      const n = c.node;
-      n.visible = c.t >= 0 && this.appear > 0.6;
-      if (c.t < 0) continue;
-      if (c.t < 0.32) {
-        // out through the prize door
-        const k = c.t / 0.32;
-        n.position.set(door.x, door.y + 0.05 * easeOut(k), door.z + 0.13 * easeOut(k));
-        n.scale.setScalar(Math.max(0.01, backOut(k, 2)));
-        n.rotation.set(0, (1 - easeOut(k)) * Math.PI * 2, 0);
-        c.from.copy(n.position);
-      } else if (c.t < 0.5) {
-        n.position.y = c.from.y + Math.sin(((c.t - 0.32) / 0.18) * Math.PI) * 0.015;
-      } else if (c.t < 0.98) {
-        // and into the counter
-        const k = smooth((c.t - 0.5) / 0.48);
-        const a = c.from;
-        V1.set(win.x, win.y, win.z + 0.01);
-        V2.set((a.x + V1.x) / 2, Math.max(a.y, V1.y) + 0.2, (a.z + V1.z) / 2 + 0.08);
-        const u = 1 - k;
-        n.position.set(
-          u * u * a.x + 2 * u * k * V2.x + k * k * V1.x,
-          u * u * a.y + 2 * u * k * V2.y + k * k * V1.y,
-          u * u * a.z + 2 * u * k * V2.z + k * k * V1.z,
-        );
-        n.scale.setScalar(1 - 0.75 * k);
-        n.rotation.set(0, 0, Math.sin(k * Math.PI) * 0.4);
-      } else {
-        c.on = false;
-        n.visible = false;
-        this.count();
-      }
-    }
-  }
-
-  private updateCabinet(dt: number) {
-    this.chase = Math.max(0, this.chase - dt);
-    this.flash = Math.max(0, this.flash - dt);
-    const lit = this.appear > 0.8;
-    const step = Math.floor(this.clock * 16);
-    this.bulbs.forEach((b, i) => {
-      const j = i % 16;
-      const on = this.flash > 0 ? Math.floor(this.flash * 7) % 2 === 0 : this.chase > 0 && (j + step) % 4 === 0;
-      b.visible = lit && on;
+      M.compose(o.p, o.q, U.setScalar(o.on ? Math.max(0.001, o.size) : 0.0001));
+      this.sheets.setMatrixAt(i, M);
     });
-    // the buttons go in and come back
-    for (let i = 0; i < 2; i++) {
-      this.press[i] = Math.max(0, this.press[i] - dt * 4);
-      const b = this.node[i === 0 ? 'button' : 'button2'];
-      const k = Math.sin(this.press[i] * Math.PI) * 0.01;
-      b.position.copy(this.buttonAt[i]);
-      b.position.y -= k * Math.cos(this.stickRot.x);
-      b.position.z -= k * Math.sin(this.stickRot.x);
-    }
-    if (this.counter.n !== this.counter.shown) {
-      this.counter.shown = this.counter.n;
-      paintLabel(this.counter.spec(this.counter.n % 1000), null, this.counter.label);
-    }
+    this.sheets.visible = any;
+    this.sheets.instanceMatrix.needsUpdate = true;
+    if (any) this.sheets.computeBoundingSphere();
   }
 
-  // -------------------------------------------------------------------------
-
-  setPresence(appear: number, scatter = 0.6) {
-    this.appear = appear;
-    for (const d of this.parts) {
-      d.material.uniforms.uAppear.value = appear;
-      d.material.uniforms.uScatter.value = scatter;
-      if (d.paper) d.paper.visible = appear > 0.9;
-      // through the material: the problems are clones and share it
-      if (d.hull) (d.hull.material as THREE.Material).visible = appear > 0.95;
-    }
-    this.tech.setPresence(appear);
-    this.claw.visible = appear > 0.75;
-    const on = clamp01((appear - 0.6) / 0.4);
-    this.counter.mat.uniforms.uOpacity.value = on;
-    this.marquee.uniforms.uOpacity.value = on;
-    this.glints.fade = on * 0.5;
+  private pressKeys(dt: number) {
+    let moved = false;
+    const pos = this.keys.getAttribute('position') as THREE.BufferAttribute;
+    const rest = this.keys.userData.rest as Float32Array;
+    this.press.forEach((s, i) => {
+      if (Math.abs(s.value) < 1e-3 && Math.abs(s.velocity) < 1e-2) return;
+      s.step(dt);
+      moved = true;
+      const d = THREE.MathUtils.clamp(s.value * 0.012, -0.012, 0.002);
+      for (let k = i * 20; k < i * 20 + 20; k++) pos.setY(k, Math.max(-0.002, rest[k * 3 + 1] + d));
+    });
+    if (moved) pos.needsUpdate = true;
   }
 
-  castShadows(strength: number) {
-    const sh = PLINTH_SHADOWS.value;
-    sh[0].set(AT.x, AT.z + 0.04, 0.62 * MS, 0.55 * strength);
-    sh[1].set(AT.x, AT.z + 0.5, 0.3, 0.2 * strength);
-    sh[2].set(0, 0, 0.01, 0);
-    sh[3].set(0, 0, 0.01, 0);
+  assemble(k: number) {
+    super.assemble(k);
+    this.pileHull.visible = k > 0.96;
+  }
+
+  shadows(pen: ShadowPen) {
+    pen(0, -0.02, 0.95, 0.43, 0, 0.4, 1);
+    pen(0.06, -0.55, 0.24, 0.14, 0, 0.4, 0);
+    for (const x of [-0.82, 0.82]) pen(x, -0.025, 0.05, 0.37, 0, 0.4, 1);
   }
 
   dispose() {
-    this.group.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.geometry) m.geometry.dispose();
-      const mat = m.material as THREE.Material | THREE.Material[] | undefined;
-      if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
-      else mat?.dispose();
-    });
-    this.counter.label.texture.dispose();
-    this.marquee.uniforms.uMap.value.dispose();
-    this.cable.dispose();
-    this.glints.dispose();
-    this.tech.dispose();
+    super.dispose();
+    for (const s of this.slips) {
+      s.sheet.dispose();
+      s.print.texture.dispose();
+    }
+    this.pile.dispose();
+    this.pileHull.dispose();
+    this.sheets.dispose();
   }
 }

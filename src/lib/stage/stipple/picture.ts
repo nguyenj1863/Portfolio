@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ENV_GLSL, GATHER_GLSL, POKE_GLSL, SHARED, envUniforms } from '../shared';
+import { ENV_GLSL, GATHER_GLSL, PLACE_GLSL, POKE_GLSL, SHARED, envUniforms } from '../shared';
 
 /**
  * Pictures in their own colours: album covers, screens, printed paper and
@@ -9,13 +9,22 @@ import { ENV_GLSL, GATHER_GLSL, POKE_GLSL, SHARED, envUniforms } from '../shared
 
 const VERT = /* glsl */ `
 ${POKE_GLSL}
+${PLACE_GLSL}
+#ifdef CELLS
+attribute vec4 aCell;
+#endif
 varying vec2 vUv;
 varying vec3 vNv;
 varying vec3 vPv;
 void main() {
   vUv = uv;
-  vNv = normalize(normalMatrix * normal);
-  vec4 mv = viewMatrix * vec4(poked((modelMatrix * vec4(position, 1.0)).xyz, normalize(mat3(modelMatrix) * normal)), 1.0);
+  #ifdef CELLS
+  // each copy shows its own part of the picture
+  vUv = aCell.xy + uv * aCell.zw;
+  #endif
+  vNv = viewNormal(normal);
+  mat4 m = placeOf();
+  vec4 mv = viewMatrix * vec4(poked((m * vec4(position, 1.0)).xyz, normalize(mat3(m) * normal)), 1.0);
   vPv = mv.xyz;
   gl_Position = projectionMatrix * mv;
 }
@@ -73,6 +82,8 @@ export interface PictureOpts {
   back?: THREE.ColorRepresentation;
   twoSided?: boolean;
   transparent?: boolean;
+  /** many copies of one sheet (THREE.InstancedMesh), each with its part of the picture in aCell (x, y, width, height) */
+  cells?: boolean;
   /** another picture that takes over from the right: uSplit is where it starts, 1 (nowhere) .. 0 (everywhere) */
   second?: THREE.Texture;
 }
@@ -96,7 +107,7 @@ export function createPicture(map: THREE.Texture, o: PictureOpts = {}) {
       uHasBack: { value: o.back ? 1 : 0 },
       ...(o.second ? { uSecond: { value: o.second }, uSplit: { value: 1 } } : {}),
     },
-    defines: o.second ? { SECOND: '' } : {},
+    defines: { ...(o.second ? { SECOND: '' } : {}), ...(o.cells ? { CELLS: '' } : {}) },
     vertexShader: VERT,
     fragmentShader: FRAG,
     side: o.twoSided || o.back ? THREE.DoubleSide : THREE.FrontSide,

@@ -66,6 +66,24 @@ export const SHARED = {
 };
 
 /** GLSL for a poke: a ring of raised surface that runs outward from where the visitor clicked */
+/** where a mesh, or one of many copies of it (THREE.InstancedMesh), stands in the room, and its normals in the camera's frame */
+export const PLACE_GLSL = /* glsl */ `
+mat4 placeOf() {
+  #ifdef USE_INSTANCING
+  return modelMatrix * instanceMatrix;
+  #else
+  return modelMatrix;
+  #endif
+}
+vec3 viewNormal(vec3 n) {
+  #ifdef USE_INSTANCING
+  return normalize(mat3(viewMatrix) * (mat3(modelMatrix) * (mat3(instanceMatrix) * n)));
+  #else
+  return normalize(normalMatrix * n);
+  #endif
+}
+`;
+
 export const POKE_GLSL = /* glsl */ `
 uniform vec4 uPoke;
 uniform float uPokeK;

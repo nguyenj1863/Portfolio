@@ -588,6 +588,10 @@ export class Stage {
         const p = inRoot(at);
         c.word?.splash(p.x, p.z, reach, this.reduced ? k * 0.4 : k);
       },
+      push: (at, reach, k) => {
+        const p = inRoot(at);
+        c.word?.splash(p.x, p.z, reach, this.reduced ? k * 0.4 : k, false);
+      },
       topple: (from) => c.word?.topple(from),
       say: (text) => {
         if (c === this.current) this.opts.onSay?.(text);

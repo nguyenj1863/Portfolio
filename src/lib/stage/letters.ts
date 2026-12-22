@@ -388,15 +388,15 @@ export class Word {
     b.quiet = 0;
   }
 
-  /** something splashed at (x, z): letters within reach are pushed away and stained */
-  splash(x: number, z: number, reach: number, strength: number) {
+  /** something splashed at (x, z): letters within reach are pushed away, and stained if it was wet */
+  splash(x: number, z: number, reach: number, strength: number, wet = true) {
     for (const l of this.letters) {
       const dx = l.x - x;
       const dz = l.z - z;
       const d = Math.hypot(dx, dz);
       const near = Math.max(0, 1 - d / reach);
       if (near <= 0) continue;
-      this.stain(l, 0.16 + 0.3 * near * strength);
+      if (wet) this.stain(l, 0.16 + 0.3 * near * strength);
       if (l.mode !== 'home') continue;
       const c = Math.cos(l.yaw);
       const s = Math.sin(l.yaw);
