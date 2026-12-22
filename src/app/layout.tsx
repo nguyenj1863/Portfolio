@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Archivo, IBM_Plex_Mono } from 'next/font/google';
 import '../styles/globals.css';
 import { GROUND, SITE } from '@/content/site';
-import { STOPS } from '@/content/stops';
+import { STOPS, STUDY } from '@/content/stops';
 
 const archivo = Archivo({
   subsets: ['latin'],
@@ -35,7 +35,10 @@ export const viewport: Viewport = {
 /** path -> theme, so the first paint already has the stop's colours */
 const THEMES: Record<string, string> = {};
 for (const s of STOPS) {
-  for (const e of s.entries) THEMES[e.path] = s.theme;
+  for (const e of s.entries) {
+    THEMES[e.path] = s.theme;
+    if (e.study) THEMES[e.path + STUDY] = s.theme;
+  }
   if (s.entries.length > 1) THEMES[`/${s.id}`] = s.theme;
 }
 

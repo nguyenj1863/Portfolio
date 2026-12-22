@@ -7,8 +7,8 @@ import { Particles, Stream } from '../stipple/fx';
 import { Spring } from '../../motion/spring';
 import { PLINTH_SHADOWS } from '../type';
 import { backOut, clamp01, drift, easeIn, easeOut, inOut, key, lerp, linear, sampleTrack, smooth, win, type Key } from './motion';
-import type { CameraPose } from '../camera';
-import type { EnterMode, SceneContext, StageScene } from './types';
+import type { CameraPose } from './legacy';
+import type { EnterMode, SceneContext, StageScene } from './legacy';
 
 /**
  * The homepage: an iced matcha latte that makes itself above the lettering.

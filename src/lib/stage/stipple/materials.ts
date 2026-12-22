@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SHARED, ENV_GLSL, BURST_GLSL, COLORS, envUniforms, colorUniforms } from '../shared';
+import { SHARED, ENV_GLSL, BURST_GLSL, POKE_GLSL, COLORS, envUniforms, colorUniforms } from '../shared';
 
 /**
  * The stipple look. A dotted object is drawn in up to three layers:
@@ -54,6 +54,8 @@ export interface StippleOpts {
 const POINT_VERT = /* glsl */ `
 ${ENV_GLSL}
 ${BURST_GLSL}
+${POKE_GLSL}
+uniform vec3 uLag;
 attribute float aRank;
 attribute float aAo;
 #ifdef USE_TONE
@@ -114,6 +116,11 @@ void main() {
   vec3 p = position + dir * uScatter * (1.0 - e) * (0.4 + h);
   vec4 wp = modelMatrix * vec4(p, 1.0);
   if (uBurst > 0.0) wp.xyz = mix(wp.xyz, burstPath((modelMatrix * vec4(position, 1.0)).xyz, dir, h, e), uBurst);
+  wp.xyz = poked(wp.xyz, normalize(mat3(modelMatrix) * normal));
+  // on the move the loosest dots come off and trail behind like dust
+  float loose = hash11(h + 7.7);
+  loose *= loose * loose;
+  wp.xyz -= uLag * loose * (1.0 + dir * 0.35);
 
   vec4 mv = viewMatrix * wp;
   vec3 n = normalize(normalMatrix * normal);
@@ -262,6 +269,9 @@ export function createStippleMaterial(o: StippleOpts): StippleMaterial {
     uRimV: SHARED.uRimV,
     uBurst: SHARED.uBurst,
     uBurstFrom: SHARED.uBurstFrom,
+    uLag: SHARED.uLag,
+    uPoke: SHARED.uPoke,
+    uPokeK: SHARED.uPokeK,
     uSpacing: { value: o.spacing },
     uAlbedo: { value: o.albedo ?? 0.82 },
     uRimK: { value: o.rim ?? 0.35 },
@@ -309,10 +319,12 @@ export function createStippleMaterial(o: StippleOpts): StippleMaterial {
 // ---------------------------------------------------------------------------
 
 const PAPER_VERT = /* glsl */ `
+${POKE_GLSL}
 varying vec3 vNv;
 void main() {
   vNv = normalize(normalMatrix * normal);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec3 wp = poked((modelMatrix * vec4(position, 1.0)).xyz, normalize(mat3(modelMatrix) * normal));
+  gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
 }
 `;
 
@@ -349,6 +361,8 @@ export function createPaperMaterial(opts: { shade?: number; side?: THREE.Side } 
       uInkD: COLORS.ink.d,
       uInkL: COLORS.ink.l,
       uKeyV: SHARED.uKeyV,
+      uPoke: SHARED.uPoke,
+      uPokeK: SHARED.uPokeK,
       uShade: { value: opts.shade ?? 0.035 },
       uOpacity: { value: 1 },
     },
@@ -366,12 +380,14 @@ export function createPaperMaterial(opts: { shade?: number; side?: THREE.Side } 
 // ---------------------------------------------------------------------------
 
 const HULL_VERT = /* glsl */ `
+${POKE_GLSL}
 attribute vec3 outlineNormal;
 uniform float uPx;
 uniform vec2 uRes;
 uniform float uWidth;
 void main() {
-  vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec3 wp = poked((modelMatrix * vec4(position, 1.0)).xyz, normalize(mat3(modelMatrix) * normal));
+  vec4 clip = projectionMatrix * viewMatrix * vec4(wp, 1.0);
   vec3 nv = normalize(normalMatrix * outlineNormal);
   vec4 cn = projectionMatrix * vec4(nv, 0.0);
   vec2 d = cn.xy;
@@ -410,6 +426,8 @@ export function createHullMaterial(width = 1.2, accent = 0) {
       uAccent: { value: accent },
       uPx: SHARED.uPx,
       uRes: SHARED.uRes,
+      uPoke: SHARED.uPoke,
+      uPokeK: SHARED.uPokeK,
       uWidth: { value: width },
       uOpacity: { value: 1 },
     },
@@ -531,7 +549,11 @@ void main() {
   vec3 n = normalize(vNv);
   vec3 v = normalize(-vPv);
   // faces pointing along the face axis (object space) take the face colour, the rest the side colour
-  float facing = smoothstep(0.55, 0.92, dot(normalize(vNo), uFaceAxis));
+  float along = dot(normalize(vNo), uFaceAxis);
+  #ifdef BOTH_FACES
+  along = abs(along);
+  #endif
+  float facing = smoothstep(0.55, 0.92, along);
   vec3 face = mix(uFaceD, uFaceL, th);
   vec3 side = mix(uSideD, uSideL, th);
   vec3 base = mix(side, face, facing);
@@ -555,6 +577,8 @@ export interface SolidOpts {
   face: [THREE.ColorRepresentation, THREE.ColorRepresentation];
   side: [THREE.ColorRepresentation, THREE.ColorRepresentation];
   faceAxis?: [number, number, number];
+  /** the back takes the face colour too (things that turn round) */
+  bothFaces?: boolean;
   spec?: number;
   map?: THREE.Texture | null;
   transparent?: boolean;
@@ -575,7 +599,7 @@ export function createSolidMaterial(o: SolidOpts) {
     uSpec: { value: o.spec ?? 0.06 },
     uFaceAxis: { value: new THREE.Vector3(...(o.faceAxis ?? [0, 0, 1])) },
     uTint: { value: 0 },
-    uTintColor: { value: new THREE.Color('#00A86B') },
+    uTintColor: { value: new THREE.Color('#1FA866') },
   };
   const defines: Record<string, string> = {};
   if (o.map) {
@@ -583,6 +607,7 @@ export function createSolidMaterial(o: SolidOpts) {
     defines.USE_MAP = '';
     defines.USE_UV = '';
   }
+  if (o.bothFaces) defines.BOTH_FACES = '';
   if (o.floor !== undefined) defines.FLOOR = o.floor.toFixed(4);
   return new THREE.ShaderMaterial({
     name: 'stage:solid',

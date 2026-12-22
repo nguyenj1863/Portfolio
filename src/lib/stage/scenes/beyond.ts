@@ -8,8 +8,8 @@ import { clamp01, inOut, lerp, smooth, win } from './motion';
 import { canvasOf, penOf, textureOf, type Pen } from './canvas';
 import { createLabelMaterial, fontFamilies, type LabelMaterial } from '../label';
 import { peekMusic } from '../../useNowPlaying';
-import type { CameraPose } from '../camera';
-import type { EnterMode, SceneContext, StageScene } from './types';
+import type { CameraPose } from './legacy';
+import type { EnterMode, SceneContext, StageScene } from './legacy';
 
 /**
  * Beyond coding: a still life of what John does off the clock, as he puts it

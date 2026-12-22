@@ -11,8 +11,8 @@ import { checkGeometry, pointerGeometry, roundedBlock } from './shapes';
 import { createLabelMaterial, fontFamilies, type LabelMaterial } from '../label';
 import { canvasOf, circlePath, penOf, quadratic, textureOf, vec, type Fam, type Pen } from './canvas';
 import { drawTextbook, type BookItem, type BookPage } from '../paper';
-import type { CameraPose } from '../camera';
-import type { EnterMode, SceneContext, StageScene } from './types';
+import type { CameraPose } from './legacy';
+import type { EnterMode, SceneContext, StageScene } from './legacy';
 
 /**
  * Study Pet: the surprise quiz.

@@ -2,27 +2,25 @@ import * as THREE from 'three';
 import { SHARED, ENV_GLSL, envUniforms, colorUniforms } from './shared';
 
 /**
- * The perspective grid room: floor, ceiling, back and side walls as one
- * inward-facing box with thin anti-aliased lines. Its colours come from the
- * shared theme (and its halftone wave). The intro drives `reveal`: the lines
- * draw outward from the centre and the box grows into place.
+ * The room the row of platforms stands in: a floor, a back wall and a
+ * ceiling that go on to either side for as long as anyone travels. Thin
+ * anti-aliased lines divide them into squares, and `slide` moves the lines
+ * with the platforms, so it is the visitor who seems to move along the room.
+ *
+ * The colours come from the shared theme and its halftone front. The opening
+ * drives `reveal`: the lines are drawn outward from the middle.
  */
 
-/**
- * On tall screens the camera stands far back and high up, and it must never
- * see past the room: `front` lies behind it, and the walls go on to `top`,
- * above the ceiling, which can only be seen from below.
- */
-export const ROOM = { floor: -0.24, ceil: 3.1, top: 12, back: -2.6, side: 3.6, front: 24 };
+/** the ceiling is `high` where the camera stands further back and higher (a portrait screen) */
+export const ROOM = { floor: -0.24, ceil: 3.3, high: 7, back: -3.5, front: 14, half: 34 };
 
 const VERT = /* glsl */ `
 varying vec3 vWorld;
-varying vec3 vN;
+varying float vFace;
 void main() {
-  vec4 wp = modelMatrix * vec4(position, 1.0);
-  vWorld = wp.xyz;
-  vN = normalize(mat3(modelMatrix) * normal);
-  gl_Position = projectionMatrix * viewMatrix * wp;
+  vWorld = position;
+  vFace = abs(normal.y) > 0.5 ? 1.0 : 0.0;
+  gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
 }
 `;
 
@@ -35,40 +33,45 @@ uniform vec3 uGridL;
 uniform float uPx;
 uniform float uReveal;
 uniform float uCell;
-uniform float uLineK;
+uniform float uSlide;
 varying vec3 vWorld;
-varying vec3 vN;
+varying float vFace;
 
-float gridLine(vec2 p, float spacing, float width) {
-  vec2 g = p / spacing;
-  vec2 d = abs(fract(g - 0.5) - 0.5) / max(fwidth(g), vec2(1e-5));
-  float l = min(d.x, d.y);
-  return 1.0 - smoothstep(width - 0.5, width + 0.5, l);
+float lines(vec2 p) {
+  vec2 g = p / uCell;
+  vec2 w = max(fwidth(g), vec2(1e-5));
+  vec2 d = abs(fract(g - 0.5) - 0.5) / w;
+  vec2 l = 1.0 - smoothstep(vec2(0.5 * uPx - 0.5), vec2(0.5 * uPx + 0.5), d);
+  // where squares get smaller than a few pixels the lines give way to plain ground
+  l *= 1.0 - smoothstep(vec2(0.06), vec2(0.22), w);
+  return max(l.x, l.y);
 }
 
 void main() {
   float th = envAt(gl_FragCoord.xy);
-  vec3 n = normalize(vN);
-  vec2 uv = abs(n.y) > 0.5 ? vWorld.xz : (abs(n.z) > 0.5 ? vWorld.xy : vWorld.zy);
-  float line = gridLine(uv, uCell, 0.5 * uPx);
+  vec2 uv = vFace > 0.5 ? vWorld.xz : vWorld.xy;
+  uv.x -= uSlide;
+  float line = lines(uv);
   vec3 bg = mix(uBgD, uBgL, th);
   vec3 grid = mix(uGridD, uGridL, th);
-  // a soft pool of light behind the subject, darker toward the corners
-  float r = length(vec2(vWorld.x * 0.55, vWorld.y - 0.9));
-  float pool = 1.0 - smoothstep(0.4, 4.0, r);
-  bg *= mix(0.86, 1.0, pool) * mix(1.0, 1.06, pool * (1.0 - th));
-  // the intro draws the grid outward from the centre
-  float reveal = smoothstep(uReveal * 7.0 - 1.2, uReveal * 7.0, length(vWorld - vec3(0.0, 0.8, 0.0)));
-  float k = line * uLineK * (1.0 - reveal) * mix(0.6, 1.0, pool);
-  gl_FragColor = vec4(mix(bg, grid, k), 1.0);
+  // a pool of light round whatever stands in the middle; the room falls off toward its ends
+  float r = length(vec2(vWorld.x * 0.42, (vWorld.y - 0.9) * 0.8));
+  float pool = 1.0 - smoothstep(0.3, 3.4, r);
+  bg *= mix(mix(0.72, 0.965, th), 1.0, pool) * mix(1.0 + 0.5 * pool * pool, 1.0, th);
+  // the wall meets the floor in a soft shade
+  float corner = vFace > 0.5 ? smoothstep(2.6, 0.0, vWorld.z + 3.5) : smoothstep(0.9, 0.0, vWorld.y + 0.24) * 0.6;
+  bg *= 1.0 - corner * mix(0.24, 0.035, th);
+  float drawn = 1.0 - smoothstep(uReveal * 9.0 - 1.6, uReveal * 9.0, length(vWorld - vec3(0.0, 0.0, -0.5)));
+  gl_FragColor = vec4(mix(bg, grid, line * drawn * mix(0.35, 1.0, pool)), 1.0);
   #include <colorspace_fragment>
 }
 `;
 
 export class Room {
-  readonly group = new THREE.Group();
+  readonly mesh: THREE.Mesh;
   readonly material: THREE.ShaderMaterial;
   readonly reveal = { value: 1 };
+  readonly slide = { value: 0 };
 
   constructor() {
     const cu = colorUniforms('bg', 'grid');
@@ -76,42 +79,56 @@ export class Room {
       name: 'stage:room',
       uniforms: {
         ...envUniforms(),
-        ...cu.uniforms,
+        ...(cu.uniforms as Record<string, THREE.IUniform>),
         uPx: SHARED.uPx,
         uReveal: this.reveal,
-        uCell: { value: 0.62 },
-        uLineK: { value: 1 },
+        uSlide: this.slide,
+        uCell: { value: 0.7 },
       },
       vertexShader: VERT,
       fragmentShader: FRAG,
-      side: THREE.BackSide,
-      depthWrite: true,
     });
-    const { floor, ceil, top, back, side, front } = ROOM;
-    const w = side * 2;
-    const h = top - floor;
-    const d = front - back;
-    const box = new THREE.BoxGeometry(w, h, d, 1, 1, 1);
-    // the third face is the ceiling (each face has its own four corners): it hangs lower than the walls reach
-    const at = box.getAttribute('position');
-    for (let i = 8; i < 12; i++) at.setY(i, ceil - floor - h / 2);
-    // no front wall: the camera looks in through the open side
-    const idx = box.getIndex()!;
-    const groups = box.groups.filter((_, i) => i !== 4);
-    const keep: number[] = [];
-    for (const g of groups) for (let i = g.start; i < g.start + g.count; i++) keep.push(idx.getX(i));
-    box.setIndex(keep);
-    box.clearGroups();
-    const mesh = new THREE.Mesh(box, this.material);
-    mesh.position.set(0, floor + h / 2, back + d / 2);
-    mesh.renderOrder = -10;
-    mesh.frustumCulled = false;
-    this.group.add(mesh);
-    this.group.name = 'room';
+    const { floor: f, ceil: c, back: b, front: d, half: w } = ROOM;
+    // three rectangles: floor, back wall, ceiling
+    const quads: [number[], number[]][] = [
+      [[-w, f, d, w, f, d, w, f, b, -w, f, b], [0, 1, 0]],
+      [[-w, f, b, w, f, b, w, c, b, -w, c, b], [0, 0, 1]],
+      [[-w, c, b, w, c, b, w, c, d, -w, c, d], [0, -1, 0]],
+    ];
+    const pos: number[] = [];
+    const nrm: number[] = [];
+    const idx: number[] = [];
+    quads.forEach(([p, n], i) => {
+      pos.push(...p);
+      for (let k = 0; k < 4; k++) nrm.push(...n);
+      idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+    geo.setIndex(idx);
+    this.mesh = new THREE.Mesh(geo, this.material);
+    this.mesh.renderOrder = -10;
+    this.mesh.frustumCulled = false;
+    this.mesh.name = 'room';
+  }
+
+  /** where the back wall ends and the ceiling begins */
+  set ceiling(y: number) {
+    const pos = this.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+    if (pos.getY(6) === y) return;
+    for (let i = 6; i < 12; i++) pos.setY(i, y);
+    pos.needsUpdate = true;
+  }
+
+  /** the row has moved this far (m) */
+  move(x: number) {
+    const cell = this.material.uniforms.uCell.value as number;
+    this.slide.value = x % cell;
   }
 
   dispose() {
     this.material.dispose();
-    (this.group.children[0] as THREE.Mesh).geometry.dispose();
+    this.mesh.geometry.dispose();
   }
 }

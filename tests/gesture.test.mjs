@@ -1,7 +1,7 @@
 // node --test tests/   (Node 22.18+ strips the TypeScript types of the modules under test)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { WheelGesture, swipeDirection, wheelPixels } from '../src/lib/stage/gesture.ts';
+import { WheelGesture, swipeStep, touchKind, wheelPixels } from '../src/lib/stage/gesture.ts';
 
 /** feed a list of [dy, t] events; return the steps that fired */
 function run(g, events) {
@@ -24,9 +24,22 @@ function swipe(t0, sign = 1, peak = 70, frames = 70) {
   return ev;
 }
 
-test('one notch of a mouse wheel moves one stop', () => {
+test('one notch of a mouse wheel only leans the row; a second one soon after takes the step', () => {
   const g = new WheelGesture();
-  assert.deepEqual(run(g, [[100, 0]]), [[1, 0]]);
+  assert.deepEqual(run(g, [[100, 0]]), []);
+  assert.ok(g.pull(50) > 0.8, 'it leans');
+  assert.equal(g.pull(400), 0, 'and lets go');
+  assert.deepEqual(run(g, [[100, 450]]), [[1, 450]]);
+});
+
+test('two notches that have nothing to do with each other are two nudges', () => {
+  const g = new WheelGesture();
+  assert.deepEqual(run(g, [[100, 0], [100, 1400], [100, 2800]]), []);
+});
+
+test('a hard flick of the wheel is a step at once', () => {
+  const g = new WheelGesture();
+  assert.deepEqual(run(g, [[240, 0]]), [[1, 0]]);
 });
 
 test('a whole trackpad swipe, momentum included, moves exactly one stop', () => {
@@ -36,10 +49,29 @@ test('a whole trackpad swipe, momentum included, moves exactly one stop', () => 
   assert.equal(steps[0][0], 1);
 });
 
-test('small deltas add up to a step', () => {
+test('small deltas add up to a step, and lean the row further as they do', () => {
   const g = new WheelGesture();
-  const steps = run(g, [[8, 0], [8, 16], [8, 32], [8, 48]]);
-  assert.equal(steps.length, 1);
+  const pulls = [];
+  for (let k = 0; k < 9; k++) {
+    assert.equal(g.push(12, k * 16), 0);
+    pulls.push(g.pull(k * 16));
+  }
+  assert.deepEqual(pulls, [...pulls].sort((a, b) => a - b));
+  assert.equal(g.push(12, 9 * 16), 1);
+  assert.equal(g.pull(9 * 16), 0, 'a step takes over from the pull');
+});
+
+test('a pull that stops short is let go and forgotten', () => {
+  const g = new WheelGesture();
+  assert.deepEqual(run(g, [[20, 0], [20, 16], [20, 32]]), []);
+  assert.equal(g.pull(300), 0);
+  assert.deepEqual(run(g, [[60, 1500]]), []);
+});
+
+test('changing direction half way starts again', () => {
+  const g = new WheelGesture();
+  assert.deepEqual(run(g, [[80, 0], [-80, 30]]), []);
+  assert.ok(g.pull(30) < 0);
 });
 
 test('a second swipe after the first has settled moves again', () => {
@@ -68,7 +100,7 @@ test('reversing direction steps back immediately', () => {
 
 test('wheel notches far apart are separate steps; a fast spin is not a burst of them', () => {
   const g = new WheelGesture();
-  assert.equal(run(g, [[100, 0], [100, 600], [100, 1200]]).length, 3);
+  assert.equal(run(g, [[100, 0], [100, 60], [100, 700], [100, 760], [100, 1400], [100, 1460]]).length, 3);
   const g2 = new WheelGesture();
   // a free-spinning wheel: one notch every 20 ms for half a second
   const spin = Array.from({ length: 25 }, (_, k) => [100, k * 20]);
@@ -79,7 +111,7 @@ test('hold() swallows what is still arriving until the wheel goes quiet', () => 
   const g = new WheelGesture();
   g.hold(0);
   assert.equal(run(g, swipe(0)).length, 0);
-  assert.equal(run(g, [[100, 70 * 16 + 300]]).length, 1);
+  assert.equal(run(g, [[120, 70 * 16 + 300]]).length, 1);
 });
 
 test('the rising start of one swipe never counts as a second swipe', () => {
@@ -97,15 +129,22 @@ test('jitter in a momentum tail is not a new swipe', () => {
 });
 
 test('wheel deltas in lines or pages become pixels', () => {
-  assert.equal(wheelPixels({ deltaY: 3, deltaMode: 1 }, 800), 48);
+  assert.equal(wheelPixels({ deltaY: 3, deltaMode: 1 }, 800), 99);
   assert.equal(wheelPixels({ deltaY: 1, deltaMode: 2 }, 800), 800);
   assert.equal(wheelPixels({ deltaY: 42, deltaMode: 0 }, 800), 42);
 });
 
-test('touch swipes: up is next, down is previous, sideways or slow drags are nothing', () => {
-  assert.equal(swipeDirection(0, -120, 200), 1);
-  assert.equal(swipeDirection(5, 120, 200), -1);
-  assert.equal(swipeDirection(150, -60, 200), 0);
-  assert.equal(swipeDirection(0, -20, 200), 0);
-  assert.equal(swipeDirection(0, -200, 1500), 0);
+test('a touch declares itself after a few pixels', () => {
+  assert.equal(touchKind(3, 4), 'undecided');
+  assert.equal(touchKind(4, -30), 'vertical');
+  assert.equal(touchKind(30, 8), 'horizontal');
+});
+
+test('a finger: far enough or quick enough is a step, anything else springs back', () => {
+  assert.equal(swipeStep(-160, 0, 800), 1);
+  assert.equal(swipeStep(160, 0, 800), -1);
+  assert.equal(swipeStep(-40, -0.8, 800), 1, 'a quick flick');
+  assert.equal(swipeStep(-40, -0.05, 800), 0, 'a small slow drag');
+  assert.equal(swipeStep(-10, -0.9, 800), 0, 'a twitch');
+  assert.equal(swipeStep(-160, 0.6, 800), 0, 'it came back before it lifted');
 });

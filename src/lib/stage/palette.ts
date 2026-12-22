@@ -6,15 +6,19 @@
  * Every value is sRGB hex. Shaders receive them converted to linear.
  */
 export const PALETTE = {
-  nearBlack: '#0C0F0D',
-  charcoal: '#1B1E1C',
+  nearBlack: '#0B0D0C',
+  charcoal: '#1A1D1B',
   deepGrey: '#303532',
   midGrey: '#858A86',
   lightGrey: '#DADDD9',
-  offWhite: '#F3F4EF',
-  emerald: '#00A86B',
-  emeraldBright: '#36E595',
-  emeraldDeep: '#007C50',
+  offWhite: '#F5F4EF',
+  /** the drink, the powder, whatever is matcha */
+  matcha: '#91C96A',
+  matchaDeep: '#5E8F3E',
+  /** interaction: vivid on dark, deep on light so it still reads */
+  emerald: '#0B8F55',
+  emeraldBright: '#26D980',
+  emeraldDeep: '#176B45',
   cyan: '#19B5D8',
   magenta: '#E0378F',
   yellow: '#F2C230',

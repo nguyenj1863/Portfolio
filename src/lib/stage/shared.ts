@@ -57,7 +57,24 @@ export const SHARED = {
   /** the intro: dots assemble out of this one point (world) instead of from a scatter */
   uBurst: { value: 0 },
   uBurstFrom: { value: new THREE.Vector3() },
+  /** how far the loosest dots trail behind while the stage travels (room units) */
+  uLag: { value: new THREE.Vector3() },
+  /** a poke that travels over a sculpture's surface: where it started (room) and seconds since (negative: none) */
+  uPoke: { value: new THREE.Vector4(0, 0, 0, -1) },
+  uPokeK: { value: 1 },
 };
+
+/** GLSL for a poke: a ring of raised surface that runs outward from where the visitor clicked */
+export const POKE_GLSL = /* glsl */ `
+uniform vec4 uPoke;
+uniform float uPokeK;
+vec3 poked(vec3 at, vec3 n) {
+  if (uPoke.w < 0.0) return at;
+  float d = distance(at, uPoke.xyz) - uPoke.w * 2.5;
+  float k = exp(-d * d / 0.022) * exp(-uPoke.w * 3.4);
+  return at + n * k * 0.07 * uPokeK;
+}
+`;
 
 /** GLSL for the intro's burst: a point leaves `from` in a fountain and lands on `target` as e goes 0 -> 1 */
 export const BURST_GLSL = /* glsl */ `

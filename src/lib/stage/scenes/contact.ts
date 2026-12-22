@@ -12,8 +12,8 @@ import { canvasOf, penOf, textureOf, vec, type Pen } from './canvas';
 import { foldPlane, planeGeometry, roundedBlock } from './shapes';
 import { createLabelMaterial, fontFamilies, type LabelMaterial } from '../label';
 import { SOCIALS } from '@/content/site';
-import type { CameraPose } from '../camera';
-import type { EnterMode, SceneContext, StageScene } from './types';
+import type { CameraPose } from './legacy';
+import type { EnterMode, SceneContext, StageScene } from './legacy';
 
 /**
  * Contact: the glass from the start, finished.

@@ -8,8 +8,8 @@ import { DotTrail } from '../annotate';
 import { backOut, clamp01, easeIn, easeOut, inOut, smooth, win } from './motion';
 import { TechObjects, type Placement } from '../techobjects';
 import { circlePath } from './canvas';
-import type { CameraPose } from '../camera';
-import type { EnterMode, SceneContext, StageScene } from './types';
+import type { CameraPose } from './legacy';
+import type { EnterMode, SceneContext, StageScene } from './legacy';
 
 /**
  * GreenShift Toronto: the breathing city.

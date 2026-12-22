@@ -345,6 +345,9 @@ export class TechObjects {
   }
 
   update(dt: number) {
+    // the stage's own labels (labels.ts) have taken over
+    this.group.visible = false;
+    if (dt >= 0) return;
     this.t += dt;
     const t = this.t;
     const cam = this.camera.position;

@@ -3,19 +3,26 @@ import {
   SiAmazonwebservices,
   SiBlender,
   SiC,
+  SiCmake,
   SiCplusplus,
   SiDocker,
+  SiEspressif,
   SiFastapi,
+  SiGooglecloud,
   SiGooglegemini,
   SiLua,
+  SiMapbox,
   SiOllama,
   SiPostgresql,
   SiPytorch,
   SiQt,
+  SiRaspberrypi,
+  SiRobloxstudio,
   SiTensorflow,
+  SiTwilio,
   SiTypescript,
 } from 'react-icons/si';
-import { LuBlocks } from 'react-icons/lu';
+import { FaFileExcel, FaKey, FaMicrosoft } from 'react-icons/fa6';
 
 /**
  * Every technology an entry shows, with its icon. Add a line here when an
@@ -43,9 +50,9 @@ export const TECH = {
   javascript: { label: 'JavaScript', icon: img('/images/tech_icons/javascript.png') },
   typescript: { label: 'TypeScript', icon: si(SiTypescript, '#3178c6') },
   lua: { label: 'Lua', icon: si(SiLua, '#8a8fe8') },
-  // a neutral block: no platform logo
-  robloxstudio: { label: 'Roblox Studio', icon: si(LuBlocks, INK) },
+  robloxstudio: { label: 'Roblox Studio', icon: si(SiRobloxstudio, INK) },
   qt: { label: 'Qt 6', icon: si(SiQt, '#41cd52') },
+  cmake: { label: 'CMake', icon: si(SiCmake, INK) },
   docker: { label: 'Docker', icon: si(SiDocker, '#2496ed') },
   ollama: { label: 'Ollama', icon: si(SiOllama, INK) },
   react: { label: 'React', icon: img('/images/tech_icons/react.png') },
@@ -56,6 +63,14 @@ export const TECH = {
   blender: { label: 'Blender', icon: si(SiBlender, '#e87d0d') },
   postgresql: { label: 'PostgreSQL', icon: si(SiPostgresql, '#6a95e8') },
   textract: { label: 'AWS Textract', icon: si(SiAmazonwebservices, '#ff9900') },
+  googlecloud: { label: 'Google Cloud', icon: si(SiGooglecloud, '#5a94f5') },
+  raspberrypi: { label: 'Raspberry Pi', icon: si(SiRaspberrypi, '#d2356b') },
+  twilio: { label: 'Twilio', icon: si(SiTwilio, '#f22f46') },
+  espressif: { label: 'ESP32', icon: si(SiEspressif, '#e7352c') },
+  mapbox: { label: 'Mapbox', icon: si(SiMapbox, INK) },
+  excel: { label: 'Excel', icon: si(FaFileExcel, '#1f9d5a') },
+  office: { label: 'Microsoft 365', icon: si(FaMicrosoft, INK) },
+  mfa: { label: 'MFA', icon: si(FaKey, INK) },
   claude: { label: 'Claude API', icon: img('/images/tech_icons/claude.svg') },
   gemini: { label: 'Gemini', icon: si(SiGooglegemini, '#8e9df2') },
   tensorflow: { label: 'TensorFlow.js', icon: si(SiTensorflow, '#ff8a1f') },
@@ -66,7 +81,13 @@ export const TECH = {
 
 export type TechId = keyof typeof TECH;
 
-function TechBadge({ id }: { id: TechId }) {
+/** a technology in an entry, and what John did with it there (one short sentence) */
+export interface TechUse {
+  id: TechId;
+  how: string;
+}
+
+export function TechBadge({ id }: { id: TechId }) {
   const t = TECH[id];
   const icon = t.icon;
   return (
@@ -88,14 +109,18 @@ function TechBadge({ id }: { id: TechId }) {
   );
 }
 
-export function TechList({ ids, label = 'Technologies' }: { ids: readonly TechId[]; label?: string }) {
+/** the technologies of an entry with what each was used for; the stage shows the same ones as objects */
+export function TechList({ uses, className = 'tech-list' }: { uses: readonly TechUse[]; className?: string }) {
   return (
-    <ul className="tech-list" aria-label={label}>
-      {ids.map((id) => (
-        <li key={id}>
-          <TechBadge id={id} />
-        </li>
+    <dl className={className}>
+      {uses.map((u) => (
+        <div key={u.id}>
+          <dt>
+            <TechBadge id={u.id} />
+          </dt>
+          <dd>{u.how}</dd>
+        </div>
       ))}
-    </ul>
+    </dl>
   );
 }

@@ -12,8 +12,8 @@ import { TechObjects, type Placement } from '../techobjects';
 import { pointerGeometry, roundedBlock } from './shapes';
 import { circlePath, vec } from './canvas';
 import { createLabelMaterial, drawLabel, iconSvg, type Label, type LabelMaterial } from '../label';
-import type { CameraPose } from '../camera';
-import type { EnterMode, SceneContext, StageScene } from './types';
+import type { CameraPose } from './legacy';
+import type { EnterMode, SceneContext, StageScene } from './legacy';
 
 /**
  * Roblox: a musical obstacle course, built while it is being played.

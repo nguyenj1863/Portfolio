@@ -1,88 +1,70 @@
-'use client';
-
+import type { CSSProperties } from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { STOPS, type Entry, type Stop } from '@/content/stops';
+import { STOPS, STUDY, type Entry, type Stop } from '@/content/stops';
 import { SOCIALS } from '@/content/site';
 import { TechList } from '@/content/tech';
-import { Music } from './Music';
-
-type OnLink = (e: React.MouseEvent<HTMLAnchorElement>, to: string) => void;
-
-interface Item {
-  key: string;
-  stop: Stop;
-  entry: Entry;
-  out: boolean;
-  /** mounted after the first paint: plays its entrance */
-  fresh: boolean;
-  /** when it came (ms) */
-  since: number;
-}
-
-/** a panel's words start to show this long (ms) after it comes, like `rise` in globals.css */
-const UNSEEN = 220;
 
 /**
- * The words for the current entry. When the entry changes, the old panel
- * slides out while the new one settles in a beat later, so the text moves
- * with the scene rather than blinking.
+ * The words. Every entry has its article, and the drive slides the right one
+ * in with its platform (sync.ts sets --o, --x and --y). The server renders the
+ * entry that was asked for; the others join once the page is running.
  */
-export function Panels({ stop, entry, onLink, onNext }: { stop: Stop; entry: Entry; onLink: OnLink; onNext: () => void }) {
-  const [items, setItems] = useState<Item[]>([{ key: entry.id, stop, entry, out: false, fresh: false, since: -Infinity }]);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    const now = performance.now();
-    setItems((prev) => {
-      if (prev[prev.length - 1]?.key === entry.id && !prev[prev.length - 1].out) return prev;
-      // stops passed through on the way somewhere else never got to show their words: they don't fade out either
-      const kept = prev.filter((p) => p.key !== entry.id && now - p.since > UNSEEN).map((p) => ({ ...p, out: true }));
-      return [...kept, { key: entry.id, stop, entry, out: false, fresh: true, since: now }];
-    });
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setItems((prev) => prev.filter((p) => !p.out)), 380);
-  }, [entry, stop]);
-
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
-
+export function Panels({ current, all }: { current: Entry; all: boolean }) {
   return (
     <>
-      {items.map((it) => (
-        <article
-          key={it.key}
-          className="panel"
-          data-entry={it.entry.id}
-          data-theme={it.stop.theme}
-          data-out={it.out ? '' : undefined}
-          data-fresh={it.fresh ? '' : undefined}
-          aria-hidden={it.out || undefined}
-          inert={it.out || undefined}
-          aria-labelledby={`t-${it.entry.id}`}
-        >
-          <PanelScroll>
-            {it.entry.path === '/' ? (
-              <Home entry={it.entry} onNext={onNext} />
-            ) : (
-              <Body stop={it.stop} entry={it.entry} onLink={onLink} />
-            )}
-            {/* the stage is drawn for the eyes only; this says what it shows */}
-            <p className="sr-only">Artwork: {it.entry.art}</p>
-          </PanelScroll>
-        </article>
+      {STOPS.map((stop, s) => (
+        <Column key={stop.id} stop={stop} s={s} current={current} all={all} />
       ))}
     </>
   );
 }
 
+function Column({ stop, s, current, all }: { stop: Stop; s: number; current: Entry; all: boolean }) {
+  const here = stop.entries.includes(current);
+  if (!all && !here) return null;
+  return (
+    <>
+      {stop.entries.length > 1 && (
+        <nav className="panel picker" data-stop={s} data-entry={-1} data-theme={stop.theme} data-current={here ? '' : undefined} inert={!here} aria-label={stop.label}>
+          <ul>
+            {stop.entries.map((e) => (
+              <li key={e.id}>
+                <a href={e.path} aria-current={e === current ? 'page' : undefined}>
+                  {e.tab ?? e.title}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+      {stop.entries.map((e, k) =>
+        all || e === current ? (
+          <article
+            key={e.id}
+            className="panel"
+            data-stop={s}
+            data-entry={k}
+            data-theme={stop.theme}
+            data-id={e.id}
+            data-grouped={stop.entries.length > 1 ? '' : undefined}
+            data-current={e === current ? '' : undefined}
+            inert={e !== current}
+            aria-labelledby={`t-${e.id}`}
+          >
+            <Scroll>{e.path === '/' ? <Home entry={e} /> : <Body entry={e} />}</Scroll>
+          </article>
+        ) : null,
+      )}
+    </>
+  );
+}
+
 /**
- * The panel's words, which scroll when they don't fit (a phone, a short
- * window). While they overflow the area is a tab stop of its own, so a
- * keyboard can reach it and scroll it with the arrow keys (which then
- * scroll rather than turn the page until the words run out).
+ * The words scroll when they don't fit (a phone, a short window). While they
+ * overflow the area is a tab stop of its own, so a keyboard can reach it and
+ * scroll it with the arrow keys, which then turn the page once the words run out.
  */
-function PanelScroll({ children }: { children: React.ReactNode }) {
+function Scroll({ children }: { children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [overflows, setOverflows] = useState(false);
   useEffect(() => {
@@ -96,156 +78,114 @@ function PanelScroll({ children }: { children: React.ReactNode }) {
     return () => ro.disconnect();
   }, []);
   return (
-    <div ref={ref} className="panel-scroll" data-scroll tabIndex={overflows ? 0 : -1}>
+    <div ref={ref} className="scroll" data-scroll data-overflows={overflows ? '' : undefined} tabIndex={overflows ? 0 : undefined}>
       {children}
     </div>
   );
 }
 
-function Home({ entry, onNext }: { entry: Entry; onNext: () => void }) {
+/** the order a line comes in */
+const at = (i: number) => ({ '--i': i }) as CSSProperties;
+
+function Home({ entry }: { entry: Entry }) {
   return (
-    <div className="home">
-      <h1 id={`t-${entry.id}`} className="home-name">
-        John Nguyen
+    <div className="body home">
+      <h1 id={`t-${entry.id}`}>
+        <span className="sr-only">{entry.title}. </span>
+        <span className="display r" style={at(0)}>
+          {entry.role}
+        </span>
       </h1>
-      <p className="home-lead r" style={{ '--i': 1 } as React.CSSProperties}>
-        Software Engineer.
+      <p className="lead r" style={at(1)}>
+        {entry.lead}
       </p>
-      <p className="home-sub r" style={{ '--i': 2 } as React.CSSProperties}>
-        Computer Science @ Guelph.
-        <br />
-        Matcha enthusiast.
-      </p>
-      <p className="r" style={{ '--i': 3 } as React.CSSProperties}>
-        <a
-          className="explore"
-          href={STOPS[1].entries[0].path}
-          onClick={(e) => {
-            if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-            e.preventDefault();
-            onNext();
-          }}
-        >
+      {entry.points?.map((p) => (
+        <p key={p} className="aside r" style={at(2)}>
+          {p}
+        </p>
+      ))}
+      <p className="r" style={at(3)}>
+        <a className="cta" href={STOPS[1].entries[0].path}>
           Explore my work <span aria-hidden="true">↓</span>
         </a>
       </p>
+      <p className="sr-only">Artwork: {entry.art}</p>
     </div>
   );
 }
 
-function Body({ stop, entry, onLink }: { stop: Stop; entry: Entry; onLink: OnLink }) {
+function Body({ entry }: { entry: Entry }) {
   let i = 0;
-  const r = () => ({ '--i': i++ }) as React.CSSProperties;
+  const meta = [entry.context, entry.period].filter(Boolean) as string[];
   return (
     <div className="body">
-      <p className="kicker r" style={r()}>
-        <span className="kicker-n">{stop.n}</span>
-        <span>{entry.kicker}</span>
-      </p>
-      {stop.entries.length > 1 && (
-        <nav className="subnav r" style={r()} aria-label={stop.label}>
-          <ul>
-            {stop.entries.map((e) => (
-              <li key={e.id}>
-                <a href={e.path} aria-current={e.id === entry.id ? 'page' : undefined} onClick={(ev) => onLink(ev, e.path)}>
-                  {e.tab ?? e.title}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      )}
-      <h1 id={`t-${entry.id}`} className="title r" style={r()}>
-        {entry.title}
-      </h1>
-      {(entry.role || entry.context) && (
-        <p className="role r" style={r()}>
-          {entry.role && <strong>{entry.role}</strong>}
-          {entry.role && entry.context && <span aria-hidden="true"> · </span>}
-          {entry.context && <span className="context">{entry.context}</span>}
-        </p>
-      )}
-      {(entry.period || entry.place) && (
-        <p className="when r" style={r()}>
-          {entry.period && <span>{entry.period}</span>} {entry.place && <span>{entry.place}</span>}
-        </p>
-      )}
       {entry.award && (
-        <p className="award r" style={r()}>
-          <span className="award-mark" aria-hidden="true" />
+        <p className="award r" style={at(i++)}>
           {entry.award}
         </p>
       )}
-      <p className="summary r" style={r()}>
-        {entry.summary}
+      <h1 id={`t-${entry.id}`} className="title r" style={at(i++)}>
+        {entry.title}
+      </h1>
+      {(entry.role || meta.length > 0) && (
+        <div className="meta r" style={at(i++)}>
+          {entry.role && <p className="role">{entry.role}</p>}
+          {meta.map((m) => (
+            <p key={m}>{m}</p>
+          ))}
+        </div>
+      )}
+      <p className="lead r" style={at(i++)}>
+        {entry.lead}
       </p>
-      {entry.points && entry.points.length > 0 && (
-        <ul className="points r" style={r()}>
+      {entry.points && (
+        <ul className="points">
           {entry.points.map((p) => (
-            <li key={p}>{p}</li>
+            <li key={p} className="r" style={at(i++)}>
+              {p}
+            </li>
           ))}
         </ul>
       )}
-      {entry.note && (
-        <p className="note r" style={r()}>
-          {entry.note}
-        </p>
-      )}
-      {entry.id === 'beyond' && (
-        <div className="r" style={r()}>
-          <Music />
-        </div>
-      )}
-      {entry.id === 'contact' && <Contact at={(i += 2) - 2} onLink={onLink} />}
-      {entry.tech && entry.tech.length > 0 && (
-        <div className="tech r" style={r()}>
-          <p className="label">{entry.techLabel ?? 'Built with'}</p>
-          <TechList ids={entry.tech} label={entry.techLabel ?? 'Built with'} />
-        </div>
-      )}
-      {(entry.links?.length || entry.linkNote) && (
-        <p className="links r" style={r()}>
+      {entry.id === 'contact' && <Contact i={i++} />}
+      {(entry.study || entry.links) && (
+        <p className="links r" style={at(i++)}>
+          {entry.study && (
+            <a className="study" href={entry.path + STUDY}>
+              View case study <span aria-hidden="true">↗</span>
+            </a>
+          )}
           {entry.links?.map((l) => (
-            <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer">
+            <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" data-preview={l.preview}>
               {l.label}
-              <span aria-hidden="true"> ↗</span>
               <span className="sr-only"> (opens in a new tab)</span>
             </a>
           ))}
-          {entry.linkNote && <span className="link-note">{entry.linkNote}</span>}
         </p>
       )}
+      {entry.tech && <TechList uses={entry.tech} className="tech-list r" />}
+      <p className="sr-only">Artwork: {entry.art}</p>
     </div>
   );
 }
 
-function Contact({ at, onLink }: { at: number; onLink: OnLink }) {
-  const r = (k: number) => ({ '--i': at + k }) as React.CSSProperties;
+function Contact({ i }: { i: number }) {
   const email = SOCIALS.find((s) => s.key === 'email')!;
-  const others = SOCIALS.filter((s) => s.key !== 'email');
   return (
-    <>
-      <ul className="contact r" style={r(0)}>
-        <li>
-          <a className="contact-email" href={email.href}>
-            {email.href.replace('mailto:', '')}
+    <ul className="contact r" style={at(i)}>
+      <li>
+        <a className="contact-email" href={email.href}>
+          {email.href.replace('mailto:', '')}
+        </a>
+      </li>
+      {SOCIALS.filter((s) => s.key !== 'email').map((s) => (
+        <li key={s.key}>
+          <a href={s.href} target="_blank" rel="noopener noreferrer">
+            {s.label}
+            <span className="sr-only"> (opens in a new tab)</span>
           </a>
         </li>
-        {others.map((s) => (
-          <li key={s.key}>
-            <a href={s.href} target="_blank" rel="noopener noreferrer">
-              {s.label}
-              <span aria-hidden="true"> ↗</span>
-              <span className="sr-only"> (opens in a new tab)</span>
-            </a>
-          </li>
-        ))}
-      </ul>
-      <p className="restart r" style={r(1)}>
-        <a href="/" onClick={(e) => onLink(e, '/')}>
-          Back to the start <span aria-hidden="true">↑</span>
-        </a>
-      </p>
-    </>
+      ))}
+    </ul>
   );
 }

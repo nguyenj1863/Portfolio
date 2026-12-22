@@ -1,52 +1,120 @@
 import type * as THREE from 'three';
-import type { CameraPose } from '../camera';
 import type { Dotted } from '../stipple/dotted';
+import type { View } from '../camera';
+import type { Post } from '../physics';
+import type { Basin } from '../letters';
+import type { Grab, PointerState } from '../pointer';
 
 /**
- * What every scene on the stage provides. A scene is built once (its models
- * loaded and dotted), then shown and hidden as the visitor moves between
- * stops; it is only updated while it is visible.
+ * What every scene on the stage provides. A scene stands on a platform: its
+ * `art` on the turntable, which the visitor can turn all the way round, and
+ * its `ground` (if any) on the part that stays put. Heights are metres above
+ * the platform, x is to the right and z toward the viewer.
+ *
+ * A scene is built once and looks finished from its first frame, because
+ * visitors travelling to another stop see it go by. It comes to life when
+ * they arrive.
  */
 
-export interface SceneContext {
-  /** point spacing for this device (world units) */
-  spacing: number;
-  reduced: boolean;
-  /** the stage's camera (objects that turn to face the viewer read it) */
-  camera: THREE.Camera;
-  /** whether the screen is portrait (compositions may rearrange) */
-  compact: () => boolean;
-}
-
 /**
- * How the scene is entered:
- * - intro: the opening sequence hands over to it (homepage only);
- * - first: the first visit this session, so the scene may play its whole story;
- * - again: a later visit, so it arrives ready and only does something small;
+ * How a scene is entered:
+ * - intro: during the opening (homepage only);
+ * - first: the first visit, so it may play its whole story;
+ * - again: a later visit, so it is ready and only does something small;
  * - still: reduced motion, the finished composition without the action.
  */
 export type EnterMode = 'intro' | 'first' | 'again' | 'still';
 
+/** how the platform is moving */
+export interface Motion {
+  /** how far the turntable is turned (rad) and how fast (rad/s) */
+  yaw: number;
+  yawV: number;
+  /** its acceleration sideways and forward (m/s²), in the turntable's own frame: loose and liquid things lean */
+  ax: number;
+  az: number;
+  /** 0..1: how near the visitor is to this stop */
+  near: number;
+}
+
+/** what the stage does for a scene */
+export interface SceneContext {
+  /** point spacing for this device (world units) */
+  spacing: number;
+  /** the visitor asked for less motion */
+  reduced: () => boolean;
+  /** a portrait screen */
+  compact: () => boolean;
+  /** the stage's camera, for things that turn to the viewer */
+  camera: THREE.PerspectiveCamera;
+  /** a ring runs over the sculpture's surface from this point (turntable frame) */
+  poke(at: THREE.Vector3, strength?: number): void;
+  /** the camera feels a knock */
+  kick(amount: number): void;
+  /** letters within `reach` of a point (turntable frame) get a splash of matcha and a push */
+  splash(at: THREE.Vector3, reach: number, strength: number): void;
+  /** the title's letters fall over one after another from this side */
+  topple(from: 'left' | 'right'): void;
+  /** a line for people who don't see the stage (a polite live region) */
+  say(text: string): void;
+  /** the list of things to do changed (`actions`) */
+  changed(): void;
+}
+
+/** where a drag is, for a part that is being moved */
+export interface Hand {
+  /** the pointer on the plane through the point it took hold of, facing the viewer (turntable frame) */
+  at: THREE.Vector3;
+  /** and its speed there (m/s, turntable frame), when it lets go */
+  v: THREE.Vector3;
+}
+
+/** something in the artwork that answers the pointer */
+export interface Part {
+  /** the meshes that catch the pointer (they may be invisible stand-ins, never hidden ones) */
+  meshes: THREE.Object3D[];
+  /** a word or two shown beside the pointer */
+  hint?: string | (() => string);
+  cursor?: string;
+  click?(at: THREE.Vector3): void;
+  hover?(on: boolean): void;
+  /** take a drag that began on it; null leaves it to the turntable */
+  grab?(hand: Hand, p: PointerState): { move(hand: Hand, p: PointerState): void; release(hand: Hand, p: PointerState): void } | null;
+  /** on a touch screen it comes along with a finger that rests on it, instead of turning the page */
+  liftable?: boolean;
+}
+
+/** the same things as controls for keyboards and assistive technology */
+export interface Action {
+  id: string;
+  label: string;
+  run(): void;
+}
+
+export type ShadowPen = (x: number, z: number, rx: number, rz: number, angle?: number, strength?: number, box?: number) => void;
+
 export interface StageScene {
-  readonly group: THREE.Group;
-  /** the dotted parts (the intro gathers its particles into them) */
-  readonly parts: Dotted[];
-  /** total points sampled */
-  readonly points: number;
-  /** framing for wide screens and for compact (portrait) ones */
-  pose(compact: boolean): CameraPose;
+  readonly art: THREE.Group;
+  readonly ground?: THREE.Group;
+  /** the dotted parts */
+  readonly dots: Dotted[];
+  readonly parts: Part[];
+  /** where the technology labels come out of (turntable frame) */
+  readonly origin: THREE.Vector3;
+  /** what thrown letters bounce off, and what they can fall into (turntable frame, at rest) */
+  readonly posts?: Post[];
+  readonly basins?: Basin[];
+  /** how it is framed, where that differs from the usual view */
+  view?(compact: boolean): Partial<View>;
+  readonly actions?: Action[];
+  /** how much of it is there: 1 whole, 0 nothing yet (it arrived late, or the opening puts it together) */
+  assemble(k: number): void;
   enter(mode: EnterMode): void;
-  /** assembly: 1 = whole, 0 = dispersed; `scatter` is how far the dots fly */
-  setPresence(appear: number, scatter: number): void;
-  update(dt: number, t: number): void;
-  /** shadows this scene casts on the plinth (written while it is the main scene) */
-  castShadows?(strength: number): void;
-  /** the visitor clicked or tapped one of these */
-  readonly pickables?: THREE.Object3D[];
-  pick?(object: THREE.Object3D): void;
-  /** the pointer is over one of the pickables (or over none: null) */
-  hover?(object: THREE.Object3D | null): void;
-  /** the intro: points of these parts burst out of a single place */
-  setBurst?(from: THREE.Vector3 | null): void;
+  leave?(): void;
+  update(dt: number, t: number, motion: Motion): void;
+  /** draw what stands on the turntable as contact shadows */
+  shadows(pen: ShadowPen): void;
   dispose(): void;
 }
+
+export type { Grab };

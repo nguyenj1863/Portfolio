@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { SHARED, LIGHTS } from './shared';
-import { CameraRig, type CameraPose } from './camera';
+import { CameraRig } from './camera';
 import { BEATS, Pace, restingPace } from './pace';
+import { PALETTE } from './palette';
 
 /**
  * The persistent renderer: one canvas, one scene, one camera rig. Everything
- * that moves registers as a unit and updates in a fixed order each frame, then
- * the shared uniforms are written (resolution, projection scale, light
+ * that moves registers as a unit and updates in a fixed order each frame (the
+ * stage's own unit places the camera), then the shared uniforms are written (resolution, projection scale, light
  * directions in view space) and the frame is drawn. Resolution follows what
  * the machine keeps up with (pace.ts); time can be paused (WCAG 2.2.2)
  * without tearing down.
@@ -80,7 +81,6 @@ export class Engine {
   private fpsAcc = 0;
   private fpsN = 0;
   paused = false;
-  reduced = false;
   /** development: slow time down to capture animation frame by frame */
   timeScale = 1;
   /** development: when set, every frame advances exactly this much (deterministic capture) */
@@ -91,7 +91,6 @@ export class Engine {
   /** `beats`: when the browser called back, ms, still being added to by the page; the first frames wait for enough of them */
   constructor(
     readonly canvas: HTMLCanvasElement,
-    pose: CameraPose,
     tier: TierName = pickTier(),
     private readonly beats?: readonly number[],
   ) {
@@ -106,9 +105,9 @@ export class Engine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.debug.checkShaderErrors = process.env.NODE_ENV !== 'production';
-    this.renderer.setClearColor('#0C0F0D');
+    this.renderer.setClearColor(PALETTE.nearBlack);
     this.stats = { fps: 0, frameMs: 0, dpr: 1, tier: this.tier.name, calls: 0, triangles: 0, points: 0 };
-    this.cam = new CameraRig(pose);
+    this.cam = new CameraRig();
     this.resize();
   }
 
@@ -170,7 +169,6 @@ export class Engine {
     this.time += dt;
     SHARED.uTime.value = this.time;
     for (const u of this.units) u.update(dt, this.time, dtIn);
-    this.cam.update(dtIn);
     const cam = this.cam.camera;
     const view = cam.matrixWorldInverse;
     SHARED.uKeyV.value.copy(V.copy(LIGHTS.key).transformDirection(view));

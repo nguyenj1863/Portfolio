@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { STOPS, ENTRIES, locate } from '../src/content/stops.ts';
+import { STOPS, ENTRIES, STUDY, locate } from '../src/content/stops.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -36,11 +36,11 @@ test('no résumé is offered for download', () => {
 
 test('the projected saving is always called a projection from a proposal', () => {
   const kal = ENTRIES.find((e) => e.id === 'kal');
-  const all = JSON.stringify(kal);
-  assert.match(all, /\$150,000/);
-  assert.match(kal.note, /prototype/i);
-  assert.match(kal.note, /projected/i);
-  assert.match(kal.note, /proposal/i);
+  const said = kal.points.filter((p) => p.includes('$150,000'));
+  assert.equal(said.length, 1);
+  assert.match(said[0], /prototype/i);
+  assert.match(said[0], /projected/i);
+  assert.match(said[0], /proposal/i);
   for (const e of ENTRIES) if (e.id !== 'kal') assert.ok(!JSON.stringify(e).includes('150,000'), e.id);
 });
 
@@ -50,16 +50,16 @@ test('Chromaticity placed third, and nothing claims second place', () => {
   assert.ok(!/2nd|second place/i.test(copy));
 });
 
-test('Aasha is described as a prototype with synthetic data, not a medical device', () => {
-  const a = ENTRIES.find((e) => e.id === 'aasha');
-  assert.match(a.note, /synthetic data/);
-  assert.match(a.note, /not a medical device/);
+test('Aasha is called a prototype, and nothing says it was deployed or proven', () => {
+  const a = JSON.stringify(ENTRIES.find((e) => e.id === 'aasha'));
+  assert.match(a, /prototype/);
+  assert.ok(!/deployed|clinical trial|proven|saves? lives/i.test(a));
 });
 
 test('ten stops in the intended order, alternating dark and light', () => {
   assert.deepEqual(
     STOPS.map((s) => s.label),
-    ['Introduction', 'Karbon Digital', 'Kal-Polymers', 'Earlier Experience', 'Desktop Study Pet', 'Aasha', 'Chromaticity', 'Other Creations', 'Beyond Coding', 'Contact'],
+    ['Home', 'Karbon Digital', 'Kal-Polymers', 'Earlier Work', 'Study Pet', 'Aasha', 'Chromaticity', 'More Projects', 'Music', 'Contact'],
   );
   STOPS.forEach((s, i) => assert.equal(s.theme, i % 2 ? 'light' : 'dark', s.id));
 });
@@ -67,16 +67,52 @@ test('ten stops in the intended order, alternating dark and light', () => {
 test('every entry has a unique URL that leads back to it', () => {
   const paths = ENTRIES.map((e) => e.path);
   assert.equal(new Set(paths).size, paths.length);
-  for (const e of ENTRIES) assert.equal(locate(e.path)?.entry.id, e.id);
-  for (const e of ENTRIES) assert.equal(locate(e.path + '/')?.entry.id, e.id);
+  for (const e of ENTRIES) {
+    assert.equal(locate(e.path)?.entry.id, e.id);
+    assert.equal(locate(e.path + '/')?.entry.id, e.id);
+    assert.equal(locate(e.path)?.study, false);
+    // a case study has its own address, and only the entries that have one do
+    assert.equal(locate(e.path + STUDY)?.study ?? null, e.study ? true : null, e.id);
+  }
   assert.equal(locate('/earlier')?.entry.id, 'guelph');
-  assert.equal(locate('/other')?.entry.id, 'greenshift');
+  assert.equal(locate('/more')?.entry.id, 'greenshift');
   assert.equal(locate('/finsight'), null);
 });
 
-test('summaries stay short', () => {
+test('leads and points stay short', () => {
   for (const e of ENTRIES) {
-    const words = e.summary.split(/\s+/).length;
-    assert.ok(words <= 34, `${e.id}: ${words} words`);
+    for (const text of [e.lead, ...(e.points ?? [])]) {
+      const words = text.split(/\s+/).length;
+      assert.ok(words <= 32, `${e.id}: ${words} words: ${text}`);
+    }
+    assert.ok((e.points ?? []).length <= 3, e.id);
+  }
+});
+
+test('every technology says what it was used for, in one short line', () => {
+  for (const e of ENTRIES)
+    for (const t of e.tech ?? []) {
+      assert.ok(t.how.endsWith('.'), `${e.id} ${t.id}`);
+      assert.ok(t.how.split(/\s+/).length <= 13, `${e.id} ${t.id}: ${t.how}`);
+    }
+});
+
+test('no em dashes, and none of the phrases John ruled out', () => {
+  const banned = [
+    /matcha enthusiast/i,
+    /another matcha/i,
+    /passionate/i,
+    /the city in the artwork is an illustration/i,
+    /not to scale/i,
+    /isn.t answering right now/i,
+    /leverag/i,
+    /cutting.edge/i,
+    /seamless/i,
+    /nine years/i,
+  ];
+  for (const [f, text] of sources) {
+    if (!f.startsWith(path.join(ROOT, 'src'))) continue;
+    assert.ok(!text.includes('\u2014'), `an em dash in ${f}`);
+    for (const b of banned) assert.ok(!b.test(text), `${b} in ${f}`);
   }
 });

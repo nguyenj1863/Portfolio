@@ -11,8 +11,8 @@ import { PLANE_UP, bubbleGeometry, envelopeGeometry, foldPlane, planeGeometry, r
 import { createLabelMaterial, fontFamilies, type LabelMaterial } from '../label';
 import { drawGuideline, type PageArt } from '../paper';
 import { canvasOf, circlePath, penOf, quadratic, textureOf, vec, type Fam, type Pen } from './canvas';
-import type { CameraPose } from '../camera';
-import type { EnterMode, SceneContext, StageScene } from './types';
+import type { CameraPose } from './legacy';
+import type { EnterMode, SceneContext, StageScene } from './legacy';
 
 /**
  * Aasha: the travelling message.

@@ -2,92 +2,68 @@ import * as THREE from 'three';
 import { SpringVec, Spring, clamp } from '../motion/spring';
 
 /**
- * Camera poses are described by what they frame, not where the camera is:
- * a target, a viewing direction (azimuth/elevation), the box that must fit
- * and how much of the viewport it may use, plus a lens shift so the subject
- * can sit off-centre without the perspective turning sideways. The distance
- * is solved every frame from the current aspect, so resizing reflows the
- * composition instantly while pose changes glide on springs.
+ * The camera, described by what it frames rather than where it is. Every stop
+ * has the same shape (a round platform with something standing on it), so a
+ * view only says how tall the artwork is and from where it is seen. The
+ * distance and the lens shift are solved from the room the page leaves
+ * between its bars, whatever the window's size: the front edge of the
+ * platform sits on the lower bound, the top of the artwork stays under the
+ * upper one, and the platform's sides stay in the window.
+ *
+ * Views are blended by where the visitor is along the row; nothing here has a
+ * clock of its own except the hand's parallax and a shake.
  */
-export interface CameraPose {
-  target: [number, number, number];
+export interface View {
+  /** how tall the artwork is above the platform (m) */
+  top: number;
+  /** degrees: from the side, from above, and the lens */
   az: number;
   el: number;
   fov: number;
-  /** box (width, height) in metres that must be visible */
-  fit: [number, number];
-  /** fraction of the viewport width/height the box may use */
-  frac: [number, number];
-  /** lens shift in NDC (positive moves the subject right/up) */
-  shift: [number, number];
-  roll?: number;
-  /**
-   * Wide layouts only: where (NDC x) the right edge of the chapter's column of
-   * words sat when this framing was composed. The column stops growing on
-   * wide screens while the stage keeps scaling; given this, the subject
-   * follows the column instead of drifting away from it.
-   */
-  panelEdge?: number;
+}
+
+export const VIEW: View = { top: 1.62, az: 0, el: 9.5, fov: 26 };
+export const VIEW_COMPACT: View = { top: 1.4, az: 0, el: 12, fov: 30 };
+
+/** where on the window the picture belongs, in NDC */
+export interface Frame {
+  /** lower and upper bound for the platform and the artwork */
+  low: number;
+  high: number;
+  /** where the platform's axis stands, and how far its sides may reach from there */
+  x: number;
+  reach: number;
+  /** 0: the platform's front sits on the lower bound; 1: the picture is centred between the two */
+  centre: number;
 }
 
 const DEG = Math.PI / 180;
-// order of components in the spring vector
-const K = { tx: 0, ty: 1, tz: 2, az: 3, el: 4, fov: 5, fw: 6, fh: 7, rw: 8, rh: 9, sx: 10, sy: 11, roll: 12 } as const;
-const N = 13;
+/** what the camera looks at and turns around: a point over the middle of the platform */
+export const PIVOT = 0.74;
 
 export class CameraRig {
-  /** set while a leaving scene ticks: it may not shake the next scene's camera */
-  hushed = false;
-  readonly camera: THREE.PerspectiveCamera;
-  private s: SpringVec;
-  private parallax = new SpringVec(2, { frequency: 1.1, damping: 0.9 });
-  private shake = new Spring(0, { frequency: 7, damping: 0.25 });
-  private pointer = new THREE.Vector2();
-  parallaxAmount = 1;
-  /** scales every pose's height fraction (the stage sets it from the room the page's bars leave) */
-  heightScale = 1;
-  /**
-   * The aspect wide poses were composed at (0 for none). A fit box can be
-   * narrower than what floats around it (labels, the lettering), which the
-   * width kept in frame there; a wider window must not bring the subject
-   * closer than it was at that aspect, or its edges reach the page's bars.
-   */
-  composedAspect = 0;
-  /** extra dolly multiplier used by transitions (1 = posed distance) */
-  readonly dolly = new Spring(1, { frequency: 1.0, damping: 1 });
+  readonly camera = new THREE.PerspectiveCamera(26, 1, 0.1, 60);
+  readonly target = new THREE.Vector3(0, PIVOT, 0);
+  /** degrees the visitor has tipped the view, and how far it has drawn back (1 = where it belongs) */
+  tip = 0;
+  back = 1;
+  /** sideways shift while a panel covers part of the window, NDC */
+  aside = 0;
+  parallax = 1;
+  distance = 6;
+  private readonly hand = new SpringVec(2, { frequency: 1.1, damping: 0.95 });
+  private readonly shake = new Spring(0, { frequency: 7.5, damping: 0.22 });
+  private pointerX = 0;
+  private pointerY = 0;
   private aspect = 1;
-  readonly target = new THREE.Vector3();
-  distance = 3;
-
-  constructor(pose: CameraPose) {
-    this.camera = new THREE.PerspectiveCamera(pose.fov, 1, 0.05, 60);
-    this.s = new SpringVec(N, { frequency: 0.85, damping: 1 });
-    this.jump(pose);
-  }
-
-  private vec(p: CameraPose) {
-    return [p.target[0], p.target[1], p.target[2], p.az, p.el, p.fov, p.fit[0], p.fit[1], p.frac[0], p.frac[1], p.shift[0], p.shift[1], p.roll ?? 0];
-  }
-
-  /** Glide to a pose; frequency in Hz controls the travel (0.85 ≈ 1 s). */
-  go(p: CameraPose, frequency = 0.85, damping = 1) {
-    this.s.config = { frequency, damping };
-    const v = this.vec(p);
-    for (let i = 0; i < N; i++) this.s.setTarget(i, v[i]);
-  }
-
-  jump(p: CameraPose) {
-    const v = this.vec(p);
-    for (let i = 0; i < N; i++) this.s.snap(i, v[i]);
-  }
 
   setPointer(x: number, y: number) {
-    this.pointer.set(clamp(x, -1, 1), clamp(y, -1, 1));
+    this.pointerX = clamp(x, -1, 1);
+    this.pointerY = clamp(y, -1, 1);
   }
 
-  kick(amount = 1) {
-    if (this.hushed) return;
-    this.shake.velocity += amount * 2.2;
+  kick(amount: number) {
+    this.shake.velocity += clamp(amount, -3, 3) * 2;
   }
 
   resize(w: number, h: number) {
@@ -95,47 +71,72 @@ export class CameraRig {
     this.camera.aspect = this.aspect;
   }
 
-  update(dt: number) {
-    this.s.step(dt);
-    this.parallax.setTarget(0, this.pointer.x * this.parallaxAmount);
-    this.parallax.setTarget(1, this.pointer.y * this.parallaxAmount);
-    this.parallax.step(dt);
+  /** how far the camera stands and how far the picture is shifted up, for a view in a frame */
+  solve(v: View, f: Frame, radius: number, thick: number) {
+    const t = Math.tan((v.fov * DEG) / 2);
+    const s = Math.sin(v.el * DEG);
+    const c = Math.cos(v.el * DEG);
+    // the two points that bound the picture: under the platform's front edge, and the top of the artwork
+    const lowBack = (-thick - PIVOT) * s + radius * c;
+    const lowUp = (-thick - PIVOT) * c - radius * s;
+    const topBack = (v.top - PIVOT) * s;
+    const topUp = (v.top - PIVOT) * c;
+    const room = f.high - f.low;
+    let near = lowBack + 0.4;
+    let far = 40;
+    for (let i = 0; i < 26; i++) {
+      const d = (near + far) / 2;
+      const tall = topUp / ((d - topBack) * t) - lowUp / ((d - lowBack) * t);
+      const wide = radius / ((d - radius * 0.35 * c) * t * this.aspect);
+      if (tall > room || wide > f.reach) near = d;
+      else far = d;
+    }
+    const d = far;
+    const low = lowUp / ((d - lowBack) * t);
+    const top = topUp / ((d - topBack) * t);
+    const onFloor = f.low - low;
+    const centred = (f.low + f.high) / 2 - (low + top) / 2;
+    return { distance: d, shift: onFloor + (centred - onFloor) * f.centre };
+  }
+
+  update(dt: number, v: View, f: Frame, radius: number, thick: number) {
+    this.hand.setTarget(0, this.pointerX * this.parallax);
+    this.hand.setTarget(1, this.pointerY * this.parallax);
+    this.hand.step(dt);
     this.shake.step(dt);
-    this.dolly.step(dt);
-    const g = (k: number) => this.s.value(k);
-    const fov = g(K.fov);
-    const vt = Math.tan((fov * DEG) / 2);
-    const ht = vt * this.aspect;
-    const rw = Math.max(0.05, g(K.rw));
-    const rh = Math.max(0.05, g(K.rh) * this.heightScale);
-    let need = Math.max(g(K.fw) / 2 / (ht * rw), g(K.fh) / 2 / (vt * rh));
-    if (this.composedAspect > 0) need = Math.max(need, g(K.fw) / 2 / (vt * this.composedAspect * rw * this.heightScale));
-    const dist = need * this.dolly.value;
-    this.distance = dist;
-    const az = (g(K.az) + this.parallax.value(0) * 2.2) * DEG;
-    const el = (g(K.el) - this.parallax.value(1) * 1.2) * DEG;
-    this.target.set(g(K.tx), g(K.ty), g(K.tz));
+    const { distance, shift } = this.solve(v, f, radius, thick);
+    // seen from higher up the platform takes more room: a step back keeps its front in the window
+    const d = distance * this.back * (1 + Math.abs(this.tip) * 0.0042);
+    this.distance = d;
+    const az = (v.az + this.hand.value(0) * 2.4) * DEG;
+    const el = clamp(v.el + this.tip - this.hand.value(1) * 1.3, 1.2, 80) * DEG;
     const cam = this.camera;
-    cam.fov = fov;
-    cam.position.set(
-      this.target.x + Math.sin(az) * Math.cos(el) * dist,
-      this.target.y + Math.sin(el) * dist,
-      this.target.z + Math.cos(az) * Math.cos(el) * dist,
-    );
+    cam.fov = v.fov;
+    cam.position.set(Math.sin(az) * Math.cos(el) * d, PIVOT + Math.sin(el) * d, Math.cos(az) * Math.cos(el) * d);
     cam.up.set(0, 1, 0);
     cam.lookAt(this.target);
-    const roll = g(K.roll) * DEG + this.shake.value * 0.004;
-    if (roll) cam.rotateZ(roll);
+    if (this.shake.value) cam.rotateZ(this.shake.value * 0.0035);
     cam.updateProjectionMatrix();
-    // lens shift
+    // the picture sits off centre by shifting the lens, so the perspective stays upright
     const e = cam.projectionMatrix.elements;
-    e[8] -= g(K.sx);
-    e[9] -= g(K.sy) + this.shake.value * 0.003;
+    e[8] -= f.x + this.aside;
+    e[9] -= shift + this.shake.value * 0.003;
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     cam.updateMatrixWorld();
   }
 
-  get settled() {
-    return this.s.settled;
+  /** half the width of what is in view at a depth `z` (room frame), left and right of the platform's axis */
+  sides(z: number, f: Frame) {
+    const t = Math.tan((this.camera.fov * DEG) / 2) * this.aspect;
+    const d = this.distance - z;
+    return { left: d * t * (1 + f.x), right: d * t * (1 - f.x) };
   }
+}
+
+export function blendViews(a: View, b: View, k: number, out: View) {
+  out.top = a.top + (b.top - a.top) * k;
+  out.az = a.az + (b.az - a.az) * k;
+  out.el = a.el + (b.el - a.el) * k;
+  out.fov = a.fov + (b.fov - a.fov) * k;
+  return out;
 }

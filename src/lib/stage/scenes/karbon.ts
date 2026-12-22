@@ -11,8 +11,8 @@ import { TechObjects, rrect, type Placement } from '../techobjects';
 import { createLabelMaterial, drawLabel, paintLabel, type Label, type LabelMaterial, type LabelSpec } from '../label';
 import { drawInvoice, drawReport, sheet, type PageArt, type Rect } from '../paper';
 import { DotTrail, lead } from '../annotate';
-import type { CameraPose } from '../camera';
-import type { EnterMode, SceneContext, StageScene } from './types';
+import type { CameraPose } from './legacy';
+import type { EnterMode, SceneContext, StageScene } from './legacy';
 
 /**
  * Karbon Digital: the AI optometrist.

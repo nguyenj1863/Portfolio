@@ -7,8 +7,8 @@ import { PLINTH_SHADOWS, createLetterMaterial } from '../type';
 import { backIn, backOut, clamp01, easeOut, lerp, smooth } from './motion';
 import { TechObjects, type Placement } from '../techobjects';
 import { createLabelMaterial, drawLabel, fontFamilies, paintLabel, type Label, type LabelMaterial, type LabelSpec } from '../label';
-import type { CameraPose } from '../camera';
-import type { EnterMode, SceneContext, StageScene } from './types';
+import type { CameraPose } from './legacy';
+import type { EnterMode, SceneContext, StageScene } from './legacy';
 
 /**
  * Code Ninjas: the infinite-loop inventor.

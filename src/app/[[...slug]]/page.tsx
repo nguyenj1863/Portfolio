@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
-import { ENTRIES, STOPS, locate } from '@/content/stops';
+import { ENTRIES, STOPS, STUDY, locate } from '@/content/stops';
 import { GROUND, SITE } from '@/content/site';
 import { Experience } from '@/components/site/Experience';
 
@@ -11,6 +11,8 @@ export const dynamicParams = false;
 /** every stop has its own URL, rendered ahead of time */
 export function generateStaticParams() {
   const paths = new Set<string>(ENTRIES.map((e) => e.path));
+  // a case study opens over its entry
+  for (const e of ENTRIES) if (e.study) paths.add(e.path + STUDY);
   // a grouped stop's own path opens its first entry
   for (const s of STOPS) if (s.entries.length > 1) paths.add(`/${s.id}`);
   return [...paths].map((p) => ({ slug: p === '/' ? [] : p.slice(1).split('/') }));
@@ -24,7 +26,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   if (!loc) return {};
   const e = loc.entry;
   const home = e.path === '/';
-  const description = home ? SITE.description : [e.summary, e.award].filter(Boolean).join(' ');
+  const description = home ? SITE.description : [e.lead, e.award].filter(Boolean).join(' ');
   return {
     title: home ? { absolute: SITE.title } : e.title,
     description,
@@ -49,5 +51,5 @@ export default async function Page({ params }: Params) {
   const path = pathOf((await params).slug);
   const loc = locate(path);
   if (!loc) notFound();
-  return <Experience initialPath={loc.entry.path} />;
+  return <Experience initialPath={loc.entry.path === '/' ? '/' : loc.entry.path + (loc.study ? STUDY : '')} />;
 }

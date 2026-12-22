@@ -6,13 +6,17 @@ import {
   SiBlender,
   SiC,
   SiClaude,
+  SiCmake,
   SiCplusplus,
   SiDocker,
+  SiEspressif,
   SiFastapi,
   SiFlask,
+  SiGooglecloud,
   SiGooglegemini,
   SiJavascript,
   SiLua,
+  SiMapbox,
   SiNextdotjs,
   SiOllama,
   SiPandas,
@@ -20,12 +24,15 @@ import {
   SiPython,
   SiPytorch,
   SiQt,
+  SiRaspberrypi,
   SiReact,
+  SiRobloxstudio,
   SiTensorflow,
   SiThreedotjs,
+  SiTwilio,
   SiTypescript,
 } from 'react-icons/si';
-import { LuBlocks, LuCoffee } from 'react-icons/lu';
+import { FaFileExcel, FaJava, FaKey, FaMicrosoft } from 'react-icons/fa6';
 import { ENV_GLSL, envUniforms, colorUniforms } from './shared';
 import type { TechId } from '@/content/tech';
 
@@ -39,7 +46,7 @@ import type { TechId } from '@/content/tech';
  * every technology object shares one treatment.
  */
 
-const GLYPHS: Partial<Record<TechId, IconType>> = {
+const GLYPHS: Record<TechId, IconType> = {
   python: SiPython,
   flask: SiFlask,
   react: SiReact,
@@ -49,11 +56,11 @@ const GLYPHS: Partial<Record<TechId, IconType>> = {
   postgresql: SiPostgresql,
   pytorch: SiPytorch,
   pandas: SiPandas,
-  java: LuCoffee,
+  java: FaJava,
   javascript: SiJavascript,
   c: SiC,
   lua: SiLua,
-  robloxstudio: LuBlocks,
+  robloxstudio: SiRobloxstudio,
   cpp20: SiCplusplus,
   qt: SiQt,
   ollama: SiOllama,
@@ -64,6 +71,15 @@ const GLYPHS: Partial<Record<TechId, IconType>> = {
   threejs: SiThreedotjs,
   gemini: SiGooglegemini,
   blender: SiBlender,
+  cmake: SiCmake,
+  googlecloud: SiGooglecloud,
+  raspberrypi: SiRaspberrypi,
+  twilio: SiTwilio,
+  espressif: SiEspressif,
+  mapbox: SiMapbox,
+  excel: FaFileExcel,
+  office: FaMicrosoft,
+  mfa: FaKey,
 };
 
 /** React's camelCase SVG props as attributes (strokeWidth -> stroke-width); viewBox stays as it is */
@@ -90,9 +106,8 @@ function toSvg(el: ReactElement<Record<string, unknown>>): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" ${root}${fill} width="256" height="256">${walk(el.props.children)}</svg>`;
 }
 
-export function techIconSvg(id: TechId): string | null {
-  const Icon = GLYPHS[id];
-  return Icon ? iconSvg(Icon) : null;
+export function techIconSvg(id: TechId): string {
+  return iconSvg(GLYPHS[id]);
 }
 
 /** any one-colour react-icons glyph, drawn in white */
@@ -303,8 +318,8 @@ export function createLabelMaterial(texture: THREE.Texture, onObject = true): La
       ...cu.uniforms,
       uMap: { value: texture },
       uOnLight: { value: onObject ? 1 : 0 },
-      uDeep: { value: new THREE.Color('#007C50') },
-      uBright: { value: new THREE.Color('#36E595') },
+      uDeep: { value: new THREE.Color('#0B7A48') },
+      uBright: { value: new THREE.Color('#26D980') },
       uHover: { value: 0 },
       uOpacity: { value: 1 },
     },

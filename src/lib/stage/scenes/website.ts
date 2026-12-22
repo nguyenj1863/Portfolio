@@ -8,8 +8,8 @@ import { clamp01, easeOut, inOut, lerp, smooth, win } from './motion';
 import { TechObjects, type Placement } from '../techobjects';
 import { canvasOf, penOf, textureOf, type Pen } from './canvas';
 import { createLabelMaterial, fontFamilies, type LabelMaterial } from '../label';
-import type { CameraPose } from '../camera';
-import type { EnterMode, SceneContext, StageScene } from './types';
+import type { CameraPose } from './legacy';
+import type { EnterMode, SceneContext, StageScene } from './legacy';
 
 /**
  * This website: the site taking itself apart.

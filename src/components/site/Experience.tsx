@@ -1,122 +1,127 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { STOPS, locate, type Entry, type Stop } from '@/content/stops';
+import { STOPS, STUDY, locate, type Entry } from '@/content/stops';
 import { GROUND, SITE } from '@/content/site';
-import { WheelGesture, swipeDirection, wheelPixels } from '@/lib/stage/gesture';
-import type { Shot, Stage } from '@/lib/stage/stage';
-import type { SceneKey } from '@/content/stops';
+import type { TechId } from '@/content/tech';
+import { Drive } from '@/lib/stage/drive.ts';
+import { WheelGesture, swipeStep, touchKind, wheelPixels } from '@/lib/stage/gesture';
+import { onTick } from '@/lib/motion/ticker';
+import type { Stage, StageStop } from '@/lib/stage/stage';
+import type { Action } from '@/lib/stage/scenes/types';
+import { Sync } from './sync';
 import { TopBar } from './TopBar';
 import { Panels } from './Panel';
-import { PauseSwitch, Timeline } from './Timeline';
+import { Dock, Timeline } from './Timeline';
+import { Controls, Hint, TechCard } from './Artwork';
 
 /**
- * The whole site: one persistent 3D stage behind plain HTML. Each stop is a
- * full-screen composition with its own URL; one deliberate gesture (a wheel
- * or trackpad swipe, an arrow key, a touch swipe, a click on the timeline)
- * moves exactly one stop. Every stop's words are server-rendered, so the
- * page reads the same without JavaScript or WebGL (the timeline's links
- * then load each stop as its own page).
+ * The whole site: one 3D stage behind plain HTML. Each stop is a full-screen
+ * composition with its own URL. One deliberate gesture (a wheel or trackpad
+ * swipe, a key, a touch swipe, a click on a name) travels exactly one stop, a
+ * smaller one only leans toward it. Every entry's words are server-rendered,
+ * so the page reads the same without JavaScript or WebGL.
+ *
+ * The drive (lib/stage/drive.ts) says where the visitor is. React renders what
+ * there is; the drive moves it.
  */
-
-const shotOf = (stop: Stop, e: Entry): Shot => ({ scene: e.scene, word: e.word, theme: stop.theme });
 
 /**
  * Milliseconds after navigation past which the opening would only hold the
  * words back (a slow connection or device): the words show at once and the
- * homepage assembles when it arrives. Below the stylesheet's failsafe (2.5 s
- * after the first style), so the two never disagree.
+ * homepage's artwork gathers when it arrives. Below the stylesheet's failsafe
+ * (2.5 s after the first style), so the two never disagree.
  */
 const LATE = 2000;
 /** how long the graphics context may be gone (ms) before the stills stand in for the stage */
 const LOST = 2000;
-/**
- * What stands on the room's own ground at the top and bottom of the page. Its colours turn when the
- * halftone wave is half over it: each element's --at is the delay of its colour in globals.css.
- */
-const BARS = '.topbar a, .timeline a, .tl-step';
-/** half the time (s) those colours take to turn */
-const HALF_TURN = 0.08;
-/** without the stage there is no wave: when the page's own background is half way to its new colour (s) */
-const GROUND_TURNS = 0.23;
-
-/** scenes to have ready: the stop's other entries and the stops on either side */
-function neighbours(stopIndex: number, remembered: Map<string, string>): SceneKey[] {
-  const out: SceneKey[] = [];
-  const stop = STOPS[stopIndex];
-  for (const e of stop.entries) out.push(e.scene);
-  for (const d of [1, -1]) {
-    const s = STOPS[stopIndex + d];
-    if (!s) continue;
-    const p = remembered.get(s.id);
-    out.push((s.entries.find((e) => e.path === p) ?? s.entries[0]).scene);
-  }
-  return out;
-}
-
 /** sessionStorage key for the pause switch (the prepaint script in app/layout.tsx reads it too) */
 const PAUSED_KEY = 'paused';
 
+export type Go = (path: string) => void;
+
+const stageStops = (): StageStop[] =>
+  STOPS.map((s) => ({
+    theme: s.theme,
+    entries: s.entries.map((e) => ({ id: e.id, scene: e.scene, word: e.word, tech: e.tech ?? [], labels: e.labels ?? 'tag', spots: e.spots })),
+  }));
+
 const scroller = (t: EventTarget | null) => (t instanceof Element ? (t.closest('[data-scroll]') as HTMLElement | null) : null);
-const canScroll = (el: HTMLElement, d: number) =>
-  d > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0;
+const canScroll = (el: HTMLElement, d: number) => (d > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0);
+/** something in front of the stage with a life of its own: an index, a case study, the receipt */
+const overlaid = (t: EventTarget | null) => t instanceof Element && !!t.closest('[data-overlay]');
 
 export function Experience({ initialPath }: { initialPath: string }) {
   const [path, setPath] = useState(initialPath);
   const [announce, setAnnounce] = useState('');
-  /** scenes that could not be built (a model that would not load): their entries show the still instead */
-  const [failed, setFailed] = useState<ReadonlySet<SceneKey>>(() => new Set());
+  const [said, setSaid] = useState('');
+  /** entries whose artwork could not be built (a model that would not load): they show the still instead */
+  const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
   /** the visitor stopped the scenes' motion (WCAG 2.2.2); <html data-paused> holds it for the tab */
   const [paused, setPaused] = useState(false);
+  const [actions, setActions] = useState<readonly Action[]>([]);
+  const [tech, setTech] = useState<TechId | null>(null);
+  /** the page is running: the other entries' words join the one the server sent */
+  const [all, setAll] = useState(false);
   const loc = locate(path)!;
+  const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const hintRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Stage | null>(null);
   const pathRef = useRef(initialPath);
-  const remembered = useRef(new Map<string, string>());
+  /** the entry last seen at each stop */
+  const remembered = useRef(new Map<number, number>());
+  const syncRef = useRef<Sync | null>(null);
   /** false while the opening plays: input is swallowed, not queued */
   const ready = useRef(true);
   const gesture = useRef(new WheelGesture());
-  const turning = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const reduced = useRef(false);
+  /** a finger is moving the row itself */
+  const fingers = useRef(false);
+  const driveRef = useRef<Drive>(null as unknown as Drive);
+  driveRef.current ??= new Drive(
+    STOPS.map((s) => ({ theme: s.theme, entries: s.entries.length })),
+    loc.stopIndex,
+    loc.entryIndex,
+  );
 
   const go = useCallback((to: string, how: 'push' | 'pop' = 'push') => {
     const next = locate(to);
     const prev = locate(pathRef.current);
-    if (!next || !prev || next.entry.path === prev.entry.path) return;
-    const dir = next.stopIndex > prev.stopIndex ? 1 : next.stopIndex < prev.stopIndex ? -1 : 0;
-    pathRef.current = next.entry.path;
-    remembered.current.set(next.stop.id, next.entry.path);
-    if (how === 'push') history.pushState({}, '', next.entry.path);
-    setPath(next.entry.path);
-    // read before the theme changes: measuring afterwards would set the colours off at once
-    const bars = [...document.querySelectorAll<HTMLElement>(BARS)].map((el) => ({ el, box: el.getBoundingClientRect() }));
-    const html = document.documentElement;
-    html.dataset.theme = next.stop.theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', GROUND[next.stop.theme]);
-    document.title = next.entry.path === '/' ? SITE.title : `${next.entry.title} · ${SITE.name}`;
-    setAnnounce(`${next.stop.label}, ${Number(next.stop.n)} of ${STOPS.length}`);
+    if (!next || !prev) return;
+    const url = next.entry.path === '/' ? '/' : next.entry.path + (next.study ? STUDY : '');
+    if (url === pathRef.current) return;
+    pathRef.current = url;
+    if (how === 'push') history.pushState({}, '', url);
+    setPath(url);
+    const drive = driveRef.current;
     const stage = stageRef.current;
-    if (stage) {
-      stage.show(shotOf(next.stop, next.entry), dir as 1 | -1 | 0);
-      stage.preload(neighbours(next.stopIndex, remembered.current));
+    if (next.entry !== prev.entry) {
+      remembered.current.set(next.stopIndex, next.entryIndex);
+      const html = document.documentElement;
+      html.dataset.theme = next.stop.theme;
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', GROUND[next.stop.theme]);
+      setAnnounce(`${next.entry.title.replace(/\.$/, '')}. Section ${next.stopIndex + 1} of ${STOPS.length}.`);
+      if (reduced.current) {
+        const cut = () => drive.cut(next.stopIndex, next.entryIndex);
+        if (stage) stage.cutTo(cut);
+        else cut();
+      } else drive.go(next.stopIndex, next.entryIndex);
+      stage?.went();
     }
-    for (const { el, box } of bars) {
-      const s = stage ? stage.waveReaches(box.x + box.width / 2, box.y + box.height / 2) : GROUND_TURNS;
-      el.style.setProperty('--at', `${Math.max(0, s - HALF_TURN).toFixed(3)}s`);
-    }
-    // afterwards the same transitions serve the pointer, which shouldn't have to wait
-    clearTimeout(turning.current);
-    turning.current = setTimeout(() => bars.forEach(({ el }) => el.style.removeProperty('--at')), 900);
+    document.title = next.entry.path === '/' ? SITE.title : `${next.study ? 'Case study: ' : ''}${next.entry.title} · ${SITE.name}`;
   }, []);
 
+  /** the entry a stop opens with: the one last seen there */
+  const entryAt = useCallback((i: number): Entry => STOPS[i].entries[remembered.current.get(i) ?? 0], []);
+
   const step = useCallback(
-    (d: 1 | -1) => {
-      const cur = locate(pathRef.current);
-      if (!cur) return;
-      const stop = STOPS[cur.stopIndex + d];
-      if (!stop) return;
-      go(remembered.current.get(stop.id) ?? stop.entries[0].path);
+    (d: number) => {
+      const i = driveRef.current.row.at + d;
+      if (i >= 0 && i < STOPS.length) go(entryAt(i).path);
     },
-    [go],
+    [go, entryAt],
   );
 
   const togglePause = useCallback(() => {
@@ -134,6 +139,39 @@ export function Experience({ initialPath }: { initialPath: string }) {
     setPaused(next);
   }, []);
 
+  // everything that moves, once a frame: the drive, then the page's parts (the stage draws after them)
+  useEffect(() => {
+    const drive = driveRef.current;
+    const sync = new Sync(rootRef.current!, drive);
+    const card = () => {
+      const el = cardRef.current;
+      const at = stageRef.current?.techAt();
+      if (!el || !at) return;
+      const { offsetWidth: w, offsetHeight: h } = el;
+      const x = Math.max(12, Math.min(innerWidth - w - 12, at.x - w / 2));
+      const under = at.y + at.hh + 14;
+      const y = under + h < innerHeight - 90 ? under : at.y - at.hh - 14 - h;
+      el.style.transform = `translate3d(${x.toFixed(1)}px, ${Math.max(70, y).toFixed(1)}px, 0)`;
+    };
+    const off = onTick((dt) => {
+      if (!fingers.current) drive.row.lean(gesture.current.pull(performance.now()));
+      drive.update(dt);
+      sync.frame();
+      card();
+    }, 0);
+    const measure = () => sync.measure();
+    window.addEventListener('resize', measure);
+    document.fonts?.ready.then(measure).catch(() => {});
+    syncRef.current = sync;
+    return () => {
+      off();
+      window.removeEventListener('resize', measure);
+      syncRef.current = null;
+    };
+  }, []);
+  useEffect(() => setAll(true), []);
+  useEffect(() => syncRef.current?.collect(), [all, path]);
+
   // the stage: created once, kept for the life of the page
   useEffect(() => {
     let alive = true;
@@ -144,7 +182,11 @@ export function Experience({ initialPath }: { initialPath: string }) {
     const reveal = () => {
       if (failsafe) clearInterval(failsafe);
       failsafe = null;
+      if (html.dataset.intro === undefined) return;
       delete html.dataset.intro;
+      // the words and the bars settle into place, once
+      html.dataset.settling = '';
+      setTimeout(() => delete html.dataset.settling, 1400);
     };
     const done = () => {
       ready.current = true;
@@ -155,35 +197,70 @@ export function Experience({ initialPath }: { initialPath: string }) {
       html.dataset.gl = 'off';
       reveal();
       done();
+      syncRef.current?.measure();
     };
     if (pending) ready.current = false;
-    remembered.current.set(locate(pathRef.current)!.stop.id, pathRef.current);
+    const here = locate(pathRef.current)!;
+    remembered.current.set(here.stopIndex, here.entryIndex);
+    const mq = matchMedia('(prefers-reduced-motion: reduce)');
+    reduced.current = mq.matches;
+    const onMotion = () => {
+      reduced.current = mq.matches;
+      stage?.setReduced(mq.matches);
+    };
+    mq.addEventListener('change', onMotion);
     if (html.dataset.gl !== 'on') {
       fallback();
-      return;
+      return () => mq.removeEventListener('change', onMotion);
     }
+    const hint = (text: string | null, x: number, y: number) => {
+      const el = hintRef.current;
+      if (!el) return;
+      if (text) {
+        if (el.firstElementChild!.textContent !== text) el.firstElementChild!.textContent = text;
+        el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        el.toggleAttribute('data-flip', x > innerWidth - 190);
+      }
+      el.toggleAttribute('data-on', !!text);
+    };
     import('@/lib/stage/stage')
       .then(({ Stage }) => {
         if (!alive) return;
         const intro = pending && performance.now() < LATE;
         if (pending && !intro) reveal();
-        const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
         try {
           stage = new Stage(canvasRef.current!, {
-            reduced,
+            drive: driveRef.current,
+            stops: stageStops(),
+            reduced: mq.matches,
             intro,
             beats: (window as unknown as { __beats?: number[] }).__beats,
             onReveal: reveal,
             onIntroDone: done,
-            onSceneError: (key) => setFailed((f) => new Set(f).add(key)),
+            onSceneError: (id) => setFailed((f) => new Set(f).add(id)),
+            page: {
+              start: () => (fingers.current = true),
+              move: (dy) => driveRef.current.row.drag(-dy / (innerHeight * 0.72)),
+              end: (dy, v) => {
+                fingers.current = false;
+                driveRef.current.row.drag(0);
+                const d = swipeStep(dy, v, innerHeight);
+                if (d && ready.current) step(d);
+              },
+            },
+            onHint: hint,
+            onTech: (_entry, id) => setTech(id),
+            onSay: (text) => setSaid(text),
+            onActions: () => setActions([...(stageRef.current?.actions ?? [])]),
           });
-        } catch {
+        } catch (e) {
+          if (process.env.NODE_ENV !== 'production') console.error(e);
           fallback();
           return;
         }
         stageRef.current = stage;
         if (html.dataset.paused !== undefined) stage.setPaused(true);
-        const l = locate(pathRef.current)!;
+        if (locate(pathRef.current)!.study) stage.setAside(ASIDE());
         if (intro) {
           // the stage now runs the opening, so the stylesheet's timed failsafe stands down; this
           // one shows the page if the stage ever stops advancing before the opening ends
@@ -198,14 +275,14 @@ export function Experience({ initialPath }: { initialPath: string }) {
             }
             last = t;
           }, 1500);
-        }
-        stage.show(shotOf(l.stop, l.entry), 0);
-        stage.preload(neighbours(l.stopIndex, remembered.current));
+        } else done();
         html.dataset.stage = 'on';
-        if (!intro) done();
         (window as unknown as { __stage: unknown }).__stage = stage;
       })
-      .catch(fallback);
+      .catch((e) => {
+        if (process.env.NODE_ENV !== 'production') console.error(e);
+        fallback();
+      });
     // The browser can take the graphics context away (a driver that crashed, a phone short of
     // memory). The stage carries on by itself when it comes back; if it doesn't, or not soon,
     // the stills stand in for as long as it is gone.
@@ -222,9 +299,6 @@ export function Experience({ initialPath }: { initialPath: string }) {
     canvas.addEventListener('webglcontextrestored', onRestored);
     // paused before a reload in this tab: the prepaint script has already kept the opening back
     if (html.dataset.paused !== undefined) setPaused(true);
-    const mq = matchMedia('(prefers-reduced-motion: reduce)');
-    const onMotion = () => stage?.setReduced(mq.matches);
-    mq.addEventListener('change', onMotion);
     return () => {
       alive = false;
       if (failsafe) clearInterval(failsafe);
@@ -236,17 +310,30 @@ export function Experience({ initialPath }: { initialPath: string }) {
       stageRef.current = null;
       delete html.dataset.stage;
     };
-  }, []);
+  }, [step]);
 
-  // input: wheel and trackpad, keys, touch swipes, the browser's back and forward
+  // the stage makes room for a case study
+  useEffect(() => {
+    stageRef.current?.setAside(loc.study ? ASIDE() : 0);
+  }, [loc.study]);
+
+  // input: wheel and trackpad, keys, touch swipes on the words, the browser's back and forward
   useEffect(() => {
     const g = gesture.current;
+    const row = driveRef.current.row;
+    const covered = () => !!locate(pathRef.current)?.study || document.documentElement.dataset.overlay !== undefined;
     const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      if (e.ctrlKey || overlaid(e.target)) return;
+      if (covered()) {
+        e.preventDefault();
+        g.hold(e.timeStamp);
+        return;
+      }
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
       const px = wheelPixels(e, innerHeight);
       const sc = scroller(e.target);
       if (sc && canScroll(sc, Math.sign(px))) {
-        // the panel scrolls first; its momentum must not then turn the page
+        // the words scroll first; their momentum must not then turn the page
         g.hold(e.timeStamp);
         return;
       }
@@ -256,13 +343,13 @@ export function Experience({ initialPath }: { initialPath: string }) {
         return;
       }
       const d = g.push(px, e.timeStamp);
-      if (d) step(d as 1 | -1);
+      if (d) step(d);
     };
     let lastKey = 0;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
       const el = e.target as HTMLElement;
-      if (el.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      if (overlaid(el) || covered() || el.closest?.('input, textarea, select, [contenteditable="true"]')) return;
       let d = 0;
       switch (e.key) {
         case 'ArrowDown':
@@ -277,10 +364,20 @@ export function Experience({ initialPath }: { initialPath: string }) {
           if (el.closest?.('a, button, summary, [role="button"]')) return;
           d = e.shiftKey ? -1 : 1;
           break;
+        case 'ArrowRight':
+        case 'ArrowLeft': {
+          // between the entries of one stop
+          const stop = STOPS[row.at];
+          const to = driveRef.current.picks[row.at].at + (e.key === 'ArrowRight' ? 1 : -1);
+          if (!ready.current || !stop.entries[to]) return;
+          e.preventDefault();
+          go(stop.entries[to].path);
+          return;
+        }
         case 'Home':
         case 'End':
           e.preventDefault();
-          if (ready.current) go(e.key === 'Home' ? STOPS[0].entries[0].path : STOPS[STOPS.length - 1].entries[0].path);
+          if (ready.current) go(e.key === 'Home' ? '/' : entryAt(STOPS.length - 1).path);
           return;
         default:
           return;
@@ -292,64 +389,84 @@ export function Experience({ initialPath }: { initialPath: string }) {
       const now = performance.now();
       if (e.repeat && now - lastKey < 320) return;
       lastKey = now;
-      step(d as 1 | -1);
+      step(d);
     };
-    let touch: { x: number; y: number; t: number; sc: HTMLElement | null; top: boolean; bottom: boolean } | null = null;
+    // a finger on the words: they scroll while they can, then the row moves (the canvas has its own pointer handling)
+    let touch: { x: number; y: number; sc: HTMLElement | null; kind: ReturnType<typeof touchKind> | 'words'; t: number; ly: number; v: number } | null = null;
     const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length !== 1) {
+      if (e.touches.length !== 1 || e.target === canvasRef.current || overlaid(e.target) || covered() || !ready.current) {
         touch = null;
         return;
       }
       const t = e.touches[0];
-      const sc = scroller(e.target);
-      touch = { x: t.clientX, y: t.clientY, t: e.timeStamp, sc, top: !sc || !canScroll(sc, -1), bottom: !sc || !canScroll(sc, 1) };
+      touch = { x: t.clientX, y: t.clientY, sc: scroller(e.target), kind: 'undecided', t: e.timeStamp, ly: t.clientY, v: 0 };
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (!touch) return;
+      const t = e.touches[0];
+      const dy = t.clientY - touch.y;
+      if (touch.kind === 'undecided') {
+        touch.kind = touchKind(t.clientX - touch.x, dy);
+        if (touch.kind === 'vertical' && touch.sc && canScroll(touch.sc, dy < 0 ? 1 : -1)) touch.kind = 'words';
+        if (touch.kind === 'vertical') fingers.current = true;
+      }
+      if (touch.kind !== 'vertical') return;
+      const ms = Math.max(1, e.timeStamp - touch.t);
+      touch.v += ((t.clientY - touch.ly) / ms - touch.v) * Math.min(1, ms / 60);
+      touch.t = e.timeStamp;
+      touch.ly = t.clientY;
+      row.drag(-dy / (innerHeight * 0.72));
     };
     const onTouchEnd = (e: TouchEvent) => {
       const s = touch;
       touch = null;
-      if (!s || !ready.current) return;
-      const t = e.changedTouches[0];
-      const d = swipeDirection(t.clientX - s.x, t.clientY - s.y, e.timeStamp - s.t);
-      if (!d) return;
-      // inside a panel that scrolls, only a swipe that begins at its end turns the page
-      if (s.sc && ((d > 0 && !s.bottom) || (d < 0 && !s.top))) return;
-      step(d as 1 | -1);
+      if (s?.kind !== 'vertical') return;
+      fingers.current = false;
+      row.drag(0);
+      const d = e.type === 'touchend' ? swipeStep(s.ly - s.y, e.timeStamp - s.t > 90 ? 0 : s.v, innerHeight) : 0;
+      if (d) step(d);
     };
     const onPop = () => go(location.pathname, 'pop');
     window.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('keydown', onKey);
     window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
     window.addEventListener('touchend', onTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', onTouchEnd, { passive: true });
     window.addEventListener('popstate', onPop);
     return () => {
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchEnd);
       window.removeEventListener('popstate', onPop);
     };
-  }, [go, step]);
+  }, [go, step, entryAt]);
 
-  const onLink = useCallback(
-    (e: React.MouseEvent<HTMLAnchorElement>, to: string) => {
+  /** links inside the site travel instead of loading a page */
+  const onClick = useCallback(
+    (e: React.MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      if (!locate(to)) return;
+      const a = (e.target as Element).closest?.('a');
+      const to = a?.getAttribute('href');
+      if (!a || !to?.startsWith('/') || a.target || !locate(to)) return;
       e.preventDefault();
-      if (!ready.current) return;
-      go(to);
+      if (ready.current) go(to);
     },
     [go],
   );
 
+  const still = failed.has(loc.entry.id);
   return (
-    <div className="site" data-stop={loc.stop.id} data-still={failed.has(loc.entry.scene) ? '' : undefined}>
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+    <div ref={rootRef} className="site" data-stop={loc.stop.id} data-study={loc.study ? '' : undefined} data-still={still ? '' : undefined} onClick={onClick}>
       <canvas ref={canvasRef} className="stage-canvas" aria-hidden="true" />
-      {/* where the stage can't run (no WebGL, no JavaScript) its place holds a still of the scene; the panel describes it */}
+      {/* where the stage can't run (no WebGL, no JavaScript) its place holds a still of the scene */}
       <img
         key={loc.entry.scene}
         className="still"
-        data-scene={loc.entry.scene}
-        /* the first one stands there from the start; every later one comes with a change of stop */
         data-fresh={announce ? '' : undefined}
         src={`/images/stills/${loc.entry.scene}-1200.webp`}
         srcSet={`/images/stills/${loc.entry.scene}-700.webp 700w, /images/stills/${loc.entry.scene}-1200.webp 1200w`}
@@ -358,15 +475,26 @@ export function Experience({ initialPath }: { initialPath: string }) {
         loading="lazy"
         decoding="async"
       />
-      <TopBar onLink={onLink} />
+      <TopBar entry={loc.entry} theme={loc.stop.theme} />
       <main id="main" className="stage-main">
-        <Panels stop={loc.stop} entry={loc.entry} onLink={onLink} onNext={() => step(1)} />
+        <Panels current={loc.entry} all={all} />
+        <Controls stage={stageRef} actions={actions} uses={loc.entry.tech ?? []} tech={tech} />
       </main>
-      <Timeline current={loc.stopIndex} remembered={remembered.current} onLink={onLink} onStep={step} />
-      <PauseSwitch paused={paused} onToggle={togglePause} />
+      <Timeline current={loc.stopIndex} remembered={remembered.current} paused={paused} onPause={togglePause} />
+      <Dock current={loc.stopIndex} entry={loc.entry} remembered={remembered.current} theme={loc.stop.theme} paused={paused} onPause={togglePause} />
+      <TechCard ref={cardRef} use={tech ? (loc.entry.tech?.find((t) => t.id === tech) ?? null) : null} theme={loc.stop.theme} />
+      <Hint ref={hintRef} theme={loc.stop.theme} />
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {announce}
       </p>
+      <p className="sr-only" aria-live="polite">
+        {said}
+      </p>
     </div>
   );
+}
+
+/** how far the picture moves over (NDC) while a case study covers the right side of the window */
+function ASIDE() {
+  return innerWidth / innerHeight < 1.05 ? 0.0001 : -0.8;
 }

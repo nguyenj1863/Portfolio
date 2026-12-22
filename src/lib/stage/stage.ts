@@ -1,833 +1,1045 @@
 import * as THREE from 'three';
 import { Engine } from './engine';
-import { Room } from './room';
+import { Room, ROOM } from './room';
 import { SHARED } from './shared';
 import { ENV } from './palette';
-import { createLetterMaterial, createPlinth, PLINTH_SHADOWS, Word, type GlyphSet } from './type';
+import { VIEW, VIEW_COMPACT, blendViews, type Frame, type View } from './camera';
+import { COMPACT, Platform, WIDE, disposePlatforms, type PlatformSize } from './platform';
+import { Word, type Basin, type GlyphSet, type Letter } from './letters';
+import { Labels, type LabelKind, type LabelSpot } from './labels';
+import { Turn } from './turn';
+import { Pointer, rayAt, shown, type Grab, type PointerState, type Target } from './pointer';
+import { createWorld, type Post, type World } from './physics';
+import { FRONT_X, FRONT_Y, type Drive } from './drive.ts';
 import { loadGlyphs } from './assets';
 import { SCENE_LOADERS } from './scenes';
-import type { EnterMode, StageScene } from './scenes/types';
-import type { CameraPose } from './camera';
-import { IntroFormation, INTRO } from './intro';
+import type { Action, EnterMode, Hand, Motion, Part, SceneContext, StageScene } from './scenes/types';
+import { backOut, clamp01, easeOut, smooth, win } from './scenes/motion';
 import { onTick } from '../motion/ticker';
-import { backOut, clamp01, easeOut, win } from './scenes/motion';
-import { WAVE, bandOf, frontAt, secondsTo } from './wave';
 import type { SceneKey, Theme } from '@/content/stops';
+import type { TechId, TechUse } from '@/content/tech';
 
 /**
- * The stage: one persistent canvas for the whole site. It owns the room, the
- * plinth, the physical words and every scene, and moves between them:
+ * The stage: one canvas for the whole site, holding a row of platforms the
+ * visitor travels along. Each platform (a cell) carries an artwork on its
+ * turntable, a title of loose letters along its front, and a handful of
+ * technologies floating round it.
  *
- * - the leaving scene's dots disperse while the arriving one assembles, a
- *   beat later, so the two overlap;
- * - the old word tips back into the plinth, the new one rises;
- * - a halftone wave carries the room from one theme to the other;
- * - the camera glides only if the new scene frames itself differently.
+ * Where the visitor is comes from the drive (drive.ts), which the page moves.
+ * Everything here follows it frame by frame: the platforms come in from the
+ * side on a long curve, rolling as if they stood on one great carousel, and
+ * go out the other way. A partial pull on the wheel moves them partly; a long
+ * journey passes everything on the way. Entries that share a stop stand above
+ * one another: the next one rises out of the floor as this one leaves upward.
  *
- * Every part is driven toward a target each frame, so a new request at any
- * moment simply changes the targets: transitions interrupt cleanly and never
- * queue. Scenes load on demand (each is its own chunk) and the stage keeps
- * only the current one and its neighbours in memory.
- *
- * With reduced motion none of that moves: the picture fades out, everything
- * changes while nothing shows, and it fades back in.
- *
- * On a normal first visit to the homepage it also plays the opening (see
- * intro.ts): a knot of points collapses into one point, which bursts into the
- * homepage's own dots.
+ * With reduced motion nothing travels: the picture fades out, changes while
+ * nothing shows, and fades back in.
  */
 
-export interface Shot {
+export interface StageEntry {
+  id: string;
   scene: SceneKey;
   word: string;
+  tech: readonly TechUse[];
+  labels: LabelKind;
+  spots?: LabelSpot[];
+}
+
+export interface StageStop {
   theme: Theme;
+  entries: StageEntry[];
 }
 
 export interface StageOptions {
+  drive: Drive;
+  stops: StageStop[];
   reduced: boolean;
-  /** play the opening before the first shot (homepage entries only) */
+  /** play the opening first (homepage entries only) */
   intro: boolean;
   /** when the browser called back (ms) while there was nothing to draw: its own pace, which no resolution beats (pace.ts) */
   beats?: readonly number[];
-  /** the opening's text may appear now */
+  /** the opening's words may appear now */
   onReveal?: () => void;
   /** the opening is over; navigation may begin */
   onIntroDone?: () => void;
   /** a scene could not be built: the page should show its still instead */
-  onSceneError?: (key: SceneKey) => void;
+  onSceneError?: (entry: string) => void;
+  /** a finger or a sideways wheel wants to turn the page */
+  page: { start(): void; move(dy: number): void; end(dy: number, v: number): void };
+  /** a word or two for the tag beside the pointer (null: none), and where the pointer is */
+  onHint?: (text: string | null, x: number, y: number) => void;
+  /** a technology was picked (null: put away) */
+  onTech?: (entry: string, id: TechId | null) => void;
+  /** something happened that a visitor who can't see the stage should hear */
+  onSay?: (text: string) => void;
+  /** what can be done with the current artwork changed */
+  onActions?: () => void;
 }
 
-interface Slot {
-  key: SceneKey;
-  scene: StageScene | null;
-  failed: boolean;
-  presence: number;
-  target: number;
-  /** seconds before the presence starts moving toward the target */
-  delay: number;
-  /** how to enter once the scene exists and its delay has run out */
-  pending: EnterMode | null;
-  /** seconds spent fully hidden (eviction) */
-  hidden: number;
-}
-
-/** seconds for a scene to disperse, to assemble, and the beat between them */
-const LEAVE = 0.38;
-const ENTER = 0.52;
-const OVERLAP = 0.18;
-/** reduced motion: seconds to fade out and back in (the words' fades in globals.css match), and how long
- *  the picture may wait in between for a scene that is still being built (at a change, on arrival) */
+const DEG = Math.PI / 180;
+/** how far a platform turns on the way to the next stop, and how far back its curve goes */
+const ROLL = 1.15;
+const DEPTH = 1.15;
+/** from one entry's platform to the next one under it, where they share a stop (m) */
+const STOREY = 2.45;
+/** seconds a scene takes to gather when it arrives after the visitor did */
+const GATHER = 0.7;
+/** the opening, in seconds */
+const OPEN = { room: 0.55, rise: 0.26, risen: 0.74, letters: 0.46, make: 0.8, words: 1.08, done: 1.6 };
+/** how long the opening's clock may wait for the letters and for the homepage's artwork (s) */
+const HOLD_LETTERS = 0.9;
+const HOLD_ART = 0.7;
+/** reduced motion: seconds to fade out and in (the words' fades in globals.css match), and to wait in between */
 const FADE_OUT = 0.14;
 const FADE_IN = 0.22;
 const FADE_WAIT = 0.4;
 const FADE_WAIT_FIRST = 1.5;
-/** world point the opening's knot turns around and collapses into */
-const KNOT_CENTRE = new THREE.Vector3(0.06, 0.98, -0.1);
-/** the homepage's framing with the subject centred (the words are not there yet) */
-const INTRO_WIDE: CameraPose = { target: [0.04, 0.9, 0], az: 0, el: 7, fov: 26, fit: [3.3, 2.45], frac: [0.64, 0.88], shift: [0, 0.02] };
-const INTRO_COMPACT: CameraPose = { target: [0.02, 0.85, 0], az: 0, el: 9, fov: 32, fit: [3.0, 2.35], frac: [0.96, 0.62], shift: [0, 0.06] };
+/** bytes of a waiting scene handed to the graphics card per frame */
+const WARM_BYTES = 1.6e6;
 
-const ray = new THREE.Raycaster();
-const ndc = new THREE.Vector2();
+const A = new THREE.Vector3();
+const B = new THREE.Vector3();
+const N = new THREE.Vector3();
+const PLANE = new THREE.Plane();
+const LOCAL = new THREE.Ray();
+const INV = new THREE.Matrix4();
+const UNSEEN = new THREE.MeshBasicMaterial({ visible: false });
 
-/** whether an object and everything above it is visible */
-function shown(o: THREE.Object3D) {
-  for (let p: THREE.Object3D | null = o; p; p = p.parent) if (!p.visible) return false;
-  return true;
+const paced = (dt: number, rate: number) => 1 - Math.exp(-dt * rate);
+
+class Cell {
+  readonly root = new THREE.Group();
+  /** what turns with the sculpture */
+  readonly table = new THREE.Group();
+  readonly platform: Platform;
+  readonly turn = new Turn();
+  readonly world: World = createWorld();
+  /** stands in for the sculpture under the pointer */
+  readonly hull: THREE.Mesh;
+  word: Word | null = null;
+  scene: StageScene | null = null;
+  labels: Labels | null = null;
+  state: 'empty' | 'loading' | 'ready' | 'failed' = 'empty';
+  /** how much of the scene is there */
+  made = 0;
+  /** the visitor is here */
+  here = false;
+  visits = 0;
+  /** it was entered as a still because the visitor had paused */
+  owed = false;
+  /** how far away it is: along the row, and up or down among its stop's entries */
+  d = 99;
+  lift = 99;
+  lod = 1;
+  readonly view: View = { ...VIEW };
+  readonly motion: Motion = { yaw: 0, yawV: 0, ax: 0, az: 0, near: 0 };
+
+  constructor(
+    readonly stop: number,
+    readonly index: number,
+    readonly entry: StageEntry,
+    size: PlatformSize,
+  ) {
+    this.root.name = `cell:${entry.id}`;
+    this.platform = new Platform(size);
+    this.hull = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 20), UNSEEN);
+    this.root.add(this.platform.group, this.table, this.hull);
+    this.root.visible = false;
+  }
+
+  get far() {
+    return Math.max(Math.abs(this.d), Math.abs(this.lift));
+  }
+
+  /** draw only a share of the dots while they rush past */
+  detail(k: number) {
+    if (k === this.lod || !this.scene) return;
+    this.lod = k;
+    for (const p of this.scene.dots) p.points.geometry.setDrawRange(0, k >= 1 ? Infinity : Math.ceil(p.count * k));
+  }
 }
 
-/**
- * Free a scene, and any texture its materials still hold: a net under each
- * scene's own dispose, which lists its textures by hand. Freeing a texture
- * twice is harmless, and no texture is shared between scenes.
- */
+/** free a scene, and any texture its materials still hold (no texture is shared between scenes) */
 function release(scene: StageScene) {
   const textures = new Set<THREE.Texture>();
-  scene.group.traverse((o) => {
-    const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
-    for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) {
-      for (const v of Object.values(m)) if ((v as THREE.Texture | null)?.isTexture) textures.add(v as THREE.Texture);
-      const u = (m as THREE.ShaderMaterial).uniforms;
-      if (u) for (const k in u) if ((u[k].value as THREE.Texture | null)?.isTexture) textures.add(u[k].value);
-    }
-  });
+  for (const g of [scene.art, scene.ground])
+    g?.traverse((o) => {
+      const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) {
+        for (const v of Object.values(m)) if ((v as THREE.Texture | null)?.isTexture) textures.add(v as THREE.Texture);
+        const u = (m as THREE.ShaderMaterial).uniforms;
+        if (u) for (const k in u) if ((u[k].value as THREE.Texture | null)?.isTexture) textures.add(u[k].value);
+      }
+    });
   scene.dispose();
   for (const t of textures) t.dispose();
 }
 
 export class Stage {
   readonly engine: Engine;
-  readonly room: Room;
-  readonly plinth: THREE.Mesh;
+  readonly room = new Room();
+  readonly cells: Cell[] = [];
+  private readonly stops: Cell[][] = [];
+  private readonly drive: Drive;
+  private readonly pointer: Pointer;
   private glyphs: GlyphSet | null = null;
-  private letterMat = createLetterMaterial();
-  private words = new Map<string, Word>();
-  private word: Word | null = null;
-  private wantWord: { text: string; delay: number } | null = null;
-  private slots = new Map<SceneKey, Slot>();
-  private visits = new Map<SceneKey, number>();
-  private current: SceneKey | null = null;
-  private keep = new Set<SceneKey>();
-  private queue: SceneKey[] = [];
-  private loading = false;
+  private glyphsFailed = false;
   private compact = false;
   private reduced: boolean;
-  private spacing: number;
-  private waveT = 1;
-  private waveSpeed = 0;
-  private waveDir = new THREE.Vector2(-0.8, 0.6);
-  private waveStart = new THREE.Vector2();
-  /** what the visitor asked for last */
-  private shot: Shot | null = null;
-  /** reduced motion: a change under way */
-  private fade: { phase: 'out' | 'wait' | 'in'; alpha: number; waited: number; limit: number } | null = null;
-  private intro: {
-    t: number;
-    /** the choreography's clock: it may wait at the contraction for the homepage to load */
-    c: number;
-    hold: number;
-    form: IntroFormation;
-    key: SceneKey;
-    burst: 'wait' | 'on' | 'done' | 'skipped';
-    letters: boolean;
-    revealed: boolean;
-    camera: boolean;
-  } | null = null;
-  private pointer = { x: 0, y: 0, moved: false, inside: false };
-  private hover: THREE.Object3D | null = null;
+  private frame: Frame = { low: -0.8, high: 0.8, x: 0.2, reach: 0.72, centre: 0 };
+  /** metres between two stops */
+  private span = 6.5;
+  private readonly view: View = { ...VIEW };
+  private queue: Cell[] = [];
+  private loading: Cell | null = null;
+  private warming: { cell: Cell; items: { geo: THREE.BufferGeometry; mat: THREE.Material; points: boolean; bytes: number }[] } | null = null;
+  private readonly warmTarget = new THREE.WebGLRenderTarget(4, 4);
+  private readonly warmScene = new THREE.Scene();
+  private readonly lag = new THREE.Vector3();
+  private intro: { t: number; heldLetters: number; heldArt: number; letters: boolean; made: boolean; words: boolean } | null = null;
+  private fade: { phase: 'out' | 'wait' | 'in'; alpha: number; waited: number; limit: number; then: (() => void) | null } | null = null;
+  private tech: TechId | null = null;
+  private aside = 0;
+  private asideTo = 0;
   private disposers: (() => void)[] = [];
   private alive = true;
+  private started = 0;
 
   constructor(
     readonly canvas: HTMLCanvasElement,
     private readonly opts: StageOptions,
   ) {
+    this.drive = opts.drive;
     this.reduced = opts.reduced;
-    const w = canvas.clientWidth || innerWidth;
-    const h = canvas.clientHeight || innerHeight;
-    this.compact = w / h < 1.05;
-    this.engine = new Engine(canvas, { target: [0.04, 0.86, 0], az: 0, el: 7, fov: 26, fit: [3.2, 2.3], frac: [0.64, 0.88], shift: [0.2, 0.03] }, undefined, opts.beats);
-    this.fitBand();
-    this.engine.reduced = opts.reduced;
-    SHARED.uMotion.value = opts.reduced ? 0.25 : 1;
-    this.spacing = 0.0046 * this.engine.tier.spacing;
-    this.room = new Room();
-    this.engine.scene.add(this.room.group);
-    this.plinth = createPlinth();
-    this.engine.scene.add(this.plinth);
-    this.engine.add({ order: 0, update: (dt, t, real) => this.update(dt, t, real) });
-    this.disposers.push(onTick((dt) => this.engine.frame(dt), 100));
+    this.engine = new Engine(canvas, undefined, opts.beats);
+    this.engine.scene.add(this.room.mesh);
+    this.engine.cam.parallax = opts.reduced ? 0 : 1;
+    this.compact = this.isCompact();
+    const size = this.compact ? COMPACT : WIDE;
+    opts.stops.forEach((s, i) => {
+      const cells = s.entries.map((e, k) => new Cell(i, k, e, size));
+      this.stops.push(cells);
+      this.cells.push(...cells);
+      for (const c of cells) this.engine.scene.add(c.root);
+    });
+    this.layout();
+    this.pointer = new Pointer(canvas, {
+      find: (p) => this.find(p),
+      turn: (p) => this.turning(p),
+      page: opts.page,
+      over: (t, p) => this.hint(t, p),
+      miss: () => this.showTech(null),
+    });
+    if (opts.intro && !opts.reduced) {
+      this.intro = { t: 0, heldLetters: 0, heldArt: 0, letters: false, made: false, words: false };
+      this.room.reveal.value = 0;
+      this.pointer.enabled = false;
+    } else if (opts.reduced) this.fade = { phase: 'wait', alpha: 0, waited: 0, limit: FADE_WAIT_FIRST, then: null };
     loadGlyphs()
       .then((g) => {
         if (!this.alive) return;
         this.glyphs = g;
-        if (this.wantWord) this.setWord(this.wantWord.text, this.wantWord.delay);
-        if (this.reduced) this.word?.snap(true);
+        for (const c of this.cells) if (c.root.visible || c === this.current) this.spell(c);
       })
-      .catch(() => {
-        // the words are decoration: the page's own heading still names the stop
-      });
-    this.listen();
+      .catch(() => (this.glyphsFailed = true)); // the page's own heading still names the stop
+    this.engine.add({ order: 0, update: (dt, _t, real) => this.update(dt, real) });
+    this.disposers.push(onTick((dt) => this.engine.frame(dt), 100));
+    const onResize = () => this.layout();
+    window.addEventListener('resize', onResize);
+    this.disposers.push(() => window.removeEventListener('resize', onResize));
+    this.enqueue();
+  }
+
+  /** the cell the visitor is at or heading for */
+  get current(): Cell {
+    const s = this.drive.row.at;
+    return this.stops[s][this.drive.picks[s].at];
   }
 
   // -------------------------------------------------------------------------
-  // navigation
+  // what the page asks for
   // -------------------------------------------------------------------------
 
-  /**
-   * Move to a shot. `dir` is +1 going forward, -1 back, 0 for a jump (the
-   * wave's direction follows it). The first call places everything at once,
-   * or plays the opening when the options ask for it.
-   */
-  show(shot: Shot, dir: 1 | -1 | 0 = 1) {
-    const first = this.current === null;
-    if (this.intro && !first) this.finishIntro();
-    const theme = shot.theme === 'light' ? 1 : 0;
-    this.shot = shot;
-    if (this.reduced) {
-      this.enterScene(shot.scene, 0, 'still');
-      if (first) this.fade = { phase: 'wait', alpha: 0, waited: 0, limit: FADE_WAIT_FIRST };
-      else this.fade = { phase: 'out', alpha: this.fade?.alpha ?? 1, waited: 0, limit: FADE_WAIT };
-      return;
-    }
-    if (first) {
-      this.setTheme(theme, 0, true);
-      if (this.opts.intro && !this.engine.paused) {
-        this.startIntro(shot);
-        return;
-      }
-      this.setWord(shot.word, 0.15);
-      this.enterScene(shot.scene, 0);
-      return;
-    }
-    this.setTheme(theme, dir);
-    this.setWord(shot.word, OVERLAP + 0.02);
-    this.enterScene(shot.scene, OVERLAP);
+  /** the drive has a new destination: have it ready first */
+  went() {
+    if (this.intro) this.endIntro();
+    this.showTech(null);
+    this.pointer.cancel();
+    this.enqueue();
+    this.opts.onActions?.();
   }
 
-  /** put everything where the last shot wants it, at once */
-  private cut() {
-    if (!this.shot) return;
-    this.setTheme(this.shot.theme === 'light' ? 1 : 0, 0, true);
-    this.setWord(this.shot.word, 0);
-    this.word?.snap(true);
-    for (const w of this.words.values()) if (w !== this.word) w.snap(false);
-    for (const s of this.slots.values()) {
-      s.delay = 0;
-      s.presence = s.key === this.current && s.scene ? 1 : 0;
-    }
-    const pose = this.poseFor(this.current);
-    if (pose) this.engine.cam.jump(pose);
+  /** reduced motion: fade out, let the page put everything where it belongs, fade in */
+  cutTo(then: () => void) {
+    this.showTech(null);
+    this.fade = { phase: 'out', alpha: this.fade?.alpha ?? 1, waited: 0, limit: FADE_WAIT, then };
   }
 
-  /** reduced motion: the picture fades out, changes, and fades back in */
-  private updateFade(dt: number) {
-    const s = this.current ? this.slots.get(this.current) : null;
-    // a scene that took longer than the picture could wait: it comes the same way
-    if (!this.fade && s?.scene && s.target === 1 && s.presence === 0) this.fade = { phase: 'out', alpha: 1, waited: 0, limit: 0 };
-    const f = this.fade;
-    if (!f) return;
-    if (f.phase === 'out') {
-      f.alpha = Math.max(0, f.alpha - dt / FADE_OUT);
-      if (f.alpha === 0) f.phase = 'wait';
-    } else if (f.phase === 'in') {
-      f.alpha = Math.min(1, f.alpha + dt / FADE_IN);
-      if (f.alpha === 1) this.fade = null;
-    }
-    if (f.phase === 'wait') {
-      const settled = !s || !!s.scene || s.failed;
-      if (settled || f.waited >= f.limit) {
-        this.cut();
-        f.phase = 'in';
-      }
-      f.waited += dt;
-    }
-    this.canvas.style.opacity = f.alpha < 1 ? f.alpha.toFixed(3) : '';
-  }
-
-  /**
-   * Wide poses are composed for a 900 px tall window, where the top bar and
-   * the timeline leave 84% of the height between them. A shorter window (a
-   * landscape phone) gives the bars a larger share, so the subject's height
-   * shrinks to the room that is left; and a window wider than 16:10 does not
-   * bring the subject closer than it was there. Compact poses are composed
-   * per scene for the space above the words, so they stay as they are.
-   */
-  private fitBand() {
-    let k = 1;
-    if (!this.compact) {
-      const cs = getComputedStyle(document.documentElement);
-      const bars = (parseFloat(cs.getPropertyValue('--top-h')) || 64) + (parseFloat(cs.getPropertyValue('--nav-h')) || 76);
-      k = Math.min(1, (1 - bars / Math.max(1, innerHeight)) / (1 - 140 / 900));
-    }
-    this.engine.cam.heightScale = k;
-    this.engine.cam.composedAspect = this.compact ? 0 : 1.6;
-  }
-
-  /** scenes worth having ready: the neighbours of the current stop */
-  preload(keys: SceneKey[]) {
-    this.keep = new Set(keys);
-    if (this.current) this.keep.add(this.current);
-    for (const k of keys) {
-      if (!this.slots.has(k)) {
-        this.slot(k);
-      }
-    }
-  }
-
-  /** the current scene's framing for this viewport */
-  private poseFor(key: SceneKey | null): CameraPose | null {
-    const s = key ? this.slots.get(key)?.scene : null;
-    return s ? s.pose(this.compact) : null;
-  }
-
-  private slot(key: SceneKey) {
-    let s = this.slots.get(key);
-    if (!s) {
-      s = { key, scene: null, failed: false, presence: 0, target: 0, delay: 0, pending: null, hidden: 0 };
-      this.slots.set(key, s);
-      this.queue.push(key);
-      this.pump();
-    }
-    return s;
-  }
-
-  private enterScene(key: SceneKey, delay: number, mode?: EnterMode) {
-    if (this.current && this.current !== key) {
-      const old = this.slots.get(this.current);
-      if (old) {
-        old.target = 0;
-        old.delay = 0;
-        old.pending = null;
-      }
-    }
-    const was = this.current;
-    this.current = key;
-    this.keep.add(key);
-    const s = this.slot(key);
-    if (was === key && s.target === 1) return;
-    s.target = 1;
-    s.delay = s.presence > 0.02 ? 0 : delay;
-    const n = this.visits.get(key) ?? 0;
-    s.pending = mode ?? (this.reduced ? 'still' : n === 0 ? 'first' : 'again');
-    // load this one before anything else
-    const qi = this.queue.indexOf(key);
-    if (qi > 0) {
-      this.queue.splice(qi, 1);
-      this.queue.unshift(key);
-    }
-    const pose = this.poseFor(key);
-    if (pose && !this.reduced) this.engine.cam.go(pose, 0.9);
-  }
-
-  /** build queued scenes one at a time (sampling is heavy; one at a time keeps the page responsive) */
-  private pump(): void {
-    if (this.loading || !this.queue.length || !this.alive) return;
-    const key = this.queue.shift()!;
-    const s = this.slots.get(key);
-    if (!s || s.scene || s.failed) return this.pump();
-    this.loading = true;
-    SCENE_LOADERS[key]({ spacing: this.spacing, reduced: this.reduced, camera: this.engine.cam.camera, compact: () => this.compact })
-      .then(async (scene) => {
-        if (!this.alive || this.slots.get(key) !== s) {
-          release(scene);
-          return;
-        }
-        scene.group.visible = false;
-        scene.setPresence(0, 0.5);
-        this.engine.scene.add(scene.group);
-        try {
-          await this.engine.precompile([scene.group]);
-        } catch {
-          // compiling up front is only an optimisation
-        }
-        s.scene = scene;
-        // during the opening the camera holds on the knot; it moves when the words arrive
-        if (this.current === key && !this.intro && !this.reduced) {
-          const pose = scene.pose(this.compact);
-          this.engine.cam.go(pose, 0.9);
-        }
-      })
-      .catch(() => {
-        s.failed = true;
-        this.opts.onSceneError?.(key);
-      })
-      .finally(() => {
-        this.loading = false;
-        this.pump();
-      });
-  }
-
-  /** is the scene for this key built (or has it failed)? */
-  settled(key: SceneKey) {
-    const s = this.slots.get(key);
-    return !!s && (!!s.scene || s.failed);
-  }
-
-  // -------------------------------------------------------------------------
-  // words
-  // -------------------------------------------------------------------------
-
-  private setWord(text: string, delay: number) {
-    if (this.word && this.word.text === text && this.word.letters.every((l) => l.target === 1)) return;
-    if (this.word && this.word.text !== text) this.word.setTarget(false, 0.022, 'left');
-    if (!this.glyphs) {
-      this.wantWord = { text, delay };
-      return;
-    }
-    this.wantWord = null;
-    let w = this.words.get(text);
-    if (!w) {
-      w = new Word(text, this.glyphs, this.letterMat);
-      w.snap(false);
-      this.engine.scene.add(w.group);
-      this.words.set(text, w);
-    }
-    w.setTarget(true, 0.042, 'left', delay);
-    this.word = w;
-  }
-
-  // -------------------------------------------------------------------------
-  // theme wave
-  // -------------------------------------------------------------------------
-
-  private setTheme(theme: number, dir: number, instant = false) {
-    const A = SHARED.uThemeA;
-    const B = SHARED.uThemeB;
-    if (instant) {
-      A.value = theme;
-      B.value = theme;
-      this.waveT = 1;
-      this.waveSpeed = 0;
-      this.engine.renderer.setClearColor(theme ? ENV.light.bg : ENV.dark.bg);
-      return;
-    }
-    if (A.value === B.value) {
-      if (A.value === theme) return;
-      B.value = theme;
-      this.waveT = 0;
-      this.waveSpeed = 1;
-      // forward: the wave rises from the lower left, where the words are, so they change colour
-      // with the room around them; back: it falls from the upper right
-      const { x: W, y: H } = SHARED.uRes.value;
-      if (dir >= 0) {
-        this.waveStart.set(0, 0);
-        this.waveDir.set(0.62, 0.78).normalize();
-      } else {
-        this.waveStart.set(W, H);
-        this.waveDir.set(-0.62, -0.78).normalize();
-      }
-    } else {
-      // a wave is crossing: carry on, or run it back
-      this.waveSpeed = theme === B.value ? 1 : -1;
-    }
-  }
-
-  /** from the wave's first corner to its last, in device pixels */
-  private waveSpan() {
-    const { x: W, y: H } = SHARED.uRes.value;
-    return Math.abs(this.waveDir.x) * W + Math.abs(this.waveDir.y) * H;
-  }
-
-  /** seconds until the wave is half over a point of the window (CSS px); 0 when none is on its way there */
-  waveReaches(x: number, y: number) {
-    if (SHARED.uThemeA.value === SHARED.uThemeB.value) return 0;
-    const { x: W, y: H } = SHARED.uRes.value;
-    const { w, h } = this.engine.size;
-    const dx = (x / w) * W - this.waveStart.x;
-    const dy = (1 - y / h) * H - this.waveStart.y;
-    return secondsTo(dx * this.waveDir.x + dy * this.waveDir.y, this.waveSpan(), this.waveT, this.waveSpeed);
-  }
-
-  private updateWave(dt: number) {
-    const A = SHARED.uThemeA;
-    const B = SHARED.uThemeB;
-    if (A.value === B.value) return;
-    this.waveT = clamp01(this.waveT + (this.waveSpeed * dt) / WAVE);
-    const span = this.waveSpan();
-    SHARED.uWaveDir.value.copy(this.waveDir);
-    SHARED.uWaveCell.value = 22 * SHARED.uPx.value;
-    SHARED.uWave.value.set(this.waveStart.x, this.waveStart.y, frontAt(this.waveT, span), bandOf(span));
-    if (this.waveT >= 1) {
-      A.value = B.value;
-      this.engine.renderer.setClearColor(B.value ? ENV.light.bg : ENV.dark.bg);
-    } else if (this.waveT <= 0) {
-      B.value = A.value;
-    }
-  }
-
-  // -------------------------------------------------------------------------
-  // the opening
-  // -------------------------------------------------------------------------
-
-  private startIntro(shot: Shot) {
-    const form = new IntroFormation(KNOT_CENTRE);
-    this.engine.scene.add(form.points);
-    this.intro = { t: 0, c: 0, hold: 0, form, key: shot.scene, burst: 'wait', letters: false, revealed: false, camera: false };
-    this.current = shot.scene;
-    this.keep.add(shot.scene);
-    const s = this.slot(shot.scene);
-    s.target = 1;
-    s.presence = 0;
-    s.pending = null;
-    this.wantWord = null;
-    this.introWord = shot.word;
-    this.room.reveal.value = 0.42;
-    this.room.material.uniforms.uLineK.value = 0.22;
-    this.room.group.scale.setScalar(0.86);
-    this.plinth.position.y = -0.34;
-    // the knot is framed on its own; the composition moves aside for the text later
-    this.engine.cam.jump(this.compact ? INTRO_COMPACT : INTRO_WIDE);
-  }
-
-  private introWord = '';
-
-  private updateIntro(dt: number) {
-    const it = this.intro!;
-    it.t += dt;
-    const s = this.slot(it.key);
-    const ready = !!s.scene || s.failed;
-    // the choreography waits at the contraction (at most INTRO.maxHold) for the homepage to exist
-    const waiting = !ready && it.c >= INTRO.contract && it.hold < INTRO.maxHold;
-    if (waiting) it.hold += dt;
-    else it.c += dt;
-    const c = it.c;
-    // anticipation: a breath outward, then an accelerating fall into one point
-    const k = win(c, INTRO.contract, INTRO.burst - 0.02);
-    const contract = k < 0.2 ? -0.07 * Math.sin((k / 0.2) * Math.PI * 0.5) : -0.07 + 1.07 * Math.pow((k - 0.2) / 0.8, 3);
-    // the collapsing knot concentrates into a flare that the homepage bursts out of
-    const flash = c < INTRO.burst ? Math.pow(clamp01((contract - 0.35) / 0.65), 2) : Math.exp(-(c - INTRO.burst) / 0.14);
-    it.form.set(it.t, contract, flash);
-
-    // the homepage bursts out of that point
-    if (it.burst === 'wait' && c >= INTRO.burst) {
-      if (s.scene) {
-        it.burst = 'on';
-        SHARED.uBurst.value = 1;
-        SHARED.uBurstFrom.value.copy(KNOT_CENTRE);
-        s.scene.group.visible = true;
-        s.scene.enter('intro');
-        this.visits.set(it.key, (this.visits.get(it.key) ?? 0) + 1);
-      } else {
-        // still not here: it will assemble the ordinary way when it arrives
-        it.burst = 'skipped';
-        s.pending = 'first';
-        s.delay = 0;
-      }
-    }
-    if (it.burst === 'on' && s.scene) {
-      const appear = win(c, INTRO.burst, INTRO.burst + 0.8);
-      s.presence = appear;
-      s.scene.setPresence(appear, 0);
-      if (appear >= 1) {
-        it.burst = 'done';
-        SHARED.uBurst.value = 0;
-      }
-    }
-
-    // the room opens out, the plinth rises through the floor, the letters climb onto it
-    const r = easeOut(win(c, INTRO.room, INTRO.room + 0.8));
-    this.room.reveal.value = 0.42 + 0.58 * r;
-    this.room.material.uniforms.uLineK.value = 0.22 + 0.78 * r;
-    this.room.group.scale.setScalar(0.86 + 0.14 * r);
-    this.plinth.position.y = -0.34 * (1 - backOut(win(c, INTRO.room - 0.1, INTRO.room + 0.5)));
-    if (!it.letters && c >= INTRO.letters) {
-      it.letters = true;
-      this.setWord(this.introWord, 0);
-      if (this.word) this.word.setTarget(true, 0.05, 'centre');
-    }
-    // the picture moves over for the words. On a phone they come in where the plinth was, so it goes sooner
-    if (!it.camera && c >= (this.compact ? INTRO.room : INTRO.reveal - 0.1)) {
-      it.camera = true;
-      const pose = this.poseFor(it.key);
-      if (pose) this.engine.cam.go(pose, 0.75);
-    }
-    if (!it.revealed && c >= INTRO.reveal) {
-      it.revealed = true;
-      this.opts.onReveal?.();
-    }
-    if (c >= INTRO.done) this.finishIntro();
-  }
-
-  /** end the opening now (it has run its course, or the visitor navigated during it) */
-  private finishIntro() {
-    const it = this.intro;
-    if (!it) return;
-    this.intro = null;
-    this.engine.scene.remove(it.form.points);
-    it.form.dispose();
-    SHARED.uBurst.value = 0;
-    this.room.reveal.value = 1;
-    this.room.material.uniforms.uLineK.value = 1;
-    this.room.group.scale.setScalar(1);
-    this.plinth.position.y = 0;
-    const s = this.slots.get(it.key);
-    if (s) {
-      if (it.burst === 'wait') {
-        s.pending = this.reduced ? 'still' : 'again';
-        s.delay = 0;
-      }
-      if (s.scene && it.burst === 'on') {
-        s.presence = 1;
-        s.scene.setPresence(1, 0);
-      }
-    }
-    if (!it.letters) this.setWord(this.introWord, 0);
-    const pose = this.poseFor(it.key);
-    if (pose && !it.camera) this.engine.cam.go(pose, 0.9);
-    if (!it.revealed) this.opts.onReveal?.();
-    this.opts.onIntroDone?.();
+  /** a panel covers part of the window: the picture moves over (NDC) and slows down */
+  setAside(k: number) {
+    this.asideTo = k;
+    this.pointer.cancel();
+    this.pointer.enabled = !k && !this.intro;
+    if (k) this.showTech(null);
   }
 
   get introPlaying() {
     return !!this.intro;
   }
 
+  /** what can be done with the artwork in front, as plain controls */
+  get actions(): Action[] {
+    return this.current.scene?.actions ?? [];
+  }
+
+  /** turn the sculpture without a pointer: a push, in rad/s */
+  spin(v: number) {
+    this.current.turn.push(v);
+  }
+
+  /** show what a technology was used for (null: put it away) */
+  showTech(id: TechId | null) {
+    if (id === this.tech) return;
+    this.tech = id;
+    this.current.labels?.show(id);
+    this.opts.onTech?.(this.current.entry.id, id);
+  }
+
+  /** where the picked technology is on the window (px), and its half width there */
+  techAt(): { x: number; y: number; hw: number; hh: number } | null {
+    const c = this.current;
+    if (!this.tech || !c.labels) return null;
+    const half = c.labels.anchor(this.tech, A);
+    if (!half) return null;
+    const px = this.pixels(A);
+    const { w, h } = this.engine.size;
+    A.project(this.engine.cam.camera);
+    return { x: ((A.x + 1) / 2) * w, y: ((1 - A.y) / 2) * h, hw: half.hw * px, hh: half.hh * px };
+  }
+
+  setReduced(r: boolean) {
+    if (r === this.reduced) return;
+    if (this.intro) this.endIntro();
+    this.reduced = r;
+    this.engine.cam.parallax = r ? 0 : 1;
+    this.fade = null;
+    this.canvas.style.opacity = '';
+    const c = this.current;
+    if (c.here) this.enter(c);
+  }
+
+  /** stop and resume the scenes' own motion (WCAG 2.2.2); what the visitor moves still moves */
+  setPaused(p: boolean) {
+    if (this.engine.paused === p) return;
+    this.engine.paused = p;
+    if (p && this.intro) this.endIntro();
+    const c = this.current;
+    if (!p && c.here && c.owed) this.enter(c);
+  }
+
+  // -------------------------------------------------------------------------
+  // layout
+  // -------------------------------------------------------------------------
+
+  private isCompact() {
+    return innerWidth / Math.max(1, innerHeight) < 1.05;
+  }
+
+  /** the room the page leaves for the picture, and everything that follows from it */
+  private layout() {
+    const compact = this.isCompact();
+    const changed = compact !== this.compact || !this.started;
+    this.compact = compact;
+    this.engine.resize();
+    const { w, h } = this.engine.size;
+    const cs = getComputedStyle(document.documentElement);
+    const px = (name: string, or: number) => parseFloat(cs.getPropertyValue(name)) || or;
+    const top = px('--top-h', 60);
+    const nav = px('--nav-h', 72);
+    if (compact) {
+      // the picture has the upper part of the screen, the words the rest
+      const share = px('--stage-share', 0.47);
+      this.frame = { high: 1 - (2 * (top + 2)) / h, low: 1 - 2 * share, x: 0, reach: 0.97, centre: 1 };
+    } else {
+      const x = THREE.MathUtils.clamp(0.29 - (w / h - 1.3) * 0.11, 0.19, 0.29);
+      this.frame = { high: 1 - (2 * (top + 4)) / h, low: -1 + (2 * (nav + 8)) / h, x, reach: 1 - x - 0.035, centre: 0 };
+    }
+    const size = compact ? COMPACT : WIDE;
+    const base = compact ? VIEW_COMPACT : VIEW;
+    this.room.ceiling = compact ? ROOM.high : ROOM.ceil;
+    const cam = this.engine.cam;
+    const { distance } = cam.solve(base, this.frame, size.radius, size.height);
+    const half = (distance + DEPTH) * Math.tan((base.fov * DEG) / 2) * (w / h);
+    this.span = half * (1 + Math.abs(this.frame.x)) + size.radius + 0.2;
+    for (const c of this.cells) {
+      if (changed) {
+        c.platform.resize(size);
+        c.word?.place(size.letters);
+        if (c.labels) c.labels.size = compact ? 0.84 : 1;
+        c.table.scale.setScalar(this.artScale);
+      }
+      Object.assign(c.view, base, c.scene?.view?.(compact));
+      const { left, right } = { left: half * (1 + this.frame.x), right: half * (1 - this.frame.x) };
+      Object.assign(c.world, {
+        radius: size.radius,
+        thick: size.height,
+        floor: ROOM.floor,
+        left: -Math.min(3.2, left * 0.86),
+        right: Math.min(3.2, right * 0.86),
+        front: size.radius + 0.55,
+        back: -2.2,
+      });
+      c.hull.scale.set(size.table, c.view.top, size.table);
+      c.hull.position.y = c.view.top / 2;
+    }
+  }
+
+  private get artScale() {
+    return this.compact ? 0.86 : 1;
+  }
+
+  // -------------------------------------------------------------------------
+  // loading
+  // -------------------------------------------------------------------------
+
+  /** what to build next: here, then next door, then the rest while nothing is happening */
+  private enqueue() {
+    const { row, picks } = this.drive;
+    const order = this.cells
+      .filter((c) => c.state === 'empty')
+      .map((c) => {
+        const d = Math.abs(c.stop - row.at);
+        const chosen = picks[c.stop].at === c.index;
+        return { c, cost: d * 2 + (chosen ? 0 : d === 0 ? 1 : 3) + (c.stop < row.at ? 0.5 : 0) };
+      })
+      .sort((a, b) => a.cost - b.cost);
+    this.queue = order.map((o) => o.c);
+    this.pump();
+  }
+
+  private get busy() {
+    return !!this.intro || !this.drive.still || this.pointer.dragging;
+  }
+
+  private pump() {
+    if (this.loading || !this.queue.length || !this.alive) return;
+    const next = this.queue[0];
+    // everything that isn't wanted this moment waits until nothing moves
+    if (next !== this.current && (this.busy || this.warming)) return;
+    this.queue.shift();
+    this.load(next);
+  }
+
+  private async load(c: Cell) {
+    this.loading = c;
+    c.state = 'loading';
+    try {
+      const [scene, labels] = await Promise.all([
+        SCENE_LOADERS[c.entry.scene](this.context(c)),
+        c.entry.tech.length ? Labels.create(c.entry.labels, c.entry.tech, c.entry.spots) : null,
+      ]);
+      if (!this.alive) {
+        release(scene);
+        labels?.dispose();
+        return;
+      }
+      try {
+        const parts = [scene.art, ...(scene.ground ? [scene.ground] : []), ...(labels ? [labels.group] : [])];
+        if (labels) labels.group.visible = true;
+        await this.engine.precompile(parts);
+        if (labels) labels.group.visible = false;
+      } catch {
+        // compiling up front is only an optimisation
+      }
+      if (!this.alive) return;
+      c.scene = scene;
+      c.labels = labels;
+      c.table.add(scene.art);
+      c.table.scale.setScalar(this.artScale);
+      if (scene.ground) c.root.add(scene.ground);
+      if (labels) {
+        labels.origin.copy(scene.origin);
+        labels.size = this.compact ? 0.84 : 1;
+        this.engine.scene.add(labels.group);
+      }
+      const wanted = c === this.current;
+      c.state = 'ready';
+      if (wanted && (c.root.visible || this.intro)) {
+        // the visitor is waiting for it: it gathers in front of them
+        c.made = 0;
+        scene.assemble(this.reduced ? 1 : 0);
+        if (this.reduced) c.made = 1;
+      } else {
+        c.made = 1;
+        scene.assemble(1);
+        this.warm(c);
+      }
+      if (wanted) this.opts.onActions?.();
+    } catch (e) {
+      c.state = 'failed';
+      if (process.env.NODE_ENV !== 'production') console.error(`scene ${c.entry.id}`, e);
+      if (this.alive) this.opts.onSceneError?.(c.entry.id);
+    } finally {
+      this.loading = null;
+      this.pump();
+    }
+  }
+
+  /** hand a scene's buffers to the graphics card a little at a time, so its first frame doesn't stall */
+  private warm(c: Cell) {
+    const items: NonNullable<typeof this.warming>['items'] = [];
+    const seen = new Set<THREE.BufferGeometry>();
+    for (const g of [c.table, c.scene?.ground, c.labels?.group])
+      g?.traverse((o) => {
+        const m = o as THREE.Mesh & { isPoints?: boolean };
+        if ((!m.isMesh && !m.isPoints) || !m.geometry || seen.has(m.geometry) || Array.isArray(m.material) || !m.material?.visible) return;
+        if ((m as unknown as THREE.InstancedMesh).isInstancedMesh) return;
+        seen.add(m.geometry);
+        let bytes = 0;
+        for (const a of Object.values(m.geometry.attributes)) bytes += (a as THREE.BufferAttribute).array?.byteLength ?? 0;
+        items.push({ geo: m.geometry, mat: m.material as THREE.Material, points: !!m.isPoints, bytes });
+      });
+    this.warming = { cell: c, items };
+  }
+
+  private warmSome() {
+    const w = this.warming;
+    if (!w) return;
+    if (!w.items.length || w.cell.root.visible) {
+      this.warming = null;
+      this.pump();
+      return;
+    }
+    if (this.busy) return;
+    let bytes = 0;
+    while (w.items.length && bytes < WARM_BYTES) {
+      const it = w.items.shift()!;
+      bytes += it.bytes;
+      const o = it.points ? new THREE.Points(it.geo, it.mat) : new THREE.Mesh(it.geo, it.mat);
+      o.frustumCulled = false;
+      this.warmScene.add(o);
+    }
+    const r = this.engine.renderer;
+    const was = r.getRenderTarget();
+    r.setRenderTarget(this.warmTarget);
+    r.render(this.warmScene, this.engine.cam.camera);
+    r.setRenderTarget(was);
+    this.warmScene.clear();
+  }
+
+  private spell(c: Cell) {
+    if (c.word || !this.glyphs) return;
+    c.word = new Word(c.entry.word, this.glyphs, c.platform.size.letters);
+    c.word.onDomino = () => this.engine.cam.kick(0.5);
+    c.root.add(c.word.group);
+    if (this.intro) c.word.hide();
+  }
+
+  private context(c: Cell): SceneContext {
+    const inRoot = (at: THREE.Vector3) => c.root.worldToLocal(c.table.localToWorld(A.copy(at)));
+    return {
+      spacing: 0.0046 * this.engine.tier.spacing,
+      reduced: () => this.reduced,
+      compact: () => this.compact,
+      camera: this.engine.cam.camera,
+      poke: (at, k = 1) => this.poke(c.table.localToWorld(B.copy(at)), k),
+      kick: (k) => {
+        if (c === this.current && !this.reduced) this.engine.cam.kick(k);
+      },
+      splash: (at, reach, k) => {
+        const p = inRoot(at);
+        c.word?.splash(p.x, p.z, reach, this.reduced ? k * 0.4 : k);
+      },
+      topple: (from) => c.word?.topple(from),
+      say: (text) => {
+        if (c === this.current) this.opts.onSay?.(text);
+      },
+      changed: () => {
+        if (c === this.current) this.opts.onActions?.();
+      },
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // the opening
+  // -------------------------------------------------------------------------
+
+  private updateIntro(real: number) {
+    const it = this.intro!;
+    const c = this.current;
+    // the clock waits a moment for what comes next rather than showing it late and out of order
+    if (it.t >= OPEN.rise && !c.word && !this.glyphsFailed && it.heldLetters < HOLD_LETTERS) it.heldLetters += real;
+    else if (it.t >= OPEN.make && !it.made && c.state !== 'ready' && c.state !== 'failed' && it.heldArt < HOLD_ART) it.heldArt += real;
+    else it.t += real;
+    const t = it.t;
+    this.room.reveal.value = easeOut(win(t, 0, OPEN.room));
+    const up = win(t, OPEN.rise, OPEN.risen);
+    c.root.position.y = -0.62 * (1 - backOut(up, 1.2));
+    c.root.visible = up > 0;
+    if (!it.letters && t >= OPEN.letters && c.word) {
+      it.letters = true;
+      c.word.drop(0, 0.028);
+    }
+    if (!it.made && t >= OPEN.make && c.scene) {
+      it.made = true;
+      c.made = 1;
+      this.enter(c, 'intro');
+    }
+    if (!it.words && t >= OPEN.words) {
+      it.words = true;
+      this.opts.onReveal?.();
+    }
+    this.engine.cam.back = 1 + 0.07 * (1 - easeOut(win(t, 0, 1.7)));
+    if (t >= OPEN.done) this.endIntro();
+  }
+
+  /** the opening has run its course, or the visitor didn't wait for it */
+  private endIntro() {
+    const it = this.intro;
+    if (!it) return;
+    this.intro = null;
+    this.room.reveal.value = 1;
+    const c = this.current;
+    c.root.position.y = 0;
+    for (const o of this.cells) if (o.word && !it.letters) o.word.reset();
+    if (!it.words) this.opts.onReveal?.();
+    this.pointer.enabled = !this.asideTo;
+    this.opts.onIntroDone?.();
+  }
+
   // -------------------------------------------------------------------------
   // the frame
   // -------------------------------------------------------------------------
 
-  /** dt and t: scene time (stops while paused); real: for what the visitor set moving */
-  private update(dt: number, t: number, real: number) {
-    if (this.intro) this.updateIntro(real);
+  private updateFade(real: number) {
+    const f = this.fade;
+    if (!f) return;
+    if (f.phase === 'out') {
+      f.alpha = Math.max(0, f.alpha - real / FADE_OUT);
+      if (f.alpha === 0) {
+        f.then?.();
+        f.then = null;
+        f.phase = 'wait';
+      }
+    } else if (f.phase === 'wait') {
+      f.waited += real;
+      const c = this.current;
+      if ((c.scene && c.word) || c.state === 'failed' || f.waited > f.limit) f.phase = 'in';
+    } else {
+      f.alpha = Math.min(1, f.alpha + real / FADE_IN);
+      if (f.alpha === 1) this.fade = null;
+    }
+    this.canvas.style.opacity = f.alpha < 1 ? f.alpha.toFixed(3) : '';
+  }
+
+  /** dt: scene time (stops while paused); real: for whatever the visitor set moving */
+  private update(dt: number, real: number) {
+    this.started++;
+    const { drive } = this;
+    const { row } = drive;
     if (this.reduced) this.updateFade(real);
-    this.updateWave(real);
+    this.aside += (this.asideTo - this.aside) * paced(real, 7);
+    this.engine.timeScale = 1 - 0.72 * Math.min(1, Math.abs(this.aside) * 3);
+    if (this.intro) this.updateIntro(real);
+    this.theme();
+    this.aim(real);
 
-    let lead: Slot | null = null;
-    for (const s of this.slots.values()) {
-      const introOwned = this.intro && this.intro.key === s.key && this.intro.burst !== 'skipped';
-      if (!introOwned) {
-        if (s.delay > 0) s.delay -= real;
-        else if (s.presence !== s.target && !this.reduced) {
-          const up = s.target > s.presence;
-          const step = real / (up ? ENTER : LEAVE);
-          s.presence = up ? Math.min(s.target, s.presence + step) : Math.max(s.target, s.presence - step);
-        }
-        if (s.scene) {
-          if (s.pending && s.delay <= 0) {
-            // while paused a scene arrives composed, as with reduced motion: frozen at its first
-            // frame it could stand there half built; it starts playing when the visitor resumes
-            let mode = s.pending;
-            if (this.engine.paused && mode !== 'still') mode = 'still';
-            if (this.engine.paused && !this.reduced) this.stillWhilePaused.add(s.key);
-            s.scene.enter(mode);
-            if (mode !== 'intro') this.visits.set(s.key, (this.visits.get(s.key) ?? 0) + 1);
-            s.pending = null;
-          }
-          s.scene.setPresence(s.presence, 0.55);
-        }
-      }
-      const sc = s.scene;
-      if (!sc) continue;
-      const shown = s.presence > 0.001 || (s.target > 0 && s.delay <= 0);
-      sc.group.visible = shown;
-      if (shown) {
-        s.hidden = 0;
-        sc.update(dt, t);
-        if (!lead || s.presence > lead.presence) lead = s;
-      } else {
-        s.hidden += real;
-        // out of the way and not a neighbour: give its memory back
-        if (s.hidden > 3 && !this.keep.has(s.key) && s.key !== this.current) {
-          this.engine.scene.remove(sc.group);
-          release(sc);
-          this.slots.delete(s.key);
-        }
-      }
+    const x = row.x;
+    const speed = Math.abs(row.v);
+    const cam = this.engine.cam.camera;
+    // the loosest dots trail behind
+    A.set(THREE.MathUtils.clamp(-row.v * this.span * 0.1, -1.1, 1.1), 0, 0);
+    this.lag.lerp(A, paced(real, 16));
+    SHARED.uLag.value.copy(this.reduced ? A.set(0, 0, 0) : this.lag);
+    if (SHARED.uPoke.value.w >= 0) {
+      SHARED.uPoke.value.w += real;
+      if (SHARED.uPoke.value.w > 1.6) SHARED.uPoke.value.w = -1;
     }
-    // the most present scene darkens the plinth
-    if (lead?.scene?.castShadows) lead.scene.castShadows(lead.presence);
-    else for (const v of PLINTH_SHADOWS.value) v.w = 0;
+    this.room.move(-x * this.span);
 
-    for (const w of this.words.values()) {
-      if (w !== this.word && w.gone) {
-        w.group.visible = false;
-        continue;
+    this.stops.forEach((cells, s) => {
+      const d = s - x;
+      const pick = drive.picks[s];
+      const near = Math.abs(d) < 0.999;
+      for (const c of cells) {
+        const lift = c.index - pick.x;
+        const seen = near && Math.abs(lift) < 0.999 && (!this.intro || c.root.visible);
+        c.d = d;
+        c.lift = lift;
+        if (!seen) {
+          this.away(c, real);
+          continue;
+        }
+        this.spell(c);
+        c.root.visible = true;
+        const a = Math.max(-1, Math.min(1, d));
+        c.root.position.x = d * this.span;
+        c.root.position.z = -DEPTH * (1 - Math.cos((a * Math.PI) / 2));
+        c.root.rotation.y = d * ROLL;
+        if (!this.intro) c.root.position.y = -STOREY * lift;
+        c.root.updateMatrixWorld();
+        this.tick(c, dt, real, speed);
       }
-      w.group.visible = true;
-      w.update(real);
-    }
-    if (this.pointer.moved) this.updateHover();
-  }
-
-  // -------------------------------------------------------------------------
-  // input on the canvas: parallax, hover, clicks
-  // -------------------------------------------------------------------------
-
-  private listen() {
-    const onResize = () => {
-      this.engine.resize();
-      const compact = innerWidth / innerHeight < 1.05;
-      if (compact !== this.compact) {
-        this.compact = compact;
-        const pose = this.poseFor(this.current);
-        if (pose && !this.intro) this.engine.cam.jump(pose);
-      }
-      this.fitBand();
-    };
-    const onMove = (e: PointerEvent) => {
-      if (e.pointerType === 'touch') return;
-      const x = (e.clientX / innerWidth) * 2 - 1;
-      const y = -((e.clientY / innerHeight) * 2 - 1);
-      this.engine.cam.setPointer(this.reduced ? 0 : x, this.reduced ? 0 : y);
-      this.pointer.x = x;
-      this.pointer.y = y;
-      this.pointer.moved = true;
-      this.pointer.inside = e.target === this.canvas;
-    };
-    let down: { x: number; y: number; t: number } | null = null;
-    const onDown = (e: PointerEvent) => {
-      down = { x: e.clientX, y: e.clientY, t: performance.now() };
-    };
-    const onUp = (e: PointerEvent) => {
-      if (!down) return;
-      const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
-      const quick = performance.now() - down.t < 600;
-      down = null;
-      if (moved > 8 || !quick || this.intro) return;
-      this.pick((e.clientX / innerWidth) * 2 - 1, -((e.clientY / innerHeight) * 2 - 1));
-    };
-    const onLeave = () => this.engine.cam.setPointer(0, 0);
-    window.addEventListener('resize', onResize);
-    window.addEventListener('pointermove', onMove, { passive: true });
-    document.documentElement.addEventListener('pointerleave', onLeave);
-    this.canvas.addEventListener('pointerdown', onDown);
-    this.canvas.addEventListener('pointerup', onUp);
-    this.disposers.push(() => {
-      window.removeEventListener('resize', onResize);
-      window.removeEventListener('pointermove', onMove);
-      document.documentElement.removeEventListener('pointerleave', onLeave);
-      this.canvas.removeEventListener('pointerdown', onDown);
-      this.canvas.removeEventListener('pointerup', onUp);
     });
-  }
-
-  private targets() {
-    const out: THREE.Object3D[] = [];
-    const s = this.current ? this.slots.get(this.current) : null;
-    if (s?.scene?.pickables && s.presence > 0.9) out.push(...s.scene.pickables);
-    if (this.word) for (const l of this.word.letters) out.push(l.mesh);
-    return out;
-  }
-
-  private hit(x: number, y: number) {
-    ndc.set(x, y);
-    ray.setFromCamera(ndc, this.engine.cam.camera);
-    const hits = ray.intersectObjects(this.targets(), false);
-    // a thing a scene has put away (a key down in its keyboard, a book that
-    // has gone) is still in the list but must not catch the pointer
-    for (const h of hits) if (shown(h.object)) return h.object;
-    return null;
-  }
-
-  private updateHover() {
-    this.pointer.moved = false;
-    const o = this.pointer.inside && !this.intro ? this.hit(this.pointer.x, this.pointer.y) : null;
-    if (o !== this.hover) {
-      this.hover = o;
-      this.canvas.style.cursor = o ? 'pointer' : '';
-      const s = this.current ? this.slots.get(this.current) : null;
-      s?.scene?.hover?.(o && s.scene.pickables?.includes(o) ? o : null);
+    this.pointer.frame();
+    if (!this.busy) {
+      this.warmSome();
+      if (!this.loading && this.queue.length && !this.warming) this.pump();
     }
+    cam.updateMatrixWorld();
   }
 
-  private pick(x: number, y: number) {
-    const o = this.hit(x, y);
-    if (!o) return;
-    const li = this.word ? this.word.letters.findIndex((l) => l.mesh === o) : -1;
-    if (li >= 0) {
-      this.word!.poke(li, this.reduced ? 0.3 : 1);
-      return;
+  /** one platform that can be seen */
+  private tick(c: Cell, dt: number, real: number, speed: number) {
+    const { row, picks } = this.drive;
+    const wanted = c.stop === row.at && c.index === picks[c.stop].at;
+    if (wanted && c.far < 0.3 && c.scene && !c.here && !this.intro) this.arrive(c);
+    else if (c.here && (!wanted || c.far > 0.5)) this.depart(c);
+    const { scene, word, labels, turn } = c;
+
+    // its acceleration, in its own frame
+    const ax = -row.a * this.span * 0.55;
+    const cos = Math.cos(c.root.rotation.y);
+    const sin = Math.sin(c.root.rotation.y);
+    const lx = THREE.MathUtils.clamp(cos * ax, -45, 45);
+    const lz = THREE.MathUtils.clamp(sin * ax, -45, 45);
+
+    turn.update(real);
+    c.table.rotation.y = turn.yaw;
+    c.platform.turn(turn.yaw, Math.max(turn.touch, Math.min(1, Math.abs(turn.v) * 0.5)));
+    c.table.updateMatrixWorld();
+
+    if (scene) {
+      if (c.made < 1 && !this.intro) {
+        c.made = Math.min(1, c.made + real / GATHER);
+        scene.assemble(c.made);
+      }
+      c.detail(speed > 3.2 ? 0.42 : 1);
+      const m = c.motion;
+      const cy = Math.cos(turn.yaw);
+      const sy = Math.sin(turn.yaw);
+      m.yaw = turn.yaw;
+      m.yawV = turn.v;
+      m.ax = cy * lx - sy * lz;
+      m.az = sy * lx + cy * lz;
+      m.near = clamp01(1 - c.far * 2);
+      scene.update(dt, this.engine.time, m);
     }
-    const s = this.current ? this.slots.get(this.current) : null;
-    s?.scene?.pick?.(o);
+
+    if (word) {
+      const k = this.artScale;
+      const cy = Math.cos(turn.yaw);
+      const sy = Math.sin(turn.yaw);
+      const round = <T extends { x: number; z: number; r: number }>(list: readonly T[] | undefined, out: T[]) => {
+        out.length = 0;
+        for (const p of list ?? []) out.push({ ...p, x: (p.x * cy + p.z * sy) * k, z: (-p.x * sy + p.z * cy) * k, r: p.r * k });
+      };
+      if (word.busy || this.pointer.holding) {
+        round<Post>(scene?.posts, c.world.posts);
+        round<Basin>(scene?.basins, word.basins);
+      }
+      c.world.gx = -lx * 0.5;
+      c.world.gz = -lz * 0.5;
+      let ray: THREE.Ray | null = null;
+      if (this.pointer.inside && !this.pointer.holding && c.here && !this.reduced && !this.tech) {
+        INV.copy(c.root.matrixWorld).invert();
+        ray = LOCAL.copy(rayAt(this.pointer.at.x, this.pointer.at.y, this.engine.cam.camera).ray).applyMatrix4(INV);
+      }
+      word.update(real, { world: c.world, swayX: this.reduced ? 0 : lx, swayZ: this.reduced ? 0 : lz, ray });
+      if (word.thud > 1.6 && !this.reduced) this.engine.cam.kick(word.thud * 0.12);
+      word.thud = 0;
+    }
+
+    labels?.update(real, dt, c.root.matrixWorld, this.engine.cam.camera, this.compact, this.reduced ? 0 : 1, turn.v);
+
+    // contact shadows
+    const sh = c.platform.shadows;
+    sh.begin();
+    if (scene && c.made > 0.02) {
+      const k = this.artScale;
+      const cy = Math.cos(turn.yaw);
+      const sy = Math.sin(turn.yaw);
+      scene.shadows((px, pz, rx, rz, angle = 0, strength = 0.6, box = 0) =>
+        sh.add((px * cy + pz * sy) * k, (-px * sy + pz * cy) * k, rx * k, rz * k, angle + turn.yaw, strength * c.made, box),
+      );
+    }
+    if (word)
+      for (const l of word.letters) {
+        if (!l.group.visible || l.body.py < -0.05) continue;
+        const up = Math.max(0, l.body.py - l.hy);
+        const R = l.body.R;
+        // the footprint of the box as it lies now
+        const ex = Math.abs(R[0]) * l.hx + Math.abs(R[1]) * l.hy + Math.abs(R[2]) * l.hz;
+        const ez = Math.abs(R[6]) * l.hx + Math.abs(R[7]) * l.hy + Math.abs(R[8]) * l.hz;
+        const soft = 1 + up * 0.5;
+        if (l.mode === 'home') sh.add(l.x, l.z, l.hx * 1.25, l.hz * 2.1, l.yaw, 0.62, 1);
+        else sh.add(l.body.px, l.body.pz, (ex + 0.05) * soft, (ez + 0.05) * soft, 0, 0.62 / (1 + up * 2.6), 0.4);
+      }
+    sh.end();
+  }
+
+  /** out of sight */
+  private away(c: Cell, real: number) {
+    c.root.visible = false;
+    if (this.intro) return;
+    if (c.here) this.depart(c);
+    if (c.word?.busy) c.word.reset();
+    if (!c.turn.resting) c.turn.snap();
+    // its labels may still be on their way in
+    if (c.labels?.group.visible) c.labels.update(real, 0, c.root.matrixWorld, this.engine.cam.camera, this.compact, 0, 0);
+  }
+
+  private arrive(c: Cell) {
+    c.here = true;
+    this.enter(c);
+    this.opts.onActions?.();
+  }
+
+  private enter(c: Cell, mode?: EnterMode) {
+    c.here = true;
+    c.owed = this.engine.paused && !this.reduced;
+    const how: EnterMode = this.reduced || c.owed ? 'still' : (mode ?? (c.visits ? 'again' : 'first'));
+    c.visits++;
+    c.scene?.enter(how);
+    if (!c.labels) return;
+    if (this.reduced) c.labels.settle(true, c.root.matrixWorld, this.compact);
+    else c.labels.launch(mode === 'intro' ? 0.7 : 0.03);
+  }
+
+  private depart(c: Cell) {
+    c.here = false;
+    c.scene?.leave?.();
+    if (this.reduced) c.labels?.settle(false, c.root.matrixWorld, this.compact);
+    else c.labels?.tuck();
+    c.word?.recall();
+    c.turn.recall();
+  }
+
+  /** the colours on both sides of the halftone front, and where it is */
+  private theme() {
+    const d = this.drive;
+    const { x: W, y: H } = SHARED.uRes.value;
+    SHARED.uThemeA.value = d.a;
+    SHARED.uThemeB.value = d.b;
+    const { at, band } = d.frontIn(W, H);
+    SHARED.uWave.value.set(W, 0, at, band);
+    SHARED.uWaveDir.value.set(FRONT_X, FRONT_Y).normalize();
+    SHARED.uWaveCell.value = 21 * SHARED.uPx.value;
+    this.engine.renderer.setClearColor(d.a > 0.5 ? ENV.light.bg : ENV.dark.bg);
+  }
+
+  /** the camera for this moment: between the views of the two stops it is between */
+  private aim(real: number) {
+    const { row, picks } = this.drive;
+    const cam = this.engine.cam;
+    const i = Math.max(0, Math.min(this.stops.length - 1, Math.floor(row.x)));
+    const base = this.compact ? VIEW_COMPACT : VIEW;
+    for (const s of [i, Math.min(this.stops.length - 1, i + 1)]) {
+      const c = this.stops[s][picks[s].at];
+      const want = { ...base, ...c.scene?.view?.(this.compact) };
+      const k = c.root.visible ? paced(real, 5) : 1;
+      blendViews(c.view, want, k, c.view);
+    }
+    const a = this.stops[i][picks[i].at];
+    const b = this.stops[Math.min(this.stops.length - 1, i + 1)];
+    blendViews(a.view, b[picks[b[0].stop].at].view, smooth(clamp01(row.x - i)), this.view);
+    const c = this.current;
+    cam.tip = c.turn.tip * Math.max(0, 1 - c.far * 2);
+    // it draws back a little at speed, and steps in again
+    if (!this.intro) cam.back += (1 + Math.min(0.13, Math.abs(row.v) * 0.022) - cam.back) * paced(real, 9);
+    cam.aside = this.aside;
+    const p = this.pointer.at;
+    const looks = this.pointer.inside || this.pointer.holding;
+    cam.setPointer(looks ? p.x : 0, looks ? p.y : 0);
+    const size = this.compact ? COMPACT : WIDE;
+    cam.update(real, this.view, this.frame, size.radius, size.height);
   }
 
   // -------------------------------------------------------------------------
+  // the pointer
+  // -------------------------------------------------------------------------
 
-  /** the visitor's system setting changed while the page was open: whatever was under way settles at once */
-  setReduced(r: boolean) {
-    if (r === this.reduced) return;
-    if (this.intro) this.finishIntro();
-    this.reduced = r;
-    this.engine.reduced = r;
-    SHARED.uMotion.value = r ? 0.25 : 1;
-    if (r) this.engine.cam.setPointer(0, 0);
-    this.fade = null;
-    this.canvas.style.opacity = '';
-    this.cut();
-    const s = this.current ? this.slots.get(this.current) : null;
-    if (s?.scene) s.scene.enter(r || this.engine.paused ? 'still' : 'again');
+  /** CSS pixels per metre at a point of the room */
+  private pixels(at: THREE.Vector3) {
+    const cam = this.engine.cam.camera;
+    const depth = Math.max(0.1, -B.copy(at).applyMatrix4(cam.matrixWorldInverse).z);
+    return this.engine.size.h / (2 * Math.tan((cam.fov * DEG) / 2) * depth);
   }
 
-  /**
-   * Pause or resume every scene's own motion (WCAG 2.2.2). Moving between
-   * stops still works; a scene that arrives while paused arrives composed.
-   * On resuming, a scene that arrived that way starts playing.
-   */
-  setPaused(p: boolean) {
-    if (this.engine.paused === p) return;
-    this.engine.paused = p;
-    if (p && this.intro) {
-      // the opening ends at once; a homepage caught mid-burst settles composed
-      const key = this.intro.key;
-      const mid = this.intro.burst === 'on' || this.intro.burst === 'done';
-      this.finishIntro();
-      const s = this.slots.get(key);
-      if (mid && s?.scene) {
-        s.scene.enter('still');
-        if (!this.reduced) this.stillWhilePaused.add(key);
+  private hint(t: Target | null, p: PointerState) {
+    this.opts.onHint?.(p.touch || this.pointer.dragging ? null : (t?.hint ?? null), p.px, p.py);
+  }
+
+  /** a ring over the sculpture's surface, from a point of the room */
+  private poke(at: THREE.Vector3, k = 1) {
+    if (this.reduced) return;
+    SHARED.uPoke.value.set(at.x, at.y, at.z, 0);
+    SHARED.uPokeK.value = k;
+  }
+
+  /** where the pointer is on a plane through `at` that faces the viewer, `closer` metres toward them */
+  private reach(p: PointerState, at: THREE.Vector3, closer: number, out: THREE.Vector3) {
+    const cam = this.engine.cam.camera;
+    cam.getWorldDirection(N).negate();
+    PLANE.setFromNormalAndCoplanarPoint(N, B.copy(at).addScaledVector(N, closer));
+    return rayAt(p.x, p.y, cam).ray.intersectPlane(PLANE, out) ?? out.copy(at);
+  }
+
+  /** the pointer's speed (px/s) as a speed in the room at a point */
+  private throwSpeed(p: PointerState, at: THREE.Vector3, out: THREE.Vector3) {
+    const m = 1 / this.pixels(at);
+    const cam = this.engine.cam.camera;
+    cam.matrixWorld.extractBasis(A, B, N);
+    const v = Math.hypot(p.vx, p.vy) * m;
+    // a flick goes where the hand went, and a little away from the viewer
+    return out.copy(A).multiplyScalar(p.vx * m).addScaledVector(B, -p.vy * m).addScaledVector(N, -v * 0.16);
+  }
+
+  private find(p: PointerState): Target | null {
+    const c = this.current;
+    if (this.intro || !c.here || c.far > 0.06) return null;
+    const { word, labels, scene } = c;
+    const ray = rayAt(p.x, p.y, this.engine.cam.camera);
+    const owner = new Map<THREE.Object3D, Part>();
+    for (const part of scene?.parts ?? []) for (const m of part.meshes) owner.set(m, part);
+    const list = [...(word?.meshes ?? []), ...(labels?.group.visible ? labels.bodies : []), ...owner.keys()];
+    const hit = ray.intersectObjects(list, false).find((h) => shown(h.object));
+    if (hit) {
+      const l = word?.letterOf(hit.object);
+      if (l) return this.letterTarget(c, l, hit.point.clone());
+      const id = labels?.idOf(hit.object);
+      if (id) return this.labelTarget(c, id, hit.object, hit.point.clone());
+      const part = owner.get(hit.object);
+      if (part) return this.partTarget(c, part, hit.point.clone());
+    }
+    const body = ray.intersectObjects([c.platform.mesh, c.hull], false)[0];
+    if (!body) return null;
+    return {
+      key: c,
+      cursor: 'grab',
+      click: () => {
+        this.showTech(null);
+        // where on the sculpture? (its own surface, only asked for on a click)
+        const on = rayAt(p.x, p.y, this.engine.cam.camera).intersectObjects(scene?.dots.map((d) => d.mesh) ?? [], false).find((h) => shown(h.object));
+        if (on) this.poke(on.point);
+      },
+    };
+  }
+
+  private letterTarget(c: Cell, l: Letter, at: THREE.Vector3): Target {
+    const word = c.word!;
+    return {
+      key: l,
+      cursor: 'grab',
+      liftable: true,
+      click: () => {
+        this.showTech(null);
+        word.jump(l, this.reduced ? 0.45 : 1);
+      },
+      grab: () => {
+        const to = new THREE.Vector3();
+        let closer = 0;
+        word.grab(l, c.root.worldToLocal(to.copy(at)));
+        const follow = (p: PointerState) => {
+          closer = Math.min(0.42, closer + 0.03);
+          l.aim.copy(c.root.worldToLocal(this.reach(p, at, closer, to)));
+        };
+        return {
+          move: follow,
+          release: (p) => {
+            this.throwSpeed(p, at, to);
+            word.release(l, to.applyQuaternion(c.root.quaternion.clone().invert()));
+          },
+        };
+      },
+    };
+  }
+
+  private labelTarget(c: Cell, id: TechId, body: THREE.Object3D, at: THREE.Vector3): Target {
+    const labels = c.labels!;
+    return {
+      key: body,
+      cursor: 'pointer',
+      liftable: true,
+      hover: (on) => labels.hover(on ? body : null),
+      click: () => this.showTech(this.tech === id ? null : id),
+      grab: () => {
+        const g = labels.grab(body, at);
+        if (!g) return null;
+        const to = new THREE.Vector3();
+        return {
+          move: (p) => g.move(this.reach(p, at, 0.2, to)),
+          release: (p) => g.release(this.throwSpeed(p, at, to)),
+        };
+      },
+    };
+  }
+
+  private partTarget(c: Cell, part: Part, at: THREE.Vector3): Target {
+    const local = c.table.worldToLocal(at.clone());
+    const hint = typeof part.hint === 'function' ? part.hint() : part.hint;
+    const hand: Hand = { at: new THREE.Vector3(), v: new THREE.Vector3() };
+    const read = (p: PointerState, done = false) => {
+      c.table.worldToLocal(this.reach(p, at, 0, hand.at));
+      hand.v.set(0, 0, 0);
+      if (done) {
+        this.throwSpeed(p, at, hand.v);
+        hand.v.transformDirection(INV.copy(c.table.matrixWorld).invert()).multiplyScalar((Math.hypot(p.vx, p.vy) / this.pixels(at)) || 0);
       }
-    }
-    if (!p) {
-      const s = this.current ? this.slots.get(this.current) : null;
-      if (s?.scene && !s.pending && this.stillWhilePaused.has(s.key)) s.scene.enter('again');
-      this.stillWhilePaused.clear();
-    }
+      return hand;
+    };
+    return {
+      key: part,
+      cursor: part.cursor ?? 'pointer',
+      hint,
+      liftable: part.liftable,
+      hover: (on) => part.hover?.(on),
+      click: () => {
+        this.showTech(null);
+        if (part.click) part.click(local);
+        else this.poke(at);
+      },
+      grab: part.grab
+        ? (p) => {
+            const g = part.grab!(read(p), p);
+            return g ? { move: (q) => g.move(read(q), q), release: (q) => g.release(read(q, true), q) } : null;
+          }
+        : undefined,
+    };
   }
-  /** scenes that arrived composed because the visitor had paused */
-  private stillWhilePaused = new Set<SceneKey>();
 
-  /** development: the current scene */
-  get scene() {
-    return this.current ? (this.slots.get(this.current)?.scene ?? null) : null;
+  /** a drag nobody else wanted turns the sculpture */
+  private turning(p: PointerState): Grab {
+    const c = this.current;
+    const { turn } = c;
+    this.showTech(null);
+    turn.hold();
+    // dragging across the platform is half a turn
+    const wide = this.pixels(A.set(0, 0.4, 0)) * c.platform.size.radius * 2;
+    const k = Math.PI / Math.max(120, wide);
+    return {
+      move: (q) => turn.move(q.dx * k, q.touch ? 0 : q.dy * 0.13),
+      release: (q) => turn.release(q.vx * k, q.touch ? 0 : q.vy * 0.05),
+    };
   }
 
   dispose() {
     this.alive = false;
+    this.pointer.dispose();
     this.disposers.forEach((d) => d());
     this.canvas.style.opacity = '';
-    if (this.intro) {
-      this.intro.form.dispose();
-      this.intro = null;
+    for (const c of this.cells) {
+      if (c.scene) release(c.scene);
+      c.labels?.dispose();
+      c.word?.dispose();
+      c.platform.dispose();
+      c.hull.geometry.dispose();
     }
-    for (const s of this.slots.values()) if (s.scene) release(s.scene);
-    this.slots.clear();
+    this.warmTarget.dispose();
     this.room.dispose();
-    this.plinth.geometry.dispose();
-    (this.plinth.material as THREE.Material).dispose();
-    this.letterMat.dispose();
-    SHARED.uBurst.value = 0;
+    disposePlatforms();
+    SHARED.uPoke.value.w = -1;
+    SHARED.uLag.value.set(0, 0, 0);
     this.engine.dispose();
   }
 }
