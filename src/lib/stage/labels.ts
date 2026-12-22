@@ -41,8 +41,13 @@ interface Item {
   /** half its width and height as seen from the front */
   hw: number;
   hh: number;
+  /** how far it reaches to either side, with its ring or its studs */
+  x0: number;
+  x1: number;
   at: THREE.Vector3;
   compact: THREE.Vector3;
+  /** where that is once it has been kept inside the window */
+  place: THREE.Vector3;
   p: THREE.Vector3;
   v: THREE.Vector3;
   /** turning away from the resting pose (pitch, yaw, roll) and its speed */
@@ -364,6 +369,7 @@ export class Labels {
     const plate = new THREE.ExtrudeGeometry(f.shape, { depth: deep, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.8, bevelSegments: f.steps ?? 2, curveSegments: 10 });
     plate.translate(0, 0, -deep / 2);
     const geo = merge([plate, ...(f.extra?.(deep) ?? [])]);
+    geo.computeBoundingBox();
     const solid = createSolidMaterial({
       face: [ENV.dark.letter, ENV.light.letter],
       side: [ENV.dark.letterSide, ENV.light.letterSide],
@@ -388,7 +394,7 @@ export class Labels {
     const at = new THREE.Vector3(...spot.at);
     const compact = spot.compact ? new THREE.Vector3(...spot.compact) : new THREE.Vector3(spot.at[0] * 0.5, spot.at[1], spot.at[2]);
     this.items.push({
-      i, id, group, body, solid, labels, hw: f.w / 2, hh: f.h / 2, at, compact,
+      i, id, group, body, solid, labels, hw: f.w / 2, hh: f.h / 2, x0: geo.boundingBox!.min.x, x1: geo.boundingBox!.max.x, at, compact, place: at.clone(),
       p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Vector3(), w: new THREE.Vector3(),
       tilt: ((i * 53) % 17) / 17 * 0.2 - 0.1, phase: i * 1.7 + 0.4,
       out: 0, want: 0, delay: 0, hover: 0, over: false, grip: 1, held: false, aim: new THREE.Vector3(),
@@ -397,7 +403,7 @@ export class Labels {
 
   /** where a label belongs at this moment (room frame) */
   private spot(it: Item, compact: boolean, drift: number, out: THREE.Vector3) {
-    const base = compact ? it.compact : it.at;
+    const base = compact ? it.compact : it.place;
     const t = this.t;
     const k = 0.24 + ((it.i * 29) % 7) * 0.022;
     const a = (0.034 + ((it.i * 13) % 5) * 0.006) * drift;
@@ -407,6 +413,15 @@ export class Labels {
       base.z + Math.cos(t * k * 2 + it.phase) * a * 1.3,
     );
     return out.applyMatrix4(this.frame);
+  }
+
+  /** the window has a new size: `keep` moves a place until a label from x0 to x1, hh high, is in the clear there */
+  fence(keep: ((at: THREE.Vector3, x0: number, x1: number, hh: number) => void) | null) {
+    for (const it of this.items) {
+      it.place.copy(it.at);
+      // a little more than itself, because it drifts and tilts
+      keep?.(it.place, it.x0 * this.size - 0.035, it.x1 * this.size + 0.035, it.hh * this.size + 0.05);
+    }
   }
 
   /** they come out of the sculpture, one after another */

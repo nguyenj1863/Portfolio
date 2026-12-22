@@ -255,8 +255,8 @@ class Part:
                     loop[uv].uv = (0.0, 0.0)
         return self.add(bm, at, rot, tone)
 
-    def text(self, body, size, h, at=(0, 0, 0), rot=None, bevel=0.002, tone=1.0, align="CENTER", spacing=1.0):
-        """Raised lettering, facing +z."""
+    def text(self, body, size, h, at=(0, 0, 0), rot=None, bevel=0.002, tone=1.0, align="CENTER", spacing=1.0, res=5):
+        """Raised lettering, facing +z; `res` is how finely its curves are cut (2 or 3 will do when it is small)."""
         cu = bpy.data.curves.new("_text", "FONT")
         cu.body = body
         cu.font = bpy.data.fonts.load(FONT, check_existing=True)
@@ -265,7 +265,7 @@ class Part:
         cu.bevel_depth = bevel
         cu.bevel_resolution = 1
         cu.offset = -bevel * 0.5
-        cu.resolution_u = 5
+        cu.resolution_u = res
         cu.align_x = align
         cu.align_y = "CENTER"
         cu.space_character = spacing
@@ -283,6 +283,10 @@ class Part:
         bmesh.ops.dissolve_limit(bm, angle_limit=0.02, verts=bm.verts[:], edges=bm.edges[:])
         bmesh.ops.triangulate(bm, faces=bm.faces[:])
         return self.add(bm, at, rot, tone)
+
+    def bolt(self, r, at, axis="z", tone=0.75):
+        """A plain round head, for the many small ones."""
+        return self.cyl(r, r * 0.8, at, axis, bevel=0, seg=9, tone=tone)
 
     def screw(self, r, at, axis="z", tone=0.75):
         """A slotted screw head."""
@@ -374,11 +378,11 @@ class Kit:
 
     def export(self, out=None, **bake):
         self.bake(**bake)
-        verts = 0
-        for n in self.order:
-            o = self.objs[n]
-            if o.type == "MESH":
-                verts += len(o.data.vertices)
+        sizes = {n: len(self.objs[n].data.vertices) for n in self.order if self.objs[n].type == "MESH"}
+        verts = sum(sizes.values())
+        if "--sizes" in sys.argv:
+            for n in sorted(sizes, key=sizes.get, reverse=True)[:24]:
+                print("KIT  ", n, sizes[n])
         path = out or os.path.join(ROOT, "public", "models", "stage", f"{self.name}.glb")
         lib.export_glb(path, [self.objs[n] for n in self.order])
         print("KIT", self.name, len(self.order), "parts", verts, "verts")

@@ -3,7 +3,7 @@ import { Engine } from './engine';
 import { Room, ROOM } from './room';
 import { SHARED } from './shared';
 import { ENV } from './palette';
-import { VIEW, VIEW_COMPACT, blendViews, type Frame, type View } from './camera';
+import { PIVOT, VIEW, VIEW_COMPACT, blendViews, type Frame, type View } from './camera';
 import { COMPACT, Platform, WIDE, disposePlatforms, type PlatformSize } from './platform';
 import { Word, type Basin, type GlyphSet, type Letter } from './letters';
 import { Labels, type LabelKind, type LabelSpot } from './labels';
@@ -393,7 +393,33 @@ export class Stage {
       });
       c.hull.scale.set(size.table, c.view.top, size.table);
       c.hull.position.y = c.view.top / 2;
+      this.fence(c);
     }
+  }
+
+  /** a stop's labels stay between the words and the edge of the window, and under the bar */
+  private fence(c: Cell) {
+    if (!c.labels) return;
+    if (this.compact) return c.labels.fence(null);
+    const { w, h } = this.engine.size;
+    const f = this.frame;
+    const v = c.view;
+    const { distance, shift } = this.engine.cam.solve(v, f, WIDE.radius, WIDE.height);
+    const tall = Math.tan((v.fov * DEG) / 2);
+    const wide = tall * (w / h);
+    const s = Math.sin(v.el * DEG);
+    const k = Math.cos(v.el * DEG);
+    const words = document.querySelector<HTMLElement>('.panel');
+    const left = ((words ? words.offsetLeft + words.offsetWidth : w * 0.32) / w) * 2 - 1 + 16 / w;
+    const right = 1 - 24 / w;
+    c.labels.fence((at, x0, x1, hh) => {
+      const d = distance - (at.y - PIVOT) * s - at.z * k;
+      const lo = (left - f.x) * d * wide - x0;
+      const hi = (right - f.x) * d * wide - x1;
+      at.x = lo > hi ? (lo + hi) / 2 : THREE.MathUtils.clamp(at.x, lo, hi);
+      const top = ((f.high - shift) * d * tall + at.z * s) / k + PIVOT - hh;
+      at.y = Math.min(at.y, top);
+    });
   }
 
   /** how a stop is framed; on a narrow screen its labels float above it, so there has to be room for them */
@@ -472,6 +498,8 @@ export class Stage {
         labels.size = this.compact ? 0.84 : 1;
         this.engine.scene.add(labels.group);
       }
+      Object.assign(c.view, this.framing(c));
+      this.fence(c);
       const wanted = c === this.current;
       c.state = 'ready';
       if (wanted && (c.root.visible || this.intro)) {

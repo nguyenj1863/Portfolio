@@ -169,6 +169,7 @@ export const STOPS: Stop[] = [
           { id: 'pandas', how: 'Prepared the numbers for 12+ automated reports.' },
           { id: 'python', how: 'Tied the data, the reports and the classifier together.' },
         ],
+        spots: [{ at: [1.8, 1.2, 0.1] }, { at: [1.88, 0.9, 0.2] }, { at: [1.72, 0.6, 0.3] }, { at: [1.6, 0.3, 0.42] }, { at: [-0.42, 1.38, -0.1] }, { at: [-1.46, 0.84, 0.15] }, { at: [-1.3, 1.3, 0] }],
         study: true,
         brief: ['Software Engineer · 2025', 'Live dashboards for a recycling plant'],
         art: 'A miniature recycling line: plastic rides a conveyor under an inspection camera, a robotic arm lifts out the contaminated piece, and a dashboard wired to the line counts what passes.',
