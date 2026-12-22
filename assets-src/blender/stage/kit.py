@@ -16,7 +16,9 @@ number here is the same number in src/lib/stage/scenes/*.ts:
 
 `look` names one of the runtime's materials (LOOKS in scenes/kit.ts) and is
 carried in the glTF as an extra. A primitive's `tone` (0..1) makes it darker
-than the rest of its part. Ambient occlusion is baked at the end with every
+than the rest of its part; on a solid part it can also be the name of a paint
+("rubber", "steel", "green" ...; or both: ("steel", 0.8)), so that one mesh can
+be a head with its eyes and its headphones. Ambient occlusion is baked at the end with every
 part in place, so where things touch is darker.
 """
 
@@ -35,6 +37,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 FONT = os.path.join(ROOT, "assets-src", "fonts", "ArchivoBlack-Regular.ttf")
 # y up to Blender's z up
 TO_BLENDER = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+# what a primitive can be painted with (the runtime's PAINTS, in scenes/kit.ts, in the same order)
+PAINTS = ("", "rubber", "graphite", "steel", "white", "green", "matcha")
 AXES = {"x": Vector((1, 0, 0)), "y": Vector((0, 1, 0)), "z": Vector((0, 0, 1))}
 
 
@@ -53,6 +57,12 @@ def along(axis):
     if d == AXES["x"]:
         return Matrix.Rotation(math.pi / 2, 4, "Y")
     return d.to_track_quat("Z", "Y").to_matrix().to_4x4()
+
+
+def painted(tone):
+    """0.4, "steel" or ("steel", 0.4) -> which paint, how dark."""
+    name, k = (tone, 1.0) if isinstance(tone, str) else tone if isinstance(tone, tuple) else ("", tone)
+    return PAINTS.index(name), max(0.0, min(1.0, k))
 
 
 def no_uv(bm):
@@ -336,6 +346,7 @@ class Kit:
         assert p.name not in self.objs, p.name
         bm = bmesh.new()
         tone_layer = bm.verts.layers.float.new("tone")
+        paint_layer = bm.verts.layers.int.new("paint")
         tmp = bpy.data.meshes.new("_tmp")
         uv = any(b.loops.layers.uv for b, _ in p.pieces)
         if uv:
@@ -348,12 +359,13 @@ class Kit:
             n = len(bm.verts)
             bm.from_mesh(tmp)
             bm.verts.ensure_lookup_table()
+            paint, dark = painted(tone)
             for v in bm.verts[n:]:
-                v[tone_layer] = tone
+                v[tone_layer], v[paint_layer] = dark, paint
         bpy.data.meshes.remove(tmp)
         lib.xform(bm, TO_BLENDER)
         bm.verts.ensure_lookup_table()
-        tones = [v[tone_layer] for v in bm.verts]
+        tones = [(v[paint_layer], v[tone_layer]) for v in bm.verts]
         obj = lib.to_object(p.name, bm, None)
         self.tones[p.name] = tones
         lib.smooth_by_angle(obj, p.smooth)
@@ -372,9 +384,9 @@ class Kit:
                 for i in range(len(o.data.vertices)):
                     attr.data[i].color = (1, 1, 1, 1)
                 o.data.color_attributes.active_color = attr
-            for i, t in enumerate(self.tones[o.name]):
+            for i, (paint, t) in enumerate(self.tones[o.name]):
                 a = attr.data[i].color[0]
-                attr.data[i].color = (a, max(0.0, min(1.0, t)), a, 1.0)
+                attr.data[i].color = (a, t, a, 1.0 - paint / 8)
 
     def export(self, out=None, **bake):
         self.bake(**bake)

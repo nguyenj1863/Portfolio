@@ -910,7 +910,7 @@ export class Stage {
   }
 
   private hint(t: Target | null, p: PointerState) {
-    this.opts.onHint?.(p.touch || this.pointer.dragging ? null : (t?.hint ?? null), p.px, p.py);
+    this.opts.onHint?.(p.touch || this.pointer.dragging ? null : t?.hint || null, p.px, p.py);
   }
 
   /** a ring over the sculpture's surface, from a point of the room */
@@ -1037,6 +1037,7 @@ export class Stage {
       hint,
       liftable: part.liftable,
       hover: (on) => part.hover?.(on),
+      press: () => part.press?.(local),
       click: () => {
         this.showTech(null);
         if (part.click) part.click(local);

@@ -507,6 +507,9 @@ ${PLACE_GLSL}
 attribute vec4 color;
 varying vec2 vBaked;
 #endif
+#ifdef PAINTED
+flat varying int vPaint;
+#endif
 varying vec3 vNv;
 varying vec3 vNo;
 varying vec3 vPv;
@@ -524,6 +527,10 @@ void main() {
   #endif
   #ifdef USE_BAKED
   vBaked = color.rg;
+  #endif
+  #ifdef PAINTED
+  // which paint a detail has (kit.py): 0 is the mesh's own colour
+  vPaint = int((1.0 - color.a) * 8.0 + 0.5);
   #endif
   vNv = viewNormal(normal);
   vNo = normal;
@@ -561,6 +568,11 @@ varying vec2 vUv;
 #ifdef USE_BAKED
 varying vec2 vBaked;
 #endif
+#ifdef PAINTED
+uniform vec3 uPaintD[PAINTED];
+uniform vec3 uPaintL[PAINTED];
+flat varying int vPaint;
+#endif
 #ifdef FLOOR
 varying float vHeight;
 #endif
@@ -587,11 +599,18 @@ void main() {
   vec3 face = mix(uFaceD, uFaceL, th);
   vec3 side = mix(uSideD, uSideL, th);
   vec3 base = mix(side, face, facing);
+  float tint = uTint;
+  #ifdef PAINTED
+  if (vPaint > 0) {
+    base = mix(uPaintD[vPaint - 1], uPaintL[vPaint - 1], th);
+    tint = 0.0;
+  }
+  #endif
   #ifdef USE_BAKED
   // the painted tone darkens a detail, as strongly as the eye would expect rather than linearly
   base *= vBaked.g * vBaked.g;
   #endif
-  base = mix(base, uTintColor, uTint);
+  base = mix(base, uTintColor, tint);
   float k = max(dot(n, uKeyV), 0.0);
   float f = max(dot(n, uFillV), 0.0);
   float light = 0.62 + 0.42 * k + 0.12 * f;
@@ -623,6 +642,8 @@ export interface SolidOpts {
   floor?: number;
   /** the mesh carries baked occlusion and tone in its vertex colours (assets-src/blender/stage/kit.py) */
   baked?: boolean;
+  /** the colours of details that have a paint of their own, on a dark page and on a light one */
+  paints?: [THREE.ColorRepresentation, THREE.ColorRepresentation][];
   /** 0..1: how deep the shading goes on a baked mesh */
   depth?: number;
   twoSided?: boolean;
@@ -655,6 +676,11 @@ export function createSolidMaterial(o: SolidOpts) {
   }
   if (o.bothFaces) defines.BOTH_FACES = '';
   if (o.baked) defines.USE_BAKED = '';
+  if (o.paints) {
+    uniforms.uPaintD = { value: o.paints.map((p) => new THREE.Color(p[0])) };
+    uniforms.uPaintL = { value: o.paints.map((p) => new THREE.Color(p[1])) };
+    defines.PAINTED = String(o.paints.length);
+  }
   if (o.twoSided) defines.TWO_SIDED = '';
   if (o.poked) {
     uniforms.uPoke = SHARED.uPoke;

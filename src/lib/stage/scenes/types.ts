@@ -78,6 +78,8 @@ export interface Part {
   /** a word or two shown beside the pointer */
   hint?: string | (() => string);
   cursor?: string;
+  /** the moment it is pressed, before anyone knows whether that is a click or a drag */
+  press?(at: THREE.Vector3): void;
   click?(at: THREE.Vector3): void;
   hover?(on: boolean): void;
   /** take a drag that began on it; null leaves it to the turntable */

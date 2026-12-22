@@ -1,482 +1,352 @@
 """
-Roblox: a musical obstacle course being built while it is played. An
-oversized speaker to start from, a jump-pad speaker, a run of piano keys, a
-floating checkpoint, a drum to bounce off, an amp with a drumstick spinning on
-top, a gap where a platform is still missing, a guitar neck strung across to
-the finish, and a stage with a microphone under a lighting boom. Original geometry; no
-branding, no third-party assets. The player and the editor cursor are built
-at runtime (src/lib/stage/scenes/roblox.ts).
+Roblox: an obstacle course that goes round a small concert stage.
 
-  blender --background --factory-startup --python assets-src/blender/stage/build_roblox.py -- \
-      --out public/models/stage/roblox.glb --renders <dir>
+  blender --background --factory-startup --python assets-src/blender/stage/build_roblox.py
 
-Modelled with Z up, the viewer at -Y (glTF +Z). Every surface the player
-lands on has its origin where it is landed on:
-  speaker_L   the start: origin at the cabinet's top centre (the spawn pad sits on it, PAD_H thick)
-  pad         the jump pad's cabinet (origin on the floor); pad_cone: the woofer, origin at its rim's top
-  key_0..4    white keys, origin at the back edge of the top (their hinge); the player lands LAND in front of it
-  keys_black  the black keys between them
-  checkpoint  a floating disc, origin at its top centre (it turns); extras: pole (top of the flag pole, local)
-  drum        shell, hoops, lugs and legs, origin on the floor; drum_head: origin at its top centre
-  amp         origin at its top centre; spin_bar: the drumstick spinning over it, origin at its pivot
-  built       the platform the cursor places, origin at its top centre (exported where it finally belongs)
-  guitar      neck, frets and headstock on two stands; origin at the near end of the fretboard's top;
-              extras: length (the fretboard, along +x), width
-  stage       origin at its top centre
-  mic         origin at its base (on the stage)
-  rig         a lighting stand with a boom over the stage, origin on the floor; light_L, light_R: cans
-              hanging from the boom, origin at their pivot, the lens LENS below it (-Z);
-              beam_L, beam_R: their beams, cones along -Z from the apex (the origin)
+Thirteen floating platforms ride round the stage like marks on a record, and a
+small block figure with headphones runs on the spot at the front. Every green
+checkpoint it reaches wakes another part of the band; after a whole lap it
+jumps up and plays the guitar.
+
+  still_*                       the stage: deck, scaffold, trusses, stands
+  slab_i                        the platforms, modelled at the front of the ring (pivot: the ring's middle, on
+                                top of the platform) far to the side, so that their shading is their own
+  spawn, hurdle, pole_i, flag_i, post, bar, cone_5, crumb_*, key_*
+                                what is on them (children of their slab; crumbs and keys have pivots of their own)
+  fig > leg_l/r, torso, arm_l/r, head
+                                every limb is a part, because it comes apart
+  cones                         the speakers' (they move together, along z)
+  kick, tom_*, snare, cym_*     drums that shake (pivot: middle), stick_l/r (pivot: the hand's end)
+  keyboard, keys_pic, guitar    what is played
+  can_0..3                      the lights (pivot: where they hang)
+  screen, tour, drumhead        pictures (uv): the wall's front, its back, the bass drum
+
+Everything that happens is in src/lib/stage/scenes/roblox.ts, which knows the
+platforms by the same table.
 """
-
 import math
 import os
 import sys
-
-import bmesh
-import bpy
-from mathutils import Matrix, Vector
+from contextlib import contextmanager
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import lib  # noqa: E402
+from kit import Kit, fillet, rrect  # noqa: E402
 
-# the course, in the stage's terms (x right, h up, z toward the viewer); B() converts to Blender
-START = (-1.1, 0.52, -0.28)
-PAD_AT = (-0.85, -0.06)
-KEY_X0, KEY_DX = -0.64, 0.112
-KEY_Y0, KEY_DY = 0.38, 0.05
-KEY_BACK = -0.4
-KEY_W, KEY_T, KEY_L = 0.102, 0.04, 0.3
-LAND = 0.22
-CHECK = (-0.04, 0.66, -0.16)
-DRUM_AT = (0.14, -0.12)
-DRUM_TOP = 0.36
-AMP = (0.42, 0.44, -0.16)
-BUILT = (0.68, 0.44, -0.14)
-GUITAR = (0.8, 0.42, -0.14)
-GUITAR_L = 0.3
-STAGE = (1.1, 0.12, 0.2)
-STAGE_R = 0.18
-MIC_AT = (1.17, 0.22)
-RIG_AT = (1.3, -0.12)
-RIG_H = 0.8
-RIG_ARM = 0.46
-CANS = (1.19, 0.95)
-LENS = 0.075
-PAD_H = 0.012
-POLE = (0.058, 0.058)
-# where the stage lights point: the singer's spot on the stage
-SPOT = (1.04, STAGE[1], 0.22)
+R0, R1, RM = 0.865, 1.095, 0.98
+T = 0.045
+# width in degrees, and what is on it
+PLATS = [(26, "spawn"), (13, ""), (32, "hurdle"), (18, "check"), (14, "bob"), (14, "speaker"), (15, ""), (18, "check"), (32, "spinner"), (12, ""), (18, "check"), (14, "crumble"), (16, "keys")]
+AHEAD = 2.0  # obstacles stand this many degrees past the middle
+
+DY, DZ = 0.56, -0.08  # the deck's top and middle
+
+k = Kit("roblox")
+STILL = {look: k.part(f"still_{look}", look) for look in ("mid", "dark", "steel", "graphite", "rubber", "white", "green")}
 
 
-def B(x, h, z):
-    """stage coordinates (x, height, depth toward the viewer) to Blender's"""
-    return (x, -z, h)
+@contextmanager
+def still(look):
+    yield STILL[look]
 
 
-def parse_args():
-    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    out = {"out": None, "renders": None}
-    for i, a in enumerate(argv):
-        if a in ("--out", "--renders") and i + 1 < len(argv):
-            out[a[2:]] = argv[i + 1]
-    return out
+def spot(deg, r=RM):
+    a = math.radians(deg)
+    return r * math.sin(a), r * math.cos(a)
 
 
-def moved(bm, m):
-    bmesh.ops.transform(bm, matrix=m, verts=bm.verts)
-    return bm
+def sector(deg, r0=R0, r1=R1, c=0.022, at=0.0):
+    """The outline of a piece of the ring, for plates extruded along y."""
+    a = math.radians(deg) / 2
+    b = math.radians(at)
+    n = max(3, int(deg / 3))
+    out = [(r1, -a + 2 * a * i / n) for i in range(n + 1)] + [(r0, a - 2 * a * i / n) for i in range(n + 1)]
+    pts = [(r * math.sin(t + b), -r * math.cos(t + b)) for r, t in out]
+    rad = [0] * len(pts)
+    for i in (0, n, n + 1, 2 * n + 1):
+        rad[i] = c
+    return fillet(pts, rad, 4)
 
 
-def T(x, y, z):
-    return Matrix.Translation((x, y, z))
+# ---------------------------------------------------------------------------
+# the ring
+# ---------------------------------------------------------------------------
+for i, (w, kind) in enumerate(PLATS):
+    far = (4 + i * 1.6, 0.5, 0)
+    if kind == "speaker":
+        with k.part(f"slab_{i}", "dark", pivot=far) as p:
+            p.plate(sector(w), 0.075, at=(0, -0.0375, 0), axis="y", bevel=0.009)
+        with k.part("speaker_rim", "steel", parent=f"slab_{i}") as p:
+            p.ring(0.094, 0.0075, at=(0, 0.002, RM), seg=44, rseg=8)
+        with k.part("cone_5", "rubber", pivot=(0, 0.0, RM), parent=f"slab_{i}") as p:
+            p.lathe([(0.0, 0.012), (0.03, 0.009), (0.034, -0.004), (0.074, 0.006), (0.082, 0.010), (0.090, 0.003), (0.09, -0.006), (0.0, -0.006)], seg=40)
+    elif kind == "crumble":
+        with k.part(f"slab_{i}", "stand", pivot=far) as p:
+            p.box((0.02, 0.02, 0.02), (0, -0.06, RM), r=0)
+        for j in range(4):
+            q = w / 4
+            at = -w / 2 + q * (j + 0.5)
+            x, z = spot(at)
+            with k.part(f"crumb_{j}", "mid", pivot=(x, 0, z), parent=f"slab_{i}") as p:
+                p.plate([(a - x, b + z) for a, b in sector(q - 0.35, R0 + 0.004 * (j % 2), R1 - 0.006 * ((j + 1) % 2), 0.008, at)], T, at=(0, -T / 2, 0), axis="y", bevel=0.006)
+    elif kind == "keys":
+        with k.part(f"slab_{i}", "rubber", pivot=far) as p:
+            p.plate(sector(w), 0.03, at=(0, -0.035, 0), axis="y", bevel=0.006)
+            q = w / 6
+            for j in (1, 2, 4, 5):
+                p.plate(sector(1.5, R0 + 0.004, R0 + 0.13, 0.004, -w / 2 + q * j), 0.022, at=(0, 0.006, 0), axis="y", bevel=0.003, bseg=1)
+        for j in range(6):
+            at = -w / 2 + q * (j + 0.5)
+            x, z = spot(at, R0)
+            with k.part(f"key_{j}", "white", pivot=(x, -0.004, z), parent=f"slab_{i}") as p:
+                p.plate([(a - x, b + z) for a, b in sector(q - 0.22, R0 + 0.002, R1 - 0.002, 0.005, at)], 0.024, at=(0, -0.008, 0), axis="y", bevel=0.003, bseg=1)
+    else:
+        with k.part(f"slab_{i}", "shell", pivot=far) as p:
+            p.plate(sector(w), T, at=(0, -T / 2, 0), axis="y", bevel=0.009)
+    if kind == "spawn":
+        with k.part("spawn", "green", parent=f"slab_{i}") as p:
+            p.lathe([(0.066, 0.0), (0.066, 0.005), (0.085, 0.005), (0.085, 0.0)], at=(0, 0, RM), seg=44)
+            for j in range(4):
+                a = math.radians(45 + 90 * j)
+                p.box((0.03, 0.005, 0.012), (0.105 * math.cos(a), 0.0025, RM + 0.105 * math.sin(a) * 0.86), r=0, rot=(0, -math.degrees(a), 0))
+    if kind == "hurdle":
+        x, z = spot(AHEAD)
+        with k.part("hurdle", "white", pivot=(x, 0, z), parent=f"slab_{i}") as p:
+            p.box((0.066, 0.088, 0.205), (0, 0.04, 0), r=0.007, seg=2)
+            for s in (-1, 1):
+                for j in range(3):
+                    # stripes on the ends, and on the faces a runner comes up against
+                    p.plate([(-0.0335, -0.012), (0.0335, 0.012), (0.0335, 0.026), (-0.0335, 0.002)], 0.003, at=(0, 0.012 + j * 0.029, s * 0.1025), bevel=0, tone="rubber")
+                    a = -0.094 + j * 0.06
+                    p.plate([(a, 0.003), (a + 0.03, 0.003), (a + 0.066, 0.077), (a + 0.036, 0.077)], 0.003, at=(s * 0.033, 0, 0), axis="x", bevel=0, tone="rubber")
+    if kind == "check":
+        x, z = spot(-w / 2 + 4.6, R0 + 0.026)
+        with k.part(f"pole_{i}", "steel", parent=f"slab_{i}") as p:
+            p.cyl(0.0062, 0.36, (x, 0.18, z), bevel=0.001, seg=10)
+            p.cyl(0.02, 0.012, (x, 0.006, z), bevel=0.003, seg=18, bseg=1)
+            p.ball(0.0105, (x, 0.364, z), seg=12)
+            p.plate(sector(1.6, R0 + 0.03, R1 - 0.02, 0.002, -w / 2 + 2.4), 0.004, at=(0, 0.001, 0), axis="y", bevel=0, tone="green")
+        with k.part(f"flag_{i}", "green", pivot=(x, 0.305, z), parent=f"slab_{i}") as p:
+            p.sheet(0.135, 0.09, at=(0.0735, 0, 0), nx=8, ny=1, bend=lambda u, v, x, y: (x, y, 0.012 * math.sin(u * 6.0) * u), thick=0.004)
+    if kind == "spinner":
+        x, z = spot(AHEAD)
+        with k.part("post", "steel", parent=f"slab_{i}") as p:
+            p.cyl(0.021, 0.05, (x, 0.024, z), bevel=0.004, seg=22)
+        with k.part("bar", "white", pivot=(x, 0.062, z), parent=f"slab_{i}") as p:
+            p.cyl(0.0185, 0.29, (0, 0, 0), axis="x", bevel=0.006, seg=18)
+            for j in range(-3, 4):
+                p.cyl(0.0193, 0.019, (j * 0.041, 0, 0), axis="x", bevel=0, seg=18, tone="rubber")
+            p.cyl(0.026, 0.03, (0, 0, 0), bevel=0.004, seg=20, bseg=1, tone="rubber")
 
-
-def R(angle, axis):
-    return Matrix.Rotation(angle, 4, axis)
-
-
-RX = R(math.pi / 2, "X")    # +Z -> -Y (to face the viewer)
-RXN = R(-math.pi / 2, "X")  # +Z -> +Y
-
-
-def gltf(v):
-    return [round(v[0], 5), round(v[2], 5), round(-v[1], 5)]
-
-
-def woofer(r, depth=0.03):
-    """a speaker cone facing +Z: surround, cone, dust cap; the surround's top at z 0"""
-    sur = lib.torus(r - 0.012, 0.012, seg=48, rseg=10)
-    cone = lib.lathe([(r - 0.02, -0.002), (r * 0.55, -depth * 0.7), (r * 0.3, -depth)], segments=48, close=True)
-    cap = lib.uv_sphere(r * 0.3, 24, 12)
-    bmesh.ops.delete(cap, geom=[v for v in cap.verts if v.co.z < -0.001], context="VERTS")
-    for v in cap.verts:
-        v.co.z *= 0.6
-    moved(cap, T(0, 0, -depth))
-    moved(sur, T(0, 0, -0.012))
-    return lib.bm_merge([sur, cone, cap])
-
-
-def speaker(w, h, d):
-    """an upright cabinet, floor at z 0, the drivers on its front (-Y)"""
-    cab = lib.round_box(w, d, h, 0.02)
-    moved(cab, T(0, 0, h / 2))
-    pieces = [cab]
-    wr = w * 0.38
-    wf = woofer(wr)
-    moved(wf, T(0, -d / 2 - 0.004, h * 0.36) @ RX)
-    pieces.append(wf)
-    ring = lib.torus(wr + 0.008, 0.006, seg=48, rseg=8)
-    pieces.append(moved(ring, T(0, -d / 2 - 0.002, h * 0.36) @ RX))
-    tw = woofer(w * 0.13, 0.012)
-    pieces.append(moved(tw, T(0, -d / 2 - 0.004, h * 0.78) @ RX))
-    port = lib.round_box(w * 0.5, 0.01, 0.022, 0.008)
-    pieces.append(moved(port, T(0, -d / 2 - 0.001, h * 0.08)))
-    return lib.bm_merge(pieces)
-
-
-def spawn_pad():
-    disc = lib.round_cylinder(0.1, PAD_H, 0.004, seg=48)
-    ring = lib.torus(0.082, 0.006, seg=48, rseg=8)
-    return lib.bm_merge([moved(disc, T(0, 0, PAD_H / 2)), moved(ring, T(0, 0, PAD_H))])
-
-
-def pad_cabinet():
-    cab = lib.round_cylinder(0.11, 0.08, 0.016, seg=48)
-    return moved(cab, T(0, 0, 0.04))
-
-
-def key_white():
-    k = lib.round_box(KEY_W, KEY_L, KEY_T, 0.008)
-    return moved(k, T(0, -KEY_L / 2, -KEY_T / 2))
-
-
-def key_tops():
-    return [KEY_Y0 + i * KEY_DY for i in range(5)]
-
-
-def keys_black():
-    pieces = []
-    tops = key_tops()
-    for a in (0, 1, 3):
-        x = KEY_X0 + (a + 0.5) * KEY_DX
-        top = max(tops[a], tops[a + 1]) + 0.036
-        k = lib.round_box(0.066, 0.17, 0.05, 0.007)
-        pieces.append(moved(k, T(*B(x, top - 0.025, KEY_BACK + 0.085))))
-    return lib.bm_merge(pieces)
-
-
-def checkpoint():
-    disc = lib.round_cylinder(0.085, 0.028, 0.008, seg=48)
-    moved(disc, T(0, 0, -0.014))
-    rim = lib.torus(0.086, 0.006, seg=48, rseg=8)
-    moved(rim, T(0, 0, -0.004))
-    pole = lib.cylinder(0.0065, 0.0065, 0.17, seg=12)
-    moved(pole, T(POLE[0], POLE[1], 0.085))
-    knob = lib.uv_sphere(0.011, 14, 8)
-    moved(knob, T(POLE[0], POLE[1], 0.172))
-    under = lib.cylinder(0.004, 0.03, 0.05, seg=24)
-    moved(under, T(0, 0, -0.04))
-    return lib.bm_merge([disc, rim, pole, knob, under])
-
-
-def drum():
-    h0, h1 = 0.22, DRUM_TOP - 0.006
-    shell = lib.cylinder(0.12, 0.12, h1 - h0, seg=56)
-    moved(shell, T(0, 0, (h0 + h1) / 2))
-    pieces = [shell]
-    for z in (h0, h1):
-        pieces.append(moved(lib.torus(0.123, 0.008, seg=56, rseg=8), T(0, 0, z)))
-    for i in range(6):
-        a = 2 * math.pi * (i + 0.5) / 6
-        lug = lib.round_box(0.018, 0.016, 0.05, 0.006)
-        pieces.append(moved(lug, T(math.cos(a) * 0.126, math.sin(a) * 0.126, (h0 + h1) / 2) @ R(a, "Z")))
-    for i in range(3):
-        a = 2 * math.pi * i / 3 + math.pi / 2
-        top = Vector((math.cos(a) * 0.128, math.sin(a) * 0.128, 0.26))
-        foot = Vector((math.cos(a) * 0.19, math.sin(a) * 0.19, 0.008))
-        pieces.append(lib.capsule(top, foot, 0.008, 0.008, seg=10, rings=4))
-        pieces.append(moved(lib.uv_sphere(0.013, 12, 8), T(*foot)))
-    return lib.bm_merge(pieces)
-
-
-def drum_head():
-    head = lib.round_cylinder(0.117, 0.008, 0.003, seg=56)
-    return moved(head, T(0, 0, -0.004))
-
-
-def amp():
-    w, d, h = 0.3, 0.22, 0.44
-    box = lib.round_box(w, d, h, 0.02)
-    moved(box, T(0, 0, -h / 2))
-    pieces = [box]
-    grille = lib.round_box(w - 0.04, 0.012, h * 0.58, 0.006)
-    pieces.append(moved(grille, T(0, -d / 2 - 0.002, -h * 0.62)))
-    strip = lib.round_box(w - 0.04, 0.012, 0.06, 0.005)
-    pieces.append(moved(strip, T(0, -d / 2 - 0.002, -0.07)))
-    for i in range(5):
-        k = lib.round_cylinder(0.011, 0.012, 0.003, seg=16)
-        pieces.append(moved(k, T(-0.09 + i * 0.045, -d / 2 - 0.01, -0.07) @ RX))
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            f = lib.round_cylinder(0.016, 0.014, 0.004, seg=16)
-            pieces.append(moved(f, T(sx * (w / 2 - 0.035), sy * (d / 2 - 0.035), -h - 0.004)))
-    post = lib.cylinder(0.014, 0.014, 0.036, seg=16)
-    pieces.append(moved(post, T(0, 0, 0.018)))
-    return lib.bm_merge(pieces)
-
-
-def spin_bar():
-    """a drumstick, its middle on the pivot"""
-    stick = lib.capsule(Vector((-0.19, 0, 0)), Vector((0.17, 0, 0)), 0.0115, 0.0075, seg=14, rings=5)
-    tip = lib.uv_sphere(0.0105, 14, 8)
-    moved(tip, T(0.183, 0, 0))
-    hub = lib.round_cylinder(0.02, 0.02, 0.005, seg=20)
-    return lib.bm_merge([stick, tip, hub])
-
-
-def built():
-    top = lib.round_box(0.18, 0.18, 0.05, 0.012)
-    moved(top, T(0, 0, -0.025))
-    band = lib.round_box(0.186, 0.186, 0.012, 0.005)
-    moved(band, T(0, 0, -0.03))
-    return lib.bm_merge([top, band])
-
-
-def guitar():
-    L, wd, t = GUITAR_L, 0.092, 0.026
-    board = lib.round_box(L, wd, t, 0.006)
-    moved(board, T(L / 2, 0, -t / 2))
-    pieces = [board]
-    neck = lib.round_box(L, wd - 0.012, 0.03, 0.012)
-    pieces.append(moved(neck, T(L / 2, 0, -t - 0.012)))
-    # frets close up toward the near end (where the body would be); the nut at the far end
-    for k in range(1, 10):
-        x = L * (1 - (1 - 2 ** (-k / 12)) / (1 - 2 ** (-10 / 12)))
-        fret = lib.round_box(0.005, wd - 0.006, 0.006, 0.002, seg=1)
-        pieces.append(moved(fret, T(x, 0, 0.001)))
-        if k in (3, 5, 7, 9):
-            dot = lib.round_cylinder(0.008, 0.002, 0.0008, seg=14)
-            nx = L * (1 - (1 - 2 ** (-(k - 0.5) / 12)) / (1 - 2 ** (-10 / 12)))
-            pieces.append(moved(dot, T(nx, 0, 0.0002)))
-    nut = lib.round_box(0.01, wd, 0.01, 0.003, seg=1)
-    pieces.append(moved(nut, T(L + 0.004, 0, 0.002)))
-    head = lib.round_box(0.12, 0.085, 0.02, 0.012)
-    moved(head, R(-0.12, "Y"))
-    pieces.append(moved(head, T(L + 0.068, 0, -0.012)))
-    for i in range(3):
-        for s in (-1, 1):
-            x = L + 0.035 + i * 0.03
-            peg = lib.cylinder(0.005, 0.005, 0.03, seg=10)
-            moved(peg, R(math.pi / 2, "X"))
-            pieces.append(moved(peg, T(x, s * 0.056, -0.008 - i * 0.003)))
-            key = lib.round_box(0.016, 0.008, 0.012, 0.003, seg=1)
-            pieces.append(moved(key, T(x, s * 0.074, -0.008 - i * 0.003)))
-    heel = lib.round_box(0.05, wd - 0.01, 0.05, 0.014)
-    pieces.append(moved(heel, T(0.02, 0, -0.04)))
-    # two stands hold it up
-    h = GUITAR[1]
-    for x in (0.06, L - 0.04):
-        for s in (-1, 1):
-            leg = lib.capsule(Vector((x, 0, -t - 0.03)), Vector((x + 0.0, s * 0.09, -h + 0.006)), 0.006, 0.006, seg=8, rings=3)
-            pieces.append(leg)
-        cradle = lib.round_box(0.02, wd + 0.02, 0.012, 0.004, seg=1)
-        pieces.append(moved(cradle, T(x, 0, -t - 0.032)))
-    return lib.bm_merge(pieces)
-
-
-def stage():
-    r, h = STAGE_R, STAGE[1]
-    body = lib.round_cylinder(r, h, 0.012, seg=64)
-    moved(body, T(0, 0, -h / 2))
-    trim = lib.torus(r - 0.004, 0.0065, seg=64, rseg=8)
-    moved(trim, T(0, 0, -0.004))
-    band = lib.torus(r + 0.002, 0.006, seg=64, rseg=8)
-    moved(band, T(0, 0, -h + 0.02))
-    return lib.bm_merge([body, trim, band])
-
-
-def mic():
-    base = lib.round_cylinder(0.042, 0.012, 0.004, seg=32)
-    moved(base, T(0, 0, 0.006))
-    pole = lib.cylinder(0.0055, 0.0055, 0.25, seg=12)
-    moved(pole, T(0, 0, 0.012 + 0.125))
-    clip = lib.round_box(0.018, 0.016, 0.022, 0.005, seg=2)
-    moved(clip, T(0, 0, 0.268))
-    # the handle and grille lean toward the singer (-X) and up
-    d = Vector((-0.55, 0.0, 0.84)).normalized()
-    a = Vector((0, 0, 0.268))
-    handle = lib.capsule(a, a + d * 0.07, 0.011, 0.015, seg=14, rings=5)
-    ball = lib.uv_sphere(0.026, 24, 14)
-    moved(ball, T(*(a + d * 0.095)))
-    band = lib.torus(0.0255, 0.0035, seg=24, rseg=6)
-    moved(band, T(*(a + d * 0.082)) @ lib.aim(d))
-    return lib.bm_merge([base, pole, clip, handle, ball, band])
-
-
-def rig():
-    """a lighting stand: a tripod, a pole, and a boom reaching over the stage (-X) with two clamps"""
-    pieces = []
-    hub = 0.13
-    for i in range(3):
-        ang = 2 * math.pi * i / 3 + 0.4
-        foot = Vector((math.cos(ang) * 0.09, math.sin(ang) * 0.09, 0.006))
-        pieces.append(lib.capsule(Vector((0, 0, hub)), foot, 0.0055, 0.0055, seg=8, rings=3))
-        pieces.append(moved(lib.uv_sphere(0.009, 10, 6), T(*foot)))
-    collar = lib.round_cylinder(0.014, 0.03, 0.004, seg=16)
-    pieces.append(moved(collar, T(0, 0, hub)))
-    pole = lib.cylinder(0.0085, 0.0085, RIG_H - 0.01, seg=14)
-    pieces.append(moved(pole, T(0, 0, (RIG_H - 0.01) / 2)))
-    tee = lib.round_box(0.03, 0.026, 0.03, 0.006, seg=2)
-    pieces.append(moved(tee, T(0, 0, RIG_H)))
-    arm = lib.capsule(Vector((0.02, 0, RIG_H)), Vector((-RIG_ARM, 0, RIG_H)), 0.0075, 0.0075, seg=10, rings=3)
-    pieces.append(arm)
-    for x in CANS:
-        cl = lib.round_box(0.022, 0.022, 0.022, 0.005, seg=1)
-        pieces.append(moved(cl, T(x - RIG_AT[0], 0, RIG_H)))
-    knob = lib.uv_sphere(0.012, 12, 8)
-    pieces.append(moved(knob, T(-RIG_ARM - 0.004, 0, RIG_H)))
-    return lib.bm_merge(pieces)
-
-
-def light_can():
-    """a stage light hanging from its yoke: origin at the pivot, the lens toward -Z"""
-    can = lib.round_cylinder(0.034, 0.075, 0.008, seg=28)
-    moved(can, T(0, 0, -0.03))
-    lens = lib.round_cylinder(0.026, 0.006, 0.002, seg=28)
-    moved(lens, T(0, 0, -0.069))
-    hood = lib.cylinder(0.036, 0.04, 0.025, seg=28, cap=False)
-    moved(hood, T(0, 0, -LENS - 0.003))
-    yoke = []
+# ---------------------------------------------------------------------------
+# the stage
+# ---------------------------------------------------------------------------
+W, D = 1.14, 0.70
+with still("mid") as p:
+    p.plate(rrect(W, D, 0.03, 4), 0.05, at=(0, DY - 0.025, DZ), axis="y", bevel=0.007)
+with still("green") as p:
+    # a line of light along the edge
+    p.box((W - 0.06, 0.008, 0.006), (0, DY - 0.036, DZ + D / 2 + 0.001), r=0)
     for s in (-1, 1):
-        arm = lib.round_box(0.008, 0.012, 0.05, 0.003, seg=1)
-        yoke.append(moved(arm, T(s * 0.04, 0, -0.012)))
-    top = lib.round_box(0.088, 0.012, 0.008, 0.003, seg=1)
-    yoke.append(moved(top, T(0, 0, 0.012)))
-    return lib.bm_merge([can, lens, hood] + yoke)
+        p.box((0.006, 0.008, D - 0.06), (s * (W / 2 + 0.001), DY - 0.036, DZ), r=0)
+with still("graphite") as p:
+    xs, zs = (-0.52, 0.0, 0.52), (DZ - 0.29, DZ + 0.29)
+    for z in zs:
+        for x in xs:
+            p.cyl(0.0125, DY - 0.05, (x, (DY - 0.05) / 2, z), bevel=0, seg=10)
+            p.cyl(0.026, 0.01, (x, 0.005, z), bevel=0, seg=14)
+        for a, b in ((-0.52, 0.0), (0.0, 0.52)):
+            p.tube([(a, 0.05, z), (b, DY - 0.08, z)], 0.0065, seg=6, smooth=False)
+            p.tube([(a, DY - 0.08, z), (b, 0.05, z)], 0.0065, seg=6, smooth=False)
+        p.cyl(0.0085, 1.04, (0, 0.13, z), axis="x", bevel=0, seg=8)
+    # two towers and what hangs between them
+    TX, TZ, TY = 0.585, DZ - 0.325, 1.50
+    for s in (-1, 1):
+        for dx in (-0.026, 0.026):
+            p.cyl(0.0078, TY - DY + 0.04, (s * TX + dx, (DY - 0.04 + TY) / 2, TZ), bevel=0, seg=8)
+        n = 11
+        zig = [(s * TX + (0.026 if i % 2 else -0.026), DY + (TY - DY) * i / n, TZ) for i in range(n + 1)]
+        for a, b in zip(zig, zig[1:]):
+            p.tube([a, b], 0.0048, seg=5, smooth=False)
+    for y in (TY, TY - 0.058):
+        p.cyl(0.0078, 2 * TX + 0.06, (0, y, TZ), axis="x", bevel=0, seg=8)
+    n = 20
+    zig = [(-TX + 2 * TX * i / n, TY - (0.058 if i % 2 else 0), TZ) for i in range(n + 1)]
+    for a, b in zip(zig, zig[1:]):
+        p.tube([a, b], 0.0048, seg=5, smooth=False)
+    # the screen's edge
+    p.plate(rrect(0.86, 0.35, 0.012, 3), 0.026, at=(0, 1.21, TZ + 0.024), bevel=0.004, holes=[rrect(0.826, 0.316, 0.004, 2)[::-1]], bseg=1)
+with still("rubber") as p:
+    p.box((0.83, 0.32, 0.012), (0, 1.21, TZ + 0.022), r=0)
+    # its cables, and what is on the speakers' backs
+    for x, dx in ((-0.31, -0.05), (0.25, 0.09)):
+        p.tube([(x, 1.06, TZ + 0.012), (x + dx * 0.1, 0.9, TZ + 0.004), (x + dx, 0.7, TZ + 0.012), (x + dx * 1.2, DY + 0.01, TZ + 0.03)], 0.0065, seg=6)
+    for s in (-1, 1):
+        p.plate(rrect(0.10, 0.07, 0.008, 2), 0.008, at=(s * 0.685, DY + 0.30, DZ - 0.042), bevel=0.002, bseg=1)
+        for y in (0.05, 0.17):
+            p.box((0.09, 0.02, 0.022), (s * 0.685, DY + y, DZ - 0.05), r=0.004, seg=1)
+with k.part("screen", "own") as p:
+    p.sheet(0.826, 0.316, at=(0, 1.21, TZ + 0.0285))
+with k.part("tour", "own") as p:
+    p.sheet(0.826, 0.316, at=(0, 1.21, TZ + 0.0145), rot=(0, 180, 0))
 
+for i in range(4):
+    x = -0.405 + 0.27 * i
+    with k.part(f"can_{i}", "graphite", pivot=(x, TY - 0.075, TZ + 0.045)) as p:
+        p.lathe([(0.0, 0.028), (0.022, 0.026), (0.03, 0.01), (0.033, -0.055), (0.029, -0.055), (0.026, -0.02), (0.0, -0.018)], seg=20)
+    with still("graphite") as p:
+        p.box((0.01, 0.05, 0.01), (x, TY - 0.05, TZ + 0.022), r=0)
 
-def beam(L):
-    """a light's beam: a cone from the apex (the lens) along -Z, L long"""
-    cone = lib.cylinder(0.1, 0.028, L, seg=40, cap=False)
-    return moved(cone, T(0, 0, -L / 2))
+# speakers left and right
+for s in (-1, 1):
+    cx, cz = s * 0.685, DZ + 0.06
+    with still("dark") as p:
+        p.box((0.205, 0.62, 0.20), (cx, DY + 0.19, cz), r=0.014, seg=2)
+    with still("graphite") as p:
+        for z in (cz - 0.07, cz + 0.07):
+            p.cyl(0.0125, DY - 0.12, (cx, (DY - 0.12) / 2, z), bevel=0, seg=10)
+            p.cyl(0.024, 0.01, (cx, 0.005, z), bevel=0, seg=14)
+    with still("steel") as p:
+        for y in (DY + 0.0, DY + 0.19):
+            p.ring(0.083, 0.006, at=(cx, y, cz + 0.101), axis="z", seg=36, rseg=7)
+    with still("rubber") as p:
+        # the horn above them
+        p.plate(rrect(0.13, 0.075, 0.012, 3), 0.014, at=(cx, DY + 0.375, cz + 0.098), bevel=0.003, bseg=1)
+    with still("steel") as p:
+        p.box((0.095, 0.006, 0.012), (cx, DY + 0.375, cz + 0.107), r=0)
+        p.box((0.006, 0.045, 0.012), (cx, DY + 0.375, cz + 0.107), r=0)
 
+AX, AZ = -0.415, DZ - 0.19
+with k.part("cones", "graphite") as p:
+    for s in (-1, 1):
+        for y in (DY + 0.0, DY + 0.19):
+            p.lathe([(0.0, 0.010), (0.024, 0.007), (0.029, -0.012), (0.064, 0.006), (0.071, 0.010), (0.078, 0.004), (0.078, -0.002), (0.0, -0.002)], at=(s * 0.685, y, DZ + 0.16), axis="z", seg=36)
+    p.lathe([(0.0, 0.007), (0.02, 0.005), (0.025, -0.006), (0.058, 0.004), (0.069, 0.002), (0.069, -0.003), (0.0, -0.003)], at=(AX, DY + 0.105, AZ + 0.066), axis="z", seg=30)
 
-def paint(by):
-    def sp_tone(co, nn):
-        if co.z > 0.003:
-            return 0.85  # the spawn pad
-        if co.y < -0.12 - 0.001:
-            return 0.22  # the drivers
-        return 0.5
-    lib.paint_tone(by["speaker_L"], sp_tone)
-    lib.paint_tone(by["pad"], lambda co, n: 0.45)
-    lib.paint_tone(by["pad_cone"], lambda co, n: 0.75 if (co.x ** 2 + co.y ** 2) > 0.085 ** 2 else 0.25)
-    for i in range(5):
-        lib.paint_tone(by[f"key_{i}"], lambda co, n: 1.0)
-    lib.paint_tone(by["keys_black"], lambda co, n: 0.1)
-    lib.paint_tone(by["checkpoint"], lambda co, n: 0.55 if (co.x ** 2 + co.y ** 2) > 0.02 ** 2 and co.z > 0.002 else 0.85)
-    lib.paint_tone(by["drum"], lambda co, n: 0.9 if (co.x ** 2 + co.y ** 2) > 0.1245 ** 2 and co.z > 0.2 else 0.5)
-    lib.paint_tone(by["drum_head"], lambda co, n: 1.0)
+# the drums, at the back
+KX, KZ = 0.0, DZ - 0.15
+with k.part("kick", "white", pivot=(KX, DY + 0.135, KZ)) as p:
+    p.lathe([(0.0, 0.060), (0.04, 0.060), (0.08, 0.060), (0.116, 0.060), (0.124, 0.056), (0.124, -0.062), (0.118, -0.066), (0.0, -0.066)], axis="z", seg=46)
+    for z in (-0.06, 0.06):
+        p.ring(0.1255, 0.007, at=(0, 0, z), axis="z", seg=46, rseg=6, tone="rubber")
+with k.part("drumhead", "own", parent="kick") as p:
+    p.sheet(0.226, 0.226, at=(0, 0, 0.067), nx=6, ny=6)
+DRUMS = [("tom_l", (-0.075, DY + 0.325, KZ - 0.005), 0.058, 0.068, 16), ("tom_r", (0.075, DY + 0.325, KZ - 0.005), 0.058, 0.068, 16), ("snare", (-0.205, DY + 0.215, KZ + 0.02), 0.064, 0.048, 6), ("floor", (0.215, DY + 0.155, KZ + 0.01), 0.074, 0.13, 4)]
+for name, at, r, h, tilt in DRUMS:
+    with k.part(name, "green" if name != "snare" else "steel", pivot=at) as p:
+        p.cyl(r, h, (0, 0, 0), bevel=0.004, seg=30, rot=(tilt, 0, 0), bseg=1)
+        p.cyl(r * 0.99, 0.008, (0, h / 2 * math.cos(math.radians(tilt)), h / 2 * math.sin(math.radians(tilt))), bevel=0.002, seg=30, rot=(tilt, 0, 0), bseg=1, tone="white")
+with still("steel") as p:
+    p.tube([(0, DY + 0.25, KZ), (0, DY + 0.33, KZ)], 0.0095, seg=8, smooth=False)
+    p.tube([(-0.05, DY + 0.32, KZ), (0.05, DY + 0.32, KZ)], 0.0065, seg=6, smooth=False)
+    for at, top in (((-0.205, KZ + 0.02), 0.19), ((-0.315, KZ - 0.02), 0.315), ((-0.15, KZ - 0.085), 0.47), ((0.20, KZ - 0.095), 0.50)):
+        x, z = at
+        p.cyl(0.0058, top - 0.03, (x, DY + (top + 0.03) / 2, z), bevel=0, seg=8)
+        for a in (20, 140, 260):
+            p.tube([(x, DY + 0.07, z), (x + 0.055 * math.cos(math.radians(a)), DY + 0.004, z + 0.055 * math.sin(math.radians(a)))], 0.0045, seg=5, smooth=False)
+    for a in (30, 150, 270):
+        p.cyl(0.005, 0.09, (0.215 + 0.066 * math.cos(math.radians(a)), DY + 0.045, KZ + 0.01 + 0.066 * math.sin(math.radians(a))), bevel=0, seg=6)
+for name, at, r in (("cym_hat", (-0.315, DY + 0.318, KZ - 0.02), 0.062), ("cym_l", (-0.15, DY + 0.475, KZ - 0.085), 0.088), ("cym_r", (0.20, DY + 0.505, KZ - 0.095), 0.098)):
+    with k.part(name, "steel", pivot=at) as p:
+        prof = [(0.0, 0.014), (0.012, 0.0125), (0.022, 0.006), (r, -0.006), (r, -0.0075), (0.02, 0.003), (0.0, 0.004)]
+        p.lathe(prof, seg=34)
+        if name == "cym_hat":
+            p.lathe([(0.0, -0.008), (0.02, -0.01), (r, -0.0015 - 0.012), (r, -0.0155), (0.0, -0.016)], seg=34)
+for s, n in ((-1, "l"), (1, "r")):
+    with k.part(f"stick_{n}", "white", pivot=(s * 0.06, DY + 0.47, KZ - 0.02)) as p:
+        p.tube([(0, 0, 0), (0, 0, 0.165)], 0.0062, seg=8, smooth=False)
+        p.ball(0.0095, (0, 0, 0.168), seg=10)
 
-    def amp_tone(co, n):
-        if co.y < -0.122:
-            return 0.2  # knobs
-        if co.y < -0.115:
-            return 0.5 if co.z < -0.12 else 0.85  # the grille cloth, the control strip
-        return 0.3  # tolex
-    lib.paint_tone(by["amp"], amp_tone)
-    lib.paint_tone(by["spin_bar"], lambda co, n: 0.75)
-    lib.paint_tone(by["built"], lambda co, n: 0.85 if co.z > -0.0015 else 0.6)
-    L = GUITAR_L
+# an amplifier, a keyboard, a guitar, and something to sing into
+with still("rubber") as p:
+    p.box((0.225, 0.20, 0.13), (AX, DY + 0.105, AZ), r=0.012, seg=2)
+    p.box((0.215, 0.068, 0.105), (AX, DY + 0.243, AZ), r=0.01, seg=2)
+with still("steel") as p:
+    p.box((0.185, 0.034, 0.004), (AX, DY + 0.243, AZ + 0.0535), r=0)
+    p.ring(0.075, 0.0045, at=(AX, DY + 0.105, AZ + 0.066), axis="z", seg=34, rseg=6)
+with still("rubber") as p:
+    for j in range(5):
+        p.cyl(0.0075, 0.012, (AX - 0.065 + j * 0.026, DY + 0.243, AZ + 0.058), axis="z", bevel=0, seg=10)
+with still("green") as p:
+    p.cyl(0.0068, 0.008, (AX + 0.075, DY + 0.243, AZ + 0.057), axis="z", bevel=0, seg=12)
 
-    def g_tone(co, n):
-        if co.x > L + 0.012:
-            return 0.3  # headstock
-        if co.z > 0.0006 and co.x >= L - 0.002:
-            return 1.0  # the nut
-        if co.z > 0.0006 and 0 < co.x < L:
-            return 0.25  # frets and inlays stand out of the board
-        if co.z > -0.027 and 0 < co.x < L:
-            return 0.8  # a pale fretboard
-        return 0.45
-    lib.paint_tone(by["guitar"], g_tone)
-    lib.paint_tone(by["stage"], lambda co, n: 0.6 if co.z > -0.003 else 0.35)
-    lib.paint_tone(by["mic"], lambda co, n: 0.6 if co.z > 0.31 else 0.3)
-    lib.paint_tone(by["rig"], lambda co, n: 0.3)
-    for n in ("light_L", "light_R"):
-        lib.paint_tone(by[n], lambda co, nn: 0.95 if co.z < -0.066 else 0.25)
+PX, PZ = 0.385, DZ + 0.045
+k.pivot("keyboard", (PX, DY + 0.235, PZ), rot=(9, -14, 0))
+with k.part("keyboard_body", "rubber", parent="keyboard") as p:
+    p.box((0.35, 0.034, 0.125), (0, 0, 0), r=0.008, seg=2)
+with k.part("keys_pic", "own", parent="keyboard") as p:
+    p.sheet(0.325, 0.066, at=(0, 0.0178, 0.024), rot=(-90, 0, 0))
+with still("steel") as p:
+    for s in (-1, 1):
+        p.tube([(PX - s * 0.11, DY + 0.006, PZ + 0.045 * s), (PX + s * 0.11, DY + 0.215, PZ - 0.02 * s)], 0.0068, seg=7, smooth=False)
+    p.cyl(0.0068, 0.10, (PX - 0.11, DY + 0.006, PZ), axis="z", bevel=0, seg=7)
+    p.cyl(0.0068, 0.10, (PX + 0.11, DY + 0.006, PZ), axis="z", bevel=0, seg=7)
+    # the microphone
+    p.cyl(0.044, 0.012, (0.115, DY + 0.006, DZ + 0.255), bevel=0.003, seg=24, bseg=1)
+    p.cyl(0.0058, 0.25, (0.115, DY + 0.13, DZ + 0.255), bevel=0, seg=8)
+    p.tube([(0.115, DY + 0.25, DZ + 0.255), (0.05, DY + 0.268, DZ + 0.25)], 0.0048, seg=6, smooth=False)
+    p.ball(0.0175, (0.036, DY + 0.272, DZ + 0.249), seg=14)
+with still("rubber") as p:
+    p.tube([(0.055, DY + 0.267, DZ + 0.25), (0.034, DY + 0.273, DZ + 0.249)], 0.0125, seg=10, smooth=False)
+    # the guitar's stand
+    for s in (-1, 1):
+        p.tube([(-0.20, DY + 0.14, DZ + 0.115), (-0.20 + s * 0.055, DY + 0.005, DZ + 0.165)], 0.0055, seg=6, smooth=False)
+    p.tube([(-0.20, DY + 0.14, DZ + 0.115), (-0.20, DY + 0.005, DZ + 0.06)], 0.0055, seg=6, smooth=False)
+    # wedges at the edge of the stage
+    for s in (-1, 1):
+        p.plate(fillet([(0.0, 0.0), (0.095, 0.0), (0.095, 0.03), (0.03, 0.082), (0.0, 0.082)], 0.006, 2), 0.15, at=(s * 0.40, DY, DZ + 0.235), axis="x", bevel=0.004, bseg=1, rot=(0, 0, 0))
 
+with k.part("guitar", "white", pivot=(-0.20, DY + 0.115, DZ + 0.137)) as p:
+    # a shape of its own: two uneven horns, a waist, a round foot
+    out = [(-0.030, 0.052), (-0.068, 0.078), (-0.082, 0.052), (-0.062, 0.012), (-0.084, -0.034), (-0.062, -0.082), (0.0, -0.094), (0.062, -0.082), (0.084, -0.034), (0.060, 0.012), (0.066, 0.046), (0.056, 0.064), (0.030, 0.046)]
+    p.plate(fillet(out, 0.03, 4), 0.026, bevel=0.005)
+    p.box((0.022, 0.23, 0.012), (0, 0.135, 0.012), r=0.003, seg=1, tone="rubber")
+    p.plate(fillet([(-0.014, 0), (0.014, 0), (0.022, 0.062), (-0.012, 0.052)], 0.004, 2), 0.012, at=(0, 0.247, 0.008), bevel=0.002, bseg=1, tone="rubber")
+    p.box((0.05, 0.012, 0.01), (0, 0.004, 0.017), r=0.002, seg=1, tone="rubber")
+    p.box((0.05, 0.012, 0.01), (0, -0.024, 0.017), r=0.002, seg=1, tone="rubber")
+    p.box((0.044, 0.012, 0.008), (0, -0.05, 0.017), r=0.002, seg=1, tone="steel")
+    for j in range(4):
+        p.box((0.0014, 0.30, 0.0014), (-0.0068 + j * 0.0045, 0.10, 0.0225), r=0, tone="steel")
+    for s in (-1, 1):
+        p.cyl(0.006, 0.008, (0.04, -0.05 + s * 0.012, 0.016), axis="z", bevel=0, seg=10, tone="green")
 
-def main():
-    args = parse_args()
-    lib.reset_scene()
-    objs = []
+# ---------------------------------------------------------------------------
+# the figure: six blocks and a pair of headphones
+# ---------------------------------------------------------------------------
+k.pivot("fig", (0, 0.42, RM))
+for s, n in ((-1, "l"), (1, "r")):
+    with k.part(f"leg_{n}", "rubber", pivot=(s * 0.031, 0.088, 0), parent="fig") as p:
+        p.box((0.056, 0.09, 0.062), (0, -0.043, 0), r=0.008, seg=2)
+    with k.part(f"arm_{n}", "white", pivot=(s * 0.0855, 0.178, 0), parent="fig") as p:
+        p.box((0.045, 0.098, 0.052), (0, -0.036, 0), r=0.009, seg=2)
+with k.part("torso", "green", pivot=(0, 0.140, 0), parent="fig") as p:
+    p.box((0.126, 0.104, 0.074), (0, 0, 0), r=0.01, seg=2)
+    p.plate(fillet([(-0.016, -0.021), (0.022, 0.0), (-0.016, 0.021)], 0.005, 3), 0.005, at=(0, 0.002, 0.0385), bevel=0.001, bseg=1, tone="white")
+with k.part("head", "white", pivot=(0, 0.243, 0), parent="fig") as p:
+    p.box((0.104, 0.094, 0.094), (0, 0, 0), r=0.022, seg=3)
+    for s in (-1, 1):
+        p.box((0.011, 0.021, 0.004), (s * 0.0205, 0.010, 0.0475), r=0.002, seg=1, tone="rubber")
+    p.strip([(0.019 * math.cos(math.radians(a)), -0.012 - 0.0135 * math.sin(math.radians(a)), 0.0478) for a in range(20, 161, 20)], 0.003, 0.0055, side=(0, 0, 1), tone="rubber")
+    p.tube([(0.0575 * math.cos(math.radians(a)), 0.006 + 0.0585 * math.sin(math.radians(a)), 0) for a in range(0, 181, 15)], 0.0072, seg=8, smooth=False, tone="rubber")
+    for s in (-1, 1):
+        p.cyl(0.0235, 0.022, (s * 0.061, 0.003, 0), axis="x", bevel=0.005, seg=22, tone="green")
 
-    def add(name, bm, loc=(0, 0, 0), rot_z=0.0, mat="Ceramic"):
-        o = lib.to_object(name, bm, mat)
-        o.location = loc
-        o.rotation_euler = (0, 0, rot_z)
-        objs.append(o)
-        return o
+# ---------------------------------------------------------------------------
+# what the pointer meets
+# ---------------------------------------------------------------------------
+with k.part("hit_course", "stand") as p:
+    p.plate(sector(110, R0, R1, 0.01), 0.60, at=(0, 0.46, 0), axis="y", bevel=0)
+with k.part("hit_drums", "stand") as p:
+    p.box((0.62, 0.52, 0.30), (-0.04, DY + 0.27, KZ), r=0)
+with k.part("hit_guitar", "stand") as p:
+    p.box((0.20, 0.44, 0.12), (-0.20, DY + 0.2, DZ + 0.137), r=0)
+with k.part("hit_keys", "stand") as p:
+    p.box((0.38, 0.30, 0.2), (PX, DY + 0.15, PZ), r=0)
+with k.part("hit_screen", "stand") as p:
+    p.box((0.86, 0.35, 0.03), (0, 1.21, TZ + 0.02), r=0)
+for s, n in ((-1, "l"), (1, "r")):
+    with k.part(f"hit_speaker_{n}", "stand") as p:
+        p.box((0.22, 0.64, 0.22), (s * 0.685, DY + 0.19, DZ + 0.06), r=0)
 
-    # the start: a tall speaker with the spawn pad on top (origin at the cabinet's top)
-    sp = speaker(0.3, START[1], 0.24)
-    moved(sp, T(0, 0, -START[1]))
-    add("speaker_L", lib.bm_merge([sp, spawn_pad()]), loc=B(*START), rot_z=0.12)
-    add("pad", pad_cabinet(), loc=B(PAD_AT[0], 0, PAD_AT[1]))
-    add("pad_cone", woofer(0.095, 0.025), loc=B(PAD_AT[0], 0.08 + 0.004, PAD_AT[1]))
-    for i, top in enumerate(key_tops()):
-        k = add(f"key_{i}", key_white(), loc=B(KEY_X0 + i * KEY_DX, top, KEY_BACK))
-        k["land"] = LAND
-    add("keys_black", keys_black())
-    c = add("checkpoint", checkpoint(), loc=B(*CHECK))
-    c["pole"] = gltf((POLE[0], POLE[1], 0.17))
-    add("drum", drum(), loc=B(DRUM_AT[0], 0, DRUM_AT[1]))
-    add("drum_head", drum_head(), loc=B(DRUM_AT[0], DRUM_TOP, DRUM_AT[1]))
-    add("amp", amp(), loc=B(*AMP))
-    add("spin_bar", spin_bar(), loc=B(AMP[0], AMP[1] + 0.036 + 0.012, AMP[2]))
-    add("built", built(), loc=B(*BUILT))
-    g = add("guitar", guitar(), loc=B(*GUITAR))
-    g["length"] = GUITAR_L
-    g["width"] = 0.092
-    add("stage", stage(), loc=B(*STAGE))
-    add("mic", mic(), loc=B(MIC_AT[0], STAGE[1], MIC_AT[1]))
-    add("rig", rig(), loc=B(RIG_AT[0], 0, RIG_AT[1]))
-    spot = Vector(B(*SPOT))
-    for side, x in (("R", CANS[0]), ("L", CANS[1])):
-        pivot = Vector(B(x, RIG_H - 0.022, RIG_AT[1]))
-        d = (spot - pivot).normalized()
-        q = d.to_track_quat("-Z", "Y")
-        lc = add("light_" + side, light_can(), loc=pivot)
-        lc.rotation_mode = "QUATERNION"
-        lc.rotation_quaternion = q
-        lc["lens"] = LENS
-        lens = pivot + d * LENS
-        bm = add("beam_" + side, beam((spot - lens).length - 0.004), loc=lens)
-        bm.rotation_mode = "QUATERNION"
-        bm.rotation_quaternion = q
-
-    by = {o.name: o for o in objs}
-    bpy.context.view_layer.update()
-    for o in objs:
-        lib.smooth_by_angle(o, 38)
-    grounded = ["pad", "drum", "rig"]
-    for n in by:
-        if n in grounded:
-            lib.bake_ao([by[n]], [by[n]], rays=12, dist=0.04, floor_z=0.0)
-        elif not n.startswith("beam"):
-            lib.bake_ao([by[n]], [by[n]], rays=10, dist=0.03)
-    paint(by)
-    for o in objs:
-        print("PART", o.name, len(o.data.vertices), "verts")
-    if args["out"]:
-        lib.export_objects(args["out"], objs)
-    if args["renders"]:
-        cam = lib.preview_setup((1400, 800), (0.11, 0.11, 0.115))
-        for n in ("beam_L", "beam_R"):
-            by[n].hide_render = True
-        lib.render_turnaround(cam, args["renders"], "rb_all", Vector((0.05, 0.0, 0.4)), 2.8, yaws=(0, -25), elev=13, dist=9)
-
-
-main()
+for part in STILL.values():
+    k.finish(part)
+k.export(dist=0.12)

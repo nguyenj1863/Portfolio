@@ -40,6 +40,16 @@ export const TONE = {
   matcha: [PALETTE.matcha, '#7DB356'],
 } satisfies Record<string, Pair>;
 
+/** what details can be painted with on a mesh of another tone (the same order as in kit.py) */
+const PAINTS: Pair[] = [TONE.rubber, TONE.graphite, TONE.steel, TONE.white, TONE.green, TONE.matcha].map((p) => p as Pair);
+
+function hasPaint(g: THREE.BufferGeometry) {
+  const c = g.getAttribute('color');
+  if (!c || c.itemSize < 4) return false;
+  for (let i = 0; i < c.count; i++) if (c.getW(i) < 0.95) return true;
+  return false;
+}
+
 export const LOOKS: Record<string, Look> = {
   // dotted
   shell: { as: 'dots', albedo: 0.9, rim: 0.3, hull: 1.1, contrast: 1.6 },
@@ -108,7 +118,7 @@ export class Kit {
       this.byName.set(m.name, d);
     } else if (look.as === 'solid') {
       const { as: _, tone, hull, ...o } = look;
-      const mat = createSolidMaterial({ face: tone, side: tone, baked: !!m.geometry.getAttribute('color'), poked: true, ...o });
+      const mat = createSolidMaterial({ face: tone, side: tone, baked: !!m.geometry.getAttribute('color'), paints: hasPaint(m.geometry) ? PAINTS : undefined, poked: true, ...o });
       m.material = mat;
       this.own(mat);
       if (hull) {
@@ -287,6 +297,7 @@ export abstract class Sculpture implements StageScene {
   ) {
     this.fx = new Particles(particles);
     this.fx.local();
+    this.fx.quiet = () => this.ctx.reduced();
     this.art.add(this.fx.points);
   }
 

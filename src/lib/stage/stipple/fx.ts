@@ -339,6 +339,8 @@ export class Particles {
   private readonly acc: Float32Array;
   private next = 0;
   private live = 0;
+  /** nothing flies about for visitors who asked for less motion */
+  quiet = () => false;
 
   constructor(n = 600) {
     this.n = n;
@@ -379,6 +381,7 @@ export class Particles {
   }
 
   spawn(p: Particle) {
+    if (this.quiet()) return;
     const i = this.next;
     this.next = (this.next + 1) % this.n;
     this.pos[i * 3] = p.x;
