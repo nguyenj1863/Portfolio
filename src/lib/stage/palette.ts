@@ -41,6 +41,8 @@ export interface Env {
   plinth: string;
   plinthEdge: string;
   accent: string;
+  /** the drink and its powder */
+  matcha: string;
   /** text colours for the DOM */
   text: string;
   textMuted: string;
@@ -57,6 +59,7 @@ export const ENV: Record<ThemeName, Env> = {
     plinth: '#161917',
     plinthEdge: '#2B302D',
     accent: PALETTE.emeraldBright,
+    matcha: PALETTE.matcha,
     text: PALETTE.offWhite,
     textMuted: '#9A9F9B',
   },
@@ -70,6 +73,7 @@ export const ENV: Record<ThemeName, Env> = {
     plinth: '#E3E5E0',
     plinthEdge: '#C9CCC6',
     accent: PALETTE.emerald,
+    matcha: '#77AE4F',
     text: PALETTE.nearBlack,
     textMuted: '#5C615D',
   },

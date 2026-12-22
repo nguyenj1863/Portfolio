@@ -7,7 +7,7 @@ import { legacy } from './legacy';
  * not wait for the models of the stops after it.
  */
 export const SCENE_LOADERS: Record<SceneKey, (ctx: SceneContext) => Promise<StageScene>> = {
-  matcha: (ctx) => import('./matcha').then((m) => legacy(m.createMatcha)(ctx)),
+  matcha: (ctx) => import('./home').then((m) => m.createHome(ctx)),
   karbon: (ctx) => import('./karbon').then((m) => legacy(m.createKarbon)(ctx)),
   kal: (ctx) => import('./kal').then((m) => legacy(m.createKal)(ctx)),
   guelph: (ctx) => import('./guelph').then((m) => legacy(m.createGuelph)(ctx)),

@@ -583,6 +583,7 @@ export class Stage {
     if (!it.made && t >= OPEN.make && c.scene) {
       it.made = true;
       c.made = 1;
+      c.scene.assemble(1); // the scene brings its own pieces in
       this.enter(c, 'intro');
     }
     if (!it.words && t >= OPEN.words) {

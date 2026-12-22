@@ -175,6 +175,7 @@ export class Pointer {
         p.grab = p.target?.grab?.(this.at) ?? this.host.turn(this.at);
         this.canvas.style.cursor = 'grabbing';
         document.documentElement.dataset.grabbing = '';
+        this.host.over(null, this.at); // what it said about itself is done with
       }
     }
     this.at.dx = e.clientX - p.lx;

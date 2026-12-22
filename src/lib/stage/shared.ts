@@ -28,6 +28,7 @@ export const COLORS = {
   plinth: pair('plinth'),
   plinthEdge: pair('plinthEdge'),
   accent: pair('accent'),
+  matcha: pair('matcha'),
 };
 
 export const SHARED = {
@@ -115,6 +116,19 @@ float envAt(vec2 frag) {
   float aa = 1.2 / uWaveCell;
   float inside = k > 0.999 ? 1.0 : 1.0 - smoothstep(r - aa, r + aa, length(q));
   return mix(uThemeA, uThemeB, inside);
+}
+`;
+
+/**
+ * GLSL that lets a solid surface gather out of dots: at k = 0 nothing is
+ * drawn, at 1 everything, and in between only the inside of growing circles.
+ */
+export const GATHER_GLSL = /* glsl */ `
+uniform float uAppear;
+void gather(vec2 frag) {
+  if (uAppear >= 1.0) return;
+  vec2 p = mat2(0.866, 0.5, -0.5, 0.866) * frag / 5.0;
+  if (length(fract(p) - 0.5) > uAppear * 0.74) discard;
 }
 `;
 

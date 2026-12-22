@@ -3,9 +3,10 @@ import { SHARED, ENV_GLSL, envUniforms, colorUniforms } from '../shared';
 import { mulberry32 } from './sample';
 
 /**
- * Small dotted effects: a pouring stream and loose particles (powder, splashes,
- * droplets, bubbles). Both are drawn with the same round anti-aliased dots as
- * the surfaces, in ink or accent, so they belong to the illustration.
+ * Small dotted effects: a pouring stream, a whirlwind and loose particles
+ * (powder, splashes, droplets, bubbles). All are drawn with the same round
+ * anti-aliased dots as the surfaces, in ink or accent, so they belong to the
+ * illustration.
  */
 
 const DOT_FRAG = /* glsl */ `
@@ -13,6 +14,8 @@ uniform vec3 uInkD;
 uniform vec3 uInkL;
 uniform vec3 uAccentD;
 uniform vec3 uAccentL;
+uniform vec3 uMatchaD;
+uniform vec3 uMatchaL;
 varying float vSize;
 varying float vAlpha;
 varying float vTheme;
@@ -21,7 +24,8 @@ void main() {
   float d = length(gl_PointCoord - 0.5) * (vSize + 1.0);
   float a = clamp(vSize * 0.5 - d + 0.5, 0.0, 1.0) * vAlpha;
   if (a < 0.02) discard;
-  vec3 col = mix(mix(uInkD, uInkL, vTheme), mix(uAccentD, uAccentL, vTheme), vAcc);
+  // 0 ink, 1 the accent, 2 the drink's green
+  vec3 col = vAcc > 1.5 ? mix(uMatchaD, uMatchaL, vTheme) : mix(mix(uInkD, uInkL, vTheme), mix(uAccentD, uAccentL, vTheme), vAcc);
   gl_FragColor = vec4(col, a);
   #include <colorspace_fragment>
 }
@@ -48,6 +52,7 @@ uniform float uAccent;
 uniform float uPx;
 uniform vec2 uRes;
 uniform float uDot;
+uniform mat4 uFrame;
 varying float vSize;
 varying float vAlpha;
 varying float vTheme;
@@ -70,7 +75,7 @@ void main() {
   // a falling stream thins and wavers
   float r = uWidth * mix(1.0, 0.55, u) * (1.0 + 0.2 * sin(u * 60.0 - uFlowT * 50.0 + aRank * 2.0));
   p += (side * aOff.x + up * aOff.y) * r;
-  vec4 clip = projectionMatrix * viewMatrix * vec4(p, 1.0);
+  vec4 clip = projectionMatrix * viewMatrix * uFrame * vec4(p, 1.0);
   gl_Position = clip;
   vec2 frag = (clip.xy / clip.w * 0.5 + 0.5) * uRes;
   vTheme = envAt(frag);
@@ -99,7 +104,8 @@ export class Stream {
     uAccent: THREE.IUniform<number>;
   };
 
-  constructor(opts: { count?: number; width: number; accent: boolean; seed?: number }) {
+  /** `accent` true takes the accent, 'matcha' the drink's green; `local` leaves the curve in the parent's frame */
+  constructor(opts: { count?: number; width: number; accent: boolean | 'matcha'; seed?: number; local?: boolean }) {
     const n = opts.count ?? 2600;
     const rnd = mulberry32(opts.seed ?? 7);
     const aU = new Float32Array(n);
@@ -129,12 +135,12 @@ export class Stream {
       uTail: { value: 0 },
       uWidth: { value: opts.width },
       uFlowT: { value: 0 },
-      uAccent: { value: opts.accent ? 1 : 0 },
+      uAccent: { value: opts.accent === 'matcha' ? 2 : opts.accent ? 1 : 0 },
     };
-    const cu = colorUniforms('ink', 'accent');
+    const cu = colorUniforms('ink', 'accent', 'matcha');
     const m = new THREE.ShaderMaterial({
       name: 'stage:stream',
-      uniforms: { ...envUniforms(), ...cu.uniforms, ...this.u, uPx: SHARED.uPx, uRes: SHARED.uRes, uDot: SHARED.uDot },
+      uniforms: { ...envUniforms(), ...cu.uniforms, ...this.u, uFrame: { value: new THREE.Matrix4() }, uPx: SHARED.uPx, uRes: SHARED.uRes, uDot: SHARED.uDot },
       vertexShader: STREAM_VERT,
       fragmentShader: DOT_FRAG,
       transparent: true,
@@ -144,6 +150,7 @@ export class Stream {
     this.points.frustumCulled = false;
     this.points.renderOrder = 3;
     this.points.visible = false;
+    if (opts.local) m.uniforms.uFrame.value = this.points.matrixWorld;
   }
 
   /** a falling arc from `from` (moving along `dir`) to `to` */
@@ -169,6 +176,105 @@ export class Stream {
 }
 
 // ---------------------------------------------------------------------------
+// Twister: dots drawn up out of a whirlpool, wider toward the top
+// ---------------------------------------------------------------------------
+
+const TWISTER_VERT = /* glsl */ `
+${ENV_GLSL}
+attribute float aU;
+attribute float aA;
+attribute float aJ;
+uniform float uK;
+uniform float uSpin;
+uniform float uHigh;
+uniform vec2 uR;
+uniform float uAccent;
+uniform float uPx;
+uniform vec2 uRes;
+uniform float uDot;
+varying float vSize;
+varying float vAlpha;
+varying float vTheme;
+varying float vAcc;
+void main() {
+  // it climbs as it grows stronger; what is higher turns slower
+  float u = aU;
+  float r = mix(uR.x, uR.y, pow(u, 1.5)) * (0.86 + 0.28 * aJ) * mix(0.8, 1.0, uK);
+  float a = aA + u * 6.5 - uSpin * mix(1.0, 0.62, u);
+  float sway = u * u * 0.2 * uR.y;
+  vec3 p = vec3(cos(a) * r + sin(uSpin * 0.31 + u * 3.0) * sway, u * uHigh * uK, sin(a) * r + cos(uSpin * 0.27 + u * 3.0) * sway);
+  vec4 clip = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+  gl_Position = clip;
+  vec2 frag = (clip.xy / clip.w * 0.5 + 0.5) * uRes;
+  vTheme = envAt(frag);
+  vAcc = uAccent;
+  float vis = smoothstep(0.02, 0.2, uK) * (1.0 - smoothstep(0.62, 1.0, u + aJ * 0.12)) * step(aJ, 0.35 + uK * 0.65);
+  float size = max(1.4, uDot * uPx * (0.85 + 0.9 * aJ));
+  vSize = size;
+  vAlpha = vis;
+  gl_PointSize = vis > 0.003 ? size + 1.0 : 0.0;
+  if (vis <= 0.003) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+}
+`;
+
+export class Twister {
+  readonly points: THREE.Points;
+  readonly u = {
+    /** how strong it is, 0..1, and how far it has turned (rad) */
+    uK: { value: 0 },
+    uSpin: { value: 0 },
+    uHigh: { value: 0.5 },
+    /** its radius at the foot and at the top */
+    uR: { value: new THREE.Vector2(0.1, 0.3) },
+  };
+
+  constructor(o: { count?: number; high: number; foot: number; top: number; accent: boolean | 'matcha'; seed?: number }) {
+    const n = o.count ?? 1500;
+    const rnd = mulberry32(o.seed ?? 5);
+    const aU = new Float32Array(n);
+    const aA = new Float32Array(n);
+    const aJ = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      aU[i] = Math.pow(rnd(), 1.15);
+      // three arms, so the turning can be seen
+      aA[i] = (Math.floor(rnd() * 3) * Math.PI * 2) / 3 + (rnd() + rnd() - 1) * 0.95;
+      aJ[i] = rnd();
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    g.setAttribute('aU', new THREE.BufferAttribute(aU, 1));
+    g.setAttribute('aA', new THREE.BufferAttribute(aA, 1));
+    g.setAttribute('aJ', new THREE.BufferAttribute(aJ, 1));
+    this.u.uHigh.value = o.high;
+    this.u.uR.value.set(o.foot, o.top);
+    const cu = colorUniforms('ink', 'accent', 'matcha');
+    const m = new THREE.ShaderMaterial({
+      name: 'stage:twister',
+      uniforms: { ...envUniforms(), ...cu.uniforms, ...this.u, uAccent: { value: o.accent === 'matcha' ? 2 : o.accent ? 1 : 0 }, uPx: SHARED.uPx, uRes: SHARED.uRes, uDot: SHARED.uDot },
+      vertexShader: TWISTER_VERT,
+      fragmentShader: DOT_FRAG,
+      transparent: true,
+      depthWrite: false,
+    });
+    this.points = new THREE.Points(g, m);
+    this.points.frustumCulled = false;
+    this.points.renderOrder = 3;
+    this.points.visible = false;
+  }
+
+  set(k: number, spin: number) {
+    this.u.uK.value = k;
+    this.u.uSpin.value = spin;
+    this.points.visible = k > 0.02;
+  }
+
+  dispose() {
+    this.points.geometry.dispose();
+    (this.points.material as THREE.Material).dispose();
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Particles: a pool of loose dots under gravity
 // ---------------------------------------------------------------------------
 
@@ -180,12 +286,13 @@ attribute float aAcc;
 uniform float uPx;
 uniform vec2 uRes;
 uniform float uDot;
+uniform mat4 uFrame;
 varying float vSize;
 varying float vAlpha;
 varying float vTheme;
 varying float vAcc;
 void main() {
-  vec4 clip = projectionMatrix * viewMatrix * vec4(position, 1.0);
+  vec4 clip = projectionMatrix * viewMatrix * uFrame * vec4(position, 1.0);
   gl_Position = clip;
   vec2 frag = (clip.xy / clip.w * 0.5 + 0.5) * uRes;
   vTheme = envAt(frag);
@@ -207,7 +314,8 @@ export interface Particle {
   vz: number;
   life: number;
   size?: number;
-  accent?: boolean;
+  /** true: the accent; 'matcha': the drink's green */
+  accent?: boolean | 'matcha';
   /** gravity multiplier (powder drifts, bubbles rise: negative) */
   g?: number;
   /** air drag per second */
@@ -251,10 +359,10 @@ export class Particles {
     g.setAttribute('aAlpha', aa);
     g.setAttribute('aSize', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aAcc', new THREE.BufferAttribute(this.acc, 1).setUsage(THREE.DynamicDrawUsage));
-    const cu = colorUniforms('ink', 'accent');
+    const cu = colorUniforms('ink', 'accent', 'matcha');
     const m = new THREE.ShaderMaterial({
       name: 'stage:particles',
-      uniforms: { ...envUniforms(), ...cu.uniforms, uPx: SHARED.uPx, uRes: SHARED.uRes, uDot: SHARED.uDot },
+      uniforms: { ...envUniforms(), ...cu.uniforms, uFrame: { value: new THREE.Matrix4() }, uPx: SHARED.uPx, uRes: SHARED.uRes, uDot: SHARED.uDot },
       vertexShader: PARTICLE_VERT,
       fragmentShader: DOT_FRAG,
       transparent: true,
@@ -263,6 +371,11 @@ export class Particles {
     this.points = new THREE.Points(g, m);
     this.points.frustumCulled = false;
     this.points.renderOrder = 3;
+  }
+
+  /** positions are in the parent's frame from now on (it may turn with a sculpture) */
+  local() {
+    (this.points.material as THREE.ShaderMaterial).uniforms.uFrame.value = this.points.matrixWorld;
   }
 
   spawn(p: Particle) {
@@ -277,7 +390,7 @@ export class Particles {
     this.age[i] = 0;
     this.life[i] = p.life;
     this.size[i] = p.size ?? 1;
-    this.acc[i] = p.accent ? 1 : 0;
+    this.acc[i] = p.accent === 'matcha' ? 2 : p.accent ? 1 : 0;
     this.grav[i] = p.g ?? 1;
     this.drag[i] = p.drag ?? 0.4;
     this.floor[i] = p.floor ?? -100;

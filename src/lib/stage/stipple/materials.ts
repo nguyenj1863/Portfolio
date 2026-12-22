@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SHARED, ENV_GLSL, BURST_GLSL, POKE_GLSL, COLORS, envUniforms, colorUniforms } from '../shared';
+import { SHARED, ENV_GLSL, BURST_GLSL, GATHER_GLSL, POKE_GLSL, COLORS, envUniforms, colorUniforms } from '../shared';
 
 /**
  * The stipple look. A dotted object is drawn in up to three layers:
@@ -27,6 +27,8 @@ export interface StippleOpts {
   twoSided?: boolean;
   /** 0..1: dots take the accent colour */
   accent?: number;
+  /** the accent is the drink's green, not the green of things being touched */
+  matcha?: boolean;
   /** dots take this colour instead of ink or accent (Chromaticity, album art) */
   color?: THREE.ColorRepresentation;
   /** transparent glass: dots gather at grazing angles and in highlights */
@@ -286,7 +288,8 @@ export function createStippleMaterial(o: StippleOpts): StippleMaterial {
     uScatter: { value: 0 },
     uFade: { value: 1 },
     uFlat: { value: o.flat ?? 0 },
-    uAccent: { value: o.accent ?? 0 },
+    uAccent: { value: o.accent ?? (o.matcha ? 1 : 0) },
+    ...(o.matcha ? { uAccentD: COLORS.matcha.d, uAccentL: COLORS.matcha.l } : {}),
     uColor: { value: new THREE.Color(o.color ?? '#ffffff') },
     uUseColor: { value: o.color ? 1 : 0 },
   };
@@ -494,6 +497,13 @@ export function addOutlineNormals(geo: THREE.BufferGeometry) {
 // ---------------------------------------------------------------------------
 
 const SOLID_VERT = /* glsl */ `
+#ifdef POKED
+${POKE_GLSL}
+#endif
+#ifdef USE_BAKED
+attribute vec4 color;
+varying vec2 vBaked;
+#endif
 varying vec3 vNv;
 varying vec3 vNo;
 varying vec3 vPv;
@@ -507,9 +517,16 @@ void main() {
   #ifdef FLOOR
   vHeight = (modelMatrix * vec4(position, 1.0)).y;
   #endif
+  #ifdef USE_BAKED
+  vBaked = color.rg;
+  #endif
   vNv = normalize(normalMatrix * normal);
   vNo = normal;
+  #ifdef POKED
+  vec4 mv = viewMatrix * vec4(poked((modelMatrix * vec4(position, 1.0)).xyz, normalize(mat3(modelMatrix) * normal)), 1.0);
+  #else
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  #endif
   vPv = mv.xyz;
   #ifdef USE_UV
   vUv = uv;
@@ -520,6 +537,7 @@ void main() {
 
 const SOLID_FRAG = /* glsl */ `
 ${ENV_GLSL}
+${GATHER_GLSL}
 uniform vec3 uFaceD;
 uniform vec3 uFaceL;
 uniform vec3 uSideD;
@@ -531,9 +549,13 @@ uniform float uSpec;
 uniform vec3 uFaceAxis;
 uniform float uTint;
 uniform vec3 uTintColor;
+uniform float uDepth;
 #ifdef USE_MAP
 uniform sampler2D uMap;
 varying vec2 vUv;
+#endif
+#ifdef USE_BAKED
+varying vec2 vBaked;
 #endif
 #ifdef FLOOR
 varying float vHeight;
@@ -545,8 +567,12 @@ void main() {
   #ifdef FLOOR
   if (vHeight < FLOOR) discard;
   #endif
+  gather(gl_FragCoord.xy);
   float th = envAt(gl_FragCoord.xy);
   vec3 n = normalize(vNv);
+  #ifdef TWO_SIDED
+  if (!gl_FrontFacing) n = -n;
+  #endif
   vec3 v = normalize(-vPv);
   // faces pointing along the face axis (object space) take the face colour, the rest the side colour
   float along = dot(normalize(vNo), uFaceAxis);
@@ -557,10 +583,17 @@ void main() {
   vec3 face = mix(uFaceD, uFaceL, th);
   vec3 side = mix(uSideD, uSideL, th);
   vec3 base = mix(side, face, facing);
+  #ifdef USE_BAKED
+  // the painted tone darkens a detail, as strongly as the eye would expect rather than linearly
+  base *= vBaked.g * vBaked.g;
+  #endif
   base = mix(base, uTintColor, uTint);
   float k = max(dot(n, uKeyV), 0.0);
   float f = max(dot(n, uFillV), 0.0);
   float light = 0.62 + 0.42 * k + 0.12 * f;
+  #ifdef USE_BAKED
+  light = mix(light, 0.36 + 0.66 * k + 0.2 * f, uDepth) * mix(1.0, vBaked.r, 0.85);
+  #endif
   vec3 h = normalize(uKeyV + v);
   float spec = pow(max(dot(n, h), 0.0), 40.0) * uSpec;
   vec3 col = base * light + spec;
@@ -584,6 +617,13 @@ export interface SolidOpts {
   transparent?: boolean;
   /** nothing below this world height is drawn (what sinks into the plinth must not come out under it) */
   floor?: number;
+  /** the mesh carries baked occlusion and tone in its vertex colours (assets-src/blender/stage/kit.py) */
+  baked?: boolean;
+  /** 0..1: how deep the shading goes on a baked mesh */
+  depth?: number;
+  twoSided?: boolean;
+  /** a click's ripple runs through it, as it does through the dotted parts beside it */
+  poked?: boolean;
 }
 
 export function createSolidMaterial(o: SolidOpts) {
@@ -600,6 +640,8 @@ export function createSolidMaterial(o: SolidOpts) {
     uFaceAxis: { value: new THREE.Vector3(...(o.faceAxis ?? [0, 0, 1])) },
     uTint: { value: 0 },
     uTintColor: { value: new THREE.Color('#1FA866') },
+    uAppear: { value: 1 },
+    uDepth: { value: o.depth ?? 0.6 },
   };
   const defines: Record<string, string> = {};
   if (o.map) {
@@ -608,6 +650,13 @@ export function createSolidMaterial(o: SolidOpts) {
     defines.USE_UV = '';
   }
   if (o.bothFaces) defines.BOTH_FACES = '';
+  if (o.baked) defines.USE_BAKED = '';
+  if (o.twoSided) defines.TWO_SIDED = '';
+  if (o.poked) {
+    uniforms.uPoke = SHARED.uPoke;
+    uniforms.uPokeK = SHARED.uPokeK;
+    defines.POKED = '';
+  }
   if (o.floor !== undefined) defines.FLOOR = o.floor.toFixed(4);
   return new THREE.ShaderMaterial({
     name: 'stage:solid',
@@ -616,5 +665,6 @@ export function createSolidMaterial(o: SolidOpts) {
     vertexShader: SOLID_VERT,
     fragmentShader: SOLID_FRAG,
     transparent: !!o.transparent,
+    side: o.twoSided ? THREE.DoubleSide : THREE.FrontSide,
   });
 }
