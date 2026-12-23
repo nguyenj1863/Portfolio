@@ -201,6 +201,8 @@ export class Stage {
   private intro: { t: number; heldLetters: number; heldArt: number; letters: boolean; made: boolean; words: boolean } | null = null;
   private fade: { phase: 'out' | 'wait' | 'in'; alpha: number; waited: number; limit: number; then: (() => void) | null } | null = null;
   private tech: TechId | null = null;
+  /** the sculpture the visitor touched last: Space and Escape go to it first */
+  private playing: Cell | null = null;
   private aside = 0;
   private asideTo = 0;
   private disposers: (() => void)[] = [];
@@ -249,6 +251,12 @@ export class Stage {
     const onResize = () => this.layout();
     window.addEventListener('resize', onResize);
     this.disposers.push(() => window.removeEventListener('resize', onResize));
+    // a press on the page itself: the keys belong to the page again
+    const onPage = (e: PointerEvent) => {
+      if (e.target !== this.canvas) this.playing = null;
+    };
+    window.addEventListener('pointerdown', onPage);
+    this.disposers.push(() => window.removeEventListener('pointerdown', onPage));
     this.enqueue();
   }
 
@@ -266,6 +274,7 @@ export class Stage {
   went() {
     if (this.intro) this.endIntro();
     this.showTech(null);
+    this.playing = null;
     this.pointer.cancel();
     this.enqueue();
     this.opts.onActions?.();
@@ -292,6 +301,12 @@ export class Stage {
   /** what can be done with the artwork in front, as plain controls */
   get actions(): Action[] {
     return this.current.scene?.actions ?? [];
+  }
+
+  /** a key pressed while the visitor is busy with this sculpture; true: it was taken */
+  key(k: string) {
+    const c = this.current;
+    return this.playing === c && c.here && !this.intro && !!c.scene?.key?.(k);
   }
 
   /** turn the sculpture without a pointer: a push, in rad/s */
@@ -1038,7 +1053,10 @@ export class Stage {
       hint,
       liftable: part.liftable,
       hover: (on) => part.hover?.(on),
-      press: () => part.press?.(local),
+      press: () => {
+        this.playing = c;
+        part.press?.(local);
+      },
       click: () => {
         this.showTech(null);
         if (part.click) part.click(local);

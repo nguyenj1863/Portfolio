@@ -406,7 +406,7 @@ class Aasha extends Sculpture {
     this.offer();
   }
 
-  private key(c: string) {
+  private type(c: string) {
     const i = this.keyboard.find(c);
     this.keyboard.tap(i, 0.8);
     this.press(c);
@@ -643,8 +643,8 @@ class Aasha extends Sculpture {
     if (this.phase === 'draft') {
       REPLIES.forEach((r, i) =>
         add(['one', 'two', 'three'][i], `Answer: ${r.text}`, () => {
-          this.key(String(i + 1));
-          this.tasks.after('send', this.reduced ? 0.02 : 0.5, () => this.key('\n'));
+          this.type(String(i + 1));
+          this.tasks.after('send', this.reduced ? 0.02 : 0.5, () => this.type('\n'));
         }),
       );
       add('read', this.reading ? 'Turn the message back' : 'Read how a message travels', () => (this.reading ? this.shut() : this.open()));
@@ -688,7 +688,7 @@ class Aasha extends Sculpture {
         if (this.phase === 'quiet') {
           if (this.played && this.round) this.played = false;
           this.ring();
-        } else if (this.phase === 'draft') this.key(this.phone.pick < 0 ? String(([2, 1, 3, 1][this.round % 4])) : '\n');
+        } else if (this.phase === 'draft') this.type(this.phone.pick < 0 ? String(([2, 1, 3, 1][this.round % 4])) : '\n');
       }
     }
     this.keyboard.update(dt);

@@ -67,9 +67,10 @@ interface Item {
   aim: THREE.Vector3;
 }
 
-const STACKED: LabelKind[] = ['key', 'token'];
+const STACKED: LabelKind[] = ['key'];
 const LH = 0.112;
 const SH = 0.25;
+const COIN = 0.43;
 const DEEP = 0.036;
 const BEVEL = 0.009;
 
@@ -258,7 +259,7 @@ function form(kind: LabelKind, lw: number, lh: number): Form {
     }
     case 'token': {
       // an arcade token: a disc with a milled edge and a raised rim
-      const r = Math.max(w, h) * 0.545;
+      const r = lw * 0.55;
       const s = new THREE.Shape();
       const teeth = 44;
       for (let i = 0; i <= teeth * 2; i++) {
@@ -376,8 +377,9 @@ export class Labels {
 
   private async add(id: TechId, i: number, spot: LabelSpot) {
     const stack = STACKED.includes(this.kind);
-    const label = await drawLabel({ text: TECH[id].label, icon: techIconSvg(id), layout: stack ? 'stack' : 'row', px: 72 });
-    const lh = stack ? SH : LH;
+    const coin = this.kind === 'token';
+    const label = await drawLabel({ text: TECH[id].label, icon: techIconSvg(id), layout: coin ? 'coin' : stack ? 'stack' : 'row', px: 72 });
+    const lh = coin ? COIN : stack ? SH : LH;
     const lw = lh * label.aspect;
     const f = form(this.kind, lw, lh);
     const deep = f.deep ?? DEEP;

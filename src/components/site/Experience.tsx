@@ -350,6 +350,11 @@ export function Experience({ initialPath }: { initialPath: string }) {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
       const el = e.target as HTMLElement;
       if (overlaid(el) || covered() || el.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      // what the visitor is playing with comes first
+      if (!el.closest?.('a, button, summary, [role="button"]') && stageRef.current?.key(e.key)) {
+        e.preventDefault();
+        return;
+      }
       let d = 0;
       switch (e.key) {
         case 'ArrowDown':

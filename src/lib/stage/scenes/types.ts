@@ -119,6 +119,8 @@ export interface StageScene {
   leave?(): void;
   /** the visitor picked one of the technologies (its id in content/tech.ts), or put it away */
   tech?(id: string | null): void;
+  /** a key was pressed while the visitor is busy with the sculpture; true: it is taken */
+  key?(k: string): boolean;
   update(dt: number, t: number, motion: Motion): void;
   /** draw what stands on the turntable as contact shadows */
   shadows(pen: ShadowPen): void;

@@ -158,7 +158,7 @@ export interface LabelSpec {
   /** its size against the main text (default 0.5) */
   subScale?: number;
   icon?: string | null;
-  layout?: 'row' | 'stack';
+  layout?: 'row' | 'stack' | 'coin';
   font?: 'sans' | 'mono';
   weight?: number;
   /** text size in canvas pixels */
@@ -204,10 +204,12 @@ export function paintLabel(spec: LabelSpec, img: HTMLImageElement | null, into?:
   const pad = Math.round(px * 0.32);
   let w: number;
   let h: number;
+  const coin = spec.layout === 'coin';
   const stack = spec.layout === 'stack';
   const icon = img ? Math.round(px * (stack ? 1.5 : 1.1)) : 0;
   const gap = img ? Math.round(px * 0.34) : 0;
-  if (stack) {
+  if (coin) w = h = px * 6.2;
+  else if (stack) {
     w = Math.max(icon, tw, sw) + pad * 2;
     h = pad + icon + (img ? gap : 0) + px + (spec.sub ? px * 0.75 : 0) + pad;
   } else {
@@ -222,7 +224,15 @@ export function paintLabel(spec: LabelSpec, img: HTMLImageElement | null, into?:
   g.clearRect(0, 0, canvas.width, canvas.height);
   g.fillStyle = '#fff';
   g.textBaseline = 'alphabetic';
-  if (stack) {
+  if (coin) {
+    // always the same size: a long name is set smaller
+    const size = px * 1.62;
+    if (img) g.drawImage(img, (canvas.width - size) / 2, canvas.height * 0.17, size, size);
+    g.font = font.replace(`${px}px`, `${Math.min(px, (px * canvas.width * 0.9) / tw)}px`);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(spec.text, canvas.width / 2, canvas.height * 0.665);
+  } else if (stack) {
     let y = pad;
     if (img) {
       g.drawImage(img, (canvas.width - icon) / 2, y, icon, icon);

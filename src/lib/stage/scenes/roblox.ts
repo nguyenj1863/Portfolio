@@ -304,6 +304,13 @@ class Roblox extends Sculpture {
     return null;
   }
 
+  key(k: string) {
+    if (k !== ' ') return false;
+    this.hop();
+    this.play();
+    return true;
+  }
+
   /** a press is a jump, at once: whoever plays can't wait for the finger to come up again */
   private hop() {
     if (this.reduced) return;

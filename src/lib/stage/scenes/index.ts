@@ -15,7 +15,7 @@ export const SCENE_LOADERS: Record<SceneKey, (ctx: SceneContext) => Promise<Stag
   roblox: (ctx) => import('./roblox').then((m) => m.createRoblox(ctx)),
   studypet: (ctx) => import('./studypet').then((m) => m.createStudyPet(ctx)),
   aasha: (ctx) => import('./aasha').then((m) => m.createAasha(ctx)),
-  chromaticity: (ctx) => import('./chromaticity').then((m) => legacy(m.createChromaticity)(ctx)),
+  chromaticity: (ctx) => import('./chromaticity').then((m) => m.createChromaticity(ctx)),
   greenshift: (ctx) => import('./greenshift').then((m) => legacy(m.createGreenShift)(ctx)),
   website: (ctx) => import('./website').then((m) => legacy(m.createWebsite)(ctx)),
   music: (ctx) => import('./beyond').then((m) => legacy(m.createBeyond)(ctx)),
