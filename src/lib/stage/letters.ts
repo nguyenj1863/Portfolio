@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { SHARED, ENV_GLSL, envUniforms } from './shared';
 import { ENV } from './palette';
 import { Rigid, Steps, STEP, fall, haul, knock, sane, type World } from './physics';
+import { boxEdges, createWire, edgesOf, type Wire } from './stipple/wire';
 
 /**
  * A title made of loose letters: heavy extruded glyphs (Archivo Black, built
@@ -244,6 +245,8 @@ export class Word {
   cap = 0.3;
   private readonly glyphs: GlyphSet;
   private readonly steps = new Steps();
+  /** the lines of xray(), made the first time they are asked for */
+  private lines: { mesh: Wire[]; box: Wire[] } | null = null;
   private lastU: number[] = [];
   /** how hard letters have been landing (read and reset by the stage, for a shake) */
   thud = 0;
@@ -285,6 +288,7 @@ export class Word {
     chars.forEach((c, i) => (width += adv(c) + (i < chars.length - 1 && c !== ' ' && chars[i + 1] !== ' ' ? TRACK : 0)));
     const cap = Math.min(o.cap, (o.arc * o.radius) / width);
     this.cap = cap;
+    this.forget();
     let at = -width / 2;
     let n = 0;
     const ends: [number, number][] = [];
@@ -449,6 +453,29 @@ export class Word {
     const u = l.mat.uniforms.uStain.value;
     const s = u.reduce((a, b) => (b.w < a.w ? b : a));
     s.set((0.2 + Math.random() * 0.6) * (l.hx * 2) / this.cap, 0.25 + Math.random() * 0.5, size, 1);
+  }
+
+  /** what the letters are made of: their mesh as lines, and the box each is to the physics and the pointer (0..1) */
+  xray(mesh: number, box: number) {
+    if (!this.lines) {
+      if (mesh <= 0 && box <= 0) return;
+      const lines = { mesh: [] as Wire[], box: [] as Wire[] };
+      for (const l of this.letters) {
+        // on the letter's own colour, so the other way round from the page
+        const mesh = createWire(edgesOf(l.mesh.geometry, 'faces'), { width: 1.15, color: [ENV.light.accent, ENV.dark.accent] });
+        const around = createWire(boxEdges(l.hx * 1.04, l.hy * 1.02, l.hz * 1.12), { as: 'all', width: 1.3, color: [ENV.dark.accent, ENV.light.accent], near: 0.012 });
+        l.mesh.add(mesh);
+        l.group.add(around);
+        lines.mesh.push(mesh);
+        lines.box.push(around);
+      }
+      this.lines = lines;
+    }
+    for (const [list, k] of [[this.lines.mesh, mesh], [this.lines.box, box]] as const)
+      for (const w of list) {
+        w.visible = k > 0.001;
+        w.material.uniforms.uAppear.value = k;
+      }
   }
 
   // --- the frame -----------------------------------------------------------
@@ -743,7 +770,17 @@ export class Word {
     }
   }
 
+  private forget() {
+    for (const w of [...(this.lines?.mesh ?? []), ...(this.lines?.box ?? [])]) {
+      w.removeFromParent();
+      w.geometry.dispose();
+      w.material.dispose();
+    }
+    this.lines = null;
+  }
+
   dispose() {
+    this.forget();
     for (const l of this.letters) l.mat.dispose();
     this.group.removeFromParent();
   }

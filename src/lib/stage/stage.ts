@@ -134,7 +134,7 @@ class Cell {
   lift = 99;
   lod = 1;
   readonly view: View = { ...VIEW };
-  readonly motion: Motion = { yaw: 0, yawV: 0, ax: 0, az: 0, near: 0 };
+  readonly motion: Motion = { yaw: 0, yawV: 0, held: false, tip: 0, ax: 0, az: 0, near: 0 };
 
   constructor(
     readonly stop: number,
@@ -610,6 +610,10 @@ export class Stage {
         c.word?.splash(p.x, p.z, reach, this.reduced ? k * 0.4 : k, false);
       },
       topple: (from) => c.word?.topple(from),
+      light: (az, k) => {
+        if (c === this.current) this.engine.light(az, k);
+      },
+      xray: (mesh, box) => c.word?.xray(mesh, box),
       say: (text) => {
         if (c === this.current) this.opts.onSay?.(text);
       },
@@ -780,6 +784,8 @@ export class Stage {
       const sy = Math.sin(turn.yaw);
       m.yaw = turn.yaw;
       m.yawV = turn.v;
+      m.held = turn.held;
+      m.tip = turn.tip;
       m.ax = cy * lx - sy * lz;
       m.az = sy * lx + cy * lz;
       m.near = clamp01(1 - c.far * 2);
@@ -869,6 +875,7 @@ export class Stage {
   private depart(c: Cell) {
     c.here = false;
     c.scene?.leave?.();
+    this.engine.light(null);
     if (this.reduced) c.labels?.settle(false, c.root.matrixWorld, this.compact);
     else c.labels?.tuck();
     c.word?.recall();

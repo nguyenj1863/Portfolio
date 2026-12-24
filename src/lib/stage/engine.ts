@@ -63,6 +63,8 @@ export interface Stats {
 }
 
 const V = new THREE.Vector3();
+const KEY_AZ = Math.atan2(LIGHTS.key.x, LIGHTS.key.z);
+const KEY_FLAT = Math.hypot(LIGHTS.key.x, LIGHTS.key.z);
 
 export class Engine {
   readonly renderer: THREE.WebGLRenderer;
@@ -86,6 +88,8 @@ export class Engine {
   /** development: when set, every frame advances exactly this much (deterministic capture) */
   fixedStep = 0;
   time = 0;
+  /** where the key light comes from (rad about the vertical, 0: from the viewer) and how much of it there is */
+  private readonly key = { az: KEY_AZ, k: 1, toAz: KEY_AZ, toK: 1 };
   onBeforeRender: ((dt: number) => void) | null = null;
 
   /** `beats`: when the browser called back, ms, still being added to by the page; the first frames wait for enough of them */
@@ -151,6 +155,12 @@ export class Engine {
     await Promise.all(objs.map((o) => r.compileAsync(o, this.cam.camera, scene)));
   }
 
+  /** move the light, or turn it down; without a direction it goes back to where it belongs */
+  light(az: number | null, k = 1) {
+    this.key.toAz = az ?? KEY_AZ;
+    this.key.toK = az === null ? 1 : k;
+  }
+
   frame(dtReal: number) {
     if (!this.pace) {
       // The first frame is drawn, the next ones wait until the browser has shown how often it calls
@@ -171,7 +181,11 @@ export class Engine {
     for (const u of this.units) u.update(dt, this.time, dtIn);
     const cam = this.cam.camera;
     const view = cam.matrixWorldInverse;
-    SHARED.uKeyV.value.copy(V.copy(LIGHTS.key).transformDirection(view));
+    const { key } = this;
+    const ease = 1 - Math.exp(-dtIn * 11);
+    key.az += (key.toAz - key.az) * ease;
+    key.k += (key.toK - key.k) * ease;
+    SHARED.uKeyV.value.copy(V.set(Math.sin(key.az) * KEY_FLAT, LIGHTS.key.y, Math.cos(key.az) * KEY_FLAT).transformDirection(view)).multiplyScalar(key.k);
     SHARED.uFillV.value.copy(V.copy(LIGHTS.fill).transformDirection(view));
     SHARED.uRimV.value.copy(V.copy(LIGHTS.rim).transformDirection(view));
     SHARED.uProj.value = (cam.projectionMatrix.elements[5] * SHARED.uRes.value.y) / 2;

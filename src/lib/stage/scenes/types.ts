@@ -30,6 +30,9 @@ export interface Motion {
   /** how far the turntable is turned (rad) and how fast (rad/s) */
   yaw: number;
   yawV: number;
+  /** the visitor has hold of it, and how far they have tipped the view (degrees) */
+  held: boolean;
+  tip: number;
   /** its acceleration sideways and forward (m/s²), in the turntable's own frame: loose and liquid things lean */
   ax: number;
   az: number;
@@ -59,6 +62,10 @@ export interface SceneContext {
   push(at: THREE.Vector3, reach: number, strength: number): void;
   /** the title's letters fall over one after another from this side */
   topple(from: 'left' | 'right'): void;
+  /** the stage's light comes from here now (rad about the vertical, 0: from the viewer; null: from where it usually does), this much of it */
+  light(az: number | null, k?: number): void;
+  /** the title's letters show what they are made of: their mesh as lines, and the box they collide and are touched as (0..1 each) */
+  xray(mesh: number, box: number): void;
   /** a line for people who don't see the stage (a polite live region) */
   say(text: string): void;
   /** the list of things to do changed (`actions`) */

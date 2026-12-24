@@ -17,7 +17,7 @@ export const SCENE_LOADERS: Record<SceneKey, (ctx: SceneContext) => Promise<Stag
   aasha: (ctx) => import('./aasha').then((m) => m.createAasha(ctx)),
   chromaticity: (ctx) => import('./chromaticity').then((m) => m.createChromaticity(ctx)),
   greenshift: (ctx) => import('./greenshift').then((m) => m.createGreenShift(ctx)),
-  website: (ctx) => import('./website').then((m) => legacy(m.createWebsite)(ctx)),
+  website: (ctx) => import('./website').then((m) => m.createWebsite(ctx)),
   music: (ctx) => import('./beyond').then((m) => legacy(m.createBeyond)(ctx)),
   contact: (ctx) => import('./contact').then((m) => legacy(m.createContact)(ctx)),
 };

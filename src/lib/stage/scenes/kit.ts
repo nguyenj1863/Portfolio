@@ -41,7 +41,7 @@ export const TONE = {
 } satisfies Record<string, Pair>;
 
 /** what details can be painted with on a mesh of another tone (the same order as in kit.py) */
-const PAINTS: Pair[] = [TONE.rubber, TONE.graphite, TONE.steel, TONE.white, TONE.green, TONE.matcha].map((p) => p as Pair);
+export const PAINTS: Pair[] = [TONE.rubber, TONE.graphite, TONE.steel, TONE.white, TONE.green, TONE.matcha].map((p) => p as Pair);
 
 function hasPaint(g: THREE.BufferGeometry) {
   const c = g.getAttribute('color');
@@ -287,7 +287,7 @@ export abstract class Sculpture implements StageScene {
   /** the time of the scene's own motion (s), and of the stage */
   protected t = 0;
   protected now = 0;
-  protected readonly motion: Motion = { yaw: 0, yawV: 0, ax: 0, az: 0, near: 0 };
+  protected readonly motion: Motion = { yaw: 0, yawV: 0, held: false, tip: 0, ax: 0, az: 0, near: 0 };
   protected here = false;
   private readonly tints: { names: string[]; k: number; to: number }[] = [];
 
