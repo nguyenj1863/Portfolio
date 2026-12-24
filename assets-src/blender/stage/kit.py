@@ -372,11 +372,15 @@ class Kit:
         self._place(obj, p.name, p.pivot, p.parent, None, {"look": p.look, **p.extras})
 
     # -- output --------------------------------------------------------------
-    def bake(self, rays=20, dist=0.16, skip=(), floor=True, strength=1.0):
+    def bake(self, rays=20, dist=0.16, skip=(), floor=True, strength=1.0, apart=()):
+        """`apart`: groups of names that only share a place in the file; each shades itself and nothing else."""
         bpy.context.view_layer.update()
         solid = [self.objs[n] for n in self.order if self.objs[n].type == "MESH"]
         occ = [o for o in solid if o["look"] not in ("glass", "ice", "stand") and o.name not in skip]
-        lib.bake_ao(occ, occ, rays=rays, dist=dist, floor_z=0.0 if floor else None, strength=strength)
+        groups = [[o for o in occ if o.name in names] for names in apart]
+        for g in [[o for o in occ if not any(o in g for g in groups)], *groups]:
+            if g:
+                lib.bake_ao(g, g, rays=rays, dist=dist, floor_z=0.0 if floor else None, strength=strength)
         for o in solid:
             attr = o.data.color_attributes.get("AO")
             if not attr:

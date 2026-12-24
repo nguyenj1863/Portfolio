@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SHARED, ENV_GLSL, BURST_GLSL, GATHER_GLSL, POKE_GLSL, COLORS, envUniforms, colorUniforms, PLACE_GLSL } from '../shared';
+import { SHARED, ENV_GLSL, BURST_GLSL, GATHER_GLSL, POKE_GLSL, COLORS, envUniforms, colorUniforms, PLACE_GLSL, RIDE_GLSL, TILE_GLSL } from '../shared';
 
 /**
  * The stipple look. A dotted object is drawn in up to three layers:
@@ -51,12 +51,15 @@ export interface StippleOpts {
   tone?: boolean;
   /** 0..1: every dot alike, as sampled, before any light falls on them */
   flat?: number;
+  /** water: the map says how far each point is from the shore, and the dots draw lines that follow it (uTide: how many, where they are) */
+  tide?: boolean;
 }
 
 const POINT_VERT = /* glsl */ `
 ${ENV_GLSL}
 ${BURST_GLSL}
 ${POKE_GLSL}
+${TILE_GLSL}
 uniform vec3 uLag;
 attribute float aRank;
 attribute float aAo;
@@ -99,6 +102,9 @@ varying float vMapAcc;
 #ifdef USE_MAP_COLOR
 varying vec3 vMapCol;
 #endif
+#ifdef TIDE
+uniform vec2 uTide;
+#endif
 varying float vSize;
 varying float vAlpha;
 varying float vInk;
@@ -115,9 +121,13 @@ void main() {
   float local = clamp((uAppear - h * 0.45) / 0.55, 0.0, 1.0);
   float e = 1.0 - pow(1.0 - local, 3.0);
   vec3 dir = normalize(vec3(hash11(h + 1.3) - 0.5, hash11(h + 2.9) - 0.5, hash11(h + 4.1) - 0.5) + 1e-4);
-  vec3 p = position + dir * uScatter * (1.0 - e) * (0.4 + h);
+  vec3 at = position;
+  #ifdef TILED
+  at.y += tileOf().x;
+  #endif
+  vec3 p = at + dir * uScatter * (1.0 - e) * (0.4 + h);
   vec4 wp = modelMatrix * vec4(p, 1.0);
-  if (uBurst > 0.0) wp.xyz = mix(wp.xyz, burstPath((modelMatrix * vec4(position, 1.0)).xyz, dir, h, e), uBurst);
+  if (uBurst > 0.0) wp.xyz = mix(wp.xyz, burstPath((modelMatrix * vec4(at, 1.0)).xyz, dir, h, e), uBurst);
   wp.xyz = poked(wp.xyz, normalize(mat3(modelMatrix) * normal));
   // on the move the loosest dots come off and trail behind like dust
   float loose = hash11(h + 7.7);
@@ -183,6 +193,12 @@ void main() {
     #endif
     // silhouette reinforcement
     ink += pow(1.0 - clamp(ndv, 0.0, 1.0), 4.0) * uRimK;
+    #ifdef TIDE
+    // an engraver's water: lines that follow the shore, close and dark beside it, wide and pale further out
+    float off = textureLod(uMap, uv, 0.0).r;
+    float line = 0.5 + 0.5 * sin((sqrt(off) * uTide.x + uTide.y) * 6.28318);
+    ink = mix(0.72, 0.13, smoothstep(0.0, 0.6, off)) * mix(0.16, 1.0, smoothstep(0.3, 0.8, line)) * step(0.0001, off);
+    #endif
   }
   ink = mix(clamp(ink, 0.0, 1.0), 0.5, uFlat);
 
@@ -301,6 +317,10 @@ export function createStippleMaterial(o: StippleOpts): StippleMaterial {
     uniforms.uMapAccent = { value: 0 };
     defines.USE_MAP = '';
     if (o.mapColor) defines.USE_MAP_COLOR = '';
+    if (o.tide) {
+      uniforms.uTide = { value: new THREE.Vector2(9, 0) };
+      defines.TIDE = '';
+    }
   }
   if (o.tone) defines.USE_TONE = '';
   const m = new THREE.ShaderMaterial({
@@ -385,13 +405,14 @@ export function createPaperMaterial(opts: { shade?: number; side?: THREE.Side } 
 const HULL_VERT = /* glsl */ `
 ${POKE_GLSL}
 ${PLACE_GLSL}
+${RIDE_GLSL}
 attribute vec3 outlineNormal;
 uniform float uPx;
 uniform vec2 uRes;
 uniform float uWidth;
 void main() {
   mat4 m = placeOf();
-  vec3 wp = poked((m * vec4(position, 1.0)).xyz, normalize(mat3(m) * normal));
+  vec3 wp = ride(m, position, normal);
   vec4 clip = projectionMatrix * viewMatrix * vec4(wp, 1.0);
   vec3 nv = viewNormal(outlineNormal);
   vec4 cn = projectionMatrix * vec4(nv, 0.0);
@@ -440,6 +461,23 @@ export function createHullMaterial(width = 1.2, accent = 0) {
     fragmentShader: HULL_FRAG,
     side: THREE.BackSide,
   });
+}
+
+/**
+ * Let a material follow the pieces of a moving floor (see TILE_GLSL). `tint`:
+ * it is such a piece, and takes their colours (uTileColor, uLitColor); `grows`:
+ * it stands on one, and changes its size with it.
+ */
+export function onTiles<T extends THREE.ShaderMaterial>(m: T, tiles: THREE.Texture, o: { tint?: boolean; grows?: boolean } = {}) {
+  m.uniforms.uTiles = { value: tiles };
+  m.defines.TILED = '';
+  if (o.grows) m.defines.TILE_GROWS = '';
+  if (o.tint) {
+    m.defines.TILE_TINT = '';
+    m.uniforms.uTileColor = { value: new THREE.Color('#7DB356') };
+    m.uniforms.uLitColor = { value: new THREE.Color('#26D980') };
+  }
+  return m;
 }
 
 /**
@@ -503,6 +541,9 @@ const SOLID_VERT = /* glsl */ `
 ${POKE_GLSL}
 #endif
 ${PLACE_GLSL}
+#ifdef POKED
+${RIDE_GLSL}
+#endif
 #ifdef USE_BAKED
 attribute vec4 color;
 varying vec2 vBaked;
@@ -519,9 +560,15 @@ varying vec2 vUv;
 #ifdef FLOOR
 varying float vHeight;
 #endif
+#ifdef TILE_TINT
+varying vec2 vTile;
+#endif
 void main() {
   mat4 m = placeOf();
   vec4 at = m * vec4(position, 1.0);
+  #ifdef TILE_TINT
+  vTile = tileOf().yz;
+  #endif
   #ifdef FLOOR
   vHeight = at.y;
   #endif
@@ -535,7 +582,7 @@ void main() {
   vNv = viewNormal(normal);
   vNo = normal;
   #ifdef POKED
-  at.xyz = poked(at.xyz, normalize(mat3(m) * normal));
+  at.xyz = ride(m, position, normal);
   #endif
   vec4 mv = viewMatrix * at;
   vPv = mv.xyz;
@@ -561,6 +608,11 @@ uniform vec3 uFaceAxis;
 uniform float uTint;
 uniform vec3 uTintColor;
 uniform float uDepth;
+#ifdef TILE_TINT
+uniform vec3 uTileColor;
+uniform vec3 uLitColor;
+varying vec2 vTile;
+#endif
 #ifdef USE_MAP
 uniform sampler2D uMap;
 varying vec2 vUv;
@@ -611,6 +663,9 @@ void main() {
   base *= vBaked.g * vBaked.g;
   #endif
   base = mix(base, uTintColor, tint);
+  #ifdef TILE_TINT
+  base = mix(mix(base, uTileColor, vTile.x), uLitColor, vTile.y);
+  #endif
   float k = max(dot(n, uKeyV), 0.0);
   float f = max(dot(n, uFillV), 0.0);
   float light = 0.62 + 0.42 * k + 0.12 * f;

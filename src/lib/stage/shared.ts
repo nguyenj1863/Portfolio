@@ -65,15 +65,40 @@ export const SHARED = {
   uPokeK: { value: 1 },
 };
 
-/** GLSL for a poke: a ring of raised surface that runs outward from where the visitor clicked */
+/**
+ * GLSL for what stands on, or is part of, a floor in many pieces that go up
+ * and down by themselves (GreenShift's neighbourhoods). `aTile` says which
+ * piece it belongs to (-1: none), and one texel of `uTiles` holds that piece's
+ * state: how far it is lifted (m), how much of the tint it has, how brightly
+ * it is lit, and how much larger than usual the things on it are.
+ */
+export const TILE_GLSL = /* glsl */ `
+#ifdef TILED
+attribute float aTile;
+uniform sampler2D uTiles;
+vec4 tileOf() { return aTile < -0.5 ? vec4(0.0) : texelFetch(uTiles, ivec2(int(aTile + 0.5), 0), 0); }
+#endif
+`;
+
 /** where a mesh, or one of many copies of it (THREE.InstancedMesh), stands in the room, and its normals in the camera's frame */
 export const PLACE_GLSL = /* glsl */ `
+${TILE_GLSL}
 mat4 placeOf() {
   #ifdef USE_INSTANCING
-  return modelMatrix * instanceMatrix;
+  mat4 m = modelMatrix * instanceMatrix;
   #else
-  return modelMatrix;
+  mat4 m = modelMatrix;
   #endif
+  #ifdef TILED
+  vec4 tile = tileOf();
+  #ifdef TILE_GROWS
+  m[0] *= 1.0 + tile.w;
+  m[1] *= 1.0 + tile.w;
+  m[2] *= 1.0 + tile.w;
+  #endif
+  m[3].y += tile.x;
+  #endif
+  return m;
 }
 vec3 viewNormal(vec3 n) {
   #ifdef USE_INSTANCING
@@ -84,6 +109,7 @@ vec3 viewNormal(vec3 n) {
 }
 `;
 
+/** GLSL for a poke: a ring of raised surface that runs outward from where the visitor clicked */
 export const POKE_GLSL = /* glsl */ `
 uniform vec4 uPoke;
 uniform float uPokeK;
@@ -92,6 +118,24 @@ vec3 poked(vec3 at, vec3 n) {
   float d = distance(at, uPoke.xyz) - uPoke.w * 2.5;
   float k = exp(-d * d / 0.022) * exp(-uPoke.w * 3.4);
   return at + n * k * 0.07 * uPokeK;
+}
+`;
+
+/** GLSL (after POKE_GLSL and PLACE_GLSL): a point of a mesh in the room, with the poke's ring running through it */
+export const RIDE_GLSL = /* glsl */ `
+vec3 ride(mat4 m, vec3 p, vec3 n) {
+  vec3 at = (m * vec4(p, 1.0)).xyz;
+  #ifdef TILED
+  // the pieces of a floor only go up and down, and what stands on them goes along whole
+  if (aTile < -0.5) return at;
+  #ifdef USE_INSTANCING
+  return at + poked(m[3].xyz, vec3(0.0, 1.0, 0.0)) - m[3].xyz;
+  #else
+  return poked(at, vec3(0.0, 1.0, 0.0));
+  #endif
+  #else
+  return poked(at, normalize(mat3(m) * n));
+  #endif
 }
 `;
 

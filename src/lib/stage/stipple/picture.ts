@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ENV_GLSL, GATHER_GLSL, PLACE_GLSL, POKE_GLSL, SHARED, envUniforms } from '../shared';
+import { ENV_GLSL, GATHER_GLSL, PLACE_GLSL, POKE_GLSL, RIDE_GLSL, SHARED, envUniforms } from '../shared';
 
 /**
  * Pictures in their own colours: album covers, screens, printed paper and
@@ -10,6 +10,7 @@ import { ENV_GLSL, GATHER_GLSL, PLACE_GLSL, POKE_GLSL, SHARED, envUniforms } fro
 const VERT = /* glsl */ `
 ${POKE_GLSL}
 ${PLACE_GLSL}
+${RIDE_GLSL}
 #ifdef CELLS
 attribute vec4 aCell;
 #endif
@@ -24,7 +25,7 @@ void main() {
   #endif
   vNv = viewNormal(normal);
   mat4 m = placeOf();
-  vec4 mv = viewMatrix * vec4(poked((m * vec4(position, 1.0)).xyz, normalize(mat3(m) * normal)), 1.0);
+  vec4 mv = viewMatrix * vec4(ride(m, position, normal), 1.0);
   vPv = mv.xyz;
   gl_Position = projectionMatrix * mv;
 }
