@@ -14,6 +14,7 @@ import { TopBar } from './TopBar';
 import { Panels } from './Panel';
 import { Dock, Timeline } from './Timeline';
 import { Controls, Hint, TechCard } from './Artwork';
+import { Receipt } from './Receipt';
 
 /**
  * The whole site: one 3D stage behind plain HTML. Each stop is a full-screen
@@ -465,7 +466,8 @@ export function Experience({ initialPath }: { initialPath: string }) {
 
   const still = failed.has(loc.entry.id);
   return (
-    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+    <>
+    {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
     <div ref={rootRef} className="site" data-stop={loc.stop.id} data-study={loc.study ? '' : undefined} data-still={still ? '' : undefined} onClick={onClick}>
       <canvas ref={canvasRef} className="stage-canvas" aria-hidden="true" />
       {/* where the stage can't run (no WebGL, no JavaScript) its place holds a still of the scene */}
@@ -492,10 +494,12 @@ export function Experience({ initialPath }: { initialPath: string }) {
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {announce}
       </p>
-      <p className="sr-only" aria-live="polite">
-        {said}
-      </p>
     </div>
+    <Receipt say={setSaid} />
+    <p className="sr-only" aria-live="polite">
+      {said}
+    </p>
+    </>
   );
 }
 

@@ -92,7 +92,7 @@ Each scene's technologies float around it as objects that belong there: bookmark
 
 **Music: the crate.** Forty of John's favourite albums in a wooden crate, sorted by the colour of their covers. The covers are the only things on the stage that keep their colours and their detail: no dots, no filter. Everything around them is ink. One album is out and stands in a block of wood that says ON REPEAT; its colour tints the room by a percent or so.
 
-**Contact: the end of the drink.** The glass from the first scene, nearly empty. A receipt with John's name slides in, its green stub tears off, folds into a plane and flies into an envelope. The envelope, a card and a branch are links.
+**Contact: the end of the drink.** The glass from the first scene, nearly empty, with rings where the drink used to stand. A thermal printer beside it prints a receipt with John's name on it. Click it and it tears off, comes to the front and is the contact page: the email address can be copied (it gets stamped), and the names on it are links. It stays the same sheet of paper the whole time, and goes back into the slot afterwards. Its back has a thank-you on it, and the printer can be made to run out of paper.
 
 ## Moving between stops
 

@@ -66,6 +66,11 @@ export interface SceneContext {
   light(az: number | null, k?: number): void;
   /** the room takes on a little of this colour (null: none) */
   tint(color: string | null): void;
+  /**
+   * something is brought to the front: the room behind it blurs and dims this much (0..1), and what is on the
+   * FRONT layer (veil.ts) is drawn over it, if there is anything
+   */
+  veil(k: number, front?: boolean): void;
   /** the title's letters show what they are made of: their mesh as lines, and the box they collide and are touched as (0..1 each) */
   xray(mesh: number, box: number): void;
   /** a line for people who don't see the stage (a polite live region) */

@@ -3,6 +3,7 @@ import { SHARED, LIGHTS } from './shared';
 import { CameraRig } from './camera';
 import { BEATS, Pace, restingPace } from './pace';
 import { PALETTE } from './palette';
+import { Veil } from './veil';
 
 /**
  * The persistent renderer: one canvas, one scene, one camera rig. Everything
@@ -70,6 +71,8 @@ export class Engine {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly cam: CameraRig;
+  /** blurs and dims the room while something is in front of it */
+  readonly veil = new Veil();
   readonly tier: Tier;
   readonly stats: Stats;
   private units: Unit[] = [];
@@ -191,6 +194,7 @@ export class Engine {
     SHARED.uProj.value = (cam.projectionMatrix.elements[5] * SHARED.uRes.value.y) / 2;
     this.onBeforeRender?.(dt);
     this.renderer.render(this.scene, cam);
+    if (this.veil.on) this.veil.draw(this.renderer, this.scene, cam, SHARED.uPx.value);
     this.measure(dtIn);
   }
 
@@ -215,6 +219,7 @@ export class Engine {
   dispose() {
     for (const u of this.units) u.dispose?.();
     this.units.length = 0;
+    this.veil.dispose();
     this.renderer.dispose();
   }
 }

@@ -120,11 +120,3 @@ export async function dotMesh(mesh: THREE.Mesh, spec: DotSpec, spacingScale = 1)
   }
   return { mesh, points, material, paper, hull, count: out.count, ms: out.ms };
 }
-
-/** set the assembly state of a group of dotted parts at once */
-export function setAppear(parts: Dotted[], appear: number, scatter = 0) {
-  for (const p of parts) {
-    p.material.uniforms.uAppear.value = appear;
-    p.material.uniforms.uScatter.value = scatter;
-  }
-}

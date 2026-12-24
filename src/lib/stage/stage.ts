@@ -205,6 +205,7 @@ export class Stage {
   private playing: Cell | null = null;
   private aside = 0;
   private asideTo = 0;
+  private veilReady: Promise<unknown> | null = null;
   private disposers: (() => void)[] = [];
   private alive = true;
   private started = 0;
@@ -470,7 +471,7 @@ export class Stage {
   }
 
   private get busy() {
-    return !!this.intro || !this.drive.still || this.pointer.dragging;
+    return !!this.intro || !this.drive.still || this.pointer.dragging || this.engine.veil.on;
   }
 
   private pump() {
@@ -615,6 +616,13 @@ export class Stage {
       },
       tint: (color) => {
         if (c === this.current) this.room.tint(color);
+      },
+      veil: (k, front = false) => {
+        const { veil, renderer } = this.engine;
+        if (!this.veilReady) this.veilReady = veil.prepare(renderer);
+        if (c !== this.current) return;
+        veil.k = k;
+        veil.front = front;
       },
       xray: (mesh, box) => c.word?.xray(mesh, box),
       say: (text) => {
@@ -880,6 +888,8 @@ export class Stage {
     c.here = false;
     c.scene?.leave?.();
     this.engine.light(null);
+    this.engine.veil.k = 0;
+    this.engine.veil.front = false;
     this.room.tint(null);
     if (this.reduced) c.labels?.settle(false, c.root.matrixWorld, this.compact);
     else c.labels?.tuck();

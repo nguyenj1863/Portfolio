@@ -1,6 +1,5 @@
 import type { SceneKey } from '@/content/stops';
 import type { SceneContext, StageScene } from './types';
-import { legacy } from './legacy';
 
 /**
  * Every scene, loaded on demand: each is its own chunk, so the homepage does
@@ -19,5 +18,5 @@ export const SCENE_LOADERS: Record<SceneKey, (ctx: SceneContext) => Promise<Stag
   greenshift: (ctx) => import('./greenshift').then((m) => m.createGreenShift(ctx)),
   website: (ctx) => import('./website').then((m) => m.createWebsite(ctx)),
   music: (ctx) => import('./music').then((m) => m.createMusic(ctx)),
-  contact: (ctx) => import('./contact').then((m) => legacy(m.createContact)(ctx)),
+  contact: (ctx) => import('./contact').then((m) => m.createContact(ctx)),
 };

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Kit, Sculpture, appear, toward } from './kit';
-import { createBroth, createDrink, DRINK_ICE, type Broth, type Drink } from '../stipple/glass';
+import { createBroth, type Broth } from '../stipple/glass';
+import { Tumbler, type Cube, type CubeAt } from './tumbler';
 import { createPicture, createPrint, printFonts } from '../stipple/picture';
 import { Stream, Twister } from '../stipple/fx';
 import { Spring } from '../../motion/spring';
@@ -23,7 +24,14 @@ const B = 1.56;
 const BOWL_SCALE = 0.92;
 const MILK = 0.5;
 const FULL = 0.79;
-const FLOOR = 0.092;
+/** how the ice floats in it */
+const ICE: CubeAt[] = [
+  [0.11, 0.05, 0.028, 0],
+  [-0.1, 0.075, 0.045, 0],
+  [0.0, -0.12, 0.04, 0],
+  [0.045, 0.02, 0.2, 1],
+  [-0.075, -0.02, 0.235, 1],
+];
 /** the whole station against its model */
 const SIZE = 1.13;
 /** the fastest the whisk goes round (rad/s) */
@@ -32,27 +40,7 @@ const FAST = 27;
 const V = new THREE.Vector3();
 const W = new THREE.Vector3();
 const Q = new THREE.Quaternion();
-const M = new THREE.Matrix4();
 const E = new THREE.Euler();
-
-const boreAt = (y: number) => 0.247 + (y - 0.115) * 0.0503;
-
-interface Cube {
-  mesh: THREE.Mesh;
-  half: THREE.Vector3;
-  /** where it floats, how deep, and where it lies in an empty glass */
-  x: number;
-  z: number;
-  deep: number;
-  lie: number;
-  y: number;
-  vy: number;
-  turn: THREE.Vector3;
-  spin: THREE.Vector3;
-  base: THREE.Euler;
-  /** not in the glass yet */
-  out: boolean;
-}
 
 export async function createHome(ctx: SceneContext): Promise<StageScene> {
   const s = new Home(ctx, 700);
@@ -61,11 +49,8 @@ export async function createHome(ctx: SceneContext): Promise<StageScene> {
 }
 
 class Home extends Sculpture {
-  private glassKit!: Kit;
-  private readonly glass = new THREE.Group();
-  private drink!: Drink;
+  private tumbler!: Tumbler;
   private broth!: Broth;
-  private readonly cubes: Cube[] = [];
   private readonly pour = new Stream({ width: 0.013, accent: 'matcha', seed: 12, local: true });
   private readonly twister = new Twister({ high: 0.62, foot: 0.13, top: 0.36, accent: 'matcha' });
   private readonly home = new Map<string, THREE.Vector3>();
@@ -82,12 +67,7 @@ class Home extends Sculpture {
   private lastClick = -10;
   private splashed = -10;
 
-  // the drink
-  private level = FULL;
-  private readonly leanX = new Spring(0, { frequency: 1.9, damping: 0.13 });
-  private readonly leanZ = new Spring(0, { frequency: 2.05, damping: 0.13 });
-  private readonly tipX = new Spring(0, { frequency: 3.1, damping: 0.16 });
-  private readonly tipZ = new Spring(0, { frequency: 2.8, damping: 0.16 });
+  // the bowl
   private readonly bowlTip = new Spring(0, { frequency: 3.4, damping: 0.2 });
   /** tea in the bowl: 1 full; and dry powder still on top of it */
   private tea = 1;
@@ -106,21 +86,22 @@ class Home extends Sculpture {
   private staged = 1;
 
   async build() {
-    const [kit, glassKit, fonts] = await Promise.all([
+    const [kit, tumbler, fonts] = await Promise.all([
       Kit.load(this.ctx, 'station', { tray: { albedo: 0.5, k: 1.15 } }),
-      Kit.load(this.ctx, 'glass'),
+      Tumbler.load(this.ctx, ICE),
       printFonts(),
     ]);
     this.use(kit);
-    this.glassKit = glassKit;
-    this.dots.push(...glassKit.dots);
-    const g = this.glass;
+    this.tumbler = tumbler;
+    this.dots.push(...tumbler.kit.dots);
+    const g = tumbler.group;
     g.position.copy(GLASS);
     g.scale.setScalar(GS);
-    g.add(glassKit.root);
     this.art.add(g, this.pour.points, this.twister.points);
     this.art.scale.setScalar(SIZE);
-    glassKit.get('straw').visible = false;
+    // the straw comes later
+    tumbler.kit.get('straw').visible = false;
+    tumbler.onPlop = (x, z) => this.droplets(4, 0.45, x, z);
 
     const tray = kit.get('tray');
     tray.position.y = -0.058;
@@ -136,41 +117,9 @@ class Home extends Sculpture {
     this.spoonAt.copy(this.home.get('spoon')!);
     this.spoonTo.copy(this.spoonAt);
 
-    this.drink = createDrink(glassKit.get('drink'), glassKit.get('surface'));
-    this.drink.body.userData.pass = true;
-    for (const m of [this.drink.body, this.drink.surface]) glassKit.own(m.material as THREE.ShaderMaterial);
     this.broth = createBroth(kit.get('broth'));
     kit.own(this.broth.mesh.material as THREE.ShaderMaterial);
     this.broth.u.uSpan.value = 0.2305 * B;
-
-    // the cubes: how they float and how they lie
-    const at: [number, number, number, number][] = [
-      [0.11, 0.05, 0.028, 0],
-      [-0.1, 0.075, 0.045, 0],
-      [0.0, -0.12, 0.04, 0],
-      [0.045, 0.02, 0.2, 1],
-      [-0.075, -0.02, 0.235, 1],
-    ];
-    glassKit.all('ice').forEach((mesh, i) => {
-      const half = new THREE.Vector3(...(mesh.userData.half as [number, number, number]));
-      const [x, z, deep, up] = at[i];
-      this.cubes.push({
-        mesh,
-        half,
-        x,
-        z,
-        deep,
-        lie: FLOOR + half.y + 0.004 + up * 0.165,
-        y: 0,
-        vy: 0,
-        turn: new THREE.Vector3(),
-        spin: new THREE.Vector3(),
-        base: new THREE.Euler(0.12 * Math.sin(i * 2.3), i * 1.3 + 0.4, 0.13 * Math.cos(i * 1.7)),
-        out: false,
-      });
-      this.drink.u.uIceHalf.value[i].copy(half);
-    });
-    for (let i = this.cubes.length; i < DRINK_ICE; i++) this.drink.u.uIceHalf.value[i].set(0, 0, 0);
 
     this.prints(fonts);
     this.handles();
@@ -178,7 +127,7 @@ class Home extends Sculpture {
     this.tick(0, this.motion);
   }
 
-  /** the label round the tin, and what somebody stuck on the back of the glass */
+  /** the label round the tin */
   private prints(fonts: Awaited<ReturnType<typeof printFonts>>) {
     const label = createPrint(740, 170, 2);
     label.draw((g, w, h) => {
@@ -217,30 +166,9 @@ class Home extends Sculpture {
       }
     });
     this.kit.get('label').material = this.kit.own(createPicture(label.texture, { lit: 0.7 }));
-    const note = createPrint(300, 200, 2);
-    note.draw((g, w, h) => {
-      g.fillStyle = '#FBFAF4';
-      g.beginPath();
-      g.roundRect(0, 0, w, h, 26);
-      g.fill();
-      g.strokeStyle = '#26D980';
-      g.lineWidth = 7;
-      g.beginPath();
-      g.roundRect(14, 14, w - 28, h - 28, 16);
-      g.stroke();
-      g.fillStyle = '#15191A';
-      g.textAlign = 'center';
-      g.font = fonts.sans(800, 34);
-      g.fillText('PLEASE DO NOT', w / 2, 84);
-      g.fillText('TAP THE GLASS', w / 2, 124);
-      g.font = fonts.mono(400, 18);
-      g.fillText('it encourages the ice', w / 2, 158);
-    });
-    this.glassKit.get('sticker').material = this.glassKit.own(createPicture(note.texture, { lit: 0.6, back: '#E9E8E0', transparent: true }));
   }
 
   private handles() {
-    const kit = this.kit;
     const stir = () => this.stir();
     this.part('hit_whisk', { hint: 'Whisk', tint: ['whisk'], click: stir });
     // while the whisk is going, the bowl is part of it
@@ -268,14 +196,13 @@ class Home extends Sculpture {
         };
       },
     });
-    const stand = this.glassKit.get('stand');
+    const stand = this.tumbler.kit.get('stand');
     this.parts.push({ meshes: [stand], hint: 'Do not tap', click: (at) => this.tap(at) });
     this.actions.push(
       { id: 'whisk', label: 'Whisk the matcha', run: stir },
       { id: 'pour', label: 'Pour the bowl', run: () => this.serve() },
       { id: 'tap', label: 'Tap the glass', run: () => this.tap(null) },
     );
-    void kit;
   }
 
   // -------------------------------------------------------------------------
@@ -334,9 +261,10 @@ class Home extends Sculpture {
     this.nextIdle = 9;
     this.wanted = 0;
     this.pouring = 1e-3;
-    const from = this.level;
+    const glass = this.tumbler;
+    const from = glass.level;
     const full = from > 0.7;
-    const u = this.drink.u;
+    const u = glass.drink.u;
     const base = this.tea;
     this.ctx.say('The bowl pours matcha into the glass.');
     this.tasks.run(
@@ -348,7 +276,7 @@ class Home extends Sculpture {
         // a full glass is drunk down a little first
         const drunk = full ? smooth(win(t, 0.05, 0.75)) : 0;
         const low = full ? lerp(from, 0.56, drunk) : from;
-        this.level = lerp(low, FULL, flow);
+        glass.level = lerp(low, FULL, flow);
         if (full) u.uMix.value = lerp(1, 0.55, drunk) + 0.45 * smooth(win(t, 1.3, 2.6));
         else u.uMix.value = smooth(win(t, 1.1, 2.6));
         u.uPlume.value = 0.6 * easeOut(win(t, 0.95, 1.5)) * (1 - smooth(win(t, 1.8, 2.6)));
@@ -366,27 +294,17 @@ class Home extends Sculpture {
   private tap(at: THREE.Vector3 | null) {
     this.nextIdle = 9;
     const side = at ? Math.sign(at.x - GLASS.x) || 1 : 1;
-    this.tipZ.kick(-side * 0.9);
-    this.leanX.kick(side * 3.4);
-    this.leanZ.kick(1.4);
-    this.hop(1.05);
-    this.drink.u.uRipple.value.set(side * 0.1, 0.05, this.now, 1.5);
+    this.tumbler.knock(side);
+    this.tumbler.hop(1.05);
+    this.tumbler.ripple(side * 0.1, 0.05, 1.5, this.now);
     this.droplets(10, 0.5);
     this.ctx.say('The ice bounces.');
-  }
-
-  private hop(k: number) {
-    for (const [i, c] of this.cubes.entries()) {
-      if (c.out) continue;
-      c.vy += k * (0.62 + 0.5 * Math.random()) * (i < 3 ? 1 : 0.5);
-      c.spin.set((Math.random() - 0.5) * 7 * k, (Math.random() - 0.5) * 9 * k, (Math.random() - 0.5) * 7 * k);
-    }
   }
 
   private droplets(n: number, k: number, x = 0, z = 0) {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
-      V.set(x + Math.cos(a) * 0.08, this.level + 0.01, z + Math.sin(a) * 0.08).applyMatrix4(this.glass.matrix);
+      V.set(x + Math.cos(a) * 0.08, this.tumbler.level + 0.01, z + Math.sin(a) * 0.08).applyMatrix4(this.tumbler.group.matrix);
       this.fx.spawn({ x: V.x, y: V.y, z: V.z, vx: Math.cos(a) * 0.35 * k, vy: (1 + Math.random()) * k, vz: Math.sin(a) * 0.35 * k, life: 0.8, size: 1 + Math.random(), accent: 'matcha', g: 1.2, drag: 0.4, floor: V.y - 0.02 });
     }
   }
@@ -486,8 +404,8 @@ class Home extends Sculpture {
       return;
     }
     // milk and ice wait in the glass, powder in the bowl
-    const u = this.drink.u;
-    this.level = MILK;
+    const u = this.tumbler.drink.u;
+    this.tumbler.level = MILK;
     u.uMix.value = 0;
     u.uSpread.value = 0;
     u.uPlume.value = 0;
@@ -498,8 +416,8 @@ class Home extends Sculpture {
     if (arriving) {
       this.staged = 0;
       this.tasks.run('stage', 0.95, (_u, t) => (this.staged = t / 0.95), () => (this.staged = 1));
-      for (const c of this.cubes) c.out = true;
-      this.cubes.forEach((c, i) => this.tasks.after(`ice${i}`, 0.62 + i * 0.13, () => this.dropIce(c)));
+      for (const c of this.tumbler.cubes) c.out = true;
+      this.tumbler.cubes.forEach((c, i) => this.tasks.after(`ice${i}`, 0.62 + i * 0.13, () => this.dropIce(c)));
     }
     const t = arriving ? 1.05 : 0.3;
     this.tasks.run('auto', 6, (_u, s, dt) => {
@@ -514,8 +432,8 @@ class Home extends Sculpture {
 
   /** finished and full */
   private settle() {
-    const u = this.drink.u;
-    this.level = FULL;
+    const u = this.tumbler.drink.u;
+    this.tumbler.level = FULL;
     u.uMix.value = 1;
     u.uSpread.value = 1;
     u.uPlume.value = 0;
@@ -526,11 +444,7 @@ class Home extends Sculpture {
     this.tasks.clear();
     this.pouring = 0;
     this.pour.set(0, 0, 0);
-    for (const c of this.cubes) {
-      c.out = false;
-      c.y = this.rest(c);
-      c.vy = 0;
-    }
+    this.tumbler.settle();
   }
 
   leave() {
@@ -547,10 +461,6 @@ class Home extends Sculpture {
     c.spin.set((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 10);
   }
 
-  private rest(c: Cube) {
-    return Math.max(c.lie, this.level - c.deep + c.half.y * 0.55);
-  }
-
   // -------------------------------------------------------------------------
   // the frame
   // -------------------------------------------------------------------------
@@ -563,7 +473,7 @@ class Home extends Sculpture {
 
   assemble(k: number) {
     super.assemble(k);
-    this.glassKit?.assemble(k);
+    this.tumbler?.kit.assemble(k);
   }
 
   protected tick(dt: number, m: Motion) {
@@ -573,10 +483,11 @@ class Home extends Sculpture {
       if (this.nextIdle <= 0 && this.tasks.idle && !this.held) {
         this.nextIdle = 8 + Math.random() * 5;
         if (Math.random() < 0.55) this.stirIdle();
-        else this.hop(0.45);
+        else this.tumbler.hop(0.45);
       }
     }
-    this.moveDrink(real, m);
+    this.tumbler.step(real, this.reduced ? 0 : this.t, this.now, m, this.reduced ? 0 : 1);
+    this.bowlTip.step(real);
     this.moveBowl(real);
     this.moveWhisk(real);
     this.moveSpoon(real, m);
@@ -586,64 +497,6 @@ class Home extends Sculpture {
 
   private stirIdle() {
     this.wanted = 9;
-  }
-
-  private moveDrink(dt: number, m: Motion) {
-    const u = this.drink.u;
-    // it leans away from the way it is pushed, and round the outside when it turns
-    this.leanX.target = THREE.MathUtils.clamp(-m.ax * 0.018, -0.34, 0.34);
-    this.leanZ.target = THREE.MathUtils.clamp(-m.az * 0.018 + m.yawV * 0.012, -0.34, 0.34);
-    for (const s of [this.leanX, this.leanZ, this.tipX, this.tipZ, this.bowlTip]) s.step(dt);
-    u.uLean.value.set(this.leanX.value, this.leanZ.value);
-    u.uLevel.value = this.level;
-    u.uFlow.value += dt * (0.5 + Math.abs(m.yawV) * 0.25);
-    const g = this.glass;
-    g.rotation.set(this.tipX.value * 0.05, 0, this.tipZ.value * 0.05);
-    g.updateMatrix();
-    g.updateWorldMatrix(true, false);
-    M.copy(g.matrixWorld).invert();
-    u.uEye.value.copy(this.ctx.camera.position).applyMatrix4(M);
-    this.drink.surface.visible = this.level > 0.11;
-    const steps = Math.max(1, Math.ceil(dt / 0.008));
-    const h = dt / steps;
-    for (const [i, c] of this.cubes.entries()) {
-      const want = this.rest(c);
-      const lean = this.leanX.value * c.x + this.leanZ.value * c.z;
-      const top = this.level + lean;
-      for (let s = 0; s < steps; s++) {
-        // under water it is pushed up to where it floats; above, it falls
-        const wet = c.y - c.half.y < top;
-        const a = wet ? -150 * (c.y - want - lean) - 9 * c.vy : -7.5;
-        const was = c.vy;
-        c.vy += a * h;
-        c.y += c.vy * h;
-        if (c.y < c.lie) {
-          c.y = c.lie;
-          c.vy = Math.abs(was) * 0.36;
-        }
-        if (wet && was < -0.75 && this.now - u.uRipple.value.z > 0.12) {
-          u.uRipple.value.set(c.x, c.z, this.now, Math.min(1.6, -was * 0.7));
-          this.tipZ.kick(c.x > 0 ? -0.35 : 0.35);
-          this.leanX.kick((c.x > 0 ? 1 : -1) * 1.1);
-          this.droplets(4, 0.45, c.x, c.z);
-        }
-        c.y = Math.min(c.y, 1.6);
-      }
-      c.spin.multiplyScalar(Math.exp(-dt * 3.2));
-      c.turn.addScaledVector(c.spin, dt);
-      c.turn.multiplyScalar(Math.exp(-dt * 1.1));
-      const t = this.reduced ? 0 : this.t;
-      const s = this.level;
-      const keep = Math.min(1, (boreAt(Math.max(0.12, Math.min(0.94, c.y))) - 0.012 - Math.max(c.half.x, c.half.z) * 1.12) / Math.max(1e-3, Math.hypot(c.x, c.z)));
-      c.mesh.position.set(c.x * Math.min(1, keep) + this.leanX.value * 0.05, c.y + Math.sin(t * 1.2 + i * 1.7) * 0.0035, c.z * Math.min(1, keep) + this.leanZ.value * 0.05);
-      E.set(c.base.x + c.turn.x + this.leanZ.value * 0.8, c.base.y + c.turn.y + t * 0.03 * (i % 2 ? 1 : -1) + (s - FULL) * (i - 2), c.base.z + c.turn.z - this.leanX.value * 0.8);
-      c.mesh.rotation.copy(E);
-      c.mesh.visible = !c.out && c.mesh.position.y < 1.55;
-      c.mesh.updateMatrix();
-      u.uIceAt.value[i].copy(c.mesh.matrix).invert();
-      u.uIceHalf.value[i].copy(c.half);
-      if (c.out) u.uIceHalf.value[i].set(0, 0, 0);
-    }
   }
 
   private moveBowl(dt: number) {
@@ -700,11 +553,12 @@ class Home extends Sculpture {
     if (t > 0.86 && t < 2.05) {
       bowl.updateMatrix();
       V.copy(this.lip).divideScalar(BOWL_SCALE).applyMatrix4(bowl.matrix);
-      const land = W.set(-0.06, this.level, 0.02).applyMatrix4(this.glass.matrix);
+      const glass = this.tumbler;
+      const land = W.set(-0.06, glass.level, 0.02).applyMatrix4(glass.group.matrix);
       this.pour.aim(V, new THREE.Vector3(0.7, -0.35, 0).normalize(), land);
       this.pour.set(easeOut(win(t, 0.9, 1.06)), easeIn(win(t, 1.66, 1.95)), this.t * 1.7);
-      this.drink.u.uImpact.value.set(-0.06, 0.02);
-      if (this.now - this.drink.u.uRipple.value.z > 0.5) this.drink.u.uRipple.value.set(-0.06, 0.02, this.now, 0.5);
+      glass.drink.u.uImpact.value.set(-0.06, 0.02);
+      if (this.now - glass.drink.u.uRipple.value.z > 0.5) glass.ripple(-0.06, 0.02, 0.5, this.now);
     } else this.pour.set(0, 0, 0);
   }
 
@@ -805,8 +659,8 @@ class Home extends Sculpture {
     if (done) {
       for (const n of ['bowl', 'whisk', 'tin', 'spoon']) kit.get(n).visible = true;
       kit.get('tin').position.copy(this.home.get('tin')!);
-      this.glass.visible = true;
-      this.glass.position.y = GLASS.y;
+      this.tumbler.group.visible = true;
+      this.tumbler.group.position.y = GLASS.y;
       return;
     }
     const fall = (o: THREE.Object3D, a: number, b: number, h: number) => {
@@ -821,9 +675,9 @@ class Home extends Sculpture {
     fall(kit.get('whisk'), 0.42, 0.9, 1.6);
     fall(kit.get('tin'), 0.34, 0.8, 1.7);
     fall(kit.get('spoon'), 0.5, 0.96, 1.6);
-    this.glass.position.y = GLASS.y;
-    fall(this.glass, 0.24, 0.7, 1.6);
-    this.glass.updateMatrix();
+    this.tumbler.group.position.y = GLASS.y;
+    fall(this.tumbler.group, 0.24, 0.7, 1.6);
+    this.tumbler.group.updateMatrix();
   }
   private trayShown = 1;
 
@@ -834,7 +688,7 @@ class Home extends Sculpture {
 
   dispose() {
     super.dispose();
-    this.glassKit.dispose();
+    this.tumbler.dispose();
     this.pour.dispose();
     this.twister.dispose();
   }

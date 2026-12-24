@@ -111,7 +111,7 @@ export function techIconSvg(id: TechId): string {
 }
 
 /** any one-colour react-icons glyph, drawn in white */
-export function iconSvg(Icon: IconType): string {
+function iconSvg(Icon: IconType): string {
   return toSvg(Icon({}) as ReactElement<Record<string, unknown>>);
 }
 
@@ -132,7 +132,7 @@ function svgImage(svg: string) {
 
 let families: { sans: string; mono: string } | null = null;
 /** the families next/font registered for the page (falling back to generic ones) */
-export function fontFamilies() {
+function fontFamilies() {
   if (!families) {
     const cs = getComputedStyle(document.documentElement);
     families = {
@@ -193,7 +193,7 @@ export async function drawLabel(spec: LabelSpec, into?: Label): Promise<Label> {
  * existing label the canvas must keep its size: the texture's storage is fixed
  * once uploaded (counters use monospaced digits of a fixed count).
  */
-export function paintLabel(spec: LabelSpec, img: HTMLImageElement | null, into?: Label): Label {
+function paintLabel(spec: LabelSpec, img: HTMLImageElement | null, into?: Label): Label {
   const { px, font, subFont } = fontsOf(spec);
   const canvas = into?.canvas ?? document.createElement('canvas');
   const g = canvas.getContext('2d')!;

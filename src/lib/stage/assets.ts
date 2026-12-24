@@ -31,23 +31,3 @@ export function loadGlyphs(): Promise<GlyphSet> {
   glyphs.catch(() => (glyphs = null));
   return glyphs;
 }
-
-/**
- * The named meshes of a model, each cloned with its own geometry so a scene
- * may change them (dotting replaces the material and adds children).
- */
-export function meshesOf(root: THREE.Object3D): Map<string, THREE.Mesh> {
-  const out = new Map<string, THREE.Mesh>();
-  root.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (!m.isMesh) return;
-    const c = new THREE.Mesh(m.geometry.clone(), m.material);
-    c.name = m.name;
-    c.position.copy(m.position);
-    c.quaternion.copy(m.quaternion);
-    c.scale.copy(m.scale);
-    c.userData = { ...m.userData };
-    out.set(m.name, c);
-  });
-  return out;
-}

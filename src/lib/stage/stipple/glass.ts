@@ -65,8 +65,10 @@ void main() {
   float mid = q.x + q.y + q.z - hi - lo;
   float rim = smoothstep(0.74, 0.93, mid);
   float cloud = 0.5 + 0.5 * sin(vPo.x * 71.0 + sin(vPo.y * 53.0) * 2.0 + vPo.z * 47.0);
-  light = max(light * 0.8, rim * 0.75) + pow(max(dot(n, normalize(vec3(-0.5, 0.75, 0.45))), 0.0), 3.0) * 0.35;
-  edge = max(edge * 0.6, rim * 0.5) + cloud * 0.05;
+  // on a dark page they shine; on a light one they are drawn, with the shine just inside the line
+  float line = smoothstep(0.86, 0.96, mid) * th;
+  light = max(light * 0.8, rim * mix(0.75, 0.42, th) * (1.0 - line)) + pow(max(dot(n, normalize(vec3(-0.5, 0.75, 0.45))), 0.0), 3.0) * mix(0.35, 0.6, th);
+  edge = max(max(edge * 0.6, rim * 0.5 * (1.0 - th)), line * 0.62) + cloud * 0.05;
   #endif
   light *= mix(1.0, 0.45, uFar);
   vec3 ink = mix(uInkD, uInkL, th);

@@ -13,6 +13,11 @@ Everything on the stage that is not listed here was made for this site: the mode
 - The backs of the sleeves, the record labels, the card and the stencil are drawn by this site from the album's name, artist and year and the colours of its cover. They don't copy the real ones.
 - Each album links to its page on Spotify. Nothing plays here.
 
+## Contact (`public/images/contact`)
+
+- `note.svg` is the thank-you on the back of the receipt. `assets-src/blender/stage/pen_note.py` writes it from the outlines of **Reenie Beanie** by James Grieshaber (SIL Open Font License 1.1, `assets-src/fonts/ReenieBeanie-OFL.txt`), each word a little askew. John's own handwriting can replace it: any SVG or picture of the same shape.
+- The barcode on the receipt is a real one (Code 128) and reads "you scanned it!".
+
 ## Fonts, icons
 
 See the README.
