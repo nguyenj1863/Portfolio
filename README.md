@@ -17,12 +17,7 @@ npm run build        # production build
 npm start            # serve the production build
 ```
 
-Three environment variables, all optional, live in `.env.local` (ignored by git) and in the Vercel project settings. They stay on the server.
-
-| Variable | Used by | Without it |
-| --- | --- | --- |
-| `LASTFM_API_KEY` | `/api/lastfm`: what John is listening to | Beyond Coding says Last.fm isn't answering and shows a favourite album instead |
-| `EMAIL_USER`, `EMAIL_PASS` | `/api/send_recs`: the "recommend me something" form, sent through Gmail | The form answers that recommendations are switched off |
+No environment variables, keys or accounts are needed.
 
 ## Getting around
 
@@ -41,7 +36,7 @@ One gesture moves one stop: a wheel or trackpad swipe, an arrow key, Page Up or 
 | 07 Chromaticity | `/chromaticity` | A boss fight on a treadmill |
 | 08 Other Creations | `/other/greenshift` | A miniature Toronto |
 | | `/other/this-website` | The site takes itself apart |
-| 09 Beyond Coding | `/beyond` | Records, a sketchbook and a bowl of matcha |
+| 09 Music | `/music` | A crate of favourite records to flip through |
 | 10 Contact | `/contact` | The same matcha, nearly finished |
 
 Flags for testing:
@@ -67,7 +62,7 @@ Next.js 15 (App Router), React 19, TypeScript and three.js. The short version is
 ## Where things are
 
 ```
-src/app/                   the page (one catch-all route), the two API routes, /lab (development only)
+src/app/                   the page (one catch-all route), /lab (development only)
 src/components/site/       the HTML: panels, top bar, timeline, music, and Experience, which runs the stage
 src/content/               every word on the site (stops.ts), site details, technology icons
 src/lib/stage/             the stage: engine, camera, room, lettering, opening, gestures
@@ -86,6 +81,8 @@ tests/                     what the content must and must not say; how gestures 
 **Words.** Everything is in `src/content/stops.ts`. `npm test` guards the rules that matter: prototypes and projections are called that, no phone number, no résumé download, ten stops in order.
 
 **A technology.** Add one line to `src/content/tech.tsx` with a local image or an icon component.
+
+**An album.** Add a line to `src/content/albums.json` with its title, artist, year and the id from its Spotify link, then run `npm run albums`. The script fetches the cover, picks the sleeve's colours and redraws the sheet the crate uses. An album that isn't on Spotify can have a `cover` (an address or a local file) instead of an id.
 
 **A new entry.** Add it to a stop in `stops.ts`, add its scene key to `SceneKey`, write `src/lib/stage/scenes/<key>.ts` and register it in `scenes/index.ts`. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#adding-a-scene) walks through it. Then render its still and link preview.
 
@@ -118,4 +115,4 @@ Nothing plays sound, asks for the webcam or asks visitors to sign in.
 - **Lettering on the plinth:** [Archivo Black](https://fonts.google.com/specimen/Archivo+Black), SIL Open Font License ([copy](assets-src/fonts/ArchivoBlack-OFL.txt)), turned into meshes.
 - **Text:** [Archivo](https://fonts.google.com/specimen/Archivo) and [IBM Plex Mono](https://fonts.google.com/specimen/IBM+Plex+Mono), both SIL Open Font License, served from this site.
 - **Icons:** [Simple Icons](https://simpleicons.org) (CC0) and [Lucide](https://lucide.dev) (ISC) through react-icons, and a few images from the original site. Product names and logos belong to their owners and only say what a project was built with.
-- **Album covers** in Beyond Coding are loaded from Wikimedia while the page runs and aren't stored here. They belong to their owners.
+- **Album covers** belong to their labels and artists. `npm run albums` fetches them from Spotify's public embed service and stores a copy in `public/images/albums`; see [docs/ASSETS.md](docs/ASSETS.md).

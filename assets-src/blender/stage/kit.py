@@ -16,9 +16,10 @@ number here is the same number in src/lib/stage/scenes/*.ts:
 
 `look` names one of the runtime's materials (LOOKS in scenes/kit.ts) and is
 carried in the glTF as an extra. A primitive's `tone` (0..1) makes it darker
-than the rest of its part; on a solid part it can also be the name of a paint
-("rubber", "steel", "green" ...; or both: ("steel", 0.8)), so that one mesh can
-be a head with its eyes and its headphones. Ambient occlusion is baked at the end with every
+than the rest of its part, or a function of a vertex's place gives each its own;
+on a solid part it can also be the name of a paint ("rubber", "steel", "green"
+...; or both: ("steel", 0.8)), so that one mesh can be a head with its eyes and
+its headphones. Ambient occlusion is baked at the end with every
 part in place, so where things touch is darker.
 """
 
@@ -359,9 +360,8 @@ class Kit:
             n = len(bm.verts)
             bm.from_mesh(tmp)
             bm.verts.ensure_lookup_table()
-            paint, dark = painted(tone)
             for v in bm.verts[n:]:
-                v[tone_layer], v[paint_layer] = dark, paint
+                v[paint_layer], v[tone_layer] = painted(tone(v.co) if callable(tone) else tone)
         bpy.data.meshes.remove(tmp)
         lib.xform(bm, TO_BLENDER)
         bm.verts.ensure_lookup_table()

@@ -14,6 +14,9 @@ import { SHARED, ENV_GLSL, envUniforms, colorUniforms } from './shared';
 /** the ceiling is `high` where the camera stands further back and higher (a portrait screen) */
 export const ROOM = { floor: -0.24, ceil: 3.3, high: 7, back: -3.5, front: 14, half: 34 };
 
+/** how much of a colour the room takes on */
+const TINT = 0.013;
+
 const VERT = /* glsl */ `
 varying vec3 vWorld;
 varying float vFace;
@@ -34,6 +37,7 @@ uniform float uPx;
 uniform float uReveal;
 uniform float uCell;
 uniform float uSlide;
+uniform vec3 uTint;
 varying vec3 vWorld;
 varying float vFace;
 
@@ -58,6 +62,8 @@ void main() {
   float r = length(vec2(vWorld.x * 0.42, (vWorld.y - 0.9) * 0.8));
   float pool = 1.0 - smoothstep(0.3, 3.4, r);
   bg *= mix(mix(0.72, 0.965, th), 1.0, pool) * mix(1.0 + 0.5 * pool * pool, 1.0, th);
+  // something colourful stands in the light, and the dark around it takes a little of that
+  bg += uTint * pool * pool * pool * (1.0 - th);
   // the wall meets the floor in a soft shade
   float corner = vFace > 0.5 ? smoothstep(2.6, 0.0, vWorld.z + 3.5) : smoothstep(0.9, 0.0, vWorld.y + 0.24) * 0.6;
   bg *= 1.0 - corner * mix(0.24, 0.035, th);
@@ -72,6 +78,9 @@ export class Room {
   readonly material: THREE.ShaderMaterial;
   readonly reveal = { value: 1 };
   readonly slide = { value: 0 };
+  /** what the dark takes on now, and what it is on its way to (linear light, already as faint as it is drawn) */
+  private readonly glow = new THREE.Color(0, 0, 0);
+  private readonly toGlow = new THREE.Color(0, 0, 0);
 
   constructor() {
     const cu = colorUniforms('bg', 'grid');
@@ -83,6 +92,7 @@ export class Room {
         uPx: SHARED.uPx,
         uReveal: this.reveal,
         uSlide: this.slide,
+        uTint: { value: this.glow },
         uCell: { value: 0.7 },
       },
       vertexShader: VERT,
@@ -119,6 +129,16 @@ export class Room {
     if (pos.getY(6) === y) return;
     for (let i = 6; i < 12; i++) pos.setY(i, y);
     pos.needsUpdate = true;
+  }
+
+  /** the dark of the room takes on a little of this colour (null: none) */
+  tint(color: string | null) {
+    if (color) this.toGlow.set(color).multiplyScalar(TINT);
+    else this.toGlow.setRGB(0, 0, 0);
+  }
+
+  update(dt: number) {
+    this.glow.lerp(this.toGlow, 1 - Math.exp(-dt * 3.2));
   }
 
   /** the row has moved this far (m) */

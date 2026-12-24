@@ -613,6 +613,9 @@ export class Stage {
       light: (az, k) => {
         if (c === this.current) this.engine.light(az, k);
       },
+      tint: (color) => {
+        if (c === this.current) this.room.tint(color);
+      },
       xray: (mesh, box) => c.word?.xray(mesh, box),
       say: (text) => {
         if (c === this.current) this.opts.onSay?.(text);
@@ -720,6 +723,7 @@ export class Stage {
       if (SHARED.uPoke.value.w > 1.6) SHARED.uPoke.value.w = -1;
     }
     this.room.move(-x * this.span);
+    this.room.update(this.reduced ? 1 : real);
 
     this.stops.forEach((cells, s) => {
       const d = s - x;
@@ -876,6 +880,7 @@ export class Stage {
     c.here = false;
     c.scene?.leave?.();
     this.engine.light(null);
+    this.room.tint(null);
     if (this.reduced) c.labels?.settle(false, c.root.matrixWorld, this.compact);
     else c.labels?.tuck();
     c.word?.recall();

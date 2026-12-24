@@ -51,6 +51,8 @@ export interface StippleOpts {
   tone?: boolean;
   /** 0..1: every dot alike, as sampled, before any light falls on them */
   flat?: number;
+  /** a record: its points lie in grooves round the z axis, which throw the light back in two wedges (with `tone`) */
+  grooves?: boolean;
   /** water: the map says how far each point is from the shore, and the dots draw lines that follow it (uTide: how many, where they are) */
   tide?: boolean;
 }
@@ -200,6 +202,14 @@ void main() {
     ink = mix(0.72, 0.13, smoothstep(0.0, 0.6, off)) * mix(0.16, 1.0, smoothstep(0.3, 0.8, line)) * step(0.0001, off);
     #endif
   }
+  #ifdef GROOVES
+  // light only comes back from where a groove runs across it, so the wedges stay where they are while the record turns
+  vec3 groove = normalize(normalMatrix * vec3(-position.y, position.x, 0.0));
+  float g1 = dot(groove, normalize(uKeyV + v));
+  float g2 = dot(groove, normalize(uFillV + v));
+  ink = aTone * (0.1 + 0.6 * pow(1.0 - g1 * g1, 20.0) + 0.24 * pow(1.0 - g2 * g2, 70.0));
+  ink = mix(ink, 0.92 - 0.6 * ink, th);
+  #endif
   ink = mix(clamp(ink, 0.0, 1.0), 0.5, uFlat);
 
   // keep the on-screen spacing: a surface that recedes or shrinks shows fewer of its points
@@ -323,6 +333,7 @@ export function createStippleMaterial(o: StippleOpts): StippleMaterial {
     }
   }
   if (o.tone) defines.USE_TONE = '';
+  if (o.grooves) defines.GROOVES = '';
   const m = new THREE.ShaderMaterial({
     name: 'stage:stipple',
     uniforms,

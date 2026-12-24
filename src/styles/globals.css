@@ -427,6 +427,111 @@ html[data-settling] .settle {
   letter-spacing: -0.012em;
 }
 
+/* the album that is out of the crate */
+.music {
+  margin-top: 1.9rem;
+}
+.album strong {
+  display: block;
+  font-size: clamp(1.25rem, 1.75vw, 1.7rem);
+  font-weight: 720;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.album span {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 0.95rem;
+  color: var(--fg2);
+}
+.album-go {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1.1rem;
+  font-size: 0.92rem;
+}
+.step {
+  display: grid;
+  place-items: center;
+  width: 2.55rem;
+  height: 2.55rem;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--line2);
+  transition: background-color 0.16s, color 0.16s, box-shadow 0.16s;
+}
+.step svg {
+  transition: transform 0.25s var(--ease);
+}
+.step:hover {
+  background: var(--acc);
+  color: var(--on-acc);
+  box-shadow: none;
+}
+.step:first-of-type:hover svg {
+  transform: translateX(-2px);
+}
+.step:not(:first-of-type):hover svg {
+  transform: translateX(2px);
+}
+.all-albums {
+  margin-top: 1.15rem;
+  font-size: 0.92rem;
+}
+.all-albums summary {
+  display: inline-block;
+  padding: 0.35rem 0;
+  font-weight: 560;
+  cursor: pointer;
+  list-style: none;
+  text-decoration: underline;
+  text-decoration-color: var(--line2);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.32em;
+  transition: color 0.15s, text-decoration-color 0.15s;
+}
+.all-albums summary::-webkit-details-marker {
+  display: none;
+}
+.all-albums summary::after {
+  content: '+';
+  display: inline-block;
+  margin-left: 0.45rem;
+}
+.all-albums[open] summary::after {
+  content: '\2212';
+}
+.all-albums summary:hover {
+  color: var(--acc);
+  text-decoration-color: currentColor;
+}
+.all-albums ul {
+  max-height: min(34svh, 19rem);
+  margin-top: 0.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line2) transparent;
+  border-top: 1px solid var(--line);
+}
+.all-albums li {
+  border-bottom: 1px solid var(--line);
+}
+.all-albums li a {
+  display: block;
+  padding: 0.42rem 0.5rem 0.42rem 0;
+  line-height: 1.35;
+  transition: color 0.12s;
+}
+.all-albums li a:hover {
+  color: var(--acc);
+}
+.all-albums li a span:not(.sr-only) {
+  margin-left: 0.35rem;
+  color: var(--fg2);
+}
+
 /* the entries that share a stop */
 .picker {
   bottom: auto;

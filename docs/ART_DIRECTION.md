@@ -90,7 +90,7 @@ Each scene's technologies float around it as objects that belong there: bookmark
 
 **This website: the teapot taken apart.** An editor types the real lines that make the picture. The teapot appears as a wireframe, then as bare dots, then lit; then all three stand side by side.
 
-**Beyond Coding: the still life.** A sketchbook that gets drawn in, a bowl of matcha, headphones keeping time, and a record beside its sleeve. The sleeve shows a favourite album, or what is playing when Last.fm says.
+**Music: the crate.** Forty of John's favourite albums in a wooden crate, sorted by the colour of their covers. The covers are the only things on the stage that keep their colours and their detail: no dots, no filter. Everything around them is ink. One album is out and stands in a block of wood that says ON REPEAT; its colour tints the room by a percent or so.
 
 **Contact: the end of the drink.** The glass from the first scene, nearly empty. A receipt with John's name slides in, its green stub tears off, folds into a plane and flies into an envelope. The envelope, a card and a branch are links.
 

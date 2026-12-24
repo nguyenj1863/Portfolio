@@ -134,7 +134,7 @@ If the words don't fit, their panel scrolls first, by wheel, touch or arrow keys
 | The browser takes the graphics context away | Stills after two seconds, the stage again if the context returns |
 | A worker's script never arrives | Its points are sampled on the main thread |
 | The lettering won't load | The same page without the word on the plinth |
-| Last.fm or its key is missing | "Last.fm isn't answering right now", and a favourite album on the sleeve |
+| An album's large cover won't load | Its smaller one from the shared sheet stays on the sleeve |
 
 ## Models
 

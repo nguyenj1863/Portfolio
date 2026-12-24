@@ -1,100 +1,60 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
-import { useMusic } from '@/lib/useNowPlaying';
+import type { CSSProperties } from 'react';
+import { ALBUMS } from '@/content/albums';
+import { shelf, useShelf } from '@/lib/shelf';
 
 /**
- * What John has been listening to (Last.fm through the site's own API route;
- * nothing plays, nothing asks to sign in) and a way to send him something
- * to listen to.
+ * The words beside the crate: which album is out, where to hear it, the ones
+ * next to it, and a list of all of them. The stage follows what is picked
+ * here, and this follows what is picked there (lib/shelf.ts).
  */
-export function Music() {
-  const music = useMusic();
+export function Music({ i }: { i: number }) {
+  const { at } = useShelf();
+  const a = ALBUMS[at];
+  const listed = [...ALBUMS].sort((p, q) => p.cell - q.cell);
   return (
-    <div className="music">
-      <p className="label">Listening</p>
-      {music === undefined ? (
-        <p className="music-quiet">Checking what&rsquo;s playing&hellip;</p>
-      ) : music.track ? (
-        <div className="now">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={music.track.image || '/default-song.png'} alt="" width={48} height={48} referrerPolicy="no-referrer" />
-          <div className="now-text">
-            <p className="now-state">{music.track.nowplaying ? 'Listening right now' : 'Last played'}</p>
-            <p className="now-track" title={music.track.track}>
-              {music.track.track}
-            </p>
-            <p className="now-artist" title={music.track.artist}>
-              {music.track.artist}
-            </p>
-          </div>
-        </div>
-      ) : (
-        <p className="music-quiet">Last.fm isn&rsquo;t answering right now.</p>
-      )}
-      {music && music.topArtists.length > 0 && (
-        <p className="on-repeat">
-          <span className="label-inline">On repeat this week:</span> {music.topArtists.slice(0, 4).map((a) => a.name).join(', ')}
-        </p>
-      )}
-      <Recommend />
+    <div className="music r" style={{ '--i': i } as CSSProperties}>
+      <p className="album" aria-live="polite">
+        <strong>{a.title}</strong>
+        <span>
+          {a.artist}, {a.year}
+        </span>
+      </p>
+      <p className="album-go">
+        <button type="button" className="step" onClick={() => shelf.take(at - 1)}>
+          <Arrow left />
+          <span className="sr-only">Previous album</span>
+        </button>
+        <button type="button" className="step" onClick={() => shelf.take(at + 1)}>
+          <Arrow />
+          <span className="sr-only">Next album</span>
+        </button>
+        <a className="study" href={a.href} target="_blank" rel="noopener noreferrer">
+          Open on Spotify <span aria-hidden="true">↗</span>
+          <span className="sr-only"> (opens in a new tab)</span>
+        </a>
+      </p>
+      <details className="all-albums">
+        <summary>All {ALBUMS.length} albums</summary>
+        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+        <ul data-scroll tabIndex={0} aria-label="All albums">
+          {listed.map((b) => (
+            <li key={b.slug}>
+              <a href={b.href} target="_blank" rel="noopener noreferrer" data-preview={b.cover}>
+                {b.title} <span>{b.artist}</span>
+                <span className="sr-only"> (opens Spotify in a new tab)</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </details>
     </div>
   );
 }
 
-type Status = { kind: 'idle' } | { kind: 'sending' } | { kind: 'sent' } | { kind: 'error'; message: string };
-
-function Recommend() {
-  const [value, setValue] = useState('');
-  const [status, setStatus] = useState<Status>({ kind: 'idle' });
-
-  const submit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const rec = value.trim();
-    if (!rec || status.kind === 'sending') return;
-    const trap = (e.currentTarget.elements.namedItem('website') as HTMLInputElement | null)?.value ?? '';
-    setStatus({ kind: 'sending' });
-    try {
-      const res = await fetch('/api/send_recs', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ listenRec: rec, website: trap }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (res.ok) {
-        setValue('');
-        setStatus({ kind: 'sent' });
-      } else setStatus({ kind: 'error', message: json?.message || 'That didn’t send. Please try again in a bit.' });
-    } catch {
-      setStatus({ kind: 'error', message: 'That didn’t send. Please check your connection and try again.' });
-    }
-  };
-
-  return (
-    <form className="rec" onSubmit={submit} noValidate>
-      <label>
-        <span>Recommend me something to listen to</span>
-        <input
-          name="listenRec"
-          type="text"
-          placeholder="Artist, album or song"
-          autoComplete="off"
-          maxLength={200}
-          value={value}
-          onChange={(e) => {
-            setValue(e.target.value);
-            if (status.kind === 'sent' || status.kind === 'error') setStatus({ kind: 'idle' });
-          }}
-        />
-      </label>
-      <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="trap" />
-      <button type="submit" disabled={status.kind === 'sending' || !value.trim()}>
-        {status.kind === 'sending' ? 'Sending…' : 'Send'}
-      </button>
-      <p role="status" className="rec-status">
-        {status.kind === 'sent' && 'Thanks! I’ll give it a listen.'}
-        {status.kind === 'error' && status.message}
-      </p>
-    </form>
-  );
-}
+const Arrow = ({ left }: { left?: boolean }) => (
+  <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path d={left ? 'M16 10H4m5-5-5 5 5 5' : 'M4 10h12m-5-5 5 5-5 5'} />
+  </svg>
+);

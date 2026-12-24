@@ -64,6 +64,8 @@ export interface SceneContext {
   topple(from: 'left' | 'right'): void;
   /** the stage's light comes from here now (rad about the vertical, 0: from the viewer; null: from where it usually does), this much of it */
   light(az: number | null, k?: number): void;
+  /** the room takes on a little of this colour (null: none) */
+  tint(color: string | null): void;
   /** the title's letters show what they are made of: their mesh as lines, and the box they collide and are touched as (0..1 each) */
   xray(mesh: number, box: number): void;
   /** a line for people who don't see the stage (a polite live region) */

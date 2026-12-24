@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { STOPS, STUDY, type Entry, type Stop } from '@/content/stops';
 import { SOCIALS } from '@/content/site';
 import { TechList } from '@/content/tech';
+import { Music } from './Music';
 
 /**
  * The words. Every entry has its article, and the drive slides the right one
@@ -147,6 +148,7 @@ function Body({ entry }: { entry: Entry }) {
           ))}
         </ul>
       )}
+      {entry.id === 'music' && <Music i={i++} />}
       {entry.id === 'contact' && <Contact i={i++} />}
       {(entry.study || entry.links) && (
         <p className="links r" style={at(i++)}>

@@ -18,6 +18,6 @@ export const SCENE_LOADERS: Record<SceneKey, (ctx: SceneContext) => Promise<Stag
   chromaticity: (ctx) => import('./chromaticity').then((m) => m.createChromaticity(ctx)),
   greenshift: (ctx) => import('./greenshift').then((m) => m.createGreenShift(ctx)),
   website: (ctx) => import('./website').then((m) => m.createWebsite(ctx)),
-  music: (ctx) => import('./beyond').then((m) => legacy(m.createBeyond)(ctx)),
+  music: (ctx) => import('./music').then((m) => m.createMusic(ctx)),
   contact: (ctx) => import('./contact').then((m) => legacy(m.createContact)(ctx)),
 };
