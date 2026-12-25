@@ -8,8 +8,8 @@ import { GRAIN, GRAIN_SPAN, grainVolume } from './grain.ts';
  * Where light falls a surface is plain and calm. Where it turns away, dots
  * gather (grain.ts), more and then larger, until the deepest shade is solid.
  * So the dots only ever say one thing, how much light there is, and that is
- * what gives a shape its volume. Dark things are drawn the other way round,
- * with light dots where light falls on them.
+ * what gives a shape its volume. Dark things are drawn the other way round:
+ * plain and dark, with light dots only where they catch the light.
  *
  * The outline is part of the same drawing: on a light page the shade closes up
  * toward the edge, on a dark one the edge catches a little light, so a shape
@@ -243,9 +243,10 @@ void main() {
   lit *= tone;
   float shade = 1.0 - smoothstep(uSpan.y, uSpan.x, lit);
   #ifdef NIGHT
+  // plain and dark, a little lighter toward the light; dots only where it is caught
   float light = (1.0 - shade) * 0.94;
-  vec3 col = mix(lo, hi, inkedAt(light, t, vRest));
-  col = mix(col, hi, light * 0.1);
+  vec3 body = mix(lo, hi, soft * smoothstep(0.3, 1.0, lit));
+  vec3 col = mix(body, hi, inkedAt(light, t, vRest));
   #else
   float ink = inkedAt(shade * 0.985, t, vRest);
   // a breath of tone under the dots, so a surface curves before the first of them

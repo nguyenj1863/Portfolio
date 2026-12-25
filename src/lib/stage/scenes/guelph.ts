@@ -1,994 +1,321 @@
 import * as THREE from 'three';
-import { Kit, Sculpture, TONE, toward } from './kit';
-import { createPicture, createPrint, printFonts, type Fonts, type Print } from '../stipple/picture';
-import { addOutlineNormals, createHullMaterial, createSolidMaterial } from '../stipple/materials';
-import { Sheet } from '../stipple/sheet';
+import { INK, Kit, Sculpture, toward } from './kit';
+import { createPrint, printFonts, type Fonts, type Print } from '../stipple/picture';
+import { createInkMaterial, createPaperMaterial } from '../stipple/ink';
 import { Spring } from '../../motion/spring';
 import { clamp01, easeIn, easeOut, inOut, lerp, smooth } from './motion';
-import { Keyboard } from './keyboard';
-import { ISSUES, KEYS, LCD, TICKET, drawLcd, drawSticker, drawTicket, type Issue, type Mark } from './guelph.tickets';
+import { ISSUES, TICKET, drawFace, drawTicket } from './guelph.tickets';
 import type { View } from '../camera';
-import type { Carry, EnterMode, Hand, Motion, SceneContext, ShadowPen, StageScene } from './types';
+import type { EnterMode, Motion, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
- * University of Guelph: a help desk whose printer never stops.
+ * University of Guelph: a help desk in three things.
  *
- * Tickets climb out of the printer onto an easel, a stamp swings down like a
- * mousetrap and leaves RESOLVED on them, and they fly onto the pile. The pile
- * leans further with every one, until it doesn't.
- *
- * A visitor can pull the paper (another one comes at once), let the stamp
- * down, ring the bell, look at a ticket, type one of their own, and, of
- * course, turn it off and on again.
+ * Ring the bell and the printer sends up a ticket; the stamp comes down on it
+ * like a hammer, and it is resolved. It stays there to be read until the bell
+ * rings again and it goes onto the pile.
  */
 
-const DY = 0.34;
-const PX = -0.46;
-const TILT = (22 * Math.PI) / 180;
+// where things are (build_guelph.py has the same numbers)
+const PX = -0.13;
+const SLOT = { y: 0.44, z: -0.05 };
+const TILT = (17 * Math.PI) / 180;
 const CO = Math.cos(TILT);
 const SI = Math.sin(TILT);
-const SLOT = { y: 0.625, z: 0.055 };
-const W = TICKET.w / 1000;
-const H = TICKET.h / 1000;
-/** a ticket that is all the way out, and where on the easel the stamp lands */
-const FULL = 0.5;
-const LANDS = 0.2;
-/** how far off the easel the paper runs */
-const OFF = 0.026;
-/** the arm: up and waiting, and hanging without power */
-const UP = (-152 * Math.PI) / 180;
-const LIMP = (-14 * Math.PI) / 180;
-const ROLL = 0.112;
-const PILE = { x: 0.34, z: -0.175 };
-const THICK = 0.011;
-/** how many sheets the pile can take, and how many are there to begin with */
-const MOST = 50;
-const FOUND = 34;
-const LOOSE = 52;
-const DESK = { x: 0, z: -0.02, hx: 0.92, hz: 0.4 };
-const BELL = { x: 0.785, z: 0.19 };
-/** what gets typed for somebody who can't reach the keys */
-const SAID = ['My mouse ran away.', 'Is this thing on?', 'Hello from the website.'];
+const W = 0.48;
+const H = 0.564;
+const BELL = { x: 0.72, z: 0, top: 0.24 };
+const PILE = { x: -0.9, z: 0.02, y: 0.076 };
+/** how much of a ticket stands above the slot when it is out (m) */
+const FULL = H - 0.03;
+/** the stamp's arm: raised, and on the ticket (rad) */
+const UP = -2.62;
+const HIT = 0.012;
+/** the stamp's face: from the hinge, and how large (m) */
+const FACE = { arm: 0.44, off: 0.0052 - 0.052, w: 0.284, h: 0.102 };
+/** a ticket's life (s): it takes this long to come out, is looked at, stamped, and then to go onto the pile */
+const PRINT = 0.62;
+const FLY = 0.52;
 
-const V = new THREE.Vector3();
-const U = new THREE.Vector3();
-const Q = new THREE.Quaternion();
-const M = new THREE.Matrix4();
-const E = new THREE.Euler();
-const ONE = new THREE.Vector3(1, 1, 1);
 const X = new THREE.Vector3(1, 0, 0);
-const Y = new THREE.Vector3(0, 1, 0);
-/** a ticket all the way out on the easel */
-const PAPER: Carry = { at: new THREE.Vector3(PX, SLOT.y + (FULL - H / 2) * CO + (OFF + 0.006) * SI, SLOT.z - (FULL - H / 2) * SI + (OFF + 0.006) * CO), q: new THREE.Quaternion().setFromAxisAngle(X, -TILT), w: W, h: H, edge: 'ink' };
+const V = new THREE.Vector3();
+const E = new THREE.Euler();
+/** how a ticket leans on the rest, and how it lies on the pile */
+const LEANS = new THREE.Quaternion().setFromAxisAngle(X, -TILT);
 
-/** something flat that falls through the air */
-interface Flat {
-  p: THREE.Vector3;
-  v: THREE.Vector3;
-  q: THREE.Quaternion;
-  yaw: number;
-  phase: number;
-  rest: boolean;
-  /** what it lies on, once it lies */
-  t: number;
+/** paper bends a little toward the viewer at its upper end */
+const CURL = /* glsl */ `
+uniform float uCurl;
+void deform(inout vec3 p, inout vec3 n) {
+  float s = p.y / ${H.toFixed(3)} + 0.5;
+  p.z += uCurl * s * s;
+  n = normalize(n - vec3(0.0, 2.0 * uCurl * s / ${H.toFixed(3)} * n.z, 0.0));
 }
+`;
 
-const flat = (): Flat => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), yaw: 0, phase: Math.random() * 9, rest: false, t: 0 });
-
-type Mode = 'off' | 'easel' | 'fly' | 'top' | 'hand' | 'loose' | 'show';
-
-interface Slip extends Flat {
-  sheet: Sheet;
-  node: THREE.Group;
+interface Slip {
+  mesh: THREE.Mesh;
   print: Print;
-  issue: Issue;
+  curl: { value: number };
+  /** in the printer, on the rest, in the air, on the pile */
+  at: 'in' | 'out' | 'air' | 'pile';
+  /** how far out of the slot, how far along its way */
+  k: number;
+  /** how it lies on the pile */
+  turn: number;
+  issue: number;
   no: number;
-  marks: Mark[];
-  mode: Mode;
-  /** how much of it has come out (m) */
-  f: number;
-  curl: number;
-  size: number;
-  p0: THREE.Vector3;
-  q0: THREE.Quaternion;
+  angle: number;
 }
 
 export async function createGuelph(ctx: SceneContext): Promise<StageScene> {
-  const s = new Guelph(ctx, 160);
+  const s = new Guelph(ctx, 0);
   await s.build();
   return s;
 }
 
 class Guelph extends Sculpture {
-  readonly origin = new THREE.Vector3(-0.2, 0.9, 0.1);
   private fonts!: Fonts;
   private readonly slips: Slip[] = [];
-  /** the one on the easel */
-  private cur: Slip | null = null;
-  private pulled = false;
-  private gap = 0.2;
-  private queue = 0;
-  private next = 0;
-  private count = 30;
-  private typed: Issue | null = null;
-  private said = 0;
-
-  private readonly arm = new Spring(UP, { frequency: 2.4, damping: 0.32 });
-  private swinging = false;
-  private readonly sign = new Spring(0, { frequency: 1.5, damping: 0.13 });
-  private readonly cut = new Spring(0, { frequency: 9, damping: 0.4 });
-
-  private pile!: THREE.InstancedMesh;
-  private pileHull!: THREE.InstancedMesh;
-  private high = 0;
-  private readonly lie = Array.from({ length: MOST + 2 }, () => ({ x: 0, z: 0, yaw: 0 }));
-  private readonly wobble = new Spring(0, { frequency: 1.7, damping: 0.16 });
-  private falling = false;
-
-  private sheets!: THREE.InstancedMesh;
-  private readonly loose: (Flat & { on: boolean; issue: number; size: number })[] = [];
-  private spare = 0;
-  private yaw = 0;
-
-  private on = true;
-  private lcd!: Print;
-  private message: string | null = null;
-  private text = '';
-  private dirty = true;
-  private rings = 0;
-  private readonly ding = new Spring(0, { frequency: 11, damping: 0.08 });
-  private readonly plunge = new Spring(0, { frequency: 8, damping: 0.5 });
-  private readonly feedKey = new Spring(0, { frequency: 7, damping: 0.6 });
-  private readonly rocker = new Spring(1, { frequency: 7, damping: 0.6 });
-
-  private keyboard!: Keyboard;
-
-  private shown: Slip | null = null;
+  private lamp!: THREE.MeshBasicMaterial;
+  private arm = UP;
+  private count = 0;
+  private busy = false;
+  private again = false;
+  private near = 0;
+  private hovered = false;
+  /** the button of the bell, how the bell rocks, and the printer's own shaking */
+  private readonly knob = new Spring(0, { frequency: 7, damping: 0.5 });
+  private readonly ring = new Spring(0, { frequency: 11, damping: 0.09 });
+  private readonly jolt = new Spring(0, { frequency: 8, damping: 0.28 });
+  private hum = 0;
 
   view(compact: boolean): Partial<View> {
-    return compact ? { top: 1.35, el: 13 } : { top: 1.54, el: 11.5 };
+    return compact ? { top: 1.46, el: 14 } : { top: 1.5, el: 12.5 };
   }
 
   async build() {
-    const [kit, fonts] = await Promise.all([Kit.load(this.ctx, 'guelph', { '@shell': { albedo: 1.14 }, '@mid': { albedo: 0.8 }, '@dark': { albedo: 0.4 } }), printFonts()]);
+    const [kit, fonts] = await Promise.all([Kit.load(this.ctx, 'guelph'), printFonts()]);
     this.use(kit);
     this.fonts = fonts;
-    this.lcd = createPrint(LCD.w, LCD.h, 1.5);
-    kit.get('lcd').material = kit.own(createPicture(this.lcd.texture, { gloss: 0.3 }));
-    (kit.uniforms('pad').uTintColor.value as THREE.Color).set('#26D980');
-    kit.uniforms('pad').uTint.value = 1;
-    const sticker = createPrint(320, 80, 1);
-    sticker.draw((g, w, h) => drawSticker(g, w, h, fonts));
-    kit.get('sticker').material = kit.own(createPicture(sticker.texture, { lit: 0.5 }));
-
-    for (let i = 0; i < 6; i++) {
-      const print = createPrint(TICKET.w, TICKET.h, 1.3);
-      const mat = kit.own(createPicture(print.texture, { lit: 0.3, back: '#EDEBE3' }));
-      const sheet = new Sheet(W, H, mat, 10, 18);
-      const node = new THREE.Group();
-      node.add(sheet.mesh);
-      node.visible = false;
-      kit.root.add(node);
-      const s: Slip = {
-        ...flat(),
-        sheet,
-        node,
-        print,
-        issue: ISSUES[0],
-        no: 0,
-        marks: [],
-        mode: 'off',
-        f: 0,
-        curl: 0,
-        size: 1,
-        p0: new THREE.Vector3(),
-        q0: new THREE.Quaternion(),
-      };
-      this.slips.push(s);
-      this.parts.push({
-        meshes: [sheet.mesh],
-        hint: () => (this.shown === s ? 'Put back' : s.mode === 'easel' ? 'Pull' : 'Read'),
-        cursor: 'grab',
-        liftable: true,
-        click: () => (this.shown === s ? this.unshow() : this.show(s)),
-        grab: (hand) => (s.mode === 'easel' ? this.pull(s, hand) : this.carry(s, hand)),
-      });
+    this.lamp = new THREE.MeshBasicMaterial({ color: '#16834C' });
+    kit.get('lamp').material = this.lamp;
+    const first = kit.get('ticket');
+    for (let i = 0; i < 3; i++) {
+      const print = createPrint(TICKET.w, TICKET.h, 1.6);
+      const curl = { value: 0 };
+      const mat = kit.own(createPaperMaterial(print.texture, { deform: CURL }, { uCurl: curl }));
+      const mesh = i ? new THREE.Mesh(first.geometry, mat) : first;
+      mesh.material = mat;
+      mesh.name = `ticket_${i}`;
+      kit.line(mesh, 0.9);
+      this.art.add(mesh);
+      this.slips.push({ mesh, print, curl, at: 'in', k: 0, turn: 0, issue: 0, no: 0, angle: 0 });
     }
-    this.stack();
-    this.scatter();
-    this.typewriter();
-    this.handles();
-    this.settle(FOUND);
-    this.tick(0, this.motion);
+    this.face();
+    const call = { cursor: 'pointer', click: () => this.call(), hover: (on: boolean) => (this.hovered = on) };
+    this.part(['base', 'dome', 'knob'], call);
+    this.part(['body', 'rest'], { cursor: 'pointer', click: () => this.call() });
+    this.actions.push({ id: 'ring', label: 'Ring the service bell', run: () => this.call() });
+    this.lay();
   }
 
-  /** the pile: many copies of one sheet, with ink between them */
-  private stack() {
-    const g = new THREE.BoxGeometry(W, THICK * 0.94, H);
-    const mat = createSolidMaterial({ face: TONE.white as [string, string], side: TONE.white as [string, string], faceAxis: [0, 1, 0], spec: 0, poked: true });
-    this.kit.own(mat);
-    addOutlineNormals(g);
-    this.pile = new THREE.InstancedMesh(g, mat, MOST + 2);
-    this.pileHull = new THREE.InstancedMesh(g, createHullMaterial(0.8), MOST + 2);
-    this.pileHull.instanceMatrix = this.pile.instanceMatrix;
-    this.pile.frustumCulled = this.pileHull.frustumCulled = false;
-    this.pile.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.kit.root.add(this.pile, this.pileHull);
-    this.lie.forEach((l) => this.toss(l));
-    const hit = new THREE.Mesh(new THREE.BoxGeometry(W * 1.06, 1, H * 1.02), new THREE.MeshBasicMaterial({ visible: false }));
-    hit.name = 'hit_pile';
-    this.kit.root.add(hit);
-    this.hitPile = hit;
-    this.parts.push({ meshes: [hit], hint: 'Push', click: () => this.nudge() });
-  }
-  private hitPile!: THREE.Mesh;
-
-  private toss(l: { x: number; z: number; yaw: number }) {
-    l.x = (Math.random() - 0.5) * 0.022;
-    l.z = (Math.random() - 0.5) * 0.022;
-    l.yaw = (Math.random() - 0.5) * 0.13;
-  }
-
-  /** what is left of a pile that has fallen over */
-  private scatter() {
-    const atlas = createPrint(TICKET.w * ISSUES.length, TICKET.h, 0.6);
-    atlas.draw((g) => {
-      ISSUES.forEach((issue, i) => {
-        g.save();
-        g.translate(i * TICKET.w, 0);
-        g.beginPath();
-        g.rect(0, 0, TICKET.w, TICKET.h);
-        g.clip();
-        drawTicket(g, TICKET.w, TICKET.h, issue, 11 + i, [{ x: 192 + (i % 3) * 14, y: 296 + (i % 2) * 10, a: -0.16 + (i % 4) * 0.08 }], this.fonts);
-        g.restore();
-      });
-    });
-    const g = new THREE.PlaneGeometry(W, H, 4, 4);
-    // a sheet that has been through a printer is never quite flat
-    const p = g.getAttribute('position');
-    for (let i = 0; i < p.count; i++) p.setZ(i, 0.05 * (p.getY(i) / H) ** 2 + 0.02 * (p.getX(i) / W) ** 2);
-    g.computeVertexNormals();
-    const cells = new Float32Array(LOOSE * 4);
-    for (let i = 0; i < LOOSE; i++) cells.set([(i % ISSUES.length) / ISSUES.length, 0, 1 / ISSUES.length, 1], i * 4);
-    g.setAttribute('aCell', new THREE.InstancedBufferAttribute(cells, 4));
-    const mat = this.kit.own(createPicture(atlas.texture, { lit: 0.4, back: '#E6E4DC', cells: true }));
-    this.sheets = new THREE.InstancedMesh(g, mat, LOOSE);
-    this.sheets.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.sheets.frustumCulled = false;
-    this.kit.root.add(this.sheets);
-    for (let i = 0; i < LOOSE; i++) this.loose.push({ ...flat(), on: false, issue: i % ISSUES.length, size: 0 });
-    this.parts.push({
-      meshes: [this.sheets],
-      hint: 'Read',
-      click: (at) => {
-        let best: (typeof this.loose)[number] | null = null;
-        for (const o of this.loose) if (o.on && (!best || o.p.distanceToSquared(at) < best.p.distanceToSquared(at))) best = o;
-        const s = best && this.slips.find((x) => x.mode === 'off');
-        if (!best || !s) return;
-        best.on = false;
-        best.size = 0;
-        this.write(s, ISSUES[best.issue], 11 + best.issue, [{ x: 196, y: 300, a: -0.12 }]);
-        s.p.copy(best.p);
-        s.q.copy(best.q);
-        this.show(s);
+  /** the word on the stamp, as stamps have it: the wrong way round until it is printed */
+  private face() {
+    const { kit } = this;
+    const print = createPrint(284, 102, 1);
+    print.draw((g, w, h) => drawFace(g, w, h, this.fonts));
+    const geo = new THREE.PlaneGeometry(FACE.w, FACE.h).rotateY(Math.PI);
+    const uv = geo.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+    geo.rotateX(-TILT).translate(0, -FACE.arm * CO + FACE.off * SI, FACE.arm * SI + FACE.off * CO);
+    const mat = createInkMaterial(
+      {
+        light: ['#0E6338', '#0E6338'],
+        dark: INK.shell.dark,
+        edge: 0,
+        mapped: true,
+        paint: /* glsl */ `
+uniform sampler2D uFace;
+void paint(vec3 at, float th, inout vec3 hi, inout vec3 lo, inout float soft, inout float gloss) {
+  hi = mix(hi, vec3(0.128, 0.638, 0.292), texture2D(uFace, vMap).r);
+}
+`,
       },
-    });
-  }
-
-  private typewriter() {
-    this.keyboard = new Keyboard(KEYS, this.fonts, (m) => this.kit.own(m));
-    this.keyboard.mesh.position.y = 0.0095;
-    this.kit.get('keys').add(this.keyboard.mesh);
-  }
-
-  private handles() {
-    const kit = this.kit;
-    this.part('hit_hammer', { hint: 'Stamp', tint: ['block'], click: () => this.swing(true) });
-    this.part('hit_feed', { hint: 'Next ticket', tint: [], click: () => this.more() });
-    this.part('hit_rocker', { hint: () => (this.on ? 'Turn it off' : 'And on again'), tint: [], click: () => this.power(!this.on) });
-    this.part('hit_keys', {
-      hint: () => (this.text ? 'Enter to print' : 'Type a ticket'),
-      keys: true,
-      click: (at) => {
-        this.keyboard.begins(this.text, false);
-        this.strike(this.keyboard.at(kit.get('keys').worldToLocal(this.art.localToWorld(V.copy(at)))));
-      },
-    });
-    this.part('hit_bell', { hint: 'Ring', tint: [], click: () => this.ring() });
-    this.part('hit_tangle', { hint: 'Untangle', click: (at) => this.ctx.poke(at, 1.1) });
-    this.part('hit_strip', { hint: 'Plugged into itself', click: (at) => this.ctx.poke(at, 0.8) });
-    this.actions.push(
-      { id: 'bell', label: 'Ring the bell for another ticket', run: () => this.ring() },
-      { id: 'stamp', label: 'Stamp the ticket', run: () => this.swing(true) },
-      { id: 'type', label: 'Have a ticket typed', run: () => this.dictate() },
-      { id: 'read', label: 'Read the ticket on top', run: () => (this.shown ? this.unshow() : this.show(this.slips.find((s) => s.mode === 'top') ?? this.cur)) },
-      { id: 'power', label: 'Turn the printer off and on again', run: () => this.power(!this.on) },
+      { uFace: { value: print.texture } },
     );
+    const mesh = new THREE.Mesh(geo, kit.own(mat));
+    mesh.name = 'face';
+    kit.get('hammer').add(mesh);
+  }
+
+  /** one ticket on the rest, one on the pile */
+  private lay() {
+    this.tasks.clear();
+    this.busy = this.again = false;
+    this.arm = UP;
+    this.hum = 0;
+    this.count = 214;
+    const [a, b, c] = this.slips;
+    this.write(a, 0, true);
+    a.at = 'out';
+    a.k = 1;
+    this.write(b, 3, true);
+    b.no--;
+    b.at = 'pile';
+    b.k = 1;
+    b.turn = -0.3;
+    c.at = 'in';
+    this.pose();
+  }
+
+  private write(s: Slip, issue: number, done: boolean) {
+    s.issue = issue % ISSUES.length;
+    s.no = this.count;
+    s.angle = -0.07 - 0.05 * Math.sin(this.count * 2.3);
+    this.draw(s, done);
+  }
+
+  private draw(s: Slip, done: boolean) {
+    s.print.draw((g, w, h) => drawTicket(g, w, h, ISSUES[s.issue], s.no, done ? s.angle : null, this.fonts));
   }
 
   // -------------------------------------------------------------------------
-  // what it can do
+  // the bell
   // -------------------------------------------------------------------------
 
-  private write(s: Slip, issue: Issue, no: number, marks: Mark[] = []) {
-    s.issue = issue;
-    s.no = no;
-    s.marks = marks;
-    s.print.draw((g, w, h) => drawTicket(g, w, h, issue, no, marks, this.fonts));
-  }
-
-  /** a new ticket starts to come out */
-  private fresh() {
-    const s = this.slips.find((x) => x.mode === 'off');
-    if (!s) return;
-    this.count++;
-    this.dirty = true;
-    const issue = this.typed ?? ISSUES[this.next++ % ISSUES.length];
-    this.typed = null;
-    this.write(s, issue, this.count);
-    s.mode = 'easel';
-    s.f = 0.02;
-    s.t = 0;
-    s.curl = 0;
-    s.size = 1;
-    this.cur = s;
-  }
-
-  private more() {
-    this.feedKey.kick(-24);
-    if (!this.on) return;
-    this.queue = Math.min(6, this.queue + 1);
-    this.gap = 0;
-    this.ctx.say('Another ticket.');
-  }
-
-  private ring() {
-    this.plunge.kick(-30);
-    this.ding.kick(9);
-    this.ctx.poke(V.set(BELL.x, DY + 0.08, BELL.z), 0.45);
-    this.rings++;
-    this.tasks.after('quiet', 1.6, () => (this.rings = 0));
-    if (!this.on) return;
-    this.queue = Math.min(8, this.queue + 1);
-    this.gap = 0;
-    if (this.rings === 4) this.flash('One at a time.');
-    this.ctx.say('Ding. Another ticket.');
-  }
-
-  /** the display says something for a moment */
-  private flash(text: string, sec = 1.8) {
-    this.message = text;
-    this.dirty = true;
-    this.tasks.after('flash', sec, () => {
-      this.message = null;
-      this.dirty = true;
-    });
-  }
-
-  private power(on: boolean) {
-    if (on === this.on) return;
-    this.on = on;
-    this.rocker.target = on ? 1 : -1;
-    this.ctx.say(on ? 'The printer is on again. It works now.' : 'The printer is off.');
-    if (on) {
-      this.tasks.stop('again');
-      this.arm.config = { frequency: 2.4, damping: 0.32 };
-      this.arm.target = UP;
-      this.flash('It works now.', 1.6);
-      this.gap = 0.9;
-    } else {
-      // without power the arm just drops
-      this.tasks.stop('swing');
-      this.swinging = false;
-      this.arm.config = { frequency: 1.1, damping: 0.22 };
-      this.arm.target = LIMP;
-      this.queue = 0;
-      this.tasks.after('again', 6, () => this.power(true));
-    }
-    this.dirty = true;
-  }
-
-  /** the visitor types on their own keyboard */
-  type(k: string) {
-    const key = this.keyboard.typed(k);
-    if (!key) return false;
-    if (this.keyboard.begins(this.text, true)) this.text = '';
-    this.strike(key.i, key.c);
-    return true;
-  }
-
-  /** or has it done: the keys go down by themselves */
-  private dictate() {
-    if (!this.on) return;
-    const text = SAID[this.said++ % SAID.length];
-    this.text = '';
-    this.ctx.say(`Typing: ${text}`);
-    [...text.toUpperCase(), '\n'].forEach((c, i) => this.tasks.after(`say${i}`, i * 0.075, () => this.strike(this.keyboard.find(c), c)));
-  }
-
-  /** a key goes down, and is on the display */
-  private strike(i: number, c = KEYS.keys[i].c) {
-    this.keyboard.tap(i);
-    if (!this.on) return;
-    if (c === '\n') {
-      const text = this.text.trim();
-      this.text = '';
-      if (text) {
-        const s = text.charAt(0) + text.slice(1).toLowerCase();
-        this.typed = { text: s, fix: /HELLO|HI\b/.test(text) ? 'Hello to you.' : /\b(OFF|ON)\b/.test(text) ? 'That usually helps.' : 'Looking into it.' };
-        this.queue = Math.max(1, this.queue);
-        this.gap = 0;
-        this.flash('Printing...', 1.2);
-      } else this.more();
+  private call() {
+    this.knob.velocity = -34;
+    this.ring.velocity += 9;
+    if (this.busy) {
+      // it was heard: one more after this one
+      this.again = true;
       return;
     }
-    if (c === '\x1b') this.text = '';
-    else if (c === '\b') this.text = this.text.slice(0, -1);
-    else if (this.text.length < 26 && (this.text || c !== ' ')) this.text += c;
-    this.message = null;
-    this.dirty = true;
-    this.tasks.after('forget', 9, () => {
-      this.text = '';
-      this.dirty = true;
-    });
+    this.serve();
   }
 
-  /** the stamp comes down, whether or not there is anything under it */
-  private swing(asked = false) {
-    if (this.swinging || !this.on) return;
-    this.swinging = true;
-    const from = this.arm.value;
-    this.tasks.run(
-      'swing',
-      0.27,
-      (_u, t) => {
-        const back = UP - 0.16;
-        this.arm.value = t < 0.12 ? lerp(from, back, easeOut(t / 0.12)) : lerp(back, 0, easeIn(clamp01((t - 0.12) / 0.13)));
-        this.arm.velocity = 0;
-      },
-      () => {
-        this.arm.value = 0;
-        this.hit(asked);
-        this.tasks.after('lift', 0.09, () => {
-          this.swinging = false;
-          this.arm.target = UP;
-          this.arm.velocity = -9;
-        });
-      },
-    );
-  }
-
-  private hit(asked: boolean) {
-    const s = this.cur;
-    if (s && s.f > LANDS - 0.02) {
-      s.marks.push({ x: 200 + (Math.random() - 0.5) * 18, y: (s.f - LANDS) * 1000 + (Math.random() - 0.5) * 12, a: -0.09 + (Math.random() - 0.5) * 0.13 });
-      this.write(s, s.issue, s.no, s.marks);
-      if (asked) this.ctx.say(`${s.issue.text} Resolved. ${s.issue.fix}`);
+  private serve() {
+    this.busy = true;
+    this.again = false;
+    const old = this.slips.find((s) => s.at === 'out')!;
+    const next = this.slips.find((s) => s.at === 'in')!;
+    const under = this.slips.find((s) => s.at === 'pile');
+    this.count++;
+    this.write(next, old.issue + 1, false);
+    const issue = ISSUES[next.issue];
+    if (this.reduced) {
+      this.draw(next, true);
+      if (under) under.at = 'in';
+      Object.assign(old, { at: 'pile', k: 1, turn: 0.2 * Math.sin(this.count * 1.7) - 0.3 });
+      Object.assign(next, { at: 'out', k: 1 });
+      this.busy = false;
+      this.ctx.say(`A ticket: ${issue.text} Resolved: ${issue.fix}`);
+      return;
     }
-    V.set(PX, SLOT.y + LANDS * CO, SLOT.z - LANDS * SI + 0.03);
-    this.ctx.poke(V, asked ? 0.9 : 0.5);
-    this.ctx.kick(asked ? 0.7 : 0.18);
-    if (asked) this.ctx.push(V.set(PX, 0, 1.2), 0.9, 0.35);
-    this.sign.kick(asked ? 2.6 : 1.1);
-    this.wobble.kick(asked ? 0.9 : 0.35);
-    for (const o of this.loose) {
-      if (!asked || !o.on || !o.rest || Math.random() > 0.4) continue;
-      o.v.y = 0.5 + Math.random() * 0.5;
-      o.rest = false;
-    }
-    for (let i = 0; i < 12; i++) {
-      const a = Math.random() * Math.PI * 2;
-      this.fx.spawn({ x: PX + Math.cos(a) * 0.14, y: SLOT.y + LANDS * CO + Math.sin(a) * 0.05, z: SLOT.z - LANDS * SI + 0.03, vx: Math.cos(a) * (0.4 + Math.random() * 0.5), vy: Math.sin(a) * 0.4 + 0.2, vz: 0.2 + Math.random() * 0.3, life: 0.5, size: 0.8 + Math.random() * 0.7, g: 0.8, drag: 2 });
-    }
+    old.at = 'air';
+    old.k = 0;
+    old.turn = 0.2 * Math.sin(this.count * 1.7) - 0.3;
+    this.tasks.run('fly', FLY, (u) => (old.k = u), () => {
+      old.at = 'pile';
+      old.k = 1;
+      if (under) under.at = 'in';
+    }, 0.06);
+    next.at = 'out';
+    next.k = 0;
+    this.lamp.color.set('#65D994');
+    // it comes out in short pulls, as printers do
+    this.tasks.run('print', PRINT, (u) => {
+      const n = 7;
+      const i = Math.min(n - 1, Math.floor(u * n));
+      next.k = (i + smooth(clamp01((u * n - i) * 1.35))) / n;
+      this.hum = u < 1 ? 1 : 0;
+    }, () => ((this.hum = 0), this.lamp.color.set('#16834C')), 0.32);
+    const at = 0.32 + PRINT + 0.3;
+    // the hammer draws back a little, and comes down
+    this.tasks.run('hammer', 0.24, (u) => (this.arm = u < 0.35 ? UP - 0.16 * Math.sin((Math.PI / 2) * (u / 0.35)) : lerp(UP - 0.16, HIT, easeIn((u - 0.35) / 0.65))), () => {
+      this.jolt.velocity -= 2.6;
+      this.draw(next, true);
+      this.ctx.say(`A ticket: ${issue.text} Resolved: ${issue.fix}`);
+      this.tasks.run('raise', 0.42, (u) => (this.arm = lerp(HIT, UP, inOut(u))), () => {
+        this.busy = false;
+        if (this.again) this.serve();
+      }, 0.1);
+    }, at);
   }
-
-  // -------------------------------------------------------------------------
-  // tickets
-  // -------------------------------------------------------------------------
-
-  /** where a ticket on the easel is, as a flat thing in the room */
-  private poseOnEasel(s: Slip) {
-    const mid = s.f - H / 2;
-    s.p.set(PX, SLOT.y + mid * CO + OFF * SI, SLOT.z - mid * SI + OFF * CO);
-    s.q.setFromAxisAngle(X, -TILT);
-  }
-
-  private topOf() {
-    return DY + this.high * THICK;
-  }
-
-  /** off the easel and through the air to the pile */
-  private send(s: Slip, dur = 0.6) {
-    if (s.mode === 'easel') this.poseOnEasel(s);
-    if (this.cur === s) this.cur = null;
-    s.mode = 'fly';
-    s.t = 0;
-    s.p0.copy(s.p);
-    s.q0.copy(s.q);
-    s.yaw = (Math.random() - 0.5) * 0.22;
-    s.phase = Math.random() < 0.5 ? -1 : 1;
-    this.tasks.run(
-      `fly${this.slips.indexOf(s)}`,
-      dur,
-      (u) => {
-        const k = inOut(u) * 0.75 + u * u * 0.25;
-        V.set(PILE.x, this.topOf() + 0.004, PILE.z);
-        s.p.lerpVectors(s.p0, V, k);
-        s.p.y += Math.sin(u * Math.PI) * (0.2 + Math.max(0, V.y - s.p0.y) * 0.4);
-        // off the easel first, then across
-        s.p.z += Math.sin(Math.min(1, u * 1.25) * Math.PI) * 0.2;
-        E.set(-Math.PI / 2, 0, s.yaw, 'YXZ');
-        Q.setFromEuler(E);
-        s.q.slerpQuaternions(s.q0, Q, smooth(u));
-        s.q.multiply(Q.setFromAxisAngle(Y, Math.sin(u * Math.PI) * 0.7 * s.phase));
-        s.curl = Math.sin(u * Math.PI) * 0.085;
-        s.size = lerp(s.size, 1, u);
-      },
-      () => this.land(s),
-    );
-  }
-
-  private land(s: Slip) {
-    // the one that was on top is one of many now
-    for (const o of this.slips) if (o.mode === 'top') this.free(o);
-    s.mode = 'top';
-    s.curl = 0.012;
-    s.size = 1;
-    const l = this.lie[this.high];
-    this.toss(l);
-    s.yaw = l.yaw;
-    this.high++;
-    this.wobble.kick(0.25);
-    for (let i = 0; i < 7; i++)
-      this.fx.spawn({ x: PILE.x + (Math.random() - 0.5) * 0.4, y: this.topOf() - 0.01, z: PILE.z + 0.22, vx: (Math.random() - 0.5) * 0.7, vy: 0.1 + Math.random() * 0.2, vz: 0.2 + Math.random() * 0.3, life: 0.45, size: 0.8, g: 0.3, drag: 3 });
-    if (this.high >= MOST) this.topple();
-  }
-
-  private free(s: Slip) {
-    s.mode = 'off';
-    s.node.visible = false;
-    if (this.cur === s) this.cur = null;
-  }
-
-  private nudge() {
-    this.wobble.kick(1.6);
-    if (this.high > 14 && Math.random() < 0.4 + this.high / 60) this.topple();
-  }
-
-  /** the pile has had enough */
-  private topple() {
-    if (this.falling) return;
-    this.falling = true;
-    this.wobble.kick(2.6);
-    this.flash('Oh no.', 2);
-    this.ctx.say('The pile of tickets falls over.');
-    this.tasks.after('fall', 0.34, () => {
-      const keep = 9;
-      const dir = 0.4 + Math.random() * 0.5;
-      const top = this.slips.find((s) => s.mode === 'top');
-      if (top) this.free(top);
-      for (let i = this.high - 1; i >= keep; i--) {
-        const k = (i - keep) / (MOST - keep);
-        this.placed(i, V, U);
-        this.drift(V.x, V.y, V.z, this.lie[i].yaw).v.set(Math.sin(dir) * (0.5 + k * 1.7) + (Math.random() - 0.5) * 0.9, 0.3 + k * 0.7 + Math.random() * 0.4, Math.cos(dir) * (0.5 + k * 1.9) + (Math.random() - 0.5) * 0.9);
-      }
-      this.high = Math.min(this.high, keep);
-      this.ctx.kick(0.5);
-      this.ctx.push(V.set(0.5, 0, 1.1), 1.1, 0.8);
-      this.falling = false;
-    });
-  }
-
-  /** a sheet that isn't on the pile any more */
-  private drift(x: number, y: number, z: number, yaw: number) {
-    const o = this.loose[this.spare++ % LOOSE];
-    o.on = true;
-    o.rest = false;
-    o.size = 1;
-    o.t = 0;
-    o.yaw = yaw;
-    o.phase = Math.random() * 9;
-    o.p.set(x, y, z);
-    E.set(-Math.PI / 2, 0, yaw, 'YXZ');
-    o.q.setFromEuler(E);
-    return o;
-  }
-
-  private overPile(x: number, z: number) {
-    return Math.abs(x - PILE.x) < W * 0.55 && Math.abs(z - PILE.z) < H * 0.52;
-  }
-
-  /** how high something flat lies at a place */
-  private floorAt(x: number, z: number) {
-    if (this.overPile(x, z)) return this.topOf();
-    if (Math.hypot(x - BELL.x, z - BELL.z) < 0.16) return DY + 0.07;
-    if (Math.abs(x - 0.285) < 0.42 && Math.abs(z - 0.215) < 0.2) return DY + 0.066;
-    if (Math.abs(x - DESK.x) < DESK.hx && Math.abs(z - DESK.z) < DESK.hz) return DY;
-    return Math.hypot(x, z) < 1.84 ? 0 : -0.24;
-  }
-
-  /** paper falls the way paper falls; true when it has come to rest */
-  private flutter(o: Flat, dt: number, lift = 0) {
-    o.t += dt;
-    if (o.rest) return true;
-    const s = Math.sin(o.t * 5.2 + o.phase);
-    o.v.y -= 7.4 * dt;
-    // it rides on the air once it has slowed down
-    o.v.y += Math.max(0, -o.v.y - 0.55) * Math.min(1, dt * 11);
-    o.v.x += (Math.cos(o.phase * 3) * s * 2.6 - o.v.x * 1.5) * dt;
-    o.v.z += (Math.sin(o.phase * 3) * s * 2.6 - o.v.z * 1.5) * dt;
-    o.p.addScaledVector(o.v, dt);
-    o.yaw += Math.sin(o.phase) * dt * 1.2;
-    E.set(-Math.PI / 2 + s * 0.42, 0, o.yaw + Math.cos(o.t * 3.1 + o.phase) * 0.2, 'YXZ');
-    o.q.slerp(Q.setFromEuler(E), Math.min(1, dt * 7));
-    const y = this.floorAt(o.p.x, o.p.z) + 0.005 + lift;
-    if (o.p.y <= y) {
-      o.p.y = y;
-      E.set(-Math.PI / 2, 0, o.yaw, 'YXZ');
-      o.q.setFromEuler(E);
-      o.v.set(0, 0, 0);
-      o.rest = true;
-      o.t = 0;
-      return true;
-    }
-    return false;
-  }
-
-  /** pull at the paper: it comes, tears off, and there is another one behind it */
-  private pull(s: Slip, hand: Hand) {
-    this.pulled = true;
-    let last = hand.at.y * CO - hand.at.z * SI;
-    let mine: ReturnType<typeof this.carry> = null;
-    return {
-      move: (h: Hand) => {
-        if (mine) return mine.move(h);
-        const at = h.at.y * CO - h.at.z * SI;
-        const d = at - last;
-        last = at;
-        this.pay(s, Math.max(-0.01, Math.min(0.12, d)));
-        if (s.f > FULL + 0.05) {
-          // off it comes
-          this.poseOnEasel(s);
-          this.cur = null;
-          this.pulled = false;
-          this.cut.kick(-5);
-          this.gap = 0.05;
-          this.ctx.say(`${s.issue.text}`);
-          mine = this.carry(s, h);
-        }
-      },
-      release: (h: Hand) => {
-        this.pulled = false;
-        mine?.release(h);
-      },
-    };
-  }
-
-  private pay(s: Slip, d: number) {
-    s.f = Math.max(0.02, s.f + d);
-    this.kit.get('roll').rotation.x += d / ROLL;
-  }
-
-  private carry(s: Slip, hand: Hand) {
-    if (s.mode === 'fly' || s.mode === 'off') return null;
-    if (this.shown === s) {
-      this.shown = null;
-      this.tasks.stop('unshow');
-    }
-    if (s.mode === 'top') this.high = Math.max(0, this.high - 1);
-    s.mode = 'hand';
-    s.t = 0;
-    const off = s.p.clone().sub(hand.at);
-    const move = (h: Hand) => {
-      // it comes toward whoever is holding it, clear of the stamp
-      off.lerp(U.set(-Math.sin(this.yaw) * 0.3, -0.06, Math.cos(this.yaw) * 0.3), 0.12);
-      s.v.copy(h.at).add(off).sub(s.p).multiplyScalar(16);
-    };
-    move(hand);
-    return {
-      move,
-      release: (h: Hand) => {
-        s.mode = 'loose';
-        s.rest = false;
-        s.t = 0;
-        s.v.copy(h.v).multiplyScalar(0.7).clampLength(0, 3.6);
-      },
-    };
-  }
-
-  /** somebody wants to read one */
-  private show(s: Slip | null) {
-    if (!s || s.mode === 'fly' || s.mode === 'hand') return;
-    if (this.shown) this.unshow();
-    if (s.mode === 'easel') {
-      if (s.f < FULL * 0.8) return;
-      this.poseOnEasel(s);
-      this.cur = null;
-      this.gap = 0.5;
-    }
-    if (s.mode === 'top') this.high = Math.max(0, this.high - 1);
-    s.mode = 'show';
-    s.t = 0;
-    this.shown = s;
-    this.ctx.say(`${s.issue.text}${s.marks.length ? ` ${s.issue.fix}` : ''}`);
-    this.tasks.after('unshow', 6, () => this.unshow());
-  }
-
-  private unshow() {
-    const s = this.shown;
-    if (!s) return;
-    this.shown = null;
-    this.tasks.stop('unshow');
-    this.send(s, 0.55);
-  }
-
-  // -------------------------------------------------------------------------
-  // the story
-  // -------------------------------------------------------------------------
 
   protected begin(mode: EnterMode) {
-    if (mode === 'still') {
-      this.settle(FOUND);
+    this.lay();
+    // the first time somebody has just rung
+    if (mode === 'first') this.tasks.after('ring', 0.45, () => this.call());
+  }
+
+  protected tick(dt: number, _m: Motion) {
+    this.near = toward(this.near, this.hovered ? 1 : 0, 14, dt);
+    // a hand near the bell already weighs on its button
+    this.knob.target = -this.near * 0.35;
+    for (const s of [this.knob, this.ring, this.jolt]) s.step(dt);
+    this.pose();
+  }
+
+  private pose() {
+    const { kit } = this;
+    kit.get('hammer').rotation.x = this.arm;
+    kit.get('knob').position.y = BELL.top + Math.max(-0.027, Math.min(0, this.knob.value * 0.027));
+    const dome = kit.get('dome');
+    dome.rotation.z = this.ring.value * 0.05;
+    dome.rotation.x = this.ring.value * 0.02;
+    const body = kit.get('body');
+    const shake = this.hum * 0.0016 * Math.sin(this.t * 95);
+    const down = this.jolt.value * 0.02;
+    body.position.set(PX + shake, down < 0 ? down * 0.4 : down, body.position.z);
+    body.rotation.x = -this.jolt.value * 0.03;
+    for (const s of this.slips) this.place(s, shake);
+  }
+
+  private onRest(k: number, out: THREE.Vector3) {
+    const s = (k - 1) * (FULL + 0.02) + FULL - H / 2;
+    return out.set(PX, SLOT.y + s * CO + 0.006 * SI, SLOT.z - s * SI + 0.006 * CO);
+  }
+
+  private place(s: Slip, shake: number) {
+    const { mesh } = s;
+    mesh.visible = s.at !== 'in';
+    if (s.at === 'out') {
+      this.onRest(s.k, mesh.position);
+      mesh.position.x += shake;
+      mesh.quaternion.copy(LEANS);
+      s.curl.value = 0.016 * s.k;
       return;
     }
-    if (mode === 'first') {
-      this.gap = 0.05;
-      this.queue = 1;
-    } else if (this.high < 14) this.high = FOUND;
-  }
-
-  /** as it is found: one ticket stamped and waiting, a pile beside it */
-  private settle(high: number) {
-    this.tasks.clear();
-    this.swinging = false;
-    for (const s of this.slips) this.free(s);
-    for (const o of this.loose) {
-      o.on = false;
-      o.size = 0;
-    }
-    this.high = high;
-    this.arm.value = this.arm.target = UP;
-    this.arm.velocity = 0;
-    const top = this.slips[0];
-    this.write(top, ISSUES[2], this.count - 1, [{ x: 204, y: 300, a: -0.1 }]);
-    top.mode = 'top';
-    top.yaw = this.lie[high - 1].yaw;
-    top.curl = 0.012;
-    top.size = 1;
-    const s = this.slips[1];
-    this.write(s, ISSUES[0], this.count, [{ x: 198, y: 302, a: -0.11 }]);
-    s.mode = 'easel';
-    s.f = FULL;
-    s.size = 1;
-    this.cur = s;
-    this.next = 1;
-    this.gap = 0.35;
-  }
-
-  leave() {
-    super.leave();
-    this.text = '';
-    if (this.shown) this.unshow();
-    if (!this.on) this.power(true);
-  }
-
-  // -------------------------------------------------------------------------
-  // the frame
-  // -------------------------------------------------------------------------
-
-  protected tick(dt: number, m: Motion) {
-    const kit = this.kit;
-    this.yaw = m.yaw;
-    if (dt > 0 && this.on) this.print(dt);
-
-    this.arm.step(this.swinging ? 0 : dt);
-    // it rests against the paper at the latest
-    if (this.arm.value > 0) {
-      this.arm.value = 0;
-      this.arm.velocity *= -0.35;
-    }
-    kit.get('hammer').rotation.x = this.arm.value;
-    this.sign.step(dt);
-    kit.get('sign').rotation.x = this.sign.value * 0.12 + (this.reduced ? 0 : 0.012 * Math.sin(this.t * 1.7));
-    this.cut.step(dt);
-    kit.get('cutter').position.y = SLOT.y + 0.012 * CO + 0.03 * SI + Math.min(0.012, this.cut.value * 0.02);
-
-    this.layTickets(dt, m);
-    this.layPile(dt);
-    this.laySheets(dt);
-
-    // buttons, the bell, the display
-    this.plunge.step(dt);
-    this.ding.step(dt);
-    this.feedKey.step(dt);
-    this.rocker.step(dt);
-    kit.get('plunger').position.y = DY + 0.102 + Math.min(0.002, this.plunge.value * 0.012);
-    kit.get('bell').rotation.set(this.ding.value * 0.05, 0, this.ding.value * 0.08);
-    kit.get('feed').position.z = 0.013 + Math.min(0.002, this.feedKey.value * 0.01);
-    kit.uniforms('feed').uTint.value = this.on ? 0 : 0.8;
-    (kit.uniforms('feed').uTintColor.value as THREE.Color).set('#3A403C');
-    kit.get('rocker').rotation.x = this.rocker.value * 0.17;
-    this.keyboard.update(dt);
-    if (this.dirty) {
-      this.dirty = false;
-      this.lcd.draw((g, w, h) => drawLcd(g, w, h, { on: this.on, text: this.message ?? (this.text || null), typing: !this.message && !!this.text, count: this.count }, this.fonts));
-    }
-  }
-
-  private print(dt: number) {
-    const s = this.cur;
-    // whoever leaves takes the ticket on the easel along (handover), so the next one waits
-    if (!this.here && (!s || s.marks.length)) return;
-    if (!s) {
-      // with less motion, only when somebody asks for one; and it waits for whoever is typing
-      if ((this.reduced || this.text) && !this.queue) return;
-      this.gap -= dt;
-      if (this.gap <= 0) {
-        this.fresh();
-        if (this.queue) this.queue--;
-      }
+    const lies = E.set(-Math.PI / 2, 0, s.turn, 'YXZ');
+    const flat = Q1.setFromEuler(lies);
+    if (s.at === 'pile') {
+      mesh.position.set(PILE.x, PILE.y + 0.004, PILE.z);
+      mesh.quaternion.copy(flat);
+      s.curl.value = 0.012;
       return;
     }
-    if (this.pulled || this.swinging) return;
-    const hurry = this.queue > 0 ? 1.7 : 1;
-    if (s.f < FULL) {
-      // line by line
-      const beat = 0.55 + 0.45 * Math.sign(Math.sin(this.t * 52));
-      this.pay(s, Math.min(FULL - s.f, dt * 0.62 * hurry * beat * 1.4));
-      this.cut.kick(beat > 0.6 ? 0.05 : -0.05);
-      if (s.f >= FULL) s.t = 0;
-      return;
-    }
-    s.t += dt * hurry;
-    if (!s.marks.length) {
-      if (s.t > 0.22) this.swing();
-    } else if (s.t > 0.95 && (!this.reduced || this.queue) && !this.swinging && this.arm.value < -0.9) {
-      this.cut.kick(-3.4);
-      this.send(s);
-      this.gap = this.queue ? 0.1 : 0.45;
-    }
-  }
-
-  private layTickets(dt: number, m: Motion) {
-    for (const s of this.slips) {
-      const on = s.mode !== 'off';
-      s.node.visible = on;
-      if (!on) continue;
-      if (s.mode === 'easel') {
-        // up the easel in front of the slot, straight down into the printer behind it
-        s.node.position.set(PX, SLOT.y + OFF * SI, SLOT.z + OFF * CO);
-        s.node.quaternion.setFromAxisAngle(X, -TILT);
-        s.node.scale.setScalar(1);
-        const loose = 0.018 * smooth(clamp01((s.f - 0.2) / 0.25));
-        s.sheet.bend((x, y, out) => {
-          const at = s.f - H / 2 + y;
-          if (at >= 0) out.set(x, at, loose * (at / FULL) ** 3 + 0.003 * (1 + Math.sin(x * 9)));
-          else out.set(x, at * CO, at * SI);
-        });
-        continue;
-      }
-      if (s.mode === 'hand') {
-        s.t += dt;
-        s.p.addScaledVector(s.v, dt);
-        // held by its upper edge, it swings behind the hand
-        E.set(THREE.MathUtils.clamp(-0.15 + s.v.z * 0.16, -0.9, 0.7), 0, THREE.MathUtils.clamp(-s.v.x * 0.14, -0.7, 0.7), 'YXZ');
-        s.q.slerp(Q.setFromEuler(E), 1 - Math.exp(-dt * 9));
-        s.curl = toward(s.curl, 0.03 + Math.min(0.06, s.v.length() * 0.03), 8, dt);
-      } else if (s.mode === 'loose') {
-        const down = this.flutter(s, dt);
-        s.curl = toward(s.curl, down ? 0.014 : 0.05, 6, dt);
-        if (down) {
-          if (this.overPile(s.p.x, s.p.z) && s.p.y > DY) this.land(s);
-          else if (s.t > 5) {
-            // it becomes one of the sheets lying about
-            const o = this.drift(s.p.x, s.p.y, s.p.z, s.yaw);
-            o.rest = true;
-            this.free(s);
-            s.node.visible = false;
-            continue;
-          }
-        }
-      } else if (s.mode === 'show') {
-        s.t += dt;
-        const c = Math.cos(m.yaw);
-        const n = Math.sin(m.yaw);
-        const small = this.ctx.compact();
-        const x = small ? 0 : 0.14;
-        const z = 0.98;
-        V.set(c * x - n * z, small ? 0.95 : 0.93, n * x + c * z);
-        const k = this.reduced ? 1 : 1 - Math.exp(-dt * 9);
-        s.p.lerp(V, k);
-        E.set(-0.13, -m.yaw, 0, 'YXZ');
-        s.q.slerp(Q.setFromEuler(E), k);
-        s.size += ((small ? 2.05 : 1.95) - s.size) * k;
-        s.curl = toward(s.curl, 0.01, 6, dt);
-      } else if (s.mode === 'top') {
-        this.placed(Math.max(0, this.high - 1), V, U);
-        s.p.set(V.x, this.topOf() + 0.003, V.z);
-        E.set(-Math.PI / 2, 0, s.yaw, 'YXZ');
-        s.q.setFromEuler(E);
-      }
-      s.node.position.copy(s.p);
-      s.node.quaternion.copy(s.q);
-      s.node.scale.setScalar(s.size);
-      const c = s.curl;
-      s.sheet.bend((x, y, out) => out.set(x, y, c * ((y / (H / 2)) ** 2 - 0.35) + c * 0.45 * (x / (W / 2)) ** 2 - c * 0.2 * Math.sin(y * 9 + s.phase)));
-    }
-  }
-
-  /** where the i-th sheet of the pile lies */
-  private placed(i: number, p: THREE.Vector3, r: THREE.Vector3) {
-    const l = this.lie[i];
-    const k = i / MOST;
-    const sway = this.wobble.value * k * k;
-    const lean = this.falling ? 0.1 : 0;
-    p.set(PILE.x + l.x + 0.055 * k * k + sway * 0.16 + lean * k * k, DY + (i + 0.5) * THICK, PILE.z + l.z + 0.03 * k * k + sway * 0.1 + lean * k * k * 0.8);
-    r.set(0, l.yaw, 0);
-  }
-
-  private layPile(dt: number) {
-    this.wobble.step(dt);
-    const n = this.high;
-    for (let i = 0; i < n; i++) {
-      this.placed(i, V, U);
-      M.compose(V, Q.setFromAxisAngle(Y, U.y), ONE);
-      this.pile.setMatrixAt(i, M);
-    }
-    this.pile.count = this.pileHull.count = n;
-    this.pile.instanceMatrix.needsUpdate = true;
-    const tall = Math.max(0.02, this.high * THICK);
-    this.hitPile.scale.y = tall;
-    this.hitPile.position.set(PILE.x + 0.02, DY + tall / 2 - 0.004, PILE.z);
-  }
-
-  private laySheets(dt: number) {
-    let any = false;
-    this.loose.forEach((o, i) => {
-      if (o.on) {
-        any = true;
-        if (dt > 0) this.flutter(o, dt, (i % 9) * 0.0016);
-        // they are cleared away in the end
-        if (o.rest && o.t > 14) {
-          o.size = Math.max(0, o.size - dt * 3);
-          if (o.size <= 0) o.on = false;
-        }
-      }
-      M.compose(o.p, o.q, U.setScalar(o.on ? Math.max(0.001, o.size) : 0.0001));
-      this.sheets.setMatrixAt(i, M);
-    });
-    this.sheets.visible = any;
-    this.sheets.instanceMatrix.needsUpdate = true;
-    if (any) this.sheets.computeBoundingSphere();
-  }
-
-  assemble(k: number) {
-    super.assemble(k);
-    this.pileHull.visible = k > 0.96;
-  }
-
-  /** the ticket on the easel, or the last one that left it */
-  handover() {
-    const s = this.cur ?? this.slips.find((x) => x.mode === 'fly' || x.mode === 'top');
-    if (!s) return null;
-    PAPER.map = s.print.texture;
-    return PAPER;
+    if (s.at !== 'air') return;
+    // up out of the slot, over, and down onto the pile
+    const u = s.k;
+    const from = this.onRest(1, V);
+    const e = inOut(u);
+    mesh.position.set(lerp(from.x, PILE.x, e), lerp(from.y, PILE.y + 0.004, easeIn(u) * 0.6 + e * 0.4) + 0.36 * Math.sin(Math.PI * Math.min(1, u * 1.05)) * (1 - u * 0.25), lerp(from.z, PILE.z, easeOut(u)));
+    mesh.quaternion.slerpQuaternions(LEANS, flat, smooth(u));
+    s.curl.value = 0.016 + 0.13 * Math.sin(Math.PI * u) * (1 - u);
   }
 
   shadows(pen: ShadowPen) {
-    pen(0, -0.02, 0.95, 0.43, 0, 0.4, 1);
-    pen(0.06, -0.55, 0.24, 0.14, 0, 0.4, 0);
-    for (const x of [-0.82, 0.82]) pen(x, -0.025, 0.05, 0.37, 0, 0.4, 1);
+    pen(PX, -0.04, 0.4, 0.34, 0, 0.95, 1);
+    pen(BELL.x, BELL.z, 0.24, 0.24, 0, 0.95);
+    pen(PILE.x, PILE.z, 0.27, 0.31, -0.3, 0.8, 1);
   }
 
   dispose() {
+    this.lamp.dispose();
     super.dispose();
-    this.keyboard.dispose();
-    for (const s of this.slips) {
-      s.sheet.dispose();
-      s.print.texture.dispose();
-    }
-    this.pile.dispose();
-    this.pileHull.dispose();
-    this.sheets.dispose();
   }
 }
+
+const Q1 = new THREE.Quaternion();
