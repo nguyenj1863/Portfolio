@@ -84,6 +84,8 @@ export function Experience({ initialPath }: { initialPath: string }) {
   /** false while the opening plays: input is swallowed, not queued */
   const ready = useRef(true);
   const gesture = useRef(new WheelGesture());
+  /** when the page last had a moment to listen (its last frame) */
+  const heard = useRef(0);
   const reduced = useRef(false);
   /** a finger is moving the row itself */
   const fingers = useRef(false);
@@ -172,7 +174,8 @@ export function Experience({ initialPath }: { initialPath: string }) {
       el.style.transform = `translate3d(${x.toFixed(1)}px, ${Math.max(70, y).toFixed(1)}px, 0)`;
     };
     const off = onTick((dt) => {
-      if (!fingers.current) drive.row.lean(gesture.current.pull(performance.now()));
+      heard.current = performance.now();
+      if (!fingers.current) drive.row.lean(gesture.current.pull(heard.current));
       drive.update(dt);
       sync.frame();
       card();
@@ -391,7 +394,9 @@ export function Experience({ initialPath }: { initialPath: string }) {
         g.hold(e.timeStamp);
         return;
       }
-      const d = g.push(px, e.timeStamp);
+      // a page that was busy hears a whole piece of a swipe at once, late
+      const late = performance.now() - heard.current;
+      const d = g.push(px, e.timeStamp, late > 60 && late < 3000 ? late - 17 : 0);
       if (d) step(d);
     };
     let lastKey = 0;

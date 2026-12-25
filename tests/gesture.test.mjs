@@ -128,6 +128,54 @@ test('jitter in a momentum tail is not a new swipe', () => {
   assert.equal(run(g, ev).length, 1);
 });
 
+/** what a page sees that misses frames: the events of a missed frame arrive merged into one */
+function merged(events, sizes) {
+  const out = [];
+  for (let i = 0, k = 0; i < events.length; k++) {
+    const group = events.slice(i, (i += sizes[k % sizes.length]));
+    out.push([group.reduce((sum, [dy]) => sum + dy, 0), group.at(-1)[1]]);
+  }
+  return out;
+}
+
+test('a page that misses frames still takes one swipe for one step', () => {
+  for (const peak of [40, 90, 200, 400])
+    for (const sizes of [[1, 1, 1, 3], [1, 2, 1, 1, 5], [4, 1], [1, 1, 1, 1, 1, 7]]) {
+      const g = new WheelGesture();
+      assert.equal(run(g, merged(swipe(0, 1, peak), sizes)).length, 1, `peak ${peak}, merged ${sizes}`);
+    }
+});
+
+test('a page that was blocked takes the rest of a swipe for what it is', () => {
+  const g = new WheelGesture();
+  const all = swipe(0, 1, 160, 80);
+  // it heard the first 12 events, then nothing for 25 frames, which arrive as one
+  assert.equal(run(g, all.slice(0, 12)).length, 1);
+  const lump = all.slice(12, 37);
+  assert.equal(g.push(lump.reduce((sum, [dy]) => sum + dy, 0), lump.at(-1)[1], 400), 0);
+  assert.equal(run(g, all.slice(37)).length, 0);
+});
+
+test('soft swipes in a row are a step each', () => {
+  const g = new WheelGesture();
+  const soft = (t0) => swipe(t0, 1, 16, 70);
+  const ev = [...soft(0).filter((e) => e[1] < 480), ...soft(500).filter((e) => e[1] < 980), ...soft(1000)];
+  assert.equal(run(g, ev).length, 3);
+});
+
+test('fingers that keep pulling unevenly are still one swipe', () => {
+  const g = new WheelGesture();
+  const ev = Array.from({ length: 55 }, (_, k) => [Math.round(26 * (1 + 0.3 * Math.sin(k / 3))), k * 16]);
+  assert.equal(run(g, ev).length, 1);
+});
+
+test('the notches of a wheel have no momentum, however unevenly they come', () => {
+  const g = new WheelGesture();
+  let t = 0;
+  const ev = [20, 140, 30, 25, 90, 18, 150, 20, 20, 60].map((gap) => [100, (t += gap)]);
+  assert.equal(run(g, ev).length, 1);
+});
+
 test('wheel deltas in lines or pages become pixels', () => {
   assert.equal(wheelPixels({ deltaY: 3, deltaMode: 1 }, 800), 99);
   assert.equal(wheelPixels({ deltaY: 1, deltaMode: 2 }, 800), 800);

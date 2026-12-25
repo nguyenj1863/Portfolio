@@ -10,12 +10,16 @@
  * After a step the gesture is "locked" until one of these happens:
  * - quiet: no wheel event for `quiet` ms (the hand has lifted, momentum ended);
  * - reversal: the direction changes, so a visitor can turn round at once;
- * - a fresh push: inertial scrolling only ever decays, so once the deltas
- *   have fallen well below their peak, a clear rise out of that trough must
- *   be a new swipe. (The rising start of the same swipe sets new peaks
+ * - a fresh push: inertial scrolling only ever decays, so once the flow of
+ *   events has fallen well below its peak, a clear rise out of that trough
+ *   must be a new swipe. (The rising start of the same swipe sets new peaks
  *   instead, so it never looks fresh.)
  * There is no fixed lockout beyond `minGap`, a few frames that only stop a
  * single physical notch from counting twice.
+ *
+ * The flow is pixels per ms over the last few events, never a single event's
+ * size: a browser that misses a frame hands over two or three events as one
+ * big one, and in the tail of a swipe that would look like a new push.
  *
  * Pure and framework-free (tested in tests/gesture.test.mjs).
  */
@@ -34,6 +38,24 @@ export interface GestureOptions {
   release?: number;
 }
 
+/** how a new swipe is told from the momentum of the last one */
+const FLOW = {
+  /** ms over which the flow is averaged */
+  smooth: 48,
+  /** it must have fallen to this share of its peak ... */
+  fallen: 0.6,
+  /** ... and then climb by this factor: little if it had nearly died away, a lot if it had only dipped (fingers don't move evenly) */
+  rise: [1.3, 3],
+  /** the share of the peak at which the first factor is enough */
+  deep: 0.2,
+  /** the least it must climb, in px/ms */
+  least: 0.085,
+  /** an event must also be bigger than the smallest one of the tail */
+  over: 1.2,
+  /** events that never get smaller than this come from the notches of a wheel, which has no momentum */
+  notch: 45,
+};
+
 export class WheelGesture {
   private readonly threshold: number;
   private readonly quiet: number;
@@ -45,9 +67,14 @@ export class WheelGesture {
   /** direction of the step that locked; 0 = held, only quiet unlocks */
   private lockDir = 0;
   private lastT = -Infinity;
+  /** px per ms, averaged over the last few events; its highest since the step, and its lowest since that */
+  private flow = 0;
   private peak = 0;
-  /** smallest delta since the peak */
   private trough = 0;
+  /** the smallest event since the peak */
+  private small = 0;
+  /** what has come in since the flow began to climb out of its trough */
+  private climb = 0;
   private acc = 0;
   private firedAt = -Infinity;
 
@@ -60,43 +87,67 @@ export class WheelGesture {
     this.release = o.release ?? 110;
   }
 
-  /** feed one wheel event (dy in pixels, positive = down; t in ms). Returns +1 or -1 when a step fires, else 0. */
-  push(dy: number, t: number): number {
+  /**
+   * Feed one wheel event (dy in pixels, positive = down; t in ms). Returns +1
+   * or -1 when a step fires, else 0. `blocked`: how long the page itself was
+   * too busy to listen before this event; silence then means nothing.
+   */
+  push(dy: number, t: number, blocked = 0): number {
     const abs = Math.abs(dy);
     const dir = Math.sign(dy);
     const gap = t - this.lastT;
+    const silence = gap - blocked;
     this.lastT = t;
     if (dir === 0) return 0;
+    // the event stands for everything since the last one: spread over that time, it doesn't matter how many were merged into it
+    const span = Math.min(2000, Math.max(1, gap));
+    const keep = Math.exp(-span / FLOW.smooth);
+    this.flow = this.flow * keep + (abs / span) * (1 - keep);
     if (this.locked) {
-      let fresh = gap > this.quiet;
-      if (!fresh && this.lockDir !== 0) {
-        if (dir !== this.lockDir) fresh = true;
-        else {
-          if (abs >= this.peak) {
-            this.peak = abs;
-            this.trough = abs;
-          } else if (abs < this.trough) this.trough = abs;
-          fresh = this.trough <= this.peak * 0.4 && abs >= Math.max(this.trough * 2.5, this.trough + 12);
-        }
-      }
-      if (!fresh) return 0;
+      const again = silence <= this.quiet && this.lockDir === dir;
+      if (again && !this.fresh(abs)) return 0;
+      if (!again && silence <= this.quiet && this.lockDir === 0) return 0;
       this.locked = false;
-      this.acc = 0;
+      // the first events of a new swipe still looked like the old one's tail: they count
+      this.acc = again ? dir * this.climb : 0;
     }
     if (Math.sign(this.acc) !== dir) this.acc = 0;
     // a pause between two notches forgets some of the first
-    else if (gap > this.linger) this.acc *= Math.exp(-(gap - this.linger) / this.fade);
+    else if (silence > this.linger) this.acc *= Math.exp(-(silence - this.linger) / this.fade);
     this.acc += dy;
     if (Math.abs(this.acc) >= this.threshold && t - this.firedAt >= this.minGap) {
       this.locked = true;
       this.lockDir = dir;
-      this.peak = abs;
-      this.trough = abs;
+      this.peak = this.trough = this.flow;
+      this.small = abs;
+      this.climb = 0;
       this.acc = 0;
       this.firedAt = t;
       return dir;
     }
     return 0;
+  }
+
+  /** more of the same direction after a step: the rest of that swipe (false) or a new one (true)? */
+  private fresh(abs: number) {
+    if (this.flow >= this.peak) {
+      this.peak = this.trough = this.flow;
+      this.small = abs;
+      this.climb = 0;
+      return false;
+    }
+    this.small = Math.min(this.small, abs);
+    if (this.flow <= this.trough * 1.12 + 0.02) {
+      this.trough = Math.min(this.trough, this.flow);
+      this.climb = 0;
+      return false;
+    }
+    const left = this.trough / this.peak;
+    const dip = Math.min(1, Math.max(0, (left - FLOW.deep) / (FLOW.fallen - FLOW.deep)));
+    const rise = FLOW.rise[0] + (FLOW.rise[1] - FLOW.rise[0]) * dip;
+    if (left <= FLOW.fallen && this.small < FLOW.notch && abs >= this.small * FLOW.over && this.flow >= Math.max(this.trough * rise, this.trough + FLOW.least)) return true;
+    this.climb += abs;
+    return false;
   }
 
   /** how far the hand has pulled toward a step at time t: -1..1, 0 once it has let go */
