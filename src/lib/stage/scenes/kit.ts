@@ -78,6 +78,10 @@ export const LOOKS: Record<string, Look> = {
   berry: { as: 'ink', light: ['#C0402F', '#C44534'], dark: ['#470F0B', '#5A130D'], gloss: 0.5, from: 0.56, edge: 0.3, soft: 0.3 },
   seed: { as: 'ink', light: ['#E2BE6B', '#E2BE6B'], dark: ['#7A5520', '#7A5520'], edge: 0 },
   ink_green: { as: 'ink', light: ['#1B9A5A', '#16834C'], dark: ['#06331C', '#07371F'], edge: 0.3 },
+  // for thin frames and smooth housings: only their deepest shade is drawn
+  case: { as: 'ink', ...INK.shell, from: 0.48, to: 0.02, soft: 0.26, ao: 0, edge: 0.28 },
+  grip: { as: 'ink', ...INK.coal, night: true, from: 1.2, to: 0.78, soft: 0.34, edge: 0.3, gloss: 0.35, ao: 0.3 },
+  bronze: { as: 'ink', light: ['#D0935A', '#C07F42'], dark: ['#4A2811', '#4A2A12'], gloss: 0.6, metal: 0.18, from: 0.5, to: 0.02, soft: 0.5, edge: 0.45, ao: 0.6 },
   leaf: { as: 'ink', light: ['#7FA45A', '#7FA45A'], dark: ['#23381A', '#23381A'], edge: 0.2 },
   // dotted
   shell: { as: 'dots', albedo: 0.9, rim: 0.3, hull: 1.1, contrast: 1.6 },

@@ -315,10 +315,12 @@ export const STOPS: Stop[] = [
         period: 'November 2025',
         lead: 'A fitness game that turns running and jumping into in-game movement, with a physical controller for aiming and shooting.',
         points: [
+          'Designed as a fun way to stay physically active.',
           'I built the browser game and the webcam tracking that detects a jump.',
           'My teammate built the ESP32 controller for running and shooting.',
         ],
         tech: ['threejs', 'tensorflow', 'nextjs', 'typescript', 'espressif'],
+        spots: [{ at: [0.74, 1.6, -0.1] }, { at: [-1.36, 1.34, 0] }, { at: [1.5, 1.3, 0] }, { at: [-0.02, 1.44, -0.1] }, { at: [0.72, 0.42, 0.1] }],
         links: [
           { label: 'Devpost', href: 'https://devpost.com/software/chromaticity-zh8tyc', preview: 'chromaticity-devpost' },
           { label: 'GitHub', href: 'https://github.com/nguyenj1863/Chromaticity', preview: 'repo-chromaticity' },
@@ -328,7 +330,7 @@ export const STOPS: Stop[] = [
           lead: 'Chromaticity is a fitness game you play by running, jumping and shooting. Two of us built it in a weekend and placed third at DandyHacks 2025.',
         },
         brief: ['3rd Place, DandyHacks 2025', 'A game you play by moving'],
-        art: 'A handheld controller in front of the pixel landscape of the real game, with a target to aim at and a small bronze trophy.',
+        art: 'A handheld controller pointed at a screen. Behind the screen is a cave from the real game, with a runner, a gap to jump and a crystal to shoot. A small bronze cup stands on top.',
       },
     ],
   },
