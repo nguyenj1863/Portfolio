@@ -10,7 +10,7 @@ import { backOut, clamp01, easeIn, easeOut, inOut, lerp, smooth, win } from './m
 import { hand, receipt } from '@/lib/receipt';
 import { NOTE, RECEIPT, SPOTS, openAt } from '@/content/receipt';
 import type { Post } from '../physics';
-import type { EnterMode, Motion, SceneContext, ShadowPen, StageScene } from './types';
+import type { Carry, EnterMode, Motion, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
  * Contact: the matcha from the first scene, nearly finished, beside a thermal
@@ -50,6 +50,7 @@ const Y = new THREE.Vector3(0, 1, 0);
 const Z = new THREE.Vector3(0, 0, 1);
 const Q = new THREE.Quaternion();
 const R = new THREE.Quaternion();
+const COASTER: Carry = { at: new THREE.Vector3(-0.5, 0.012, -0.36), q: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), w: 0.79, h: 0.79 };
 const M = new THREE.Matrix4();
 const ONE = new THREE.Vector3(1, 1, 1);
 
@@ -995,6 +996,11 @@ class Contact extends Sculpture {
       }
     }
     if (!this.held) this.shade.visible = false;
+  }
+
+  /** a record ends up as the coaster under the glass */
+  handover(to: 'next' | 'prev') {
+    return to === 'prev' ? COASTER : null;
   }
 
   shadows(pen: ShadowPen) {

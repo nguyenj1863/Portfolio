@@ -214,6 +214,11 @@ export class Card {
     return POPUP.w * S;
   }
 
+  /** what its front shows now */
+  get picture() {
+    return (this.front.material as THREE.ShaderMaterial).uniforms.uMap.value as THREE.Texture;
+  }
+
   /** standing on its tail */
   stand(tip: THREE.Vector3, q: THREE.Quaternion, s: number) {
     this.node.position.copy(tip);

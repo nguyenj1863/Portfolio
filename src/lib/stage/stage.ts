@@ -13,6 +13,7 @@ import { createWorld, type Post, type World } from './physics';
 import { FRONT_X, FRONT_Y, type Drive } from './drive.ts';
 import { loadGlyphs } from './assets';
 import { SCENE_LOADERS } from './scenes';
+import type { Handoffs, Side } from './handoffs';
 import type { Action, EnterMode, Hand, Motion, Part, SceneContext, StageScene } from './scenes/types';
 import { backOut, clamp01, easeOut, smooth, win } from './scenes/motion';
 import { onTick } from '../motion/ticker';
@@ -106,6 +107,9 @@ const PLANE = new THREE.Plane();
 const LOCAL = new THREE.Ray();
 const INV = new THREE.Matrix4();
 const UNSEEN = new THREE.MeshBasicMaterial({ visible: false });
+/** the stops on either side of the visitor, for what is handed from one to the other */
+const LEFT: Side = { id: '', scene: null, table: new THREE.Object3D() };
+const RIGHT: Side = { ...LEFT };
 
 const paced = (dt: number, rate: number) => 1 - Math.exp(-dt * rate);
 
@@ -207,6 +211,9 @@ export class Stage {
   private share = 0;
   private aside = 0;
   private veilReady: Promise<unknown> | null = null;
+  /** what goes along from one stop to the next; made once the scenes are there */
+  private handoffs: Handoffs | null = null;
+  private handing = false;
   private disposers: (() => void)[] = [];
   private alive = true;
   private started = 0;
@@ -777,12 +784,42 @@ export class Stage {
         this.tick(c, dt, real, speed);
       }
     });
+    this.hand(real);
     this.pointer.frame();
     if (!this.busy) {
       this.warmSome();
       if (!this.loading && this.queue.length && !this.warming) this.pump();
     }
     cam.updateMatrixWorld();
+  }
+
+  /** something goes along with a visitor on the way to the next stop */
+  private hand(real: number) {
+    const { row, picks } = this.drive;
+    if (!this.handoffs) {
+      // nobody waits for it: it is made when everything else is
+      if (this.handing || this.reduced || this.busy || this.loading || this.queue.length || this.warming) return;
+      this.handing = true;
+      import('./handoffs')
+        .then(({ Handoffs }) => Handoffs.create())
+        .then((h) => {
+          if (!this.alive) return h.dispose();
+          this.handoffs = h;
+          this.engine.scene.add(h.group);
+        })
+        .catch(() => {});
+      return;
+    }
+    const i = Math.min(this.stops.length - 2, Math.max(0, Math.floor(row.x)));
+    if (this.reduced || this.intro) return this.handoffs.hide();
+    const side = (s: number, out: Side) => {
+      const c = this.stops[s][picks[s].at];
+      out.id = c.entry.id;
+      out.scene = c.scene;
+      out.table = c.table;
+      return out;
+    };
+    this.handoffs.update(row.x - i, side(i, LEFT), side(i + 1, RIGHT), Math.abs(row.at - row.from) < 1.001, row.at !== row.from, real, this.engine.cam.camera);
   }
 
   /** one platform that can be seen */
@@ -1140,6 +1177,7 @@ export class Stage {
       c.platform.dispose();
       c.hull.geometry.dispose();
     }
+    this.handoffs?.dispose();
     this.warmTarget.dispose();
     this.room.dispose();
     disposePlatforms();

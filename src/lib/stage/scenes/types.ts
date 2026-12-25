@@ -4,6 +4,7 @@ import type { View } from '../camera';
 import type { Post } from '../physics';
 import type { Basin } from '../letters';
 import type { Grab, PointerState } from '../pointer';
+import type { Album } from '@/content/albums';
 
 /**
  * What every scene on the stage provides. A scene stands on a platform: its
@@ -111,6 +112,27 @@ export interface Action {
   run(): void;
 }
 
+/** something that goes along to the next stop, or takes in what comes from the one before (handoffs.ts) */
+export interface Carry {
+  /** where it is now: its middle (turntable frame), how it is turned there, how large it is (m) */
+  at: THREE.Vector3;
+  q?: THREE.Quaternion;
+  w: number;
+  h: number;
+  /** its picture, and which part of that (u, v, width, height) */
+  map?: THREE.Texture;
+  crop?: readonly [number, number, number, number];
+  /** a picture that is in no scene (handoffs.ts draws it) */
+  print?: 'receipt' | 'message';
+  /** the scene shows nothing like it at rest: it comes out of nothing, or goes into something */
+  fresh?: boolean;
+  /** what its edge is drawn in: ink round white paper, the green of the app round its window, the steel of a screen */
+  edge?: 'ink' | 'green' | 'steel';
+  /** a record: whose it is, and how large the label in its middle is */
+  album?: Album;
+  label?: number;
+}
+
 export type ShadowPen = (x: number, z: number, rx: number, rz: number, angle?: number, strength?: number, box?: number) => void;
 
 export interface StageScene {
@@ -136,6 +158,10 @@ export interface StageScene {
   /** a key was pressed while the visitor is busy with the sculpture; true: it is taken */
   key?(k: string): boolean;
   update(dt: number, t: number, motion: Motion): void;
+  /** what goes along to the next stop, and what takes in the thing that comes from the previous one */
+  handover?(to: 'next' | 'prev'): Carry | null;
+  /** it has arrived */
+  receive?(): void;
   /** draw what stands on the turntable as contact shadows */
   shadows(pen: ShadowPen): void;
   dispose(): void;

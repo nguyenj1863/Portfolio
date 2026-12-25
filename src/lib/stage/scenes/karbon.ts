@@ -5,7 +5,7 @@ import { Sheet } from '../stipple/sheet';
 import { Spring } from '../../motion/spring';
 import { clamp01, easeOut, inOut, lerp, smooth, win } from './motion';
 import { CARD, PAGE, PAPERS, drawAnswer, drawCards, drawDisplay, drawExcerpt, drawNote, drawRaw, drawRead } from './karbon.papers';
-import type { EnterMode, Motion, SceneContext, ShadowPen, StageScene } from './types';
+import type { Carry, EnterMode, Motion, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
  * Karbon Digital: a machine that reads documents.
@@ -44,6 +44,7 @@ const SLOPE = (-35 * Math.PI) / 180;
 
 const V = new THREE.Vector3();
 const O = { x: 0, z: 0 };
+const SHEET: Carry = { at: new THREE.Vector3(), w: W, h: H, edge: 'ink' };
 
 /** where a point of a sheet is, d metres along the way */
 function way(d: number, out: { x: number; z: number }) {
@@ -59,6 +60,7 @@ function way(d: number, out: { x: number; z: number }) {
 
 interface Page {
   sheet: Sheet;
+  raw: THREE.Texture;
   split: { value: number };
 }
 
@@ -122,7 +124,7 @@ class Karbon extends Sculpture {
       const sheet = new Sheet(W, H, mat, 36);
       sheet.mesh.name = `page_${i}`;
       this.art.add(sheet.mesh);
-      this.pages.push({ sheet, split: mat.uniforms.uSplit as { value: number } });
+      this.pages.push({ sheet, raw: raw.texture, split: mat.uniforms.uSplit as { value: number } });
       const cards = createPrint(CARD.w * 4, CARD.h, 1.5);
       cards.draw((g) => drawCards(g, p, fonts));
       this.atlases.push(cards.texture);
@@ -606,6 +608,15 @@ class Karbon extends Sculpture {
     e.position.copy(a.position).lerp(V, k);
     e.rotation.set(lerp(SLOPE, -0.1, k), -m.yaw * k, 0, 'YXZ');
     e.scale.setScalar(lerp(0.44, small ? 1.15 : 1, k));
+  }
+
+  /** the page that is read next, wherever it is by now */
+  handover(to: 'next' | 'prev') {
+    if (to !== 'prev') return null;
+    way(HOPPER + (this.running ? this.f : 0), O);
+    SHEET.at.set(O.x, MID, O.z + 0.006);
+    SHEET.map = this.pages[this.running ? this.at : (this.at + 1) % PAPERS.length].raw;
+    return SHEET;
   }
 
   shadows(pen: ShadowPen) {

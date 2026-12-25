@@ -8,7 +8,7 @@ import { clamp01, easeIn, easeOut, inOut, lerp, smooth } from './motion';
 import { Keyboard } from './keyboard';
 import { ISSUES, KEYS, LCD, TICKET, drawLcd, drawSticker, drawTicket, type Issue, type Mark } from './guelph.tickets';
 import type { View } from '../camera';
-import type { EnterMode, Hand, Motion, SceneContext, ShadowPen, StageScene } from './types';
+import type { Carry, EnterMode, Hand, Motion, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
  * University of Guelph: a help desk whose printer never stops.
@@ -56,6 +56,8 @@ const E = new THREE.Euler();
 const ONE = new THREE.Vector3(1, 1, 1);
 const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
+/** a ticket all the way out on the easel */
+const PAPER: Carry = { at: new THREE.Vector3(PX, SLOT.y + (FULL - H / 2) * CO + (OFF + 0.006) * SI, SLOT.z - (FULL - H / 2) * SI + (OFF + 0.006) * CO), q: new THREE.Quaternion().setFromAxisAngle(X, -TILT), w: W, h: H, edge: 'ink' };
 
 /** something flat that falls through the air */
 interface Flat {
@@ -785,6 +787,8 @@ class Guelph extends Sculpture {
 
   private print(dt: number) {
     const s = this.cur;
+    // whoever leaves takes the ticket on the easel along (handover), so the next one waits
+    if (!this.here && (!s || s.marks.length)) return;
     if (!s) {
       // with less motion, only when somebody asks for one
       if (this.reduced && !this.queue) return;
@@ -930,6 +934,14 @@ class Guelph extends Sculpture {
   assemble(k: number) {
     super.assemble(k);
     this.pileHull.visible = k > 0.96;
+  }
+
+  /** the ticket on the easel, or the last one that left it */
+  handover() {
+    const s = this.cur ?? this.slips.find((x) => x.mode === 'fly' || x.mode === 'top');
+    if (!s) return null;
+    PAPER.map = s.print.texture;
+    return PAPER;
   }
 
   shadows(pen: ShadowPen) {

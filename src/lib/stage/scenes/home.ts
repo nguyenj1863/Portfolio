@@ -6,7 +6,7 @@ import { createPicture, createPrint, printFonts } from '../stipple/picture';
 import { Stream, Twister } from '../stipple/fx';
 import { Spring } from '../../motion/spring';
 import { backOut, clamp01, easeIn, easeOut, inOut, lerp, smooth, win } from './motion';
-import type { EnterMode, Motion, SceneContext, ShadowPen, StageScene } from './types';
+import type { Carry, EnterMode, Motion, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
  * The homepage: an iced matcha in the making.
@@ -40,6 +40,7 @@ const FAST = 27;
 const V = new THREE.Vector3();
 const W = new THREE.Vector3();
 const Q = new THREE.Quaternion();
+const RECEIPT: Carry = { print: 'receipt', at: new THREE.Vector3(0.02, 0.17, 0.42), q: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), w: 0.19, h: 0.266, fresh: true, edge: 'ink' };
 const E = new THREE.Euler();
 
 export async function createHome(ctx: SceneContext): Promise<StageScene> {
@@ -680,6 +681,11 @@ class Home extends Sculpture {
     this.tumbler.group.updateMatrix();
   }
   private trayShown = 1;
+
+  /** the receipt, from the tray in front of the glass */
+  handover(to: 'next' | 'prev') {
+    return to === 'next' ? RECEIPT : null;
+  }
 
   shadows(pen: ShadowPen) {
     const lift = this.staged < 1 ? this.trayShown : 1;

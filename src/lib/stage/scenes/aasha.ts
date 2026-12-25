@@ -8,7 +8,7 @@ import { Keyboard, layKeys } from './keyboard';
 import { ASK, BUBBLE, BUTTON, FLOW, INFO, LCD, REPLIES, ROWS, SCREEN, TIERS, TILE, drawBar, drawBubble, drawInfo, drawLcd, drawMark, drawScreen, drawTile, type Patient, type PhoneState } from './aasha.screens';
 import type { View } from '../camera';
 import type { Post } from '../physics';
-import type { EnterMode, Hand, Motion, SceneContext, ShadowPen, StageScene } from './types';
+import type { Carry, EnterMode, Hand, Motion, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
  * Aasha: a text message, all the way from an ordinary phone to a list.
@@ -46,6 +46,8 @@ const B = new THREE.Vector3();
 const C = new THREE.Vector3();
 const Q = new THREE.Quaternion();
 const R = new THREE.Quaternion();
+const TEXT: Carry = { print: 'message', at: new THREE.Vector3(-0.71, 0.88, 0.16), q: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.4), w: 0.4, h: 0.225, fresh: true };
+const LAMP: Carry = { at: new THREE.Vector3(-0.13, 1.62, -0.5), w: 0.1, h: 0.1, fresh: true };
 const E = new THREE.Euler();
 const Z = new THREE.Vector3(0, 0, 1);
 const UNSEEN = new THREE.MeshBasicMaterial({ visible: false });
@@ -874,6 +876,11 @@ class Aasha extends Sculpture {
   /** turned so that it hangs along the wire */
   private facing() {
     return Math.atan2(-(B.z - A.z), B.x - A.x);
+  }
+
+  /** a text comes in on the phone, and the signal goes on from the lamp of the mast */
+  handover(to: 'next' | 'prev') {
+    return to === 'prev' ? TEXT : LAMP;
   }
 
   shadows(pen: ShadowPen) {

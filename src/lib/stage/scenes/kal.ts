@@ -6,7 +6,7 @@ import { Spring } from '../../motion/spring';
 import { clamp01, easeOut, inOut, lerp, smooth } from './motion';
 import { SCREEN, TAG, drawBelt, drawBoard, drawLens, drawPlate, drawTag, drawTape } from './kal.screens';
 import type { View } from '../camera';
-import type { EnterMode, Hand, Motion, SceneContext, ShadowPen, StageScene } from './types';
+import type { Carry, EnterMode, Hand, Motion, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
  * Kal-Polymers: a small recycling line that keeps its own score.
@@ -58,6 +58,7 @@ const LEVER = { x: -0.76, half: 0.112 };
 const V = new THREE.Vector3();
 const U = new THREE.Vector3();
 const Q = new THREE.Quaternion();
+const BOARD: Carry = { at: new THREE.Vector3(0.81, 1.01, 0.075), q: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.26), w: 0.745, h: 0.58, edge: 'steel' };
 const Y = new THREE.Vector3(0, 1, 0);
 const UNSEEN = new THREE.MeshBasicMaterial({ visible: false });
 
@@ -1205,6 +1206,13 @@ class Kal extends Sculpture {
       this.drawn = this.now || 0.001;
       this.screen.draw((g, w, h) => drawBoard(g, w, h, { line: this.line + 1, count: this.counts[this.line], running: this.level > 0, trend: this.trend, note: this.note }, this.fonts));
     }
+  }
+
+  /** what the dashboard says at this moment */
+  handover(to: 'next' | 'prev') {
+    if (to !== 'next') return null;
+    BOARD.map = this.screen.texture;
+    return BOARD;
   }
 
   shadows(pen: ShadowPen) {

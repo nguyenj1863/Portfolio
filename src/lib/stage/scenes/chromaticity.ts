@@ -11,7 +11,7 @@ import { Shown } from './chromaticity.card';
 import { LCD, PLAN, SIGN, drawLcd, drawPlan, drawSign, type Tally } from './chromaticity.prints';
 import type { View } from '../camera';
 import type { Post } from '../physics';
-import type { EnterMode, Motion, SceneContext, ShadowPen, StageScene } from './types';
+import type { Carry, EnterMode, Motion, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
  * Chromaticity: a shooting gallery with an obstacle course running past it.
@@ -67,6 +67,7 @@ const U = new THREE.Vector3();
 const O = new THREE.Vector3();
 const M = new THREE.Matrix4();
 const Q = new THREE.Quaternion();
+const HIT: Carry = { at: new THREE.Vector3(0, 0.92, -0.15), w: 0.1, h: 0.1, fresh: true };
 const E = new THREE.Euler();
 const S1 = new THREE.Vector3(1, 1, 1);
 const Z = new THREE.Vector3(0, 0, 1);
@@ -903,6 +904,17 @@ class Chromaticity extends Sculpture {
     this.shown.update(dt, m.yaw);
   }
   private blink = 0;
+
+  /** a shot from the previous stop comes in on the middle of the picture */
+  handover(to: 'next' | 'prev') {
+    return to === 'prev' ? HIT : null;
+  }
+
+  receive() {
+    if (this.reduced) return;
+    this.world.splash(0.5, 0.52, 21, false);
+    this.spark(V.set(0, SCREEN.y + 0.02, SCREEN.z + 0.05).sub(BOOTH), 16);
+  }
 
   shadows(pen: ShadowPen) {
     pen(BOOTH.x, BOOTH.z, 0.88, 0.24, 0, 0.6, 1);

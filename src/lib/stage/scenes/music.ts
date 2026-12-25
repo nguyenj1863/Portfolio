@@ -11,7 +11,7 @@ import { createDisc, type Disc } from './music.disc';
 import { drawBack, drawCard, drawMark } from './music.prints';
 import type { View } from '../camera';
 import type { Post } from '../physics';
-import type { EnterMode, Hand, Motion, SceneContext, ShadowPen, StageScene } from './types';
+import type { Carry, EnterMode, Hand, Motion, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
  * Music: a crate of records.
@@ -90,6 +90,7 @@ const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
 const Z = new THREE.Vector3(0, 0, 1);
 const P = [0, 1, 2, 3].map(() => new THREE.Vector3());
+const RECORD: Carry = { at: new THREE.Vector3(), q: new THREE.Quaternion(), w: DISC * 2, h: DISC * 2, label: LABEL, fresh: true };
 const Q0 = new THREE.Quaternion();
 const Q1 = new THREE.Quaternion();
 const N = ALBUMS.length;
@@ -874,6 +875,17 @@ class Music extends Sculpture {
   assemble(k: number) {
     this.whole = k;
     super.assemble(k);
+  }
+
+  /** the record, out of the sleeve that is up */
+  handover(to: 'next' | 'prev') {
+    const h = this.in;
+    if (to !== 'next' || !h) return null;
+    const x = this.disc.group.position.x;
+    RECORD.at.set(x, 0, 0).applyQuaternion(h.mesh.quaternion).add(h.mesh.position);
+    RECORD.q!.copy(h.mesh.quaternion);
+    RECORD.album = ALBUMS[h.i];
+    return RECORD;
   }
 
   shadows(pen: ShadowPen) {

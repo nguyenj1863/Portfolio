@@ -4,12 +4,12 @@ import { createPicture, createPrint, loadPicture, printFonts, rigid, type Fonts,
 import { Spring } from '../../motion/spring';
 import { clamp01, easeOut, inOut, lerp, smooth, win } from './motion';
 import { Keyboard, layKeys, type KeySpec } from './keyboard';
-import { BANK, DESKTOP, NOTE, drawCursor, drawDesktop, drawKnown, drawNote, drawSticker, passage, type Question } from './studypet.desktop';
+import { BANK, DESKTOP, DOC, NOTE, POPUP, drawCursor, drawDesktop, drawKnown, drawNote, drawSticker, passage, type Question } from './studypet.desktop';
 import { Card, type Button } from './studypet.card';
 import { Pet, type Clip } from './studypet.pet';
 import type { View } from '../camera';
 import type { Post } from '../physics';
-import type { EnterMode, Hand, Motion, SceneContext, ShadowPen, StageScene } from './types';
+import type { Carry, EnterMode, Hand, Motion, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
  * Study Pet: the pet lives on a desktop, and asks about what is open on it.
@@ -66,6 +66,15 @@ const LYING = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, M
 const PILE = 9;
 /** the size of a card on the pile, against the one that was held up */
 const TINY = 0.15;
+/** the page of notes on the screen, and the question in the hands of the pet */
+const NOTES: Carry = {
+  at: new THREE.Vector3(((DOC[0] + DOC[2] / 2) / DESKTOP.w - 0.5) * SW, MY + (0.5 - (DOC[1] + DOC[3] / 2) / DESKTOP.h) * SH, MZ + 0.03),
+  w: (DOC[2] / DESKTOP.w) * SW,
+  h: (DOC[3] / DESKTOP.h) * SH,
+  crop: [DOC[0] / DESKTOP.w, 1 - (DOC[1] + DOC[3]) / DESKTOP.h, DOC[2] / DESKTOP.w, DOC[3] / DESKTOP.h],
+  edge: 'ink',
+};
+const ASKED: Carry = { at: new THREE.Vector3(), q: new THREE.Quaternion(), w: 0.66, h: 0.5, edge: 'green' };
 
 const curve = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, u: number, out: THREE.Vector3) => {
   const v = 1 - u;
@@ -1032,6 +1041,28 @@ class StudyPet extends Sculpture {
   assemble(k: number) {
     super.assemble(k);
     this.marks.visible = k > 0.98 && this.marked > 0.001;
+  }
+
+  /** it takes in the page that is open on the screen, and gives the question about it */
+  handover(to: 'next' | 'prev') {
+    if (to === 'prev') {
+      NOTES.map = this.pics.desktop.texture;
+      return NOTES;
+    }
+    const { card } = this;
+    ASKED.map = card.picture;
+    ASKED.fresh = !card.node.visible;
+    if (card.node.visible) {
+      ASKED.w = card.width * card.node.scale.x;
+      ASKED.at.set(0, card.middle, 0.02).multiply(card.node.scale).applyQuaternion(card.node.quaternion).add(card.node.position);
+      ASKED.q!.copy(card.node.quaternion);
+    } else {
+      ASKED.w = 0.66;
+      ASKED.at.set(0.24, MY + 0.05, 0.05);
+      ASKED.q!.identity();
+    }
+    ASKED.h = (ASKED.w * card.tall.value) / POPUP.w;
+    return ASKED;
   }
 
   shadows(pen: ShadowPen) {
