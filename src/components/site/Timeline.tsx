@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { STOPS, type Entry, type Stop, type Theme } from '@/content/stops';
 import { SOCIALS } from '@/content/site';
 
@@ -77,6 +77,8 @@ export function Dock({
   const button = useRef<HTMLButtonElement>(null);
   const prev = STOPS[current - 1];
   const next = STOPS[current + 1];
+  /** where the visitor came in; from then on sync.ts moves the line */
+  const [first] = useState(current);
 
   useEffect(() => {
     if (!open) return;
@@ -103,7 +105,7 @@ export function Dock({
 
   return (
     <nav className="dock settle" aria-label="Sections, compact">
-      <span className="dock-line tone" aria-hidden="true" />
+      <span className="dock-line tone" aria-hidden="true" style={{ '--k': first / (STOPS.length - 1) } as CSSProperties} />
       {prev ? (
         <a className="dock-step tone" href={entryOf(prev, current - 1, remembered).path} aria-label={`Previous: ${prev.label}`}>
           <Arrow d="up" />

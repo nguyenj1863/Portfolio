@@ -122,6 +122,9 @@ export class Engine {
     this.resize();
   }
 
+  /** which programs the driver accepted */
+  private readonly links = new WeakMap<WebGLProgram, boolean>();
+
   add(u: Unit) {
     this.units.push(u);
     this.units.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
@@ -155,13 +158,14 @@ export class Engine {
   /**
    * Compile the shaders `objs` will need before they are first drawn. A
    * program's first use otherwise stalls the page while the driver builds it.
+   * Says whether the driver accepted them all.
    */
   async precompile(objs: THREE.Object3D[]) {
     const r = this.renderer;
     const { camera } = this.cam;
     if (r.extensions.has('KHR_parallel_shader_compile')) {
       await Promise.all(objs.map((o) => r.compileAsync(o, camera, this.scene)));
-      return;
+      return this.accepted(objs);
     }
     // This browser can't say when they are done (Firefox), and asking for one waits for all that
     // were ordered before it. So they are ordered one by one, with frames in between.
@@ -178,6 +182,23 @@ export class Engine {
       await new Promise(requestAnimationFrame);
       from = performance.now();
     }
+    return this.accepted(objs);
+  }
+
+  /** a program that didn't link draws nothing and says nothing, so it is asked for, once */
+  private accepted(objs: THREE.Object3D[]) {
+    const gl = this.renderer.getContext();
+    let all = true;
+    for (const o of objs)
+      o.traverse((m) => {
+        for (const mat of [(m as THREE.Mesh).material ?? []].flat()) {
+          const p = (this.renderer.properties.get(mat) as { currentProgram?: { program: WebGLProgram } }).currentProgram?.program;
+          if (!p) continue;
+          if (!this.links.has(p)) this.links.set(p, gl.isContextLost() || !!gl.getProgramParameter(p, gl.LINK_STATUS));
+          all &&= this.links.get(p)!;
+        }
+      });
+    return all;
   }
 
   /**

@@ -159,6 +159,7 @@ export class Sync {
         this.lineX = at;
         this.line.done.style.transform = `scaleX(${((at + 4) / this.line.w).toFixed(5)})`;
         this.line.mark.style.transform = `translate3d(${at.toFixed(1)}px, 0, 0)`;
+        this.line.mark.parentElement!.dataset.placed = '';
       }
       this.names.forEach((n, k) => {
         const near = Math.round(Math.max(0, 1 - Math.abs(k - x)) * WEIGHTS) / WEIGHTS;

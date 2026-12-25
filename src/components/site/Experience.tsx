@@ -272,6 +272,15 @@ export function Experience({ initialPath }: { initialPath: string }) {
             beats: (window as unknown as { __beats?: number[] }).__beats,
             onReveal: reveal,
             onIntroDone: () => held && done(),
+            onBroken: () => {
+              // (not in the middle of its own frame)
+              setTimeout(() => {
+                stage?.dispose();
+                stage = stageRef.current = null;
+                delete html.dataset.stage;
+                fallback();
+              });
+            },
             onSceneError: (id) => setFailed((f) => new Set(f).add(id)),
             page: {
               start: () => (fingers.current = true),

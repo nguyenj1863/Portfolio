@@ -64,6 +64,8 @@ export interface StageOptions {
   onReveal?: () => void;
   /** the opening is over; navigation may begin */
   onIntroDone?: () => void;
+  /** it can't draw on this device after all; the page has to do without */
+  onBroken?: () => void;
   /** a scene could not be built: the page should show its still instead */
   onSceneError?: (entry: string) => void;
   /** a finger or a sideways wheel wants to turn the page */
@@ -104,6 +106,9 @@ const FADE_WAIT_FIRST = 1.5;
 /** what a waiting scene hands to the graphics card per frame: bytes of its shapes, or pictures for this long (ms) */
 const WARM_BYTES = 1.6e6;
 const WARM_MS = 2;
+
+/** this many frames in a row that could not be drawn, and the stage gives up */
+const BROKEN = 30;
 
 /** a drag that takes hold of nothing */
 const STILL: Grab = { move() {}, release() {} };
@@ -272,7 +277,10 @@ export class Stage {
     } else if (opts.reduced) this.fade = { phase: 'wait', alpha: 0, waited: 0, limit: FADE_WAIT_FIRST, then: null };
     startWorkers();
     // the platform is up before its shaders are needed, and so are the first letters
-    this.engine.precompile([this.current.root]).catch(() => {});
+    this.engine
+      .precompile([this.current.root])
+      .then((built) => built || !this.alive || this.opts.onBroken?.())
+      .catch(() => {});
     loadGlyphs()
       .then(async (g) => {
         if (!this.alive) return;
@@ -288,7 +296,19 @@ export class Stage {
       })
       .catch(() => (this.glyphsFailed = true)); // the page's own heading still names the stop
     this.engine.add({ order: 0, update: (dt, _t, real) => this.update(dt, real) });
-    this.disposers.push(onTick((dt) => this.engine.frame(dt), 100));
+    let bad = 0;
+    this.disposers.push(
+      onTick((dt) => {
+        try {
+          this.engine.frame(dt);
+          bad = 0;
+        } catch (e) {
+          if (process.env.NODE_ENV !== 'production' && !bad) console.error(e);
+          // one frame that goes wrong is nothing, but a stage that can't draw any is no use
+          if (++bad === BROKEN) this.opts.onBroken?.();
+        }
+      }, 100),
+    );
     const onResize = () => this.layout();
     window.addEventListener('resize', onResize);
     this.disposers.push(() => window.removeEventListener('resize', onResize));
@@ -560,15 +580,22 @@ export class Stage {
         labels?.dispose();
         return;
       }
+      let built = true;
       try {
         const parts = [scene.art, ...(scene.ground ? [scene.ground] : []), ...(labels ? [labels.group] : [])];
         if (labels) labels.group.visible = true;
-        await this.engine.precompile(parts);
+        built = await this.engine.precompile(parts);
         if (labels) labels.group.visible = false;
       } catch {
         // compiling up front is only an optimisation
       }
       if (!this.alive) return;
+      // a driver that refuses a shader would leave a hole in the picture
+      if (!built) {
+        release(scene);
+        labels?.dispose();
+        throw new Error('a shader did not build');
+      }
       c.scene = scene;
       c.labels = labels;
       c.table.add(scene.art);

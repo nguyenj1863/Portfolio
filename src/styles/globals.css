@@ -33,6 +33,10 @@
 html[data-theme='light'] {
   --tone: 1;
 }
+/* no scripts (they always set data-gl before the first paint): the words say which ground they are on */
+html:not([data-gl]):has(.panel[data-current][data-theme='light']) {
+  --tone: 1;
+}
 
 html,
 [data-theme='dark'] {
@@ -141,7 +145,7 @@ body {
   user-select: none;
   -webkit-user-select: none;
 }
-html[data-gl='off'] .stage-canvas {
+html:not([data-gl='on']) .stage-canvas {
   display: none;
 }
 html[data-grabbing] {
@@ -164,7 +168,7 @@ html[data-grabbing] * {
   object-fit: contain;
   object-position: 60% 50%;
 }
-html[data-gl='off'] .still,
+html:not([data-gl='on']) .still,
 .site[data-still] .still {
   display: block;
 }
@@ -546,7 +550,8 @@ html[data-settling] .settle {
 .credits dl > div {
   display: grid;
   grid-template-columns: 6.4rem 1fr;
-  padding: 0.42rem 0.5rem 0.42rem 0;
+  align-items: baseline;
+  padding: 0.24rem 0.5rem 0.24rem 0;
   line-height: 1.4;
 }
 .credits dl > div + div {
@@ -557,12 +562,23 @@ html[data-settling] .settle {
 }
 .credits dd {
   grid-column: 2;
+  text-wrap: pretty;
 }
 .credits a {
+  /* big enough for a finger, and its row no taller than the others */
+  display: block;
+  width: fit-content;
+  padding: 0.28rem 0;
   text-decoration: underline;
   text-decoration-color: var(--line2);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.26em;
+}
+.credits dd:first-of-type a {
+  margin-top: -0.28rem;
+}
+.credits dd:last-of-type a {
+  margin-bottom: -0.28rem;
 }
 
 /* the entries that share a stop */
@@ -616,7 +632,7 @@ html[data-settling] .settle {
   overflow: hidden;
   clip-path: inset(50%);
 }
-html[data-gl='off'] .tech-list,
+html:not([data-gl='on']) .tech-list,
 .site[data-still] .tech-list {
   position: static;
   width: auto;
@@ -833,6 +849,13 @@ html[data-gl='off'] .tech-list,
   border-radius: 50%;
   background: var(--green);
 }
+/* until sync.ts has measured where the names are, the mark would be under the wrong one */
+.tl-line > span {
+  transition: opacity 0.3s;
+}
+.tl-line:not([data-placed]) > span {
+  opacity: 0;
+}
 .timeline ol {
   flex: 1;
   min-width: 0;
@@ -873,7 +896,7 @@ html[data-gl='off'] .tech-list,
 .tl-n {
   font-family: var(--font-mono);
   font-size: 0.7rem;
-  opacity: 0.72;
+  opacity: 0.84;
 }
 .tl-name {
   font-weight: calc(480 + 220 * var(--near));
