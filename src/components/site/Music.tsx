@@ -35,7 +35,7 @@ export function Music({ i }: { i: number }) {
           <span className="sr-only"> (opens in a new tab)</span>
         </a>
       </p>
-      <details className="all-albums">
+      <details className="fold all-albums">
         <summary>All {ALBUMS.length} albums</summary>
         {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
         <ul data-scroll data-beside="" tabIndex={0} aria-label="All albums">

@@ -476,11 +476,12 @@ html[data-settling] .settle {
 .step:not(:first-of-type):hover svg {
   transform: translateX(2px);
 }
-.all-albums {
+/* a list that is closed until somebody wants it */
+.fold {
   margin-top: 1.15rem;
   font-size: 0.92rem;
 }
-.all-albums summary {
+.fold summary {
   display: inline-block;
   padding: 0.35rem 0;
   font-weight: 560;
@@ -492,22 +493,22 @@ html[data-settling] .settle {
   text-underline-offset: 0.32em;
   transition: color 0.15s, text-decoration-color 0.15s;
 }
-.all-albums summary::-webkit-details-marker {
+.fold summary::-webkit-details-marker {
   display: none;
 }
-.all-albums summary::after {
+.fold summary::after {
   content: '+';
   display: inline-block;
   margin-left: 0.45rem;
 }
-.all-albums[open] summary::after {
+.fold[open] summary::after {
   content: '\2212';
 }
-.all-albums summary:hover {
+.fold summary:hover {
   color: var(--acc);
   text-decoration-color: currentColor;
 }
-.all-albums ul {
+.fold > :not(summary) {
   max-height: min(34svh, 19rem);
   margin-top: 0.5rem;
   overflow-y: auto;
@@ -516,6 +517,12 @@ html[data-settling] .settle {
   scrollbar-color: var(--line2) transparent;
   border-top: 1px solid var(--line);
 }
+.fold a {
+  transition: color 0.12s;
+}
+.fold a:hover {
+  color: var(--acc);
+}
 .all-albums li {
   border-bottom: 1px solid var(--line);
 }
@@ -523,14 +530,35 @@ html[data-settling] .settle {
   display: block;
   padding: 0.42rem 0.5rem 0.42rem 0;
   line-height: 1.35;
-  transition: color 0.12s;
-}
-.all-albums li a:hover {
-  color: var(--acc);
 }
 .all-albums li a span:not(.sr-only) {
   margin-left: 0.35rem;
   color: var(--fg2);
+}
+.credits {
+  margin-top: 1.9rem;
+  font-size: 0.84rem;
+}
+.credits dl > div {
+  display: grid;
+  grid-template-columns: 6.4rem 1fr;
+  padding: 0.42rem 0.5rem 0.42rem 0;
+  line-height: 1.4;
+}
+.credits dl > div + div {
+  border-top: 1px solid var(--line);
+}
+.credits dt {
+  color: var(--fg2);
+}
+.credits dd {
+  grid-column: 2;
+}
+.credits a {
+  text-decoration: underline;
+  text-decoration-color: var(--line2);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.26em;
 }
 
 /* the entries that share a stop */
@@ -1383,7 +1411,7 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
     position: fixed;
     inset: auto 0 0;
     z-index: 21;
-    max-height: 86svh;
+    max-height: 90svh;
     overflow: hidden auto;
     overscroll-behavior: contain;
     touch-action: pan-y;
@@ -1415,8 +1443,8 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
     display: flex;
     align-items: baseline;
     gap: 0.8rem;
-    padding: 0.72rem 0;
-    font-size: 1.1rem;
+    padding: 0.6rem 0;
+    font-size: 1.08rem;
   }
   .sheet > ol > li > a span {
     width: 1.5rem;
@@ -1428,6 +1456,7 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
   }
   .sheet [aria-current] {
     color: var(--acc);
+    scroll-margin-block: 3.4rem;
   }
   .sheet ul {
     margin: -0.2rem 0 0.5rem 2.3rem;
@@ -1435,8 +1464,8 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
   }
   .sheet ul a {
     display: block;
-    padding: 0.55rem 0 0.55rem 0.9rem;
-    font-size: 0.98rem;
+    padding: 0.44rem 0 0.44rem 0.9rem;
+    font-size: 0.96rem;
     color: var(--fg2);
   }
   .sheet-contact {

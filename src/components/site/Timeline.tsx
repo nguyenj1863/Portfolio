@@ -83,7 +83,9 @@ export function Dock({
     const html = document.documentElement;
     html.dataset.overlay = '';
     sheet.current?.querySelector<HTMLElement>('[aria-current="page"], a')?.focus({ preventScroll: true });
-    sheet.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'center' });
+    // from the top, unless where the visitor is doesn't fit on it
+    sheet.current?.scrollTo(0, 0);
+    sheet.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.preventDefault();

@@ -216,7 +216,7 @@ export const STOPS: Stop[] = [
           { id: 'mfa', how: 'Got people signed in again after a new phone or a lost code.' },
         ],
         brief: ['IT Help Desk Analyst · 2025', '50+ support requests a day'],
-        art: 'A desk printer that never stops printing support tickets. A mechanical stamp slams down on each one and leaves RESOLVED in green while the paper piles up beside a small keyboard.',
+        art: 'A help desk. A printer feeds support tickets up an easel, a stamp comes down on each one and leaves RESOLVED in green, and the pile grows beside a small keyboard and a desk bell.',
       },
       {
         id: 'code-ninjas',
@@ -239,7 +239,7 @@ export const STOPS: Stop[] = [
         ],
         spots: [{ at: [1.55, 1.42, 0] }, { at: [-1.4, 1.42, 0] }, { at: [1.7, 1.06, 0.12] }, { at: [1.52, 0.7, 0.24] }],
         brief: ['Coding Instructor · 2023 to 2024', 'Taught 100+ students'],
-        art: 'An obstacle course made of programming blocks. A small square figure runs the program step by step and falls into the gap where one instruction, jump, is missing until you put it in.',
+        art: 'A walkway made of programming blocks with one missing, and the program on a screen behind it. Jump, dance or sleep can fill the gap, and a small square figure runs the program and does exactly what it says.',
       },
       {
         id: 'roblox',
@@ -420,7 +420,7 @@ export const STOPS: Stop[] = [
         title: 'GreenShift',
         context: 'Hack the 6ix 2025, Toronto',
         period: 'July 2025',
-        lead: 'A weekend prototype of a map that scores Toronto’s neighbourhoods on green space, rent and new development, to show where change could push people out.',
+        lead: 'A weekend prototype of a map meant to score Toronto’s neighbourhoods on green space, rent and new development, and show where change could push people out.',
         points: [
           'I wrote the Flask server that pulls the city’s open data on parks, permits and housing, and finished the map.',
           'Built at my first hackathon, with three other first-timers.',
@@ -492,8 +492,8 @@ export const STOPS: Stop[] = [
         word: 'MUSIC',
         scene: 'music',
         title: 'On repeat.',
-        lead: 'A few albums I keep coming back to.',
-        brief: ['On repeat', 'A few albums I keep coming back to'],
+        lead: 'The albums I keep coming back to.',
+        brief: ['On repeat', 'The albums I keep coming back to'],
         art: 'A wooden crate of records with their covers in full colour. Flip through them, lift one out, turn it over and slide the record out of its sleeve.',
       },
     ],
