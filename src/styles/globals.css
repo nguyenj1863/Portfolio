@@ -211,6 +211,8 @@ html:not([data-gl='on']) .still,
 .panel[data-current] {
   visibility: visible;
   content-visibility: visible;
+  /* back from a case study: the sculpture passes here on its way to its own side, and the words wait for it */
+  transition: opacity 0.22s 0.14s;
 }
 .site[data-study] .panel {
   opacity: 0;
