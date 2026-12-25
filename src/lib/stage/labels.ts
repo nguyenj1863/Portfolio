@@ -135,6 +135,8 @@ export class Labels {
   private readonly items: Item[] = [];
   private t = 0;
   private over: Item | null = null;
+  /** the one whose technology is at work in the sculpture */
+  active: TechId | null = null;
   /** the platform's frame at the last update */
   private readonly frame = new THREE.Matrix4();
   /** where they come from (platform frame) */
@@ -322,6 +324,11 @@ export class Labels {
     this.over.to.set(-THREE.MathUtils.clamp(V.y / (HIGH / 2), -1, 1) * 0.16, THREE.MathUtils.clamp(V.x / this.over.hw, -1, 1) * 0.17, 0);
   }
 
+  /** which technology this is the label of */
+  tech(o: THREE.Object3D) {
+    return this.items.find((x) => x.hit === o)?.id ?? null;
+  }
+
   /** a finger or a button goes down on one, or comes up again */
   press(o: THREE.Object3D, on: boolean) {
     const it = this.items.find((x) => x.hit === o);
@@ -410,7 +417,7 @@ export class Labels {
       }
 
       // green from the moment it is pressed until it has settled in its place again
-      const active = it.pressed || it.loose || (it.glow -= dt) > 0;
+      const active = it.pressed || it.loose || it.id === this.active || (it.glow -= dt) > 0;
       if (it.pressed || it.loose) it.glow = it.loose ? 0 : TAP;
       it.on.value = active ? Math.min(1, it.on.value + dt / TURN_GREEN) : Math.max(0, it.on.value - dt / TURN_BACK);
       for (let left = dt; left > 0; left -= 1 / 240) {

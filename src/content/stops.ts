@@ -244,7 +244,7 @@ export const SECTIONS: Section[] = [
         tech: ['python', 'javascript', 'java', 'c'],
         spots: [{ at: [-1.1, 1.34, 0] }, { at: [1.16, 1.36, -0.1] }, { at: [-1.3, 0.94, 0] }, { at: [1.34, 0.96, 0] }],
         brief: ['Assistant Center Director, 2023 to 2024', 'Taught 100+ students'],
-        art: 'A miniature classroom with a chalkboard and three desks. When the chalk writes a line of code, a toy car, a rocket and a little robot all move.',
+        art: 'A miniature wooden classroom with a chalkboard and three desks, numbered from zero. A machine writes a loop on the board in chalk, a belt turns the shaft that runs through the desks, and what the students made moves: a car drives, a rocket lifts off and a robot waves. The next time, the same loop is written in another language.',
       },
       {
         id: 'roblox',

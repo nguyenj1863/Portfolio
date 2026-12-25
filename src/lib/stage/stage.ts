@@ -1009,6 +1009,7 @@ export class Stage {
       scene.update(dt, this.engine.time, m);
     }
     // (they finish their way out even while a panel slides over them)
+    if (labels) labels.active = c.scene?.active ?? null;
     labels?.update(this.engine.wall, dt, c.root.matrixWorld, this.engine.cam.camera, this.reduced ? 0 : 1);
 
     // contact shadows
@@ -1190,6 +1191,10 @@ export class Stage {
       rest: () => labels.hover(body, at),
       hover: (on) => labels.hover(on ? body : null, at),
       press: (on) => labels.press(body, on),
+      click: () => {
+        const id = labels.tech(body);
+        if (id) c.scene?.tech?.(id);
+      },
       grab: () => {
         const g = labels.grab(body, at);
         if (!g) return null;
