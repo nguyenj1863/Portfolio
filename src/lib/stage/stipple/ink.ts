@@ -102,6 +102,8 @@ export interface InkOpts {
   scale?: number;
   /** a line of light can run over it: uBeam is its plane (in the camera's frame), uBeamK how bright it is */
   beam?: boolean;
+  /** it ends at a plane (uCut, in the camera's frame): what is on the side its normal points to isn't drawn */
+  cut?: boolean;
   /** uniforms of the scene's own */
   uniforms?: Record<string, THREE.IUniform>;
 }
@@ -196,12 +198,18 @@ float covered = 1.0;
 uniform vec4 uBeam;
 uniform float uBeamK;
 #endif
+#ifdef CUT
+uniform vec4 uCut;
+#endif
 #ifdef PRINT
 PRINT_GLSL
 #endif
 // (nearly none is none: a few dots on a plain surface would be dirt)
 float shadeOf(float lit) { return max(0.0, 1.0 - smoothstep(uSpan.y, uSpan.x, lit) - 0.055) / 0.945; }
 void main() {
+  #ifdef CUT
+  if (dot(vPv, uCut.xyz) + uCut.w > 0.0) discard;
+  #endif
   float t = grainOf(vRest);
   // it gathers out of its own dots
   if (uAppear < 1.0 && t > uAppear * 1.02 - 0.01) discard;
@@ -330,6 +338,10 @@ export function createInkMaterial(o: InkOpts, own: Record<string, THREE.IUniform
     defines.BEAM = '';
     uniforms.uBeam ??= { value: new THREE.Vector4() };
     uniforms.uBeamK ??= { value: 0 };
+  }
+  if (o.cut) {
+    defines.CUT = '';
+    uniforms.uCut ??= { value: new THREE.Vector4() };
   }
   return new THREE.ShaderMaterial({
     name: 'stage:ink',

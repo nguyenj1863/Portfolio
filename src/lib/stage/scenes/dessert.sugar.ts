@@ -46,6 +46,9 @@ varying vec3 vP;
 varying vec3 vNv;
 varying vec3 vPv;
 varying float vAo;
+#ifdef CUT
+uniform vec4 uCut;
+#endif
 
 float h2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float n2(vec2 x) {
@@ -56,6 +59,9 @@ float n2(vec2 x) {
 float cloud(vec2 p) { return n2(p) * 0.55 + n2(p * 2.1 + 7.3) * 0.3 + n2(p * 4.3 + 1.7) * 0.15; }
 
 void main() {
+  #ifdef CUT
+  if (dot(vPv, uCut.xyz) + uCut.w > 0.0) discard;
+  #endif
   float t = grainOf(vP * uUnit);
   if (uAppear < 1.0 && t > uAppear * 1.02 - 0.01) discard;
   float th = envAt(gl_FragCoord.xy);

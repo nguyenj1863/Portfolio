@@ -99,6 +99,7 @@ uniform float uNear;
 uniform float uAppear;
 varying float vAcross;
 varying float vHalf;
+varying vec3 vPv;
 float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 void main() {
   vec3 a = (modelViewMatrix * vec4(aFrom, 1.0)).xyz;
@@ -129,6 +130,7 @@ void main() {
   float w = vHalf + 0.75;
   vAcross = position.x * w;
   vec4 c = mix(ca, cb, position.y);
+  vPv = mix(a, b, position.y);
   c.xy += (vec2(-d.y, d.x) * position.x * w + d * (position.y - 0.5) * vHalf) * 2.0 / uRes * c.w;
   gl_Position = seen && drawn > 0.0 ? c : vec4(2.0, 2.0, 2.0, 1.0);
 }
@@ -141,7 +143,14 @@ uniform vec3 uLineL;
 uniform float uOpacity;
 varying float vAcross;
 varying float vHalf;
+varying vec3 vPv;
+#ifdef CUT
+uniform vec4 uCut;
+#endif
 void main() {
+  #ifdef CUT
+  if (dot(vPv, uCut.xyz) + uCut.w > 0.0) discard;
+  #endif
   float a = clamp(vHalf - abs(vAcross) + 0.5, 0.0, 1.0) * uOpacity;
   if (a < 0.02) discard;
   gl_FragColor = vec4(mix(uLineD, uLineL, envAt(gl_FragCoord.xy)), a);
@@ -161,6 +170,8 @@ export interface WireOpts {
   through?: boolean;
   /** metres it is drawn closer to the eye than it is */
   near?: number;
+  /** it ends at this plane (in the camera's frame): nothing is drawn on the side its normal points to */
+  cut?: { value: THREE.Vector4 };
 }
 
 export type Wire = THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
@@ -186,8 +197,9 @@ export function createWire(e: Edges, o: WireOpts = {}): Wire {
       uOpacity: { value: o.opacity ?? 1 },
       uLineD: { value: o.color ? new THREE.Color(o.color[0]) : COLORS.ink.d.value },
       uLineL: { value: o.color ? new THREE.Color(o.color[1]) : COLORS.ink.l.value },
+      ...(o.cut ? { uCut: o.cut } : {}),
     },
-    defines: { WIRE_MODE: { mesh: 0, contour: 1, all: 2 }[o.as ?? 'mesh'], THROUGH: o.through ? 'true' : 'false' },
+    defines: { WIRE_MODE: { mesh: 0, contour: 1, all: 2 }[o.as ?? 'mesh'], THROUGH: o.through ? 'true' : 'false', ...(o.cut ? { CUT: '' } : {}) },
     vertexShader: VERT,
     fragmentShader: FRAG,
     transparent: true,
