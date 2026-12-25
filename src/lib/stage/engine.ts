@@ -153,13 +153,46 @@ export class Engine {
   }
 
   /**
-   * Compile the shaders `objs` will need before they are first drawn, without
-   * blocking (KHR_parallel_shader_compile). A program's first use otherwise
-   * stalls the page while the driver builds it.
+   * Compile the shaders `objs` will need before they are first drawn. A
+   * program's first use otherwise stalls the page while the driver builds it.
    */
-  async precompile(objs: THREE.Object3D[], scene: THREE.Scene = this.scene) {
+  async precompile(objs: THREE.Object3D[]) {
     const r = this.renderer;
-    await Promise.all(objs.map((o) => r.compileAsync(o, this.cam.camera, scene)));
+    const { camera } = this.cam;
+    if (r.extensions.has('KHR_parallel_shader_compile')) {
+      await Promise.all(objs.map((o) => r.compileAsync(o, camera, this.scene)));
+      return;
+    }
+    // This browser can't say when they are done (Firefox), and asking for one waits for all that
+    // were ordered before it. So they are ordered one by one, with frames in between.
+    const all: THREE.Mesh[] = [];
+    for (const o of objs) o.traverse((m) => (m as THREE.Mesh).material && all.push(m as THREE.Mesh));
+    let from = performance.now();
+    for (const m of all) {
+      const { children } = m;
+      m.children = [];
+      r.compile(m, camera, this.scene);
+      m.children = children;
+      for (const mat of [m.material].flat()) (r.properties.get(mat) as { currentProgram?: { getUniforms(): unknown } }).currentProgram?.getUniforms();
+      if (performance.now() - from < 5) continue;
+      await new Promise(requestAnimationFrame);
+      from = performance.now();
+    }
+  }
+
+  /**
+   * Hand what is in `scene` to the graphics card without showing it: it is
+   * drawn into one pixel that the frame paints over. (In a target of its own
+   * it would need other programs than on the page, and wait for each.)
+   */
+  upload(scene: THREE.Scene) {
+    const r = this.renderer;
+    r.setScissorTest(true);
+    r.setScissor(0, 0, 1, 1);
+    r.setViewport(0, 0, 1, 1);
+    r.render(scene, this.cam.camera);
+    r.setScissorTest(false);
+    r.setViewport(0, 0, this.w, this.h);
   }
 
   /** move the light, or turn it down; without a direction it goes back to where it belongs */

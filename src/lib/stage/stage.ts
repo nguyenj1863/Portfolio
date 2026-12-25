@@ -216,7 +216,6 @@ export class Stage {
   private queue: Cell[] = [];
   private loading: Cell | null = null;
   private warming: { cell: Cell; items: { geo: THREE.BufferGeometry; mat: THREE.Material; points: boolean; bytes: number }[]; maps: THREE.Texture[] } | null = null;
-  private readonly warmTarget = new THREE.WebGLRenderTarget(4, 4);
   private readonly warmScene = new THREE.Scene();
   private readonly lag = new THREE.Vector3();
   private intro: { t: number; heldLetters: number; heldArt: number; letters: boolean; made: boolean; words: boolean } | null = null;
@@ -265,11 +264,18 @@ export class Stage {
       this.room.reveal.value = 0;
       this.pointer.enabled = false;
     } else if (opts.reduced) this.fade = { phase: 'wait', alpha: 0, waited: 0, limit: FADE_WAIT_FIRST, then: null };
+    // the platform is up before its shaders are needed, and so are the first letters
+    this.engine.precompile([this.current.root]).catch(() => {});
     loadGlyphs()
-      .then((g) => {
+      .then(async (g) => {
         if (!this.alive) return;
+        const c = this.current;
+        const word = new Word(c.entry.word, g, c.platform.size.letters);
+        await this.engine.precompile([word.group]).catch(() => {});
+        if (!this.alive) return word.dispose();
         this.glyphs = g;
-        for (const c of this.cells) if (c.root.visible || c === this.current) this.spell(c);
+        this.spell(c, word);
+        for (const o of this.cells) if (o.root.visible) this.spell(o);
       })
       .catch(() => (this.glyphsFailed = true)); // the page's own heading still names the stop
     this.engine.add({ order: 0, update: (dt, _t, real) => this.update(dt, real) });
@@ -630,16 +636,15 @@ export class Stage {
       o.frustumCulled = false;
       this.warmScene.add(o);
     }
-    const was = r.getRenderTarget();
-    r.setRenderTarget(this.warmTarget);
-    r.render(this.warmScene, this.engine.cam.camera);
-    r.setRenderTarget(was);
+    this.engine.upload(this.warmScene);
     this.warmScene.clear();
   }
 
-  private spell(c: Cell) {
+  private spell(c: Cell, word?: Word) {
     if (c.word || !this.glyphs) return;
-    c.word = new Word(c.entry.word, this.glyphs, c.platform.size.letters);
+    // one that was waiting may belong to a window of another size
+    word?.place(c.platform.size.letters);
+    c.word = word ?? new Word(c.entry.word, this.glyphs, c.platform.size.letters);
     c.word.onDomino = () => this.engine.cam.kick(0.5);
     c.root.add(c.word.group);
     if (this.intro) c.word.hide();
@@ -840,7 +845,8 @@ export class Stage {
       this.handing = true;
       import('./handoffs')
         .then(({ Handoffs }) => Handoffs.create())
-        .then((h) => {
+        .then(async (h) => {
+          if (this.alive) await this.engine.precompile([h.group]);
           if (!this.alive) return h.dispose();
           this.handoffs = h;
           this.engine.scene.add(h.group);
@@ -1218,7 +1224,6 @@ export class Stage {
       c.hull.geometry.dispose();
     }
     this.handoffs?.dispose();
-    this.warmTarget.dispose();
     this.room.dispose();
     disposePlatforms();
     SHARED.uPoke.value.w = -1;
