@@ -72,6 +72,7 @@ export const LOOKS: Record<string, Look> = {
   bead: { as: 'ink', light: ['#4B463F', '#4B463F'], dark: ['#15120F', '#15120F'], night: true, from: 0.98, to: 0.6, gloss: 0.95, edge: 0 },
   hair: { as: 'ink', light: ['#5F574B', '#5F574B'], dark: ['#4A433A', '#4A433A'], edge: 0 },
   spot: { as: 'ink', light: ['#A2978A', '#A2978A'], dark: ['#8A8074', '#8A8074'], edge: 0 },
+  shell2: { as: 'ink', ...INK.shell, edge: 0.7 },
   berry: { as: 'ink', light: ['#C0402F', '#C44534'], dark: ['#470F0B', '#5A130D'], gloss: 0.5, from: 0.56, edge: 0.3, soft: 0.3 },
   seed: { as: 'ink', light: ['#E2BE6B', '#E2BE6B'], dark: ['#7A5520', '#7A5520'], edge: 0 },
   leaf: { as: 'ink', light: ['#7FA45A', '#7FA45A'], dark: ['#23381A', '#23381A'], edge: 0.2 },

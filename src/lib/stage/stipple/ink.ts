@@ -95,6 +95,10 @@ export interface InkOpts {
   mapped?: boolean;
   /** the thing stands this much larger than it was made: its dots don't */
   scale?: number;
+  /** a line of light can run over it: uBeam is its plane (in the camera's frame), uBeamK how bright it is */
+  beam?: boolean;
+  /** uniforms of the scene's own */
+  uniforms?: Record<string, THREE.IUniform>;
 }
 
 const VERT = /* glsl */ `
@@ -183,6 +187,10 @@ varying vec2 vMap;
 varying float vFace;
 #endif
 float covered = 1.0;
+#ifdef BEAM
+uniform vec4 uBeam;
+uniform float uBeamK;
+#endif
 #ifdef PRINT
 PRINT_GLSL
 #endif
@@ -248,6 +256,10 @@ void main() {
     float s = pow(max(dot(n, normalize(uSunV + v)), 0.0), 70.0);
     col = mix(col, vec3(1.0), smoothstep(0.25, 0.6, s) * gloss);
   }
+  #ifdef BEAM
+  float off = abs(dot(vPv, uBeam.xyz) + uBeam.w);
+  col = mix(col, vec3(0.13, 0.69, 0.3), clamp(smoothstep(0.011, 0.004, off) + smoothstep(0.075, 0.0, off) * 0.3, 0.0, 1.0) * uBeamK);
+  #endif
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
 }
@@ -281,6 +293,7 @@ export function createInkMaterial(o: InkOpts, own: Record<string, THREE.IUniform
     uAppear: { value: 1 },
     uTint: { value: 0 },
     uTintColor: { value: new THREE.Color('#1c9a5b') },
+    ...o.uniforms,
     ...own,
   };
   const defines: Record<string, string> = {};
@@ -295,6 +308,11 @@ export function createInkMaterial(o: InkOpts, own: Record<string, THREE.IUniform
   if (o.deform) defines.DEFORM = '';
   if (o.paint) defines.PRINT = '';
   if (o.mapped) defines.MAPPED = '';
+  if (o.beam) {
+    defines.BEAM = '';
+    uniforms.uBeam ??= { value: new THREE.Vector4() };
+    uniforms.uBeamK ??= { value: 0 };
+  }
   return new THREE.ShaderMaterial({
     name: 'stage:ink',
     uniforms,

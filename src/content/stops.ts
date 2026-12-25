@@ -159,6 +159,7 @@ export const STOPS: Stop[] = [
           'Prototyped a classifier that recognized contaminated plastic with 78% accuracy, for a proposal projected to save $150,000 a year.',
         ],
         tech: ['python', 'pytorch', 'postgresql', 'react', 'flask', 'raspberrypi'],
+        spots: [{ at: [-1.08, 1.5, 0] }, { at: [-1.3, 1.16, 0] }, { at: [1.16, 1.54, 0] }, { at: [1.4, 1.24, 0] }, { at: [1.12, 0.94, 0] }, { at: [-0.98, 0.84, -0.2] }],
         study: {
           title: 'One view of nine production lines',
           lead: 'Kal-Polymers recycles plastic on nine production lines. I built the screens that show 200+ workers what those lines are doing, and the pipeline behind the numbers.',

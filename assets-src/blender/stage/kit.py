@@ -205,6 +205,32 @@ class Part:
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
         return self.add(bm, at, rot, tone, along(axis))
 
+    def loft(self, loops, at=(0, 0, 0), rot=None, tone=1.0, caps=(True, True)):
+        """A skin through closed loops [(x, y, z), ...] of as many points each, the first and the last one closed."""
+        bm = bmesh.new()
+        rows = [[bm.verts.new(q) for q in loop] for loop in loops]
+        n = len(rows[0])
+        for a, b in zip(rows, rows[1:]):
+            for i in range(n):
+                bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
+        if caps[0]:
+            bm.faces.new(list(reversed(rows[0])))
+        if caps[1]:
+            bm.faces.new(rows[-1])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        return self.add(bm, at, rot, tone)
+
+    def tub(self, w, h, d, r=0.03, wall=0.014, taper=0.88, lip=0.012, at=(0, 0, 0), rot=None, tone=1.0, n=5):
+        """An open box with round corners, narrower at the bottom; it stands on y = 0."""
+
+        def loop(k, y, off=0.0):
+            return [(x, y, z) for x, z in rrect(w * k + 2 * off, d * k + 2 * off, max(0.004, r + off), n)]
+
+        f = 0.02
+        inner = taper + (1 - taper) * f / h
+        return self.loft([loop(taper, 0.0, -0.004), loop(taper, 0.004), loop(1, h - lip), loop(1, h - lip, 0.008), loop(1, h - 0.003, 0.008), loop(1, h, 0.005),
+                          loop(1, h, -wall), loop(1, h - 0.004, -wall - 0.002), loop(inner, f, -wall)], at, rot, tone)
+
     def gear(self, r, teeth, h, at=(0, 0, 0), axis="z", hole=0.2, spokes=5, depth=None, rot=None, tone=1.0):
         """A spur gear with a rim, spokes and a hub."""
         d = depth or min(0.28 * r, 2.4 * r / teeth * 1.6)
