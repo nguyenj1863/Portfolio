@@ -56,3 +56,7 @@ next-env.d.ts
 # python bytecode from the Blender build scripts
 __pycache__/
 *.pyc
+
+# reference pictures kept locally, never committed
+/plastic beach *.*
+/windmill island.jpg
