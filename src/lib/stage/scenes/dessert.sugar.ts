@@ -10,7 +10,7 @@ import { GRAIN_GLSL, grainUniforms } from '../stipple/ink';
  */
 
 /** how far the sugar reaches (build_dessert.py) */
-export const SUGAR_R = 0.592;
+const SUGAR_R = 0.592;
 
 const VERT = /* glsl */ `
 attribute vec4 color;

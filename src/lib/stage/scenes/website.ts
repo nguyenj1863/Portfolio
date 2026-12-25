@@ -25,8 +25,7 @@ const SIZE = 1.02;
 /** how far the gate goes to either side of the middle, and where it waits (m, along the sculpture) */
 const REACH = 0.79;
 const HOME = 0.04;
-/** the parts of the homepage's model that are here, and those that aren't */
-const DRAWN = ['ramekin', 'caramel', 'seal', 'eye_l', 'eye_r', 'nose', 'muzzle', 'freckles', 'spots', 'whiskers', 'berry', 'seeds', 'leaves'];
+/** the parts of the homepage's model that aren't here */
 const LEFT_OUT = ['spoon', 'stand', 'dish'];
 const BARE = ['cage_ramekin', 'cage_caramel', 'cage_seal', 'cage_berry', 'cage_leaves'];
 

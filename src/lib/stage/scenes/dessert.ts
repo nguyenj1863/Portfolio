@@ -3,7 +3,7 @@ import { Kit, Sculpture, toward } from './kit';
 import { createSugar } from './dessert.sugar';
 import { AWAKE, DOZE, Seal } from './seal';
 import { Tumbler, type CubeAt } from './tumbler';
-import { backOut, clamp01, easeIn, easeOut, inOut, lerp, smooth, win } from './motion';
+import { clamp01, easeIn, easeOut, inOut, lerp, smooth, win } from './motion';
 import type { EnterMode, Motion, SceneContext, ShadowPen, StageScene } from './types';
 
 /**

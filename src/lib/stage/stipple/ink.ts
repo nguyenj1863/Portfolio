@@ -21,7 +21,7 @@ import { GRAIN, GRAIN_SPAN, grainVolume } from './grain.ts';
 
 let block: THREE.Data3DTexture | null = null;
 /** the dots, made once for all surfaces */
-export function grainTexture() {
+function grainTexture() {
   if (!block) {
     block = new THREE.Data3DTexture(grainVolume(), GRAIN, GRAIN, GRAIN);
     block.format = THREE.RedFormat;
@@ -35,7 +35,7 @@ export function grainTexture() {
 }
 
 /** CSS px between two dots (about: a surface cuts them at all depths) */
-export const DOT_GAP = 3;
+const DOT_GAP = 3;
 
 /** how large a CSS pixel is where the sculptures stand (m): the dots keep their size on the screen */
 export function setGrain(metresPerPx: number) {

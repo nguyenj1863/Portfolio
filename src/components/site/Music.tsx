@@ -34,6 +34,7 @@ export function Music({ i }: { i: number }) {
         </a>
       </p>
       <p className="links">
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         <a href="/music/albums">All {ALBUMS.length} albums</a>
       </p>
     </div>

@@ -18,7 +18,6 @@ function Shot({ src, w, h, phone, alt, on, children }: Picture & { phone?: Pictu
     <figure className="fig shot" data-theme={on}>
       <picture>
         {phone && <source media="(max-width: 640px)" srcSet={phone.src} width={phone.w} height={phone.h} />}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={src} width={w} height={h} alt={alt} loading="lazy" decoding="async" />
       </picture>
       <figcaption>{children}</figcaption>

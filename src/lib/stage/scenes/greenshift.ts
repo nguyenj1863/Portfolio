@@ -21,7 +21,6 @@ const LAYERS = ['green', 'rent', 'new'] as const;
 type Layer = (typeof LAYERS)[number];
 
 /** the ground, and the ground of a block (m; build_greenshift.py) */
-const WATER = 0.085;
 const LAND = 0.112;
 const TOP = 0.128;
 /** where the railway's own things begin and end */

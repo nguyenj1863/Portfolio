@@ -15,11 +15,11 @@ export const GEMS = [
 ] as const;
 
 /** how tall it is (m) */
-export const TALL = 0.25;
+const TALL = 0.25;
 const SPARKS = 7;
 const PIECES = 18;
 /** how long the pieces are there (s) */
-export const LIFE = 1.15;
+const LIFE = 1.15;
 
 const VERT = /* glsl */ `
 #ifdef BITS

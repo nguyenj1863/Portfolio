@@ -120,7 +120,6 @@ const A = new THREE.Vector3();
 const B = new THREE.Vector3();
 const N = new THREE.Vector3();
 const PLANE = new THREE.Plane();
-const LOCAL = new THREE.Ray();
 const INV = new THREE.Matrix4();
 const UNSEEN = new THREE.MeshBasicMaterial({ visible: false });
 const PRINT = { x: 0, z: 0, yaw: 0, w: 0, high: 0, floor: false };

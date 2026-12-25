@@ -3,7 +3,7 @@ import { SHARED, ENV_GLSL, envUniforms } from './shared';
 import { ENV } from './palette';
 import { clearance, outside, tuck, type Outline } from './kern.ts';
 import { titleOf } from './titles.ts';
-import { Rail, type RailSize, type Spot } from './rail.ts';
+import { Rail, type Spot } from './rail.ts';
 import { Body, Shape, Sheet, overlap } from './sheet.ts';
 import { Lean } from './lean.ts';
 
@@ -109,7 +109,7 @@ void main() {
 }
 `;
 
-export function createLetterMaterial() {
+function createLetterMaterial() {
   const c = (hex: string) => ({ value: new THREE.Color(hex) });
   return new THREE.ShaderMaterial({
     name: 'stage:letter',

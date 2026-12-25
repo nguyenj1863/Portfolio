@@ -12,7 +12,7 @@ export const CHECK = { x: -0.58, top: 0.52 };
 export const MOVER = { mid: 0.19, swing: 0.27, half: 0.2, top: 0.7, period: 3.4 };
 export const GOAL = { x: 1.0, top: 0.95 };
 /** where it leaves the ground, and where it comes down */
-export const EDGE = -0.39;
+const EDGE = -0.39;
 export const LAND = 0.12;
 export const WIN = 0.85;
 

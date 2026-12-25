@@ -10,7 +10,7 @@ import { clamp01, inOut } from './motion';
 import { createDisc, type Disc } from './music.disc';
 import { drawBack, drawMark } from './music.prints';
 import type { View } from '../camera';
-import type { EnterMode, Hand, Motion, SceneContext, ShadowPen, StageScene } from './types';
+import type { EnterMode, Hand, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
  * Music: eight records in a crate, one of them out.

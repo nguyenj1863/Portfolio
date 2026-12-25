@@ -22,7 +22,6 @@ const SLOT = { y: 0.44, z: -0.05 };
 const TILT = (17 * Math.PI) / 180;
 const CO = Math.cos(TILT);
 const SI = Math.sin(TILT);
-const W = 0.48;
 const H = 0.564;
 const BELL = { x: 0.72, z: 0, top: 0.24 };
 const PILE = { x: -0.9, z: 0.02, y: 0.076 };

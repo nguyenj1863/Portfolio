@@ -212,11 +212,3 @@ export function createWire(e: Edges, o: WireOpts = {}): Wire {
   mesh.raycast = () => {};
   return mesh;
 }
-
-/** the twelve edges of a box, by half its sizes */
-export function boxEdges(hx: number, hy: number, hz: number): Edges {
-  const g = new THREE.BoxGeometry(hx * 2, hy * 2, hz * 2);
-  const e = edgesOf(g, 'faces');
-  g.dispose();
-  return e;
-}

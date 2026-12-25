@@ -34,6 +34,7 @@ export function TopBar({ entry, theme }: { entry: Entry; theme: Theme }) {
 
   return (
     <header ref={ref} className="topbar">
+      {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
       <a className="brand tone" href="/">
         John Nguyen
       </a>

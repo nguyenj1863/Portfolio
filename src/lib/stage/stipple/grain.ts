@@ -17,7 +17,7 @@
 
 /** voxels along an edge of the block, and between two dots */
 export const GRAIN = 80;
-export const GRAIN_STEP = 5;
+const GRAIN_STEP = 5;
 /** so the block is this many dots wide */
 export const GRAIN_SPAN = GRAIN / GRAIN_STEP;
 

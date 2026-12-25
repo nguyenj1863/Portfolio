@@ -451,6 +451,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
     <div ref={rootRef} className="site" data-stop={loc.stop.id} data-study={loc.study ? '' : undefined} data-still={still ? '' : undefined} inert={loc.study} onClick={onClick}>
       <canvas ref={canvasRef} className="stage-canvas" aria-hidden="true" />
       {/* where the stage can't run (no WebGL, no JavaScript) its place holds a still of the scene */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         key={loc.entry.scene}
         className="still"

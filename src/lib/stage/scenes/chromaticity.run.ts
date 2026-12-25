@@ -26,7 +26,7 @@ const LOST = -36;
 const SIDE = -5.4;
 
 const CROUCH = 0.13;
-export const LEAP = 0.64;
+const LEAP = 0.64;
 /** the pull downwards, and how fast they leave the ground */
 const G = 21;
 const UP = (SLABS[0][1] - GROUND) / LEAP + (G * LEAP) / 2;

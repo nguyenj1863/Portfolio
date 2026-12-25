@@ -16,7 +16,7 @@
  */
 
 /** seconds per step, and how many a slow frame may catch up on */
-export const STEP = 1 / 240;
+const STEP = 1 / 240;
 const MOST = 14;
 const ITERATIONS = 10;
 const GRAVITY = -9.8;
