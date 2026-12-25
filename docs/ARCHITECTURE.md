@@ -130,7 +130,7 @@ As the page's first script runs, it asks for the stage's code and the models of 
 
 A scene that is built ahead is also handed to the graphics card ahead, a little per frame (`Stage.warm`): its pictures, its buffers, and a draw of each of its shapes into a single pixel. Without that its first appearance would stall.
 
-Models are compressed twice, with meshopt and with gzip, because hosts compress text on the way and not `.glb` files. `assets.ts` undoes both.
+Models are compressed twice, with meshopt and with gzip, because hosts compress text on the way and not `.glb` files. The server declares the gzip (`headers` in `next.config.mjs`), so the browser undoes it by itself; `assets.ts` does the rest, and all of it where a host drops that header.
 
 ### Resolution
 

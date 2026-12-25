@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { MODELS, lettersOf, modelUrl } from '../src/lib/stage/models.ts';
+import config from '../next.config.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const SCENES = path.join(ROOT, 'src/lib/stage/scenes');
@@ -42,6 +43,13 @@ test('every model is packed, and small', () => {
     assert.equal(used.size, json.accessors.length, `${n} carries data that nothing uses`);
   }
   assert.ok(sum < 2 * 1024 * 1024, `all models together: ${Math.round(sum / 1024)} KB`);
+});
+
+test('the server says that the models are gzipped', async () => {
+  // browsers don't believe it of a file that is served as an archive
+  const rule = (await config.headers()).find((r) => r.source === modelUrl(':name'));
+  const said = Object.fromEntries((rule?.headers ?? []).map((h) => [h.key, h.value]));
+  assert.deepEqual(said, { 'Content-Encoding': 'gzip', 'Content-Type': 'model/gltf-binary' });
 });
 
 test('every look a model asks for exists', () => {

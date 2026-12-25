@@ -15,12 +15,14 @@ let loader: GLTFLoader | null = null;
 
 /**
  * The models are gzipped by scripts/optimize-models.mjs, because hosts don't
- * compress this type on the way. The browser unpacks them; one from before
- * 2023 is given the code for it.
+ * compress this type on the way. The server says so (next.config.mjs), and the
+ * browser has unpacked them before they get here. From a host that doesn't
+ * pass that on they arrive as they are and are unpacked here; a browser from
+ * before 2023 is given the code for it.
  */
 async function unpack(file: ArrayBuffer): Promise<ArrayBuffer> {
   const [a, b] = new Uint8Array(file, 0, 2);
-  // a server that calls it an encoding has had it unpacked by the browser already
+  // (how a gzipped file begins)
   if (a !== 0x1f || b !== 0x8b) return file;
   if ('DecompressionStream' in window) return new Response(new Blob([file]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const { gunzipSync } = await import('three/examples/jsm/libs/fflate.module.js');
