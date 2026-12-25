@@ -32,8 +32,13 @@ const BOUNCE = 0.14;
 const HARD = 0.55;
 /** a shape slower than this (m/s, rad/s) for that long (s) is asleep */
 const SLOW = 0.03;
-const SLOW_SPIN = 0.16;
-const QUIET = 0.35;
+const SLOW_SPIN = 0.05;
+const QUIET = 0.5;
+/** what lies too far out is carried back this fast (m/s), more slowly over the last of the way (1/s) */
+const RETURN = 1.1;
+const NEARLY = 7;
+/** room that is kept to the walls (m) */
+const AIR = 0.03;
 
 /** a convex outline about its own middle (counter-clockwise), and what follows from it for one kilo */
 export class Shape {
@@ -192,6 +197,8 @@ interface Meeting {
   nx: number;
   ny: number;
   touches: Touch[];
+  /** how fast the ground in it moves along the row (positive: `a` is the ground, and it moves to the right) */
+  belt: number;
 }
 
 /** the side of `a` that keeps `b` furthest away, and how far */
@@ -277,7 +284,7 @@ export function meet(a: Body, b: Body): Meeting | null {
   see(ax, ay, 0);
   see(bx, by, 1);
   if (!touches.length) return null;
-  return flip ? { a, b, nx: -nx, ny: -ny, touches } : { a, b, nx, ny, touches };
+  return flip ? { a, b, nx: -nx, ny: -ny, touches, belt: 0 } : { a, b, nx, ny, touches, belt: 0 };
 }
 
 /** a point of a shape that is drawn to a point of the sheet */
@@ -291,9 +298,50 @@ export interface Hold {
   y: number;
 }
 
+/** as far as letters can be seen: along the row to either side, and up (m) */
+export interface Limits {
+  left: number;
+  right: number;
+  top: number;
+}
+
+/**
+ * What the letters of a title can land on: the platform, and the floor of the
+ * room beside it on a side where the window shows enough of that for a letter
+ * to lie there. On the other side the platform is all there is: the ground
+ * goes on at its height, and what comes down out there is carried back onto it.
+ *
+ * `rim` is where the platform ends, `floor` how high the floor is, and `size`
+ * the room that the largest letter needs, however it lies.
+ */
+export function surround({ left, right, top }: Limits, rim: number, floor: number, size: number) {
+  const box = (x0: number, y0: number, x1: number, y1: number) => {
+    const b = new Body(Shape.box(x0, y0, x1, y1));
+    return b.put(b.shape.cx, b.shape.cy);
+  };
+  const l = -rim - left > size;
+  const r = right - rim > size;
+  const from = l ? -rim : left - 3;
+  const to = r ? rim : right + 3;
+  const within: [number, number] = [Math.max(left + AIR, l ? -Infinity : -rim), Math.min(right - AIR, r ? Infinity : rim)];
+  return {
+    fixed: [box(from, -1, to, 0), box(-8, -3, 8, floor), box(left - 3, -4, left, 40), box(right, -4, right + 3, 40), box(left - 3, top, right + 3, top + 3)],
+    within,
+    /** how high the ground is there */
+    at: (x: number) => (x < from || x > to ? floor : 0),
+  };
+}
+
 export class Sheet {
   /** what nothing moves: the ground, the walls */
   readonly fixed: Body[] = [];
+  /**
+   * As far as letters may lie, along the row. The walls are further out and
+   * can't be seen, so nothing may come to rest leaning on one. Whatever a
+   * letter lies on out there moves inward under it, like a belt: that carries
+   * it back, and can't hold it up.
+   */
+  within: [number, number] = [-Infinity, Infinity];
   /** letters: those with a mass move, the others only stand in the way */
   readonly bodies: Body[] = [];
   hold: Hold | null = null;
@@ -328,6 +376,17 @@ export class Sheet {
       for (const b of this.bodies) b.vx = b.vy = b.w = 0;
       this.meetings.clear();
     }
+  }
+
+  /** how far a letter reaches beyond where it may lie: to the right (positive) or to the left */
+  beyond(b: Body) {
+    return Math.max(0, b.right - this.within[1]) || Math.min(0, b.left - this.within[0]);
+  }
+
+  /** how fast what lies under a letter moves along the row */
+  private belt(b: Body) {
+    const over = this.hold?.body === b ? 0 : this.beyond(b);
+    return -Math.sign(over) * Math.min(RETURN, Math.abs(over) * NEARLY);
   }
 
   private step() {
@@ -371,6 +430,8 @@ export class Sheet {
       if (!(a.layers & b.layers)) return;
       const m = meet(a, b);
       if (!m) return;
+      if (!a.im) m.belt = this.belt(b);
+      else if (!b.im) m.belt = -this.belt(a);
       const was = this.meetings.get(a)?.get(b);
       this.ready(m, was);
       met.push(m);
@@ -446,7 +507,7 @@ export class Sheet {
       this.shove(m, t, n - t.jn, 0);
       t.jn = n;
       const most = FRICTION * t.jn;
-      const s = Math.max(-most, Math.min(most, t.jt - t.mt * this.speed(m, t).vt));
+      const s = Math.max(-most, Math.min(most, t.jt - t.mt * (this.speed(m, t).vt + m.belt * m.ny)));
       this.shove(m, t, 0, s - t.jt);
       t.jt = s;
     }

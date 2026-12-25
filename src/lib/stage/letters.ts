@@ -4,7 +4,7 @@ import { ENV } from './palette';
 import { clearance, outside, tuck, type Outline } from './kern.ts';
 import { titleOf } from './titles.ts';
 import { Rail, type Spot } from './rail.ts';
-import { Body, Shape, Sheet, overlap } from './sheet.ts';
+import { Body, Shape, Sheet, overlap, surround } from './sheet.ts';
 import { Lean } from './lean.ts';
 
 /**
@@ -217,6 +217,8 @@ export class Word {
   private rail: Rail;
   private readonly material: THREE.ShaderMaterial;
   private bounds = { left: -2.6, right: 2.6, top: 1.9 };
+  /** how high the ground is at a place along the row */
+  private floor: (s: number) => number = () => 0;
   private hovered: Letter | null = null;
   /** a letter has been carried off, or brought back */
   onStray: ((stray: boolean) => void) | null = null;
@@ -317,17 +319,15 @@ export class Word {
 
   /** the platform, the floor of the room beside it, and the limits of what the visitor can see */
   private ground() {
-    const { left, right, top } = this.bounds;
-    const { rim } = this.rail;
-    const box = (x0: number, y0: number, x1: number, y1: number) => {
-      const b = new Body(Shape.box(x0, y0, x1, y1));
-      b.layers = ROW | AHEAD;
-      return b.put(b.shape.cx, b.shape.cy);
-    };
-    const { fixed } = this.sheet;
-    fixed.length = 0;
-    fixed.push(box(-rim, -1, rim, 0), box(-8, -3, 8, FLOOR), box(left - 3, -4, left, 40), box(right, -4, right + 3, 40), box(left - 3, top, right + 3, top + 3));
-    this.sheet.wake();
+    const { sheet } = this;
+    const { fixed, within, at } = surround(this.bounds, this.rail.rim, FLOOR, 2 * Math.max(...this.letters.map((l) => l.body.shape.reach)));
+    for (const b of fixed) b.layers = ROW | AHEAD;
+    sheet.fixed.splice(0, Infinity, ...fixed);
+    sheet.within = within;
+    this.floor = at;
+    // in another window there may be no floor any more where one lies
+    for (const { mode, body: b } of this.letters) if (mode === 'loose' && b.low < at(b.x)) b.put(b.x, b.y + at(b.x) - b.low, b.a).still();
+    sheet.wake();
   }
 
   // --- the pointer ---------------------------------------------------------
@@ -427,14 +427,13 @@ export class Word {
     const z = p.z + Math.cos(p.yaw) * l.front;
     const t = ((x - O.x) * V.x + (z - O.z) * V.z) / (V.x * V.x + V.z * V.z);
     const y = O.y + V.y * t;
-    const floor = Math.abs(s) < rail.rim ? 0 : FLOOR;
     hold.x = Math.max(bounds.left + 0.03, Math.min(bounds.right - 0.03, s));
     // and up until its highest corner, the way it hangs from the hand, is at the top
     const { a, y: mid, wy } = l.body;
     let high = -Infinity;
     for (const v of wy) high = Math.max(high, v);
     const above = high - (mid + Math.sin(a) * hold.lx + Math.cos(a) * hold.ly);
-    hold.y = Math.max(floor + 0.02, Math.min(bounds.top - above, y));
+    hold.y = Math.max(this.floor(s) + 0.02, Math.min(bounds.top - above, y));
   }
 
   /** let go: it keeps the speed it has */
@@ -560,7 +559,14 @@ export class Word {
       }
       const carried = l.mode === 'held' ? Math.max(-0.26, Math.min(0.26, l.body.vx * 0.11)) : 0;
       l.sway += (carried - l.sway) * (1 - Math.exp(-dt * 9));
-      if (l.mode === 'loose' && l.body.layers === AHEAD && l.body.quiet > 0.1) this.settleIn(l);
+      if (l.mode !== 'loose') continue;
+      if (l.body.layers === AHEAD && l.body.quiet > 0.1) this.settleIn(l);
+      // the others leave it no place there: it goes back to its own
+      if (l.body.quiet > 0.25 && Math.abs(this.sheet.beyond(l.body)) > 0.03) {
+        this.goHome(l, 0);
+        this.sheet.wake();
+        this.tell();
+      }
     }
     this.draw();
   }

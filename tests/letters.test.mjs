@@ -9,6 +9,7 @@ import { clearance, outside, tuck } from '../src/lib/stage/kern.ts';
 import { titleOf } from '../src/lib/stage/titles.ts';
 import { Rail } from '../src/lib/stage/rail.ts';
 import { Lean } from '../src/lib/stage/lean.ts';
+import { Body, Shape, Sheet, surround } from '../src/lib/stage/sheet.ts';
 
 const CUTS = ['narrow', 'mid', 'wide'];
 const read = (cut) => {
@@ -190,4 +191,62 @@ test('a tilted letter still clears the one beside it', () => {
       assert.ok(Math.sin(room) * y <= free + 0.02, `${word}, ${a}${b} at ${y.toFixed(2)}: ${room}`);
     }
   }
+});
+
+/** how far the window shows the room beside the platform, to the left and to the right (m): measured in windows from 390 to 2560 px */
+const BESIDE = [[-0.173, 0.225], [-0.079, 0.197], [-0.024, 0.213], [0.394, 0.22], [0.024, 0.172], [0.051, 0.051]];
+const RIM = 1.78;
+const FLOOR = -0.24;
+
+test('a letter that is let go at the edge of the platform comes to rest by itself, leaning on nothing that is not there', () => {
+  let floored = 0;
+  let n = 0;
+  for (const [l, r] of BESIDE)
+    for (const [c, g] of Object.entries(glyphs.mid).concat(Object.entries(glyphs.narrow))) {
+      const shape = new Shape(g.hull, 0.27);
+      const limits = { left: -RIM - l, right: RIM + r, top: 1.8 };
+      const { fixed, within, at } = surround(limits, RIM, FLOOR, shape.reach * 2);
+      for (const side of [-1, 1]) {
+        const k = n++;
+        const s = new Sheet();
+        s.fixed.push(...fixed);
+        s.within = within;
+        const b = new Body(shape).free();
+        s.bodies.push(b);
+        // let go as far out as a hand gets, turned any which way, resting, falling or thrown further
+        const half = shape.reach + 0.002;
+        const x = side < 0 ? limits.left + half : limits.right - half;
+        b.put(x, at(x) + half + (k % 4) * 0.12, k * 0.7);
+        b.vx = side * (k % 3) * 1.6;
+        b.w = Math.sin(k * 3) * 5;
+        s.wake();
+        for (let t = 0; t < 7 && !s.resting; t += 1 / 60) s.update(1 / 60);
+        const who = `${c}, throw ${k}`;
+        assert.ok(s.resting, `${who}: at rest`);
+        assert.ok(Math.abs(s.beyond(b)) < 0.012, `${who}: ${s.beyond(b).toFixed(3)} too far out`);
+        if (b.low < -0.02) floored++;
+        // without the walls it stays exactly as it is
+        const bare = new Sheet();
+        bare.fixed.push(...fixed.slice(0, 2));
+        const twin = new Body(shape).free().put(b.x, b.y, b.a);
+        bare.bodies.push(twin);
+        bare.wake();
+        for (let t = 0; t < 1.5; t += 1 / 60) bare.update(1 / 60);
+        assert.ok(Math.hypot(twin.x - b.x, twin.y - b.y) < 0.004 && Math.abs(twin.a - b.a) < 0.02, `${who}: something held it up (it moves ${Math.hypot(twin.x - b.x, twin.y - b.y).toFixed(3)} m and turns ${Math.abs(twin.a - b.a).toFixed(2)})`);
+      }
+    }
+  // where there is room beside the platform it may fall off it, and lies on the floor
+  assert.ok(floored > 5, `${floored} of ${n} on the floor`);
+});
+
+test('beside the platform there is a floor only where a letter has room on it', () => {
+  const size = 0.38;
+  const wide = surround({ left: -RIM - 0.6, right: RIM + 0.2, top: 1.8 }, RIM, FLOOR, size);
+  assert.equal(wide.at(-RIM - 0.1), FLOOR);
+  assert.equal(wide.at(RIM + 0.1), 0);
+  assert.equal(wide.at(0), 0);
+  assert.ok(wide.within[0] < -RIM && wide.within[1] === RIM);
+  // the words may stand over the platform: letters stay clear of them
+  const tight = surround({ left: -1.5, right: RIM + 0.2, top: 1.8 }, RIM, FLOOR, size);
+  assert.ok(tight.within[0] > -1.5 && tight.within[0] < -1.4);
 });
