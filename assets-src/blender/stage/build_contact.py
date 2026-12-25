@@ -1,42 +1,33 @@
 """
-Contact: a thermal printer beside the glass from the homepage.
+Contact: a receipt printer, and what is left of the homepage's dessert.
 
   blender --background --factory-startup --python assets-src/blender/stage/build_contact.py
 
-The glass itself, its ice and its straw are the homepage's (build_glass.py).
-The paper is made by the scene (src/lib/stage/scenes/contact.sheet.ts); it
-comes out of the slot between the lid and the tear bar.
+The paper is made by the scene (src/lib/stage/scenes/contact.paper.ts) and
+comes out of the slot behind the tear bar. The seal and the spoon are the
+homepage's (build_dessert.py), and so is the glass (build_glass.py).
 
-  printer                     the pivot everything of it hangs from, turned toward the glass
-    pr_body, pr_cheeks        the housing with a trough for the roll; its two sides, the right one with a window
-    pr_skirt                  the dark foot it stands on
-    pr_lid, pr_smoke          the cover over the roll (pivot: its hinge) and the smoked pane in it
-    pr_roll, pr_core          the paper, which shrinks as it is used, and the tube it is wound on
-    pr_pane, pr_metal         the round window; its ring, the tear bar, screws
-    pr_panel                  what is printed round the button and the lights (uv)
-    pr_button, pr_led_0, _1   FEED, power, paper
-    hit_printer               catches the pointer
-  coaster, ring               cork, and the wet ring on it
-  cable                       from the back of the printer to a socket in the platform
-  drops, drip_0..3, film      in the glass's frame: beads on the outside, drops that run down, what the tea left inside (uv)
+  printer            the pivot of the printer, turned a little to the left
+    pr_body, pr_lid  the housing, and the cover over the paper
+    pr_dark          its foot, the slot, and the seam between the two
+    pr_bar           the tear bar
+    pr_key, pr_led   the feed key and the light
+  dish               the pivot of the ramekin, which is the homepage's, smaller
+    bowl             glazed, fluted under a plain band, and open
+    custard          what the spoon has left, with the sugar on its top
+    shards           bits of that sugar
 """
 import math
 import os
 import random
 import sys
 
+import bmesh
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lib  # noqa: E402
 from kit import Kit, fillet, rrect  # noqa: E402
-from mathutils import Vector  # noqa: E402
-
-W, CHEEK = 0.7, 0.03
-# the roll's axis (z, y) and the trough round it
-CZ, CY, TROUGH, ROLL = -0.095, 0.262, 0.168, 0.15
-SLOT = (0.122, 0.436)
-YAW, AT = -20, (0.4, 0, -0.03)
-# it stands larger than it is modelled
-PS = 1.22
+from mathutils import Matrix, Vector  # noqa: E402
 
 k = Kit("contact")
 
@@ -46,193 +37,147 @@ def side(points):
     return [(-z, y) for z, y in points]
 
 
-def arc(r, a0, a1, n=18):
-    """round the roll, from one angle to another (degrees; 0: front, 90: up)"""
-    out = []
-    for i in range(n + 1):
-        a = math.radians(a0 + (a1 - a0) * i / n)
-        out.append((CZ + r * math.cos(a), CY + r * math.sin(a)))
-    return out
+# ---------------------------------------------------------------------------
+# the printer
+# ---------------------------------------------------------------------------
+# an outline's corner is either sharp or rounder than the bevel: anything between crosses itself
+W = 0.84
+SLOT = (0.142, 0.478)
+k.pivot("printer", at=(0.5, 0, -0.14), rot=(0, -18, 0), slot=[0, SLOT[1], SLOT[0]], w=W)
 
+with k.part("pr_body", "night", parent="printer", smooth=34, flat=True) as p:
+    # a tray, and the shell on it
+    pts = [(-0.385, 0.04), (0.372, 0.04), (0.38, 0.138), (-0.385, 0.138)]
+    p.plate(side(fillet(pts, [0.02, 0.02, 0, 0], 6)), W, axis="x", bevel=0.012, bseg=4)
+    pts = [(-0.385, 0.15), (0.381, 0.15), (0.392, 0.31), (0.206, 0.466), (0.166, 0.466), (0.166, 0.37), (-0.385, 0.37)]
+    rad = [0, 0, 0.06, 0.014, 0, 0, 0]
+    p.plate(side(fillet(pts, rad, 8)), W, axis="x", bevel=0.012, bseg=4)
 
-k.pivot("printer", at=AT, rot=(0, YAW, 0), slot=[0, SLOT[1], SLOT[0]], roll=[CZ, CY], r=ROLL, w=W, s=PS)
+with k.part("pr_lid", "night", parent="printer", smooth=34, flat=True) as p:
+    pts = [(0.108, 0.378), (0.108, 0.478), (-0.02, 0.506), (-0.2, 0.498), (-0.388, 0.43), (-0.388, 0.378)]
+    rad = [0, 0.014, 0.12, 0.12, 0.05, 0]
+    p.plate(side(fillet(pts, rad, 8)), W, axis="x", bevel=0.012, bseg=4)
 
-FRONT = [(0.16, 0.438), (0.288, 0.4), (0.336, 0.31), (0.346, 0.26), (0.346, 0.05), (0.336, 0.03)]
-BACK = [(-0.335, 0.03), (-0.345, 0.05), (-0.345, 0.3), (-0.33, 0.322)]
+with k.part("pr_dark", "rubber", parent="printer") as p:
+    p.box((W - 0.07, 0.05, 0.69), (0, 0.027, 0), r=0.01, seg=2)
+    p.box((W - 0.03, 0.03, 0.73), (0, 0.144, -0.004), r=0, seg=1)
+    p.box((W - 0.03, 0.02, 0.46), (0, 0.374, -0.14), r=0, seg=1)
+    p.box((0.68, 0.03, 0.06), (0, 0.43, 0.137), r=0, seg=1)
 
-with k.part("pr_body", "mid", parent="printer", smooth=30) as p:
-    trough = [(-0.255, 0.322), *arc(TROUGH, 180 - 21, 360 + 34)]
-    pts = [*FRONT[-1:], *BACK, *trough, (0.1, 0.36), (0.142, 0.385), (0.142, 0.434), *FRONT[:-1]]
-    p.plate(side(pts), W - 2 * CHEEK, axis="x", bevel=0.003, bseg=1)
-
-with k.part("pr_cheeks", "mid", parent="printer", smooth=30) as p:
-    whole = [*FRONT[-1:], *BACK, (0.1, 0.36), (0.142, 0.385), (0.142, 0.434), *FRONT[:-1]]
-    hole = [(-CZ + 0.128 * math.cos(-a), CY + 0.128 * math.sin(-a)) for a in (2 * math.pi * i / 56 for i in range(56))]
-    x = W / 2 - CHEEK / 2
-    p.plate(side(whole), CHEEK, (x, 0, 0), "x", bevel=0.006, holes=[hole], bseg=2)
-    p.plate(side(whole), CHEEK, (-x, 0, 0), "x", bevel=0.006, bseg=2)
-
-with k.part("pr_skirt", "rubber", parent="printer") as p:
-    p.box((W - 0.03, 0.036, 0.655), (0, 0.022, 0), r=0.012, seg=2)
-    # cooling slots in the left side
-    for i in range(6):
-        p.box((0.004, 0.012, 0.16), (-W / 2 - 0.0006, 0.1 + i * 0.027, -0.08), r=0.002, seg=1)
-    # the seam where the two halves of the housing meet
-    p.box((W + 0.0024, 0.006, 0.694), (0, 0.086, 0), r=0.002, seg=1)
-
-HINGE = (-0.335, 0.336)
-with k.part("pr_lid", "shell", pivot=(0, HINGE[1], HINGE[0]), parent="printer", smooth=30) as p:
-    outer = [(-0.345, 0.328), (-0.349, 0.352), (-0.302, 0.412), (-0.2, 0.457), (-0.06, 0.473), (0.085, 0.452), (0.104, 0.434)]
-    inner = [(0.103, 0.37), (0.05, 0.372), *arc(TROUGH + 0.002, 40, 180 - 24)]
-    pts = [(z - HINGE[0], y - HINGE[1]) for z, y in [*inner, *outer]]
-    rad = [0.003, 0.003, *[0.0] * 19, 0.004, 0.012, 0.05, 0.09, 0.09, 0.02, 0.008]
-    p.plate(fillet(side(pts), rad, 4), W, axis="x", bevel=0.006, bseg=2)
-
-with k.part("pr_smoke", "rubber", pivot=(0, 0, 0), parent="pr_lid", smooth=60) as p:
-    # a pane that follows the lid's back
-    path = [Vector((0, y - HINGE[1], z - HINGE[0])) for z, y in [(0.045, 0.4595), (-0.02, 0.4695), (-0.09, 0.4715), (-0.16, 0.4655), (-0.225, 0.4505)]]
-    p.strip([tuple(v) for v in path], 0.56, 0.003, side=(1, 0, 0), samples=22, r=0.0012)
-
-with k.part("pr_roll", "white", pivot=(0, CY, CZ), parent="printer", smooth=40) as p:
-    # wound paper: from the side one sees its turns
-    prof = [(0.046, 0.27)] + [(0.046 + (ROLL - 0.046) * i / 22, 0.27 + (0.0016 if i % 2 else 0)) for i in range(1, 22)] + [(ROLL, 0.268)]
-    prof += [(ROLL, -0.268)] + [(ROLL - (ROLL - 0.046) * i / 10, -0.27) for i in range(1, 11)]
-    p.lathe(prof, axis="x", seg=64, tone=lambda v: 1.0 if math.hypot(v.y, v.z) > ROLL - 1e-4 else 0.84 + 0.14 * math.sin(math.hypot(v.y, v.z) * 1500))
-
-with k.part("pr_core", "green", pivot=(0, CY, CZ), parent="printer", smooth=40) as p:
-    p.lathe([(0.034, 0.276), (0.046, 0.276), (0.046, -0.276), (0.034, -0.276), (0.034, 0.276)], axis="x", seg=40)
-    for i in range(3):
-        a = 2 * math.pi * i / 3
-        p.box((0.01, 0.03, 0.008), (0.272, 0.021 * math.sin(a), 0.021 * math.cos(a)), r=0.001, seg=1, rot=(math.degrees(-a) + 90, 0, 0))
-
-with k.part("pr_pane", "glass", parent="printer") as p:
-    p.cyl(0.126, 0.005, (W / 2 + 0.001, CY, CZ), "x", bevel=0.0015, seg=56)
-
-with k.part("pr_metal", "steel", parent="printer", smooth=34) as p:
-    p.ring(0.13, 0.0065, (W / 2 + 0.001, CY, CZ), "x", seg=64, rseg=10)
-    # the tear bar: teeth along its upper edge
-    n, w = 44, 0.53
+with k.part("pr_bar", "steel", parent="printer", smooth=34) as p:
+    n, w = 46, 0.68
     teeth = [(-w / 2, -0.03), (w / 2, -0.03)]
     for i in range(n):
         a = w / 2 - w * i / n
-        teeth += [(a, 0.0), (a - w / n / 2, 0.0095)]
+        teeth += [(a, 0.0), (a - w / n / 2, 0.0105)]
     teeth += [(-w / 2, 0.0)]
-    p.plate(teeth, 0.005, (0, 0.44, 0.149), "z", bevel=0, bseg=1)
-    p.box((w + 0.03, 0.007, 0.022), (0, 0.4345, 0.163), r=0.002, seg=1, rot=(16.5, 0, 0))
-    for sx in (-1, 1):
-        p.screw(0.009, (sx * (w / 2 + 0.002), 0.4365, 0.164), axis=(0, 0.956, 0.292), tone=0.7)
-        for y, z in ((0.06, 0.3), (0.06, -0.3), (0.285, -0.31)):
-            p.screw(0.011, (sx * (W / 2 + 0.0015), y, z), axis=(sx, 0, 0), tone=0.65)
+    p.plate(teeth, 0.006, (0, 0.476, 0.172), "z", bevel=0, bseg=1)
 
-# the control panel lies on the slope behind the front edge
-SLOPE = math.degrees(math.atan2(0.438 - 0.4, 0.288 - 0.16))
-PZ, PY = 0.224, 0.419
-with k.part("pr_panel", "own", pivot=(0.165, PY + 0.0075, PZ + 0.002), parent="printer") as p:
-    p.sheet(0.3, 0.1, rot=(-90 + SLOPE, 0, 0))
-
-with k.part("pr_button", "green", pivot=(0.253, PY + 0.01, PZ + 0.002), parent="printer", smooth=40) as p:
-    p.plate(rrect(0.086, 0.05, 0.014), 0.013, axis="z", bevel=0.004, rot=(-90 + SLOPE, 0, 0), bseg=3)
-
-for i, x in enumerate((0.052, 0.124)):
-    with k.part(f"pr_led_{i}", "white", pivot=(x, PY + 0.0085, PZ + 0.002), parent="printer", smooth=60) as p:
-        p.ball(0.0095, seg=16, squash=(1, 0.6, 1))
-
-# a plate on the front, and the ledge under it
-with k.part("pr_plate", "own", pivot=(-0.2, 0.17, 0.3535), parent="printer") as p:
-    p.sheet(0.17, 0.076)
+# on the slope behind the front edge
+SLOPE = math.degrees(math.atan2(0.466 - 0.31, 0.392 - 0.2))
+KZ, KY = 0.282, 0.4
+with k.part("pr_key", "ink_green", pivot=(0.285, KY + 0.006, KZ + 0.004), parent="printer", smooth=40) as p:
+    p.plate(rrect(0.108, 0.056, 0.026, 6), 0.018, axis="z", bevel=0.005, rot=(-90 + SLOPE, 0, 0), bseg=3)
+with k.part("pr_led", "own", pivot=(0.185, KY + 0.005, KZ + 0.004), parent="printer", smooth=60) as p:
+    p.ball(0.0115, seg=18, squash=(1, 0.7, 1))
 
 with k.part("hit_printer", "stand", parent="printer") as p:
-    p.box((W, 0.45, 0.69), (0, 0.225, 0), r=0, seg=1)
+    p.box((W, 0.48, 0.76), (0, 0.24, 0), r=0, seg=1)
 
 # ---------------------------------------------------------------------------
-# what the glass stands on
+# the ramekin: the homepage's, at a little over half its size
 # ---------------------------------------------------------------------------
-GX, GZ, GS = -0.5, -0.36, 1.2
-TOP = 0.024
+Q = 0.54
+R, H = 0.66 * Q, 0.6 * Q
+FLOOR, WALL, LIP = H * 0.12, R * 0.838, R * 0.91
+k.pivot("dish", at=(-0.47, 0, -0.05), r=R, h=H, floor=FLOOR, q=Q)
 
-with k.part("coaster", "shell", pivot=(GX, 0, GZ), smooth=50) as p:
-    def cork(v):
-        a = lib.vnoise((v.x * 42, v.y * 42, v.z * 42), 5)
-        b = lib.vnoise((v.x * 90, v.y * 90, v.z * 90), 9)
-        return max(0.55, min(1.0, 0.92 + 0.1 * a - (0.34 if b > 0.52 else 0.0)))
-
-    prof = [(0.0, TOP)] + [(0.39 * i / 26, TOP) for i in range(1, 26)] + [(0.387, TOP - 0.001), (0.395, TOP - 0.006), (0.396, 0.008), (0.391, 0.001)]
-    p.lathe(prof, seg=150, tone=cork)
-
-with k.part("ring", "glass", pivot=(GX, TOP, GZ)) as p:
-    p.ring(0.337, 0.012, (0.012, 0.0008, 0.006), seg=72, rseg=8, squash=0.32)
-
-k.pivot("glass_at", at=(GX, TOP - 0.004, GZ), s=GS)
-
-# ---------------------------------------------------------------------------
-# the cable: out of the printer's back, round behind the glass, into the platform
-# ---------------------------------------------------------------------------
-yaw = math.radians(YAW)
-
-
-def out(x, y, z):
-    x, z = x * PS, z * PS
-    return (AT[0] + x * math.cos(yaw) + z * math.sin(yaw), y * PS, AT[2] - x * math.sin(yaw) + z * math.cos(yaw))
-
-
-END = (0.86, -0.78)
-with k.part("cable", "rubber", smooth=60) as p:
-    pts = [out(0.12, 0.075, -0.33), out(0.12, 0.07, -0.42), out(0.13, 0.03, -0.48), out(0.2, 0.011, -0.53), out(0.3, 0.011, -0.5), out(0.38, 0.011, -0.42), (END[0] - 0.02, 0.0135, END[1] + 0.2), (END[0], 0.02, END[1] + 0.1), (END[0], 0.034, END[1] + 0.045)]
-    p.tube(pts, 0.0125, seg=10, samples=70)
-    p.cyl(0.019, 0.05, out(0.12, 0.074, -0.365), axis=(math.sin(yaw), 0, math.cos(yaw)), bevel=0.004, seg=18)
-    p.box((0.075, 0.05, 0.07), (END[0], 0.034, END[1] + 0.01), r=0.012, seg=2)
-
-with k.part("socket", "steel") as p:
-    p.cyl(0.072, 0.012, (END[0], 0.006, END[1]), bevel=0.004, seg=36)
-
-# ---------------------------------------------------------------------------
-# on and in the glass (its own frame: build_glass.py)
-# ---------------------------------------------------------------------------
-OUT_R0, OUT_R1, HIGH = 0.257, 0.3, 0.95
-
-
-def outer_r(y, a):
-    r = OUT_R0 + (y - 0.04) * (OUT_R1 - OUT_R0) / (HIGH - 0.04)
-    if y < 0.5:
-        w = min(1.0, (y - 0.03) / 0.05) * (1.0 - max(0.0, min(1.0, (y - 0.36) / 0.14)))
-        r *= 1.0 + 0.02 * w * math.cos(20 * a)
-    return r
-
-
-k.pivot("wet")
-random.seed(31)
-beads = []
-with k.part("drops", "glass", parent="wet", smooth=80) as p:
-    tries = 0
-    while len(beads) < 170 and tries < 6000:
-        tries += 1
-        # where it is cold: most of them low, a few up to where the drink used to stand
-        y = 0.07 + 0.66 * random.random() ** 1.75
-        a = random.uniform(-math.pi, math.pi)
-        r = 0.0035 + 0.0085 * random.random() ** 2.4
-        R = outer_r(y, a)
-        q = Vector((R * math.sin(a), y, R * math.cos(a)))
-        if any((q - b).length < r + s + 0.004 for b, s in beads):
+with k.part("bowl", "china", parent="dish", smooth=40) as p:
+    foot = R * 0.845
+    prof = [(0.0, 0.016 * Q), (foot * 0.86, 0.016 * Q), (foot * 0.9, 0.0), (foot * 0.955, 0.0), (foot, 0.022 * Q)]
+    prof += lib.densify([(foot + 0.003 * Q, 0.034 * Q), (R * 0.952, H * 0.765)], 0.03 * Q)
+    prof += [(R * 0.96, H * 0.785), (R * 0.985, H * 0.8), (R * 0.992, H * 0.82)]
+    prof += lib.densify([(R * 0.993, H * 0.83), (R, H * 0.955)], 0.04 * Q)
+    prof += [(R * 0.998, H * 0.982), (R * 0.985, H * 0.997), (R * 0.965, H), (R * 0.942, H * 0.994), (R * 0.922, H * 0.978), (R * 0.914, H * 0.95)]
+    prof += lib.densify([(LIP, H * 0.9), (WALL, H * 0.26)], 0.05 * Q)
+    prof += [(WALL - R * 0.012, H * 0.19), (WALL - R * 0.05, H * 0.14), (WALL - R * 0.12, FLOOR), (R * 0.4, FLOOR), (0.0, FLOOR)]
+    bm = lib.lathe(prof, 144)
+    for v in bm.verts:
+        r, z = math.hypot(v.co.x, v.co.y), v.co.z
+        if z < 0.03 * Q or z > H * 0.79 or r < foot * 0.98:
             continue
-        beads.append((q, r))
-        n = Vector((math.sin(a), 0, math.cos(a)))
-        # a bead sits on the wall, a little heavier below
-        p.ball(r, tuple(q + n * r * 0.18), seg=10, squash=(1, 1.12, 1))
+        a = math.atan2(v.co.y, v.co.x)
+        rib = abs(math.cos(a * 24)) ** 0.7
+        ends = min(1.0, (z - 0.03 * Q) / (0.05 * Q)) * min(1.0, (H * 0.79 - z) / (0.045 * Q))
+        s = 1.0 - 0.021 * (1 - rib) * ends
+        v.co.x *= s
+        v.co.y *= s
+    p.add(bm, base=Matrix.Rotation(-math.pi / 2, 4, "X"))
 
-for i, (r, long) in enumerate(((0.0115, 1.5), (0.0095, 1.7), (0.0105, 1.45), (0.0085, 1.6))):
-    with k.part(f"drip_{i}", "glass", parent="wet", smooth=80) as p:
-        p.ball(r, seg=16, squash=(1, long, 0.62))
+# what is left: a piece along the far wall that the spoon has gone round, and a thin smear on the bottom
+TOP = H * 0.72
 
-with k.part("film", "own", parent="wet") as p:
-    y0, y1 = 0.2, 0.8
 
-    def bend(u, v, x, y):
-        at = (y0 + y1) / 2 + y
-        r = 0.247 + (at - 0.115) * 0.0503 - 0.003
-        a = x / 0.268
-        return (r * math.sin(a), at, r * math.cos(a))
+def ease(x, a, b):
+    t = max(0.0, min(1.0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
 
-    p.sheet(2 * math.pi * 0.268, y1 - y0, nx=72, ny=6, bend=bend)
 
-# the roll is seen on its own when it is changed: the dark of the trough stays off it
-k.export(dist=0.16, skip=("hit_printer",), apart=[["film"], ["pr_roll", "pr_core"]])
+def left(x, z):
+    """how high the custard stands here"""
+    r = math.hypot(x, z)
+    # the hole that was eaten: a round one toward the visitor, and three bites at its edge
+    d = math.hypot(x - 0.12 * R, z - 0.3 * R) / R
+    for bx, bz, br in ((-0.5, -0.12, 0.27), (-0.12, -0.52, 0.25), (0.33, -0.6, 0.24)):
+        d = min(d, 0.96 - max(0.0, br - math.hypot(x / R - bx, z / R - bz)) * 1.5) if math.hypot(x / R - bx, z / R - bz) < br else d
+    h = (TOP - FLOOR) * ease(d, 0.8, 0.99)
+    h = min(h, TOP - FLOOR)
+    n = lib.vnoise((x * 34, 0.3, z * 34), 5)
+    if h > 0.01:
+        h += 0.004 * n * (1 - ease(h, (TOP - FLOOR) * 0.8, TOP - FLOOR))
+    smear = 0.007 * ease(0.62 - math.hypot(x / R + 0.1, (z / R + 0.05) * 1.25) + 0.22 * n, 0.0, 0.16)
+    return max(h, smear) if r < WALL * 0.995 else max(h, 0)
+
+
+with k.part("custard", "own", pivot=(0, FLOOR, 0), parent="dish", smooth=70, top=TOP - FLOOR) as p:
+    bm = bmesh.new()
+    rings, seg = 40, 132
+    grid = []
+    for i in range(1, rings + 1):
+        t = i / rings
+        row = []
+        for j in range(seg):
+            a = 2 * math.pi * (j + 0.5 * (i % 2)) / seg
+            r = WALL * 0.994 * t
+            x, z = r * math.cos(a), r * math.sin(a)
+            y = left(x, z)
+            # the wall leans out: what stands high goes with it
+            s = 1 + (LIP / WALL - 1) * max(0.0, (y + FLOOR - H * 0.26) / (H * 0.64)) * (t ** 6)
+            row.append(bm.verts.new((x * s, y, z * s)))
+        grid.append(row)
+    for i in range(rings - 1):
+        for j in range(seg):
+            a, b = grid[i][j], grid[i][(j + 1) % seg]
+            c, d = grid[i + 1][j], grid[i + 1][(j + 1) % seg]
+            for f in ((a, b, c), (b, d, c)) if i % 2 else ((a, d, c), (a, b, d)):
+                if max(v.co.y for v in f) > 0.0012:
+                    bm.faces.new(f)
+    for v in [v for v in bm.verts if not v.link_faces]:
+        bm.verts.remove(v)
+    bm.normal_update()
+    if sum(f.normal.y for f in bm.faces) < 0:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
+    p.add(bm)
+
+random.seed(5)
+with k.part("shards", "bronze", pivot=(0, FLOOR, 0), parent="dish", smooth=30) as p:
+    for x, z, r, turn, tilt in ((0.3, -0.12, 0.13, 20, 8), (-0.2, 0.14, 0.1, 130, -6), (0.12, 0.3, 0.085, 250, 5)):
+        n = 5
+        pts = []
+        for i in range(n):
+            a = 2 * math.pi * (i + 0.36 * random.random()) / n
+            d = R * r * (0.72 + 0.5 * random.random())
+            pts.append((d * math.cos(a) * 1.25, d * math.sin(a)))
+        p.plate(pts, 0.009, (x * R, 0.0125, z * R), "y", bevel=0.0018, bseg=1, rot=(tilt, turn, tilt * 0.6))
+
+k.export(dist=0.12, skip=("hit_printer",))

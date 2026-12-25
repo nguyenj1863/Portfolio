@@ -76,9 +76,6 @@ export const SPOTS: readonly Spot[] = [
   { id: 'linkedin', box: [18, 321, 364, 38], label: 'LinkedIn: John Nguyen', href: link('linkedin') },
 ];
 
-/** the back of it, for people who can't see the handwriting (public/images/contact/note.svg) */
-export const NOTE = { text: 'Thank you for making it all the way to the end! John :)', src: '/images/contact/note.svg' } as const;
-
 /** the day and the time, the way a till prints them */
 export function printed(d: Date) {
   const two = (n: number) => String(n).padStart(2, '0');
@@ -86,15 +83,16 @@ export function printed(d: Date) {
   return { day: `${two(d.getDate())} ${month} ${d.getFullYear()}`, time: `${two(d.getHours())}:${two(d.getMinutes())}` };
 }
 
-/** the buttons under the open receipt: how much room they take (CSS px) */
-const BELOW = 64;
+/** the least room round the open receipt, and over it where the close button would lie on it (CSS px) */
+const ROOM = 16;
+const CLOSE = 64;
 
 /** how large the open receipt is in a window, and where its top is (CSS px); in a low window it is taller than the window and scrolls */
 export function openAt(vw: number, vh: number) {
   const aspect = RECEIPT.h / RECEIPT.w;
-  const least = Math.min(vw - 32, 320);
-  const w = Math.round(Math.max(least, Math.min(vw - 32, 430, (vh - BELOW - 44) / aspect)));
+  const wide = vw - 2 * ROOM;
+  const w = Math.round(Math.max(Math.min(wide, 320), Math.min(wide, 430, (vh - 80) / aspect)));
   const h = Math.round(w * aspect);
-  const top = Math.max(16, Math.round((vh - h - BELOW) / 2));
-  return { w, h, left: Math.round((vw - w) / 2), top, full: Math.max(vh, top + h + BELOW + 12) };
+  const top = Math.max((vw - w) / 2 < 120 ? CLOSE : ROOM, Math.round((vh - h) / 2));
+  return { w, h, left: Math.round((vw - w) / 2), top, full: Math.max(vh, top + h + ROOM) };
 }

@@ -9,12 +9,11 @@ import type { SpotId } from '@/content/receipt';
  */
 export interface Held {
   open: boolean;
-  back: boolean;
   /** how many times the address was copied since it was opened */
   copied: number;
 }
 
-const START: Held = { open: false, back: false, copied: 0 };
+const START: Held = { open: false, copied: 0 };
 let now = START;
 const listeners = new Set<() => void>();
 const set = (next: Partial<Held>) => {
@@ -27,15 +26,12 @@ export const receipt = {
     return now;
   },
   open() {
-    if (!now.open) set({ open: true, back: false, copied: 0 });
+    if (!now.open) set({ open: true, copied: 0 });
   },
   close() {
     hand.on = false;
     hand.spot = null;
     if (now.open) set({ open: false });
-  },
-  turn() {
-    set({ back: !now.back });
   },
   copied() {
     set({ copied: now.copied + 1 });

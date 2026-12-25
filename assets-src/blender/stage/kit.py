@@ -102,8 +102,8 @@ def rrect(w, h, r, n=5, at=(0, 0)):
 
 
 class Part:
-    def __init__(self, kit, name, look, pivot, parent, smooth, extras):
-        self.kit, self.name, self.look = kit, name, look
+    def __init__(self, kit, name, look, pivot, parent, smooth, flat, extras):
+        self.kit, self.name, self.look, self.flat = kit, name, look, flat
         self.pivot, self.parent, self.smooth = Vector(pivot), parent, smooth
         self.extras = extras
         self.pieces = []  # (bmesh in the part's frame, tone, uv?)
@@ -343,9 +343,9 @@ class Kit:
         self.tones = {}
         lib.reset_scene()
 
-    def part(self, name, look="shell", pivot=(0, 0, 0), parent=None, smooth=38, **extras):
-        """`pivot` is in the sculpture's frame, or in the parent's when there is one."""
-        return Part(self, name, look, pivot, parent, smooth, extras)
+    def part(self, name, look="shell", pivot=(0, 0, 0), parent=None, smooth=38, flat=False, **extras):
+        """`pivot` is in the sculpture's frame, or in the parent's when there is one. `flat`: large faces are flat up to their bevels."""
+        return Part(self, name, look, pivot, parent, smooth, flat, extras)
 
     def pivot(self, name, at=(0, 0, 0), parent=None, rot=None, **extras):
         """A node without a mesh, for other parts to hang from."""
@@ -395,6 +395,8 @@ class Kit:
         obj = lib.to_object(p.name, bm, None)
         self.tones[p.name] = tones
         lib.smooth_by_angle(obj, p.smooth)
+        if p.flat:
+            lib.weigh_normals(obj)
         self._place(obj, p.name, p.pivot, p.parent, None, {"look": p.look, **p.extras})
 
     # -- output --------------------------------------------------------------

@@ -2,7 +2,7 @@
 
 import type { CSSProperties, PointerEvent as Press } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { EMAIL, LINES, NOTE, RECEIPT, SPOTS, openAt } from '@/content/receipt';
+import { EMAIL, LINES, RECEIPT, SPOTS, openAt } from '@/content/receipt';
 import { hand, receipt, useReceipt } from '@/lib/receipt';
 
 /**
@@ -24,7 +24,7 @@ const spot = (id: (typeof SPOTS)[number]['id'] | null) => () => {
 };
 
 function Open({ say }: { say: (text: string) => void }) {
-  const { back, copied } = useReceipt();
+  const { copied } = useReceipt();
   const view = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState(() => openAt(innerWidth, innerHeight));
@@ -140,7 +140,7 @@ function Open({ say }: { say: (text: string) => void }) {
       onScroll={(e) => (hand.scroll = e.currentTarget.scrollTop)}
       onClick={(e) => {
         // a click beside it puts it back
-        if (!(e.target as Element).closest('.receipt, .receipt-keys') && !dragged.current) receipt.close();
+        if (!(e.target as Element).closest('.receipt, .close') && !dragged.current) receipt.close();
       }}
     >
       <div className="receipt-page" style={{ height: at.full }}>
@@ -161,52 +161,44 @@ function Open({ say }: { say: (text: string) => void }) {
             e.stopPropagation();
           }}
         >
-          {back ? (
-            <p className="receipt-note">{NOTE.text}</p>
-          ) : (
-            <>
-              <h2 style={{ top: (LINES[0].y - LINES[0].px) * k }}>John Nguyen</h2>
-              <p style={{ top: 82 * k }}>
-                Software Engineer
-                <br />
-                Ontario, Canada
-              </p>
-              {SPOTS.map((s) =>
-                s.href ? (
-                  <a
-                    key={s.id}
-                    href={s.href}
-                    style={place(s.box)}
-                    {...(s.id === 'email' ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
-                    onPointerEnter={spot(s.id)}
-                    onPointerLeave={spot(null)}
-                    onFocus={spot(s.id)}
-                    onBlur={spot(null)}
-                  >
-                    {s.label}
-                    {s.id !== 'email' && <span className="sr-only"> (opens in a new tab)</span>}
-                  </a>
-                ) : (
-                  <button key={s.id} type="button" style={place(s.box)} onClick={copy} onPointerEnter={spot(s.id)} onPointerLeave={spot(null)} onFocus={spot(s.id)} onBlur={spot(null)}>
-                    {copied ? 'Copied' : 'Copy'}
-                    <span className="sr-only"> email address</span>
-                  </button>
-                ),
-              )}
-              <p style={{ top: 386 * k }}>1 × Iced Matcha Latte. Total: $0.00.</p>
-              <p style={{ top: 530 * k }}>Thanks for stopping by :)</p>
-            </>
+          <h2 style={{ top: (LINES[0].y - LINES[0].px) * k }}>John Nguyen</h2>
+          <p style={{ top: 82 * k }}>
+            Software Engineer
+            <br />
+            Ontario, Canada
+          </p>
+          {SPOTS.map((s) =>
+            s.href ? (
+              <a
+                key={s.id}
+                href={s.href}
+                style={place(s.box)}
+                {...(s.id === 'email' ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
+                onPointerEnter={spot(s.id)}
+                onPointerLeave={spot(null)}
+                onFocus={spot(s.id)}
+                onBlur={spot(null)}
+              >
+                {s.label}
+                {s.id !== 'email' && <span className="sr-only"> (opens in a new tab)</span>}
+              </a>
+            ) : (
+              <button key={s.id} type="button" style={place(s.box)} onClick={copy} onPointerEnter={spot(s.id)} onPointerLeave={spot(null)} onFocus={spot(s.id)} onBlur={spot(null)}>
+                {copied ? 'Copied' : 'Copy'}
+                <span className="sr-only"> email address</span>
+              </button>
+            ),
           )}
-        </div>
-        <div className="receipt-keys" style={{ top: at.top + at.h + 16 }}>
-          <button type="button" onClick={() => receipt.turn()}>
-            Turn over
-          </button>
-          <button type="button" onClick={() => receipt.close()}>
-            Put it back
-          </button>
+          <p style={{ top: 386 * k }}>1 × Iced Matcha Latte. Total: $0.00.</p>
+          <p style={{ top: 530 * k }}>Thanks for stopping by :)</p>
         </div>
       </div>
+      <button type="button" className="close receipt-close" onClick={() => receipt.close()}>
+        Close
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
+        </svg>
+      </button>
     </div>
   );
 }

@@ -21,7 +21,7 @@ export const MODELS: Record<SceneKey, string[]> = {
   greenshift: ['greenshift'],
   website: ['dessert', 'website'],
   music: ['music'],
-  contact: ['contact', 'glass'],
+  contact: ['contact', 'glass', 'dessert'],
 };
 
 /** the letters of a cut (titles.ts) */

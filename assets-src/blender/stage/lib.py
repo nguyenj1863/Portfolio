@@ -414,11 +414,14 @@ def bevel_mod(obj, width, segments=3, angle=35, harden=True):
     return b
 
 
-def weighted_normals(obj):
-    w = obj.modifiers.new("WN", "WEIGHTED_NORMAL")
-    w.keep_sharp = True
-    w.weight = 50
-    return w
+def weigh_normals(obj):
+    """the faces stay flat right up to the bevel, which rounds between them"""
+    m = obj.modifiers.new("wn", "WEIGHTED_NORMAL")
+    m.mode = "FACE_AREA_WITH_ANGLE"
+    m.weight = 100
+    m.keep_sharp = True
+    with bpy.context.temp_override(object=obj, active_object=obj, selected_editable_objects=[obj]):
+        bpy.ops.object.modifier_apply(modifier=m.name)
 
 
 def smooth_by_angle(obj, angle=40):

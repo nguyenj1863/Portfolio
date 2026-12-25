@@ -74,16 +74,6 @@ def glyph_mesh(font, ch, scale=1.0, plain=False):
     return me
 
 
-def weigh_normals(obj):
-    """the faces stay flat right up to the bevel, which rounds between them"""
-    m = obj.modifiers.new("wn", "WEIGHTED_NORMAL")
-    m.mode = "FACE_AREA_WITH_ANGLE"
-    m.weight = 100
-    m.keep_sharp = True
-    with bpy.context.temp_override(object=obj, active_object=obj, selected_editable_objects=[obj]):
-        bpy.ops.object.modifier_apply(modifier=m.name)
-
-
 def build(cut, out, renders):
     lib.reset_scene()
     font = bpy.data.fonts.load(os.path.abspath(os.path.join(FONTS, f"Archivo-{cut}.ttf")))
@@ -105,7 +95,7 @@ def build(cut, out, renders):
         bpy.data.meshes.remove(me)
         obj = lib.to_object("G_" + NAMES.get(ch, ch), bm, "Letter")
         lib.smooth_by_angle(obj, 38)
-        weigh_normals(obj)
+        lib.weigh_normals(obj)
         obj["advance"] = round(x1 - x0, 5)
         obj["char"] = ch
         obj.location = ((i % 10) * 1.3, 0, -(i // 10) * 1.6)

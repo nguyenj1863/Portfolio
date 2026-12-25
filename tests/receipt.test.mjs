@@ -50,8 +50,9 @@ test('the open receipt fits every window, or can be scrolled in it', () => {
   for (const [w, h] of [[1920, 1080], [1536, 864], [1440, 900], [1366, 768], [1280, 720], [1024, 768], [768, 1024], [430, 932], [390, 844], [375, 812], [320, 568], [1024, 420]]) {
     const o = openAt(w, h);
     assert.ok(o.left >= 16 - 1 && o.left + o.w <= w - 15, `${w}x${h} across`);
-    assert.ok(o.top >= 16, `${w}x${h} top`);
-    assert.ok(o.full >= o.top + o.h + 64 && o.full >= h, `${w}x${h} down`);
+    // the close button is in the upper right corner: 110 px wide and 60 high at most
+    assert.ok(o.top >= 16 && (o.top >= 60 || o.left + o.w <= w - 110), `${w}x${h} top`);
+    assert.ok(o.full >= o.top + o.h + 16 && o.full >= h, `${w}x${h} down`);
     if (h >= 720) assert.equal(o.full, h, `${w}x${h} needs no scrolling`);
     assert.ok(o.w >= 288, `${w}x${h} readable`);
   }

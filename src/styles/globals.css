@@ -1116,6 +1116,38 @@ html:not([data-gl='on']) .tech-list,
   color: var(--on-acc);
 }
 
+/* the way out of whatever lies over the page: a case study, the albums, the receipt */
+.close {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 38px;
+  padding: 0 0.8rem;
+  border-radius: 4px;
+  transition: background-color 0.16s, color 0.16s;
+}
+.close svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  transition: transform 0.3s var(--ease);
+}
+@media (pointer: coarse) {
+  .close {
+    height: 46px;
+  }
+}
+.close:hover {
+  background: var(--fg);
+  color: var(--bg);
+}
+.close:hover svg {
+  transform: rotate(90deg);
+}
+
 /* ------------------------------------------------------------------------ */
 /* the open receipt: the paper is on the stage, its links lie over it       */
 /* ------------------------------------------------------------------------ */
@@ -1178,34 +1210,21 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
   outline-offset: 0;
   border-radius: 2px;
 }
-.receipt-note {
-  top: 25%;
-  white-space: normal;
-}
-.receipt-keys {
-  position: absolute;
-  left: 50%;
-  display: flex;
-  gap: 8px;
-  transform: translateX(-50%);
-  animation: fade 0.3s ease-out 0.75s backwards;
-}
-.receipt-keys button {
-  padding: 0.6rem 1rem 0.58rem;
-  border-radius: 4px;
-  background: var(--night);
+.receipt-close {
+  position: fixed;
+  top: 12px;
+  right: calc(var(--pad) - 0.8rem);
   color: var(--day);
-  font-size: 0.88rem;
+  font-size: 0.9rem;
   font-weight: 620;
-  line-height: 1.3;
-  white-space: nowrap;
-  transition: background-color 0.16s, color 0.16s;
+  background: var(--night);
+  animation: fade 0.2s ease-out 0.2s backwards;
 }
-.receipt-keys button:hover {
-  background: var(--bright);
+.receipt-close:hover {
   color: var(--night);
+  background: var(--day);
 }
-.receipt-keys button:focus-visible {
+.receipt-close:focus-visible {
   outline-color: var(--bright);
 }
 @media (forced-colors: active) {

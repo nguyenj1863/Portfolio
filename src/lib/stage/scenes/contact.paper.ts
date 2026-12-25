@@ -101,10 +101,10 @@ void main() {
       float c = cos(uStampAt.z), s = sin(uStampAt.z);
       vec2 d = mat2(c, s, -s, c) * (q - uStampAt.xy) / mix(2.1, 1.0, uStampK);
       vec2 st = d / uStampSize + 0.5;
-      if (st.x > 0.0 && st.x < 1.0 && st.y > 0.0 && st.y < 1.0) {
-        float ink = texture2D(uStamp, vec2(st.x, 1.0 - st.y), -0.4).a * uStampK * uStampK * 0.92;
-        col *= mix(vec3(1.0), uGreen, ink);
-      }
+      // (looked up everywhere: next to a branch the texture's size on the screen is not known)
+      float ink = texture2D(uStamp, vec2(st.x, 1.0 - st.y), -0.4).a * uStampK * uStampK * 0.92;
+      vec2 on = step(vec2(0.0), st) * step(st, vec2(1.0));
+      col *= mix(vec3(1.0), uGreen, ink * on.x * on.y);
     }
   }
 

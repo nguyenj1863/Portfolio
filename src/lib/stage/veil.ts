@@ -104,7 +104,7 @@ export class Veil {
       u.uFrame.value = this.frame;
       u.uRes.value.set(width, height);
       u.uRadius.value = 13 * this.k * px;
-      u.uDim.value = 0.42 * this.k;
+      u.uDim.value = 0.32 * this.k;
       r.render(this.scene, this.camera);
     }
     if (this.front) {

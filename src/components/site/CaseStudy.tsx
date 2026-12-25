@@ -176,7 +176,7 @@ function Panel({ view, close, go }: { view: View; close: () => void; go: (path: 
       <div ref={ref} className="study-panel" tabIndex={-1}>
         <div className="study-bar">
           <p>{entry.title}</p>
-          <a className="study-close" href={entry.path} aria-label="Close">
+          <a className="close" href={entry.path} aria-label="Close">
             Close
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
