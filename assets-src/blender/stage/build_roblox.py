@@ -53,8 +53,8 @@ with k.part("glow", "ink_green", parent="check", smooth=45) as p:
 FX, FZ = 0.22, -0.13
 with k.part("pole", "coal", parent="goal", smooth=50) as p:
     p.cyl(0.034, 0.024, (FX, 0.012, FZ), bevel=0.006, seg=32)
-    p.cyl(0.013, 0.74, (FX, 0.37, FZ), bevel=0.003, seg=18)
-    p.ball(0.024, (FX, 0.748, FZ), seg=24)
+    p.cyl(0.013, 0.6, (FX, 0.3, FZ), bevel=0.003, seg=18)
+    p.ball(0.024, (FX, 0.608, FZ), seg=24)
 with k.part("flag", "grey", pivot=(FX, 0, FZ), parent="goal", smooth=60) as p:
     # hangs to the left, where the figure comes from; a slow wave in it
     w, h = 0.32, 0.2

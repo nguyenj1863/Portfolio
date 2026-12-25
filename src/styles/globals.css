@@ -301,6 +301,7 @@ html:not([data-gl='on']) .still,
   font-weight: 620;
 }
 .lead {
+  max-width: var(--col-low);
   margin-top: 1.35rem;
   font-size: clamp(1.03rem, 1.2vw, 1.3rem);
   font-weight: 460;
@@ -315,6 +316,10 @@ html:not([data-gl='on']) .still,
   margin-top: 1rem;
   font-size: 0.95rem;
   color: var(--fg2);
+  text-wrap: balance;
+}
+.nb {
+  white-space: nowrap;
 }
 /* ways of looking at the artwork; without the stage there is nothing to look at */
 .choices {
@@ -547,7 +552,6 @@ html:not([data-gl='on']) .choices,
 }
 @media (min-width: 861px) and (min-aspect-ratio: 21/20) and (min-height: 481px) {
   .picker {
-    --row: 2.5rem;
     top: auto;
     bottom: calc(var(--nav-h) + 14px);
     width: var(--col-low);
@@ -556,7 +560,7 @@ html:not([data-gl='on']) .choices,
   /* the words above it end where it begins */
   .panel[data-grouped] {
     --rows: 2;
-    bottom: calc(var(--nav-h) + 14px + var(--rows) * 2.5rem + 20px);
+    bottom: calc(var(--nav-h) + 14px + var(--rows) * var(--row) + 16px);
   }
   .panel[data-grouped='3'] {
     --rows: 3;
@@ -1267,26 +1271,44 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
   }
 }
 
-/* wide windows with little height */
-@media (max-height: 720px) and (min-aspect-ratio: 21/20) {
+/* beside the stage, the words close up with the height of the window: they fit into a laptop's browser without scrolling */
+@media (min-width: 861px) and (min-aspect-ratio: 21/20) and (min-height: 481px) {
   :root {
-    --head: clamp(8px, 6.5vh, 48px);
+    --head: clamp(4px, calc(22.7vh - 121px), 128px);
+    --row: clamp(1.95rem, 4.45vh, 2.5rem);
   }
-  .lead {
-    margin-top: 1.05rem;
+  .display {
+    font-size: clamp(2.3rem, min(4.3vw, 7.7vh), 4.9rem);
   }
-  .points {
-    margin-top: 0.85rem;
-    font-size: 0.9rem;
-  }
-  .points li {
-    padding: 0.42rem 0;
+  .title {
+    font-size: clamp(1.85rem, min(3.1vw, 5.6vh), 3.5rem);
   }
   .meta {
-    margin-top: 0.65rem;
+    margin-top: clamp(0.45rem, 1.65vh, 0.9rem);
+    line-height: clamp(1.25rem, 2.6vh, 1.38rem);
+  }
+  .lead {
+    margin-top: clamp(0.7rem, 2.4vh, 1.35rem);
+    font-size: clamp(1.03rem, min(1.2vw, 2.15vh), 1.3rem);
+  }
+  .home .lead {
+    margin-top: clamp(0.8rem, 2.7vh, 1.5rem);
+  }
+  .choices {
+    margin-top: clamp(0.75rem, 2.3vh, 1.3rem);
+  }
+  .points {
+    margin-top: clamp(0.6rem, 2.05vh, 1.15rem);
+    font-size: clamp(0.9rem, calc(0.62rem + 0.65vh), 0.96rem);
+  }
+  .points li {
+    padding: clamp(0.3rem, 0.95vh, 0.52rem) 0;
+  }
+  .cta {
+    margin-top: clamp(1rem, 3vh, 1.7rem);
   }
   .links {
-    margin-top: 1rem;
+    margin-top: clamp(0.7rem, 2.5vh, 1.4rem);
   }
 }
 
@@ -1499,6 +1521,20 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
   .cta {
     margin-top: 1rem;
   }
+  .choices,
+  .links {
+    margin-top: 1.1rem;
+  }
+  .points {
+    margin-top: 1rem;
+  }
+  /* links without a button have enough room of their own */
+  .links:not(:has(.study)) {
+    margin-top: 0.45rem;
+  }
+  .body:has(.links):not(:has(.study)) .points {
+    margin-top: 0.45rem;
+  }
   /* what can be done comes straight after the first sentence, above the fold */
   .body {
     display: flex;
@@ -1570,6 +1606,11 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
   .points {
     order: 1;
     align-self: stretch;
+    margin-top: 0.85rem;
+    font-size: 0.9rem;
+  }
+  .points li {
+    padding: 0.42rem 0;
   }
   .tech-list {
     order: 2;

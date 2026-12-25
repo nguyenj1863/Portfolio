@@ -126,7 +126,7 @@ export class Labels {
   private readonly frame = new THREE.Matrix4();
   /** where they come from (platform frame) */
   readonly origin = new THREE.Vector3(0, 0.8, 0);
-  /** 1 when they float at the sides of the sculpture, 0 in rows above it */
+  /** 1 when they float at the sides of the sculpture, 0 in rows above it or in a column */
   private beside = 1;
   /** a plate's size in this window, and the size of a CSS pixel where they float (m) */
   private size = 1;
@@ -243,6 +243,15 @@ export class Labels {
       }
     });
     return from + high + (split.length - 1) * line;
+  }
+
+  /** a phone held sideways only has room at its edge: a column there, that ends at `right` and begins at `top` (m) */
+  column(px: number, right: number, top: number) {
+    const size = (PLATE_COMPACT * px) / HIGH;
+    this.setSize(size, px);
+    this.beside = 0;
+    const high = HIGH * size;
+    this.items.forEach((it, i) => it.place.set(right - it.hw * size, top - high / 2 - i * (high + 8 * px), 0.05));
   }
 
   /** they come out of the sculpture, one after another */

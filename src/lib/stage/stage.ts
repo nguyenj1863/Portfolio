@@ -82,6 +82,8 @@ const ROLL = 0.95;
 const DEPTH = 1.15;
 /** from one entry's platform to the next one under it, where they share a stop (m) */
 const STOREY = 2.45;
+/** a window as low as this one is a phone held sideways (CSS px, the same in globals.css) */
+const SHORT = 480;
 /** a narrow screen: from the artwork to the labels above it (what stands further back looks higher up), and how high they reach until they are there to be measured (m) */
 const LABELS_GAP = 0.13;
 const LABELS_TOP = 1.7;
@@ -397,17 +399,25 @@ export class Stage {
     const px = (name: string, or: number) => parseFloat(cs.getPropertyValue(name)) || or;
     const top = px('--top-h', 60);
     const nav = px('--nav-h', 72);
+    const words = document.querySelector<HTMLElement>('.panel:not(.picker)');
     if (compact) {
       // the picture has the upper part of the screen, the words the rest
       const share = px('--stage-share', 0.47);
       this.frame = { high: 1 - (2 * (top + 2)) / h, low: 1 - 2 * share, x: 0, reach: 0.97, centre: 1 };
     } else {
-      const x = THREE.MathUtils.clamp(0.31 - (w / h - 1.3) * 0.11, 0.21, 0.3);
-      this.frame = { high: 1 - (2 * (top + 4)) / h, low: -1 + (2 * (nav + 8)) / h, x, reach: 1 - x - 0.035, centre: 0 };
+      let x = THREE.MathUtils.clamp(0.31 - (w / h - 1.3) * 0.11, 0.21, 0.3);
+      let reach = 1 - x - 0.035;
+      if (h <= SHORT && words) {
+        // a phone held sideways: between the words and the column of labels, the rim a little under both
+        const from = (2 * (words.offsetLeft + words.offsetWidth)) / w - 1;
+        const to = 1 - (2 * (words.offsetLeft + 108)) / w;
+        x = (from + to) / 2;
+        reach = Math.max(0.3, (to - from) * 0.6);
+      }
+      this.frame = { high: 1 - (2 * (top + 4)) / h, low: -1 + (2 * (nav + 8)) / h, x, reach, centre: 0 };
     }
     const base = compact ? VIEW_COMPACT : VIEW;
     this.room.ceiling = compact ? ROOM.high : ROOM.ceil;
-    const words = document.querySelector<HTMLElement>('.panel:not(.picker)');
     if (words) this.room.words(words.offsetLeft, h - words.offsetTop - words.offsetHeight, words.offsetLeft + words.offsetWidth, h - words.offsetTop);
     const cam = this.engine.cam;
     const { distance } = cam.solve(base, this.frame, size.radius, size.height);
@@ -468,7 +478,7 @@ export class Stage {
   /**
    * A stop's labels stay between the words and the edge of the window, and
    * under the bar. On a narrow screen they stand above the artwork, and the
-   * picture leaves room for them.
+   * picture leaves room for them; on a phone held sideways, at its edge.
    */
   private fence(c: Cell) {
     if (!c.labels) return;
@@ -495,6 +505,12 @@ export class Stage {
     const left = ((words ? words.offsetLeft + words.offsetWidth : w * 0.32) / w) * 2 - 1 + 40 / w;
     const right = 1 - 48 / w;
     const px = (2 * tall * (distance - 0.3 * s)) / h;
+    if (h <= SHORT) {
+      const d = distance - (1 - PIVOT) * s;
+      const edge = 1 - (2 * (words?.offsetLeft ?? 24)) / w;
+      c.labels.column(px, (edge - f.x) * d * wide, ((f.high - 12 / h - shift) * d * tall) / k + PIVOT);
+      return;
+    }
     c.labels.fence(px, h, (at, hw, hh) => {
       const d = distance - (at.y - PIVOT) * s - at.z * k;
       const lo = (left - f.x) * d * wide + hw;

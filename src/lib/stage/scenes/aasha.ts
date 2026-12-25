@@ -53,7 +53,7 @@ class Aasha extends Sculpture {
   private stale = true;
 
   view(compact: boolean): Partial<View> {
-    return compact ? { top: 1.76, el: 11 } : { top: 1.74, el: 11 };
+    return compact ? { top: 1.78, el: 11 } : { top: 1.83, el: 11 };
   }
 
   async build() {
@@ -71,7 +71,7 @@ class Aasha extends Sculpture {
     this.lamp = new THREE.MeshBasicMaterial({ color: PLAIN });
     kit.get('lamp').material = this.lamp;
 
-    const top = new THREE.Vector3(from.x + (to.x - from.x) * 0.46, Math.max(from.y, to.y) + 0.42, (from.z + to.z) / 2);
+    const top = new THREE.Vector3(from.x + (to.x - from.x) * 0.46, Math.max(from.y, to.y) + 0.17, (from.z + to.z) / 2);
     const curve = new THREE.QuadraticBezierCurve3(from.addScaledVector(V.set(0, 1, 0), 0.045), top, to.clone().add(V.set(0, 0.06, 0)));
     this.spots.push(...curve.getSpacedPoints(DOTS - 1));
     this.dotsLine = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 18, 12), new THREE.MeshBasicMaterial(), DOTS);

@@ -364,15 +364,15 @@ export const STOPS: Stop[] = [
         title: 'GreenShift',
         context: 'Hack the 6ix 2025, Toronto. Team of four',
         period: 'July 2025',
-        lead: 'A map prototype that compares Toronto’s neighbourhoods by green space, rent and new development to show where change could push residents out.',
+        lead: 'A prototype map of where new parks, rising rents and development could push Toronto residents out.',
         choices: [
           { id: 'green', name: 'Green space' },
           { id: 'rent', name: 'Rent' },
           { id: 'new', name: 'Development' },
         ],
         points: [
-          'Wrote the Flask server that reads the city’s open data on parks, permits and housing, and finished the map.',
-          'Built at my first hackathon, with three other first-timers.',
+          'Wrote the Flask server that reads the city’s open data on parks, permits and housing.',
+          'The first hackathon for all four of us.',
         ],
         tech: ['mapbox', 'flask', 'react', 'python', 'gemini'],
         spots: [{ at: [1.4, 1.52, 0] }, { at: [-1.4, 1.42, 0] }, { at: [1.24, 1.1, 0.1] }, { at: [-0.98, 1.04, 0.1] }, { at: [0.86, 1.38, -0.1] }],

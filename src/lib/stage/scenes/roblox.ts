@@ -30,7 +30,7 @@ const MIDDLE = new THREE.Vector3(0, 0.23 * S, 0);
 /** it looks along the course, a little toward the viewer */
 const HEADING = 0.7;
 /** the flag, down and up */
-const FLAG = [0.13, 0.62] as const;
+const FLAG = [0.13, 0.48] as const;
 
 interface Piece {
   mesh: THREE.Mesh;

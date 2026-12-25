@@ -107,6 +107,18 @@ function Scroll({ children }: { children: React.ReactNode }) {
 /** the order a line comes in */
 const at = (i: number) => ({ '--i': i }) as CSSProperties;
 
+/** a line never ends in the middle of a word with a hyphen */
+const whole = (text: string) =>
+  text.split(/(\w+(?:-\w+)+)/).map((part, i) =>
+    i % 2 ? (
+      <span key={i} className="nb">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+
 function Home({ entry }: { entry: Entry }) {
   return (
     <div className="body home">
@@ -117,7 +129,7 @@ function Home({ entry }: { entry: Entry }) {
         </span>
       </h1>
       <p className="lead r" style={at(1)}>
-        {entry.lead}
+        {whole(entry.lead!)}
       </p>
       {entry.points?.map((p) => (
         <p key={p} className="aside r" style={at(2)}>
@@ -157,7 +169,7 @@ function Body({ entry, chosen, choose }: { entry: Entry } & Choice) {
       )}
       {entry.lead && (
         <p className="lead r" style={at(i++)}>
-          {entry.lead}
+          {whole(entry.lead)}
         </p>
       )}
       {entry.choices && (
@@ -173,7 +185,7 @@ function Body({ entry, chosen, choose }: { entry: Entry } & Choice) {
         <ul className="points">
           {entry.points.map((p) => (
             <li key={p} className="r" style={at(i++)}>
-              {p}
+              {whole(p)}
             </li>
           ))}
         </ul>
