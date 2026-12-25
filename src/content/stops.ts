@@ -234,7 +234,7 @@ export const STOPS: Stop[] = [
         role: 'Independent Game Developer',
         period: 'January 2017 to December 2019',
         // a word joiner after the hyphen: the word stays on one line
-        lead: 'Built obbys, published a solo RPG with 4,500+ visits and co-\u2060developed three multiplayer games.',
+        lead: 'Built obbys, published a solo RPG with 4,500+ visits and co-developed three multiplayer games.',
         points: ['The RPG is inspired by the band Gorillaz.', 'Scripted the gameplay in Lua and modelled my own 3D assets.'],
         tech: ['lua', 'robloxstudio', 'blender'],
         spots: [{ at: [0.16, 1.62, 0] }, { at: [-1.08, 1.5, 0] }, { at: [1.52, 0.72, 0] }],

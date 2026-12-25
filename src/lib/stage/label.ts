@@ -4,7 +4,6 @@ import type { IconType } from 'react-icons';
 import {
   SiAmazonwebservices,
   SiBlender,
-  SiC,
   SiClaude,
   SiCmake,
   SiCplusplus,
@@ -34,7 +33,7 @@ import {
 } from 'react-icons/si';
 import { FaFileExcel, FaJava, FaKey, FaMicrosoft } from 'react-icons/fa6';
 import { ENV_GLSL, envUniforms, colorUniforms } from './shared';
-import { TECH, type TechId } from '@/content/tech';
+import { CHexagon, TECH, type TechId } from '@/content/tech';
 
 /**
  * The print of a nameplate: an icon and a name, drawn with the page's own font
@@ -55,7 +54,7 @@ const GLYPHS: Record<TechId, IconType> = {
   pandas: SiPandas,
   java: FaJava,
   javascript: SiJavascript,
-  c: SiC,
+  c: CHexagon,
   lua: SiLua,
   robloxstudio: SiRobloxstudio,
   cpp20: SiCplusplus,

@@ -467,10 +467,11 @@ export class Stage {
     const at = (s: number) => this.project(v, { ...this.rail.at(s), y: 0.15 }).x;
     c.limits.left = this.rail.find((s) => at(s) - left);
     c.limits.right = this.rail.find((s) => at(s) - right);
-    // up to where a letter would pass under the bar
-    const bar = this.frame.high - 8 / h;
+    // up to where a letter would pass under the bar; the row curves away from the viewer, so its ends look higher up
+    const bar = this.frame.high - 20 / h;
+    const under = (y: number) => [c.limits.left, 0, c.limits.right].every((s) => this.project(v, { ...this.rail.at(s), y }).y < bar);
     let top = 0.4;
-    while (top < 3 && this.project(v, { x: 0, y: top + 0.05, z: this.rail.size.front }).y < bar) top += 0.05;
+    while (top < 3 && under(top + 0.02)) top += 0.02;
     c.limits.top = top;
     c.word?.fence(c.limits.left, c.limits.right, c.limits.top);
   }

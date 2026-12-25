@@ -316,7 +316,7 @@ export class Word {
 
   /** the platform, the floor of the room beside it, and the limits of what the visitor can see */
   private ground() {
-    const { left, right } = this.bounds;
+    const { left, right, top } = this.bounds;
     const { rim } = this.rail;
     const box = (x0: number, y0: number, x1: number, y1: number) => {
       const b = new Body(Shape.box(x0, y0, x1, y1));
@@ -325,7 +325,7 @@ export class Word {
     };
     const { fixed } = this.sheet;
     fixed.length = 0;
-    fixed.push(box(-rim, -1, rim, 0), box(-8, -3, 8, FLOOR), box(left - 3, -4, left, 40), box(right, -4, right + 3, 40));
+    fixed.push(box(-rim, -1, rim, 0), box(-8, -3, 8, FLOOR), box(left - 3, -4, left, 40), box(right, -4, right + 3, 40), box(left - 3, top, right + 3, top + 3));
     this.sheet.wake();
   }
 
@@ -410,7 +410,12 @@ export class Word {
     const y = O.y + V.y * t;
     const floor = Math.abs(s) < rail.rim ? 0 : FLOOR;
     hold.x = Math.max(bounds.left + 0.03, Math.min(bounds.right - 0.03, s));
-    hold.y = Math.max(floor + 0.02, Math.min(bounds.top, y));
+    // and up until its highest corner, the way it hangs from the hand, is at the top
+    const { a, y: mid, wy } = l.body;
+    let high = -Infinity;
+    for (const v of wy) high = Math.max(high, v);
+    const above = high - (mid + Math.sin(a) * hold.lx + Math.cos(a) * hold.ly);
+    hold.y = Math.max(floor + 0.02, Math.min(bounds.top - above, y));
   }
 
   /** let go: it keeps the speed it has */
