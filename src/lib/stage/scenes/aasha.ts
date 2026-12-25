@@ -408,7 +408,16 @@ class Aasha extends Sculpture {
     this.offer();
   }
 
-  private type(c: string) {
+  /** the visitor uses their own keyboard */
+  type(k: string) {
+    const c = k === 'Enter' ? '\n' : k === 'Backspace' ? 'c' : k;
+    if (this.keyboard.find(c) < 0) return false;
+    this.played = true;
+    this.dial(c);
+    return true;
+  }
+
+  private dial(c: string) {
     const i = this.keyboard.find(c);
     this.keyboard.tap(i, 0.8);
     this.press(c);
@@ -586,6 +595,7 @@ class Aasha extends Sculpture {
     };
     this.part('hit_keys', {
       hint: () => (this.phase === 'draft' ? (this.phone.pick < 0 ? 'Press 1, 2 or 3' : 'Press Send') : this.phase === 'quiet' ? 'Press Send' : ''),
+      keys: true,
       press: (at) => {
         const i = this.keyboard.at(kit.get('keypad').worldToLocal(this.art.localToWorld(V.copy(at))));
         this.keyboard.tap(i);
@@ -645,8 +655,8 @@ class Aasha extends Sculpture {
     if (this.phase === 'draft') {
       REPLIES.forEach((r, i) =>
         add(['one', 'two', 'three'][i], `Answer: ${r.text}`, () => {
-          this.type(String(i + 1));
-          this.tasks.after('send', this.reduced ? 0.02 : 0.5, () => this.type('\n'));
+          this.dial(String(i + 1));
+          this.tasks.after('send', this.reduced ? 0.02 : 0.5, () => this.dial('\n'));
         }),
       );
       add('read', this.reading ? 'Turn the message back' : 'Read how a message travels', () => (this.reading ? this.shut() : this.open()));
@@ -689,7 +699,7 @@ class Aasha extends Sculpture {
         if (this.phase === 'quiet') {
           if (this.played && this.round) this.played = false;
           this.ring();
-        } else if (this.phase === 'draft') this.type(this.phone.pick < 0 ? String(([2, 1, 3, 1][this.round % 4])) : '\n');
+        } else if (this.phase === 'draft') this.dial(this.phone.pick < 0 ? String(([2, 1, 3, 1][this.round % 4])) : '\n');
       }
     }
     this.keyboard.update(dt);

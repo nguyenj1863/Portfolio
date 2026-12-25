@@ -107,7 +107,7 @@ npm run cards -- --only karbon        # and the picture for shared links
 ## Accessibility and fallbacks
 
 - **Text first.** Each stop is a heading, a short summary and lists in plain HTML, with a line describing its artwork for screen readers. Without JavaScript every stop and case study still reads as its own page.
-- **Keyboard and touch.** Whatever the pointer can do with a sculpture is also a button that a keyboard reaches. Focus is always visible, and controls answer to about 44 px on touch screens.
+- **Keyboard and touch.** Whatever the pointer can do with a sculpture is also a button that a keyboard reaches. The small keyboards at Guelph, Study Pet and Aasha take what you type on your own. Focus is always visible, and controls answer to about 44 px on touch screens.
 - **Pause.** A button stops all scene motion for the rest of the visit. Moving between stops still works, and scenes arrive finished.
 - **Reduced motion.** With the system setting on, the opening doesn't play, scenes stand finished, and stops change with a short fade.
 - **No WebGL, or data saver on.** Stills take the place of the stage and nothing 3D is downloaded.

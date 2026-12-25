@@ -49,7 +49,7 @@ Each frame runs in this order (`src/lib/motion/ticker.ts`): the drive, then the 
 | **Turntable** | Sideways turns the sculpture as far as the visitor likes; with a mouse, up and down tips the view within limits. It runs on when let go, rests for 2.4 s and comes back to the front | `turn.ts` |
 | **Parts** | Whatever a scene offers: a crank, a claw, a record, a stamp | `scenes/*.ts` |
 
-Everything the pointer can do with a sculpture is also an *action*, a plain HTML button that shows itself when a keyboard reaches it (`Artwork.tsx`). Space, Escape and other keys go to the sculpture first while the visitor is playing with it (`StageScene.key`), and to the page otherwise.
+Everything the pointer can do with a sculpture is also an *action*, a plain HTML button that shows itself when a keyboard reaches it (`Artwork.tsx`). Space, Escape and other keys go to the sculpture first while the visitor is playing with it (`StageScene.key`), and to the page otherwise. Three sculptures have a small keyboard of their own (a part with `keys: true`): after a click on it, or while the pointer rests on it, what the visitor types goes there (`StageScene.type`). Arrow keys always move through the site, and Escape or nine quiet seconds end the typing.
 
 Nothing on the page says that a sculpture can be turned, so one that nobody has touched for a few seconds turns a little and back by itself: once with a mouse, twice on a touch screen, never with reduced motion.
 

@@ -49,6 +49,8 @@ const TONES: Record<CapTone, { face: string; side: string; ink: string }> = {
   green: { face: '#17B268', side: '#0F7D48', ink: '#06110B' },
 };
 const ORDER: CapTone[] = ['light', 'grey', 'green'];
+/** what these keys of the visitor's own keyboard are called here */
+const CALLED: Record<string, string> = { Enter: '\n', Backspace: '\b', Escape: '\x1b' };
 const PX = 64;
 
 /** rows of keys, each centred (and moved by `shift` keys, as rows on keyboards are) */
@@ -169,6 +171,12 @@ export class Keyboard {
 
   find(c: string) {
     return this.board.keys.findIndex((k) => k.c === c);
+  }
+
+  /** a key of the visitor's own keyboard: what it types here, and the key that goes down with it (-1: this one has none like it) */
+  typed(k: string): { i: number; c: string } | null {
+    const c = CALLED[k] ?? (k.length === 1 ? k.toUpperCase() : '');
+    return c ? { i: this.find(c), c } : null;
   }
 
   /** a tap: it goes down and comes back by itself */

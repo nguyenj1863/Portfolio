@@ -112,6 +112,8 @@ const BROKEN = 30;
 /** s an untouched sculpture waits before it turns a little by itself */
 const INVITE = 3.4;
 const INVITE_HOME = 9;
+/** a sculpture's small keyboard gets what the visitor types for this long after a press on it or the last key (ms) */
+const TYPING = 9000;
 
 /** a drag that takes hold of nothing */
 const STILL: Grab = { move() {}, release() {} };
@@ -237,6 +239,9 @@ export class Stage {
   private tech: TechId | null = null;
   /** the sculpture the visitor touched last: Space and Escape go to it first */
   private playing: Cell | null = null;
+  /** until when what they type goes to its small keyboard, and whether the pointer rests on that */
+  private typing = 0;
+  private overKeys = false;
   /** how often a sculpture may still turn by itself, the last one that did, and how long nobody has touched this one (s) */
   private invites = matchMedia('(pointer: coarse)').matches ? 2 : 1;
   private invited: Cell | null = null;
@@ -321,7 +326,9 @@ export class Stage {
     this.disposers.push(() => window.removeEventListener('resize', onResize));
     // a press on the page itself: the keys belong to the page again
     const onPage = (e: PointerEvent) => {
-      if (e.target !== this.canvas) this.playing = null;
+      if (e.target === this.canvas) return;
+      this.playing = null;
+      this.typing = 0;
     };
     window.addEventListener('pointerdown', onPage);
     this.disposers.push(() => window.removeEventListener('pointerdown', onPage));
@@ -344,6 +351,7 @@ export class Stage {
     if (this.intro) this.endIntro();
     this.showTech(null);
     this.playing = null;
+    this.typing = 0;
     this.pointer.cancel();
     this.enqueue();
     this.opts.onActions?.();
@@ -382,7 +390,15 @@ export class Stage {
   /** a key pressed while the visitor is busy with this sculpture; true: it was taken */
   key(k: string) {
     const c = this.current;
-    return this.playing === c && c.here && !this.intro && !!c.scene?.key?.(k);
+    if (!c.here || this.intro || !c.scene) return false;
+    // somebody who points at a small keyboard and starts typing means that one. A space alone
+    // turns the page, so that is only a space once they have begun; Escape is the end of it
+    const now = performance.now();
+    if ((now < this.typing || (this.overKeys && k.length === 1 && k !== ' ')) && c.scene.type?.(k)) {
+      this.typing = k === 'Escape' ? 0 : now + TYPING;
+      return true;
+    }
+    return this.playing === c && !!c.scene.key?.(k);
   }
 
   /** turn the sculpture without a pointer: a push, in rad/s */
@@ -1125,6 +1141,7 @@ export class Stage {
   }
 
   private hint(t: Target | null, p: PointerState) {
+    this.overKeys = !!t?.keys;
     this.opts.onHint?.(p.touch || this.pointer.dragging ? null : t?.hint || null, p.px, p.py);
   }
 
@@ -1250,10 +1267,12 @@ export class Stage {
       key: part,
       cursor: part.cursor ?? 'pointer',
       hint,
+      keys: part.keys,
       liftable: part.liftable,
       hover: (on) => part.hover?.(on),
       press: () => {
         this.playing = c;
+        this.typing = part.keys ? performance.now() + TYPING : 0;
         part.press?.(local);
       },
       click: () => {

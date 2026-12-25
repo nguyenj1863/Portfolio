@@ -105,6 +105,8 @@ export interface Part {
   grab?(hand: Hand, p: PointerState): { move(hand: Hand, p: PointerState): void; release(hand: Hand, p: PointerState): void } | null;
   /** on a touch screen it comes along with a finger that rests on it, instead of turning the page */
   liftable?: boolean;
+  /** a small keyboard: what the visitor types goes to the scene (`type`) after a press on it, or while the pointer rests on it */
+  keys?: boolean;
 }
 
 /** the same things as controls for keyboards and assistive technology */
@@ -159,6 +161,8 @@ export interface StageScene {
   tech?(id: string | null): void;
   /** a key was pressed while the visitor is busy with the sculpture; true: it is taken */
   key?(k: string): boolean;
+  /** a key was pressed while they are at one of its own keyboards (Part.keys); true: it is taken */
+  type?(k: string): boolean;
   update(dt: number, t: number, motion: Motion): void;
   /** what goes along to the next stop, and what takes in the thing that comes from the previous one */
   handover?(to: 'next' | 'prev'): Carry | null;

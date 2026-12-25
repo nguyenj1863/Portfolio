@@ -280,7 +280,8 @@ class StudyPet extends Sculpture {
     this.part('power', { hint: () => (this.on ? 'Switch it off' : 'Switch it on'), tint: ['power'], click: () => this.power(!this.on) });
     this.part('hit_keys', {
       hint: () => (this.text ? 'Keep typing' : 'Type a note'),
-      press: (at) => this.type(this.keyboard.at(kit.get('keys').worldToLocal(this.art.localToWorld(V.copy(at)))), true),
+      keys: true,
+      press: (at) => this.strike(this.keyboard.at(kit.get('keys').worldToLocal(this.art.localToWorld(V.copy(at)))), true),
       click: () => {},
     });
     this.part('hit_mouse', { hint: '', click: () => this.click() });
@@ -554,9 +555,17 @@ class StudyPet extends Sculpture {
     this.pics.note.draw((g, w, h) => drawNote(g, w, h, text, this.fonts));
   }
 
-  private type(i: number, own = false) {
+  /** the visitor types on their own keyboard */
+  type(k: string) {
+    const key = this.keyboard.typed(k);
+    if (!key) return false;
+    this.strike(key.i, true, key.c);
+    return true;
+  }
+
+  /** a key goes down: the visitor's, or one the pet steps on */
+  private strike(i: number, own = false, c = this.keyboard.board.keys[i].c) {
     this.keyboard.tap(i);
-    const c = this.keyboard.board.keys[i].c;
     if (!this.on) return;
     if (c === '\n') {
       if (own && this.phase === 'told') this.next();
@@ -840,7 +849,7 @@ class StudyPet extends Sculpture {
       v.x *= 0.5;
       v.z = 0;
       if (place === 'desk') this.ctx.poke(p, 0.35 * hard);
-      if (place === 'keys') for (const dx of [-0.05, 0.05]) this.type(this.keyboard.at({ x: p.x + dx + 0.262, z: 0.02 }));
+      if (place === 'keys') for (const dx of [-0.05, 0.05]) this.strike(this.keyboard.at({ x: p.x + dx + 0.262, z: 0.02 }));
       return;
     }
     this.way = 'task';
@@ -976,7 +985,7 @@ class StudyPet extends Sculpture {
       const k = Math.floor((pet.p.x + 1) / 0.062);
       if (k !== this.lastKey) {
         this.lastKey = k;
-        this.type(this.keyboard.at({ x: pet.p.x + 0.262, z: 0.03 + ((k * 7) % 3) * 0.02 }));
+        this.strike(this.keyboard.at({ x: pet.p.x + 0.262, z: 0.03 + ((k * 7) % 3) * 0.02 }));
       }
     }
   }

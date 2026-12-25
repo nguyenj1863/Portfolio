@@ -43,6 +43,8 @@ export interface Target {
   hint?: string;
   /** it would rather be lifted than let a finger turn the page past it */
   liftable?: boolean;
+  /** a small keyboard: what the visitor types while they point at it is meant for it */
+  keys?: boolean;
   /** the moment it is pressed, whatever the gesture turns out to be */
   press?(): void;
   click?(): void;

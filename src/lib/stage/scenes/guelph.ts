@@ -47,6 +47,8 @@ const FOUND = 34;
 const LOOSE = 52;
 const DESK = { x: 0, z: -0.02, hx: 0.92, hz: 0.4 };
 const BELL = { x: 0.785, z: 0.19 };
+/** what gets typed for somebody who can't reach the keys */
+const SAID = ['My mouse ran away.', 'Is this thing on?', 'Hello from the website.'];
 
 const V = new THREE.Vector3();
 const U = new THREE.Vector3();
@@ -109,6 +111,7 @@ class Guelph extends Sculpture {
   private next = 0;
   private count = 30;
   private typed: Issue | null = null;
+  private said = 0;
 
   private readonly arm = new Spring(UP, { frequency: 2.4, damping: 0.32 });
   private swinging = false;
@@ -285,9 +288,8 @@ class Guelph extends Sculpture {
     this.part('hit_rocker', { hint: () => (this.on ? 'Turn it off' : 'And on again'), tint: [], click: () => this.power(!this.on) });
     this.part('hit_keys', {
       hint: () => (this.text ? 'Enter to print' : 'Type a ticket'),
-      click: (at) => {
-        this.type(this.keyboard.at(kit.get('keys').worldToLocal(this.art.localToWorld(V.copy(at)))));
-      },
+      keys: true,
+      click: (at) => this.strike(this.keyboard.at(kit.get('keys').worldToLocal(this.art.localToWorld(V.copy(at))))),
     });
     this.part('hit_bell', { hint: 'Ring', tint: [], click: () => this.ring() });
     this.part('hit_tangle', { hint: 'Untangle', click: (at) => this.ctx.poke(at, 1.1) });
@@ -295,6 +297,7 @@ class Guelph extends Sculpture {
     this.actions.push(
       { id: 'bell', label: 'Ring the bell for another ticket', run: () => this.ring() },
       { id: 'stamp', label: 'Stamp the ticket', run: () => this.swing(true) },
+      { id: 'type', label: 'Have a ticket typed', run: () => this.dictate() },
       { id: 'read', label: 'Read the ticket on top', run: () => (this.shown ? this.unshow() : this.show(this.slips.find((s) => s.mode === 'top') ?? this.cur)) },
       { id: 'power', label: 'Turn the printer off and on again', run: () => this.power(!this.on) },
     );
@@ -382,24 +385,42 @@ class Guelph extends Sculpture {
     this.dirty = true;
   }
 
-  private type(i: number) {
+  /** the visitor types on their own keyboard */
+  type(k: string) {
+    const key = this.keyboard.typed(k);
+    if (!key) return false;
+    this.strike(key.i, key.c);
+    return true;
+  }
+
+  /** or has it done: the keys go down by themselves */
+  private dictate() {
+    if (!this.on) return;
+    const text = SAID[this.said++ % SAID.length];
+    this.text = '';
+    this.ctx.say(`Typing: ${text}`);
+    [...text.toUpperCase(), '\n'].forEach((c, i) => this.tasks.after(`say${i}`, i * 0.075, () => this.strike(this.keyboard.find(c), c)));
+  }
+
+  /** a key goes down, and is on the display */
+  private strike(i: number, c = KEYS.keys[i].c) {
     this.keyboard.tap(i);
     if (!this.on) return;
-    const c = KEYS.keys[i].c;
     if (c === '\n') {
       const text = this.text.trim();
       this.text = '';
       if (text) {
         const s = text.charAt(0) + text.slice(1).toLowerCase();
-        this.typed = { text: s, fix: /HELLO|HI\b/.test(text) ? 'Hello to you.' : /OFF|ON/.test(text) ? 'That usually helps.' : 'Looking into it.' };
+        this.typed = { text: s, fix: /HELLO|HI\b/.test(text) ? 'Hello to you.' : /\b(OFF|ON)\b/.test(text) ? 'That usually helps.' : 'Looking into it.' };
         this.queue = Math.max(1, this.queue);
         this.gap = 0;
         this.flash('Printing...', 1.2);
       } else this.more();
       return;
     }
-    if (c === '\b') this.text = this.text.slice(0, -1);
-    else if (this.text.length < 26) this.text += c;
+    if (c === '\x1b') this.text = '';
+    else if (c === '\b') this.text = this.text.slice(0, -1);
+    else if (this.text.length < 26 && (this.text || c !== ' ')) this.text += c;
     this.message = null;
     this.dirty = true;
     this.tasks.after('forget', 9, () => {
@@ -742,6 +763,7 @@ class Guelph extends Sculpture {
 
   leave() {
     super.leave();
+    this.text = '';
     if (this.shown) this.unshow();
     if (!this.on) this.power(true);
   }
@@ -794,8 +816,8 @@ class Guelph extends Sculpture {
     // whoever leaves takes the ticket on the easel along (handover), so the next one waits
     if (!this.here && (!s || s.marks.length)) return;
     if (!s) {
-      // with less motion, only when somebody asks for one
-      if (this.reduced && !this.queue) return;
+      // with less motion, only when somebody asks for one; and it waits for whoever is typing
+      if ((this.reduced || this.text) && !this.queue) return;
       this.gap -= dt;
       if (this.gap <= 0) {
         this.fresh();
