@@ -9,7 +9,9 @@ import { GATHER_GLSL, PLACE_GLSL, POKE_GLSL, RIDE_GLSL, SHARED } from '../shared
  *
  * `many`: a crate full of them in one draw call (THREE.InstancedMesh). Each
  * finds its cover on a shared sheet (aCell: x, y, width, height), and one of
- * them can show a sharper picture instead (uSharp, uSharpId, uSharpK).
+ * them can show a sharper picture instead (uSharp, uSharpId, uSharpK). Their
+ * backs have one plain colour until there is a sheet of those too (uBacks,
+ * laid out like the other, uBacksK).
  */
 
 const VERT = /* glsl */ `
@@ -67,6 +69,8 @@ uniform float uSheen;
 uniform sampler2D uSharp;
 uniform float uSharpId;
 uniform float uSharpK;
+uniform sampler2D uBacks;
+uniform float uBacksK;
 /** below the first height it is dark in the crate, above the second light */
 uniform vec2 uDeep;
 varying vec4 vCell;
@@ -91,7 +95,7 @@ void main() {
   vec3 cover = texture2D(uMap, vCell.xy + at * vCell.zw).rgb;
   vec3 sharp = texture2D(uSharp, vUv).rgb;
   cover = mix(cover, sharp, step(abs(vId - uSharpId), 0.5) * uSharpK);
-  vec3 back = vBack;
+  vec3 back = mix(vBack, texture2D(uBacks, vCell.xy + at * vCell.zw).rgb, uBacksK);
   float deep = smoothstep(uDeep.x, uDeep.y, vHigh);
   float dark = mix(0.012, 1.0, deep);
   cover *= dark;
@@ -130,7 +134,7 @@ export function createSleeve(map: THREE.Texture, o: { many?: boolean; back?: THR
       uPoke: SHARED.uPoke,
       uPokeK: SHARED.uPokeK,
       ...(o.many
-        ? { uSharp: { value: blank() }, uSharpId: { value: -1 }, uSharpK: { value: 0 }, uDeep: { value: new THREE.Vector2(0.3, 0.8) } }
+        ? { uSharp: { value: blank() }, uSharpId: { value: -1 }, uSharpK: { value: 0 }, uBacks: { value: blank() }, uBacksK: { value: 0 }, uDeep: { value: new THREE.Vector2(0.3, 0.8) } }
         : { uBackMap: { value: o.back ?? blank() }, uEdge: { value: new THREE.Color(o.edge ?? '#888888') } }),
     },
     defines: o.many ? { MANY: '' } : {},

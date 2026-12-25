@@ -146,6 +146,9 @@ class Music extends Sculpture {
   private uses = 0;
   private sharp = { i: -1, rest: 0 };
   private written = { i: -2, wait: 0 };
+  /** the backs of the sleeves in the crate, and how many of them are printed */
+  private backs: Print | null = null;
+  private printed = 0;
   private seen = shelf.now;
   private freed = false;
   private busy = 0;
@@ -751,9 +754,35 @@ class Music extends Sculpture {
     this.open(this.albumAt(r + by > this.row - 3 ? r - by : r - by < 2 ? r + by : r + (Math.random() < 0.6 ? by : -by)));
   }
 
-  protected tick(dt: number, _: Motion) {
+  /**
+   * Nobody sees the backs until the crate is turned round, so that is when they
+   * are printed: a few in every frame, and sent to the graphics card together.
+   */
+  private printBacks(yaw: number, live: number) {
+    const u = this.packMat.uniforms;
+    if (this.printed >= N) {
+      if (u.uBacksK.value < 1) u.uBacksK.value = Math.min(1, u.uBacksK.value + live / 0.3);
+      return;
+    }
+    if (!this.backs && Math.cos(yaw) > 0.72) return;
+    const px = this.ctx.compact() ? 144 : 208;
+    const p = (this.backs ??= createPrint(SHEET.cols * px, SHEET.rows * px));
+    for (const end = Math.min(N, this.printed + 4); this.printed < end; this.printed++) {
+      const a = ALBUMS[this.printed];
+      p.g.save();
+      p.g.setTransform(px / 640, 0, 0, px / 640, (a.cell % SHEET.cols) * px, Math.floor(a.cell / SHEET.cols) * px);
+      drawBack(p.g, a, this.fonts);
+      p.g.restore();
+    }
+    if (this.printed < N) return;
+    p.texture.needsUpdate = true;
+    u.uBacks.value = p.texture;
+  }
+
+  protected tick(dt: number, m: Motion) {
     // what the visitor moves still moves while the scene is paused
     const live = dt || 0.016;
+    this.printBacks(m.yaw, live);
     if (this.here && !this.reduced && dt) this.perform(dt);
     if (this.over && this.here) this.hovered = this.under();
     if (this.held > 0 && !this.turning) {
@@ -907,6 +936,7 @@ class Music extends Sculpture {
     for (const h of this.heroes) h.back.texture.dispose();
     for (const c of this.covers.values()) c.tex?.dispose();
     this.sheet.dispose();
+    this.backs?.texture.dispose();
     this.card.texture.dispose();
     this.mark.texture.dispose();
   }
