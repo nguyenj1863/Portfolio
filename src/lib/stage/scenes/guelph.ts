@@ -289,7 +289,10 @@ class Guelph extends Sculpture {
     this.part('hit_keys', {
       hint: () => (this.text ? 'Enter to print' : 'Type a ticket'),
       keys: true,
-      click: (at) => this.strike(this.keyboard.at(kit.get('keys').worldToLocal(this.art.localToWorld(V.copy(at))))),
+      click: (at) => {
+        this.keyboard.begins(this.text, false);
+        this.strike(this.keyboard.at(kit.get('keys').worldToLocal(this.art.localToWorld(V.copy(at)))));
+      },
     });
     this.part('hit_bell', { hint: 'Ring', tint: [], click: () => this.ring() });
     this.part('hit_tangle', { hint: 'Untangle', click: (at) => this.ctx.poke(at, 1.1) });
@@ -389,6 +392,7 @@ class Guelph extends Sculpture {
   type(k: string) {
     const key = this.keyboard.typed(k);
     if (!key) return false;
+    if (this.keyboard.begins(this.text, true)) this.text = '';
     this.strike(key.i, key.c);
     return true;
   }

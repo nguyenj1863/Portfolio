@@ -281,7 +281,10 @@ class StudyPet extends Sculpture {
     this.part('hit_keys', {
       hint: () => (this.text ? 'Keep typing' : 'Type a note'),
       keys: true,
-      press: (at) => this.strike(this.keyboard.at(kit.get('keys').worldToLocal(this.art.localToWorld(V.copy(at)))), true),
+      press: (at) => {
+        this.keyboard.begins(this.text, false);
+        this.strike(this.keyboard.at(kit.get('keys').worldToLocal(this.art.localToWorld(V.copy(at)))), true);
+      },
       click: () => {},
     });
     this.part('hit_mouse', { hint: '', click: () => this.click() });
@@ -559,6 +562,8 @@ class StudyPet extends Sculpture {
   type(k: string) {
     const key = this.keyboard.typed(k);
     if (!key) return false;
+    // what the pet stepped on goes too
+    if (this.keyboard.begins(this.text, true)) this.write('');
     this.strike(key.i, true, key.c);
     return true;
   }

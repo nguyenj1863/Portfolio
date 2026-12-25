@@ -77,6 +77,8 @@ export class Keyboard {
   readonly mesh: THREE.Mesh;
   private readonly springs: Spring[];
   private readonly rest: Float32Array;
+  /** how many of the keys so far were meant to write something */
+  private meant = 0;
 
   constructor(
     readonly board: Board,
@@ -177,6 +179,18 @@ export class Keyboard {
   typed(k: string): { i: number; c: string } | null {
     const c = CALLED[k] ?? (k.length === 1 ? k.toUpperCase() : '');
     return c ? { i: this.find(c), c } : null;
+  }
+
+  /**
+   * A key is about to go down, by the pointer or on the visitor's own keyboard. True: what is
+   * written so far goes first. A click is how people choose a keyboard, and the letter under
+   * it is not how their sentence begins. Two clicks are somebody who types with the pointer.
+   */
+  begins(text: string, own: boolean) {
+    if (!text) this.meant = 0;
+    const fresh = own && this.meant < 2;
+    this.meant = own ? 2 : this.meant + 1;
+    return fresh && !!text;
   }
 
   /** a tap: it goes down and comes back by itself */
