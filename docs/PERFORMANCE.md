@@ -6,7 +6,7 @@ Every number here comes from one Windows laptop, with phones emulated on it. Rea
 
 - All 13 scenes run at 60 frames a second on the laptop's integrated graphics: in ordinary windows, at 2880 × 1800, and on an emulated phone with the processor slowed four times.
 - Travelling between stops averages 59.8 on desktop and 59.6 on the phone profile.
-- The first scene stands after 0.65 to 1.05 MB. Every scene together takes 2.3 MB.
+- The first scene stands after 0.3 to 0.6 seconds on desktop, and after 1.4 to 1.6 on the phone profile. By then 0.65 to 1.4 MB have been downloaded; every scene together takes 2.3 MB.
 - Nothing on the page shifts while it loads, and memory stops growing once every scene has been seen.
 
 ## How it was measured
@@ -69,10 +69,12 @@ Model sizes are what is downloaded. The files are compressed in the repository, 
 
 | First visit | First paint | Its scene in place | All scenes ready |
 | --- | --- | --- | --- |
-| Homepage, desktop | 0.3 s | 0.6 s | 4.5 s |
-| Any other stop, desktop | 0.1 to 0.2 s | 0.4 s | 1.5 s |
-| Homepage, phone profile | 0.4 s | 2.0 s | 8.2 s |
-| Any other stop, phone profile | 0.3 to 0.5 s | 1.6 to 2.1 s | 4.0 to 4.9 s |
+| Homepage, desktop | 0.3 s | 0.6 s | 4.4 s |
+| Any other stop, desktop | 0.1 s | 0.3 to 0.4 s | 1.2 to 1.4 s |
+| Homepage, phone profile | 0.3 to 0.4 s | 1.6 s | 6.6 s |
+| Any other stop, phone profile | 0.3 to 0.4 s | 1.4 to 1.6 s | 3.6 to 3.9 s |
+
+Two visits each to the homepage, `/karbon`, `/chromaticity`, `/more/greenshift` and `/music`.
 
 | Slow connections, 1440 × 900 | Words can be read | Scene in place |
 | --- | --- | --- |
@@ -98,9 +100,9 @@ The page needs 160 KB of the JavaScript, by Next's count. The rest is three.js a
 
 ## Stalls
 
-The longest stretch in which the main thread was busy during a first visit was 135 ms on desktop. On the phone profile single tasks take 50 to 470 ms while the page starts, and up to 180 ms while the other scenes build. They don't fall into a journey, because building pauses while anything moves.
+The longest stretch in which the main thread was busy during a first visit was 180 ms on the homepage and 90 ms on the other stops, on desktop. On the phone profile single tasks take 50 to 310 ms while the page starts, and up to 140 ms while the other scenes build. They don't fall into a journey, because building pauses while anything moves.
 
-The longest of them made the block of dots that every surface shares, and the cracks in the caramel. After these measurements both were changed to do the same work in less time (the results are identical, byte for byte: 60 ms became 35 for the dots and 23 became 6 for the cracks in Node), and the dots now begin while the graphics card still builds the first shaders. The loading times above don't contain that yet.
+The longest one contains the block of dots that every surface shares (`src/lib/stage/stipple/grain.ts`, 35 ms before the slowdown). It is made while the graphics card builds the first shaders, so the scene doesn't wait for it alone.
 
 Shaders are compiled in the background where the browser can do that (Chrome can, Firefox can't).
 
