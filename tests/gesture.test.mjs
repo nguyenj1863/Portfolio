@@ -24,22 +24,28 @@ function swipe(t0, sign = 1, peak = 70, frames = 70) {
   return ev;
 }
 
-test('one notch of a mouse wheel only leans the row; a second one soon after takes the step', () => {
+test('one notch of a mouse wheel is a step at once', () => {
+  assert.deepEqual(run(new WheelGesture(), [[100, 0]]), [[1, 0]]);
+  assert.deepEqual(run(new WheelGesture(), [[-120, 0]]), [[-1, 0]]);
+});
+
+test('a slow roll of a few notches is one step, not one for each', () => {
+  for (const gap of [40, 90, 150, 220]) {
+    const g = new WheelGesture();
+    assert.equal(run(g, [0, 1, 2, 3].map((k) => [100, k * gap])).length, 1, `${gap} ms apart`);
+  }
+});
+
+test('notches the visitor makes one by one are a step each', () => {
   const g = new WheelGesture();
-  assert.deepEqual(run(g, [[100, 0]]), []);
+  assert.equal(run(g, [[100, 0], [100, 500], [100, 1400]]).length, 3);
+});
+
+test('part of a notch, or a light touch of a trackpad, only leans the row', () => {
+  const g = new WheelGesture();
+  assert.deepEqual(run(g, [[30, 0], [30, 16], [25, 32]]), []);
   assert.ok(g.pull(50) > 0.8, 'it leans');
-  assert.equal(g.pull(400), 0, 'and lets go');
-  assert.deepEqual(run(g, [[100, 450]]), [[1, 450]]);
-});
-
-test('two notches that have nothing to do with each other are two nudges', () => {
-  const g = new WheelGesture();
-  assert.deepEqual(run(g, [[100, 0], [100, 1400], [100, 2800]]), []);
-});
-
-test('a hard flick of the wheel is a step at once', () => {
-  const g = new WheelGesture();
-  assert.deepEqual(run(g, [[240, 0]]), [[1, 0]]);
+  assert.equal(g.pull(130), 0, 'and lets go');
 });
 
 test('a whole trackpad swipe, momentum included, moves exactly one stop', () => {
@@ -53,11 +59,11 @@ test('small deltas add up to a step, and lean the row further as they do', () =>
   const g = new WheelGesture();
   const pulls = [];
   for (let k = 0; k < 9; k++) {
-    assert.equal(g.push(12, k * 16), 0);
+    assert.equal(g.push(11, k * 16), 0);
     pulls.push(g.pull(k * 16));
   }
   assert.deepEqual(pulls, [...pulls].sort((a, b) => a - b));
-  assert.equal(g.push(12, 9 * 16), 1);
+  assert.equal(g.push(11, 9 * 16), 1);
   assert.equal(g.pull(9 * 16), 0, 'a step takes over from the pull');
 });
 
@@ -177,9 +183,19 @@ test('the notches of a wheel have no momentum, however unevenly they come', () =
 });
 
 test('wheel deltas in lines or pages become pixels', () => {
-  assert.equal(wheelPixels({ deltaY: 3, deltaMode: 1 }, 800), 99);
+  assert.equal(wheelPixels({ deltaY: 3, deltaMode: 1 }, 800), 102);
   assert.equal(wheelPixels({ deltaY: 1, deltaMode: 2 }, 800), 800);
   assert.equal(wheelPixels({ deltaY: 42, deltaMode: 0 }, 800), 42);
+});
+
+test('a whole notch counts as one whatever the zoom and the display scale make of it', () => {
+  for (const [deltaY, wheelDeltaY] of [[53, -120], [66.67, -120], [80, -120], [100, -120], [125, -120]]) assert.ok(wheelPixels({ deltaY, deltaMode: 0, wheelDeltaY }, 800) >= 100, `${deltaY}`);
+  assert.equal(wheelPixels({ deltaY: -80, deltaMode: 0, wheelDeltaY: 120 }, 800), -100);
+  assert.equal(wheelPixels({ deltaY: 200, deltaMode: 0, wheelDeltaY: -240 }, 800), 200);
+  assert.equal(wheelPixels({ deltaY: 12, deltaMode: 0, wheelDeltaY: -120 }, 800), 12, 'too light for a notch');
+  // a trackpad's are smaller, and none of them is a notch
+  assert.equal(wheelPixels({ deltaY: 13, deltaMode: 0, wheelDeltaY: -39 }, 800), 13);
+  assert.equal(wheelPixels({ deltaY: 41, deltaMode: 0, wheelDeltaY: -123 }, 800), 41);
 });
 
 test('a touch declares itself after a few pixels', () => {

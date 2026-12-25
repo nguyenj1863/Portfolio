@@ -115,7 +115,7 @@ export class Sync {
       const d = it.stop - x;
       // a stop's picker (-1) stays while its entries change
       const e = it.entry < 0 ? 0 : it.entry - drive.picks[it.stop].x;
-      const o = wordsAt(d) * wordsAt(e);
+      const o = drive.words(it.stop) * wordsAt(e);
       if (o <= 0.002) {
         if (it.o !== 0) it.el.style.visibility = it.el.style.contentVisibility = 'hidden';
         it.o = 0;

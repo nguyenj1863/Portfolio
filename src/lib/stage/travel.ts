@@ -19,18 +19,19 @@
 /** seconds a journey over `d` stops takes: one stop is brisk, the length of the site is still a glimpse of each */
 export function journeyTime(d: number) {
   const a = Math.abs(d);
-  if (a <= 1) return 0.6 + 0.18 * a;
-  return 0.78 + 0.62 * (1 - Math.exp(-(a - 1) / 2.4));
+  if (a <= 1) return 0.5 + 0.18 * a;
+  return 0.68 + 0.47 * (1 - Math.exp(-(a - 1) / 2.1));
 }
 
-/** how hard a journey pushes off from rest (stops/s²): it answers in the first frame rather than easing in */
-const PUSH = 9;
+/** how hard a journey pushes off from rest (stops/s²): it answers in the first frame rather than easing in, and goes further the harder */
+const PUSH = 12;
+const PUSH_FAR = 3;
 /** the most a pull can move the row, in stops, and at its two ends, where there is nowhere to go */
 const GIVE = 0.17;
 const GIVE_END = 0.05;
 /** pull springs: following the hand, and going back (Hz, damping ratio) */
 const FOLLOW: [number, number] = [5.2, 1];
-const RETURN: [number, number] = [1.55, 0.74];
+const RETURN: [number, number] = [2.1, 0.72];
 
 interface Path {
   t: number;
@@ -71,7 +72,8 @@ export class Travel {
     const T = journeyTime(h);
     const v0 = this.v;
     // from rest it pushes off; while it is moving it keeps the acceleration it has, within reason
-    const push = Math.sign(h) * Math.min(PUSH, Math.abs(h) * PUSH * 1.4);
+    const far = Math.abs(h);
+    const push = Math.sign(h) * (Math.min(PUSH, far * PUSH * 1.4) + PUSH_FAR * Math.max(0, far - 1));
     const a0 = Math.abs(v0) < 0.3 ? push : Math.max(-40, Math.min(40, this.a));
     const T2 = T * T;
     this.path = {

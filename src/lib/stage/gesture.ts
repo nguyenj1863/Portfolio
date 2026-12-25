@@ -2,10 +2,10 @@
  * What the visitor's hand means: a nudge or a step.
  *
  * Wheel events add up to a pull. A little of it only leans the row of stops
- * (see travel.ts), and lets it go again when the hand stops; enough of it, or
- * enough of it quickly, is a deliberate step to the next stop. One notch of an
- * ordinary mouse wheel leans, two take the step; one swipe of a trackpad
- * takes exactly one step, however long its momentum keeps sending events.
+ * (see travel.ts), and lets it go again when the hand stops; enough of it is a
+ * deliberate step to the next stop. One notch of an ordinary mouse wheel is
+ * enough, and so is one swipe of a trackpad, however long its momentum keeps
+ * sending events. A roll of several notches is still one step.
  *
  * After a step the gesture is "locked" until one of these happens:
  * - quiet: no wheel event for `quiet` ms (the hand has lifted, momentum ended);
@@ -23,6 +23,9 @@
  *
  * Pure and framework-free (tested in tests/gesture.test.mjs).
  */
+
+/** what one notch of a wheel counts for (px), and what a step takes */
+const NOTCH = 100;
 
 export interface GestureOptions {
   /** pixels of travel that make a step */
@@ -79,12 +82,12 @@ export class WheelGesture {
   private firedAt = -Infinity;
 
   constructor(o: GestureOptions = {}) {
-    this.threshold = o.threshold ?? 116;
-    this.quiet = o.quiet ?? 180;
+    this.threshold = o.threshold ?? NOTCH;
+    this.quiet = o.quiet ?? 240;
     this.minGap = o.minGap ?? 120;
     this.linger = o.linger ?? 140;
     this.fade = o.fade ?? 260;
-    this.release = o.release ?? 110;
+    this.release = o.release ?? 90;
   }
 
   /**
@@ -168,9 +171,17 @@ export class WheelGesture {
   }
 }
 
-/** wheel delta in pixels, whatever unit the browser reports */
-export function wheelPixels(e: { deltaY: number; deltaMode: number }, pageHeight: number) {
-  return e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * pageHeight : e.deltaY;
+/**
+ * Wheel delta in pixels, whatever unit the browser reports. How many pixels a
+ * notch is depends on the browser, its zoom and the system's display scale, so
+ * a whole notch is told by the old `wheelDeltaY`, 120 a notch wherever it is,
+ * and never counts for less than one. (Some drivers say 120 for the lightest
+ * touch as well: that is no notch.)
+ */
+export function wheelPixels(e: { deltaY: number; deltaMode: number; wheelDeltaY?: number }, pageHeight: number) {
+  const px = e.deltaMode === 1 ? e.deltaY * 34 : e.deltaMode === 2 ? e.deltaY * pageHeight : e.deltaY;
+  const notches = Math.abs(e.wheelDeltaY ?? 0) / 120;
+  return notches >= 1 && Number.isInteger(notches) && Math.abs(px) >= 30 * notches ? Math.sign(px) * Math.max(Math.abs(px), NOTCH * notches) : px;
 }
 
 /** words whose box they fit in have nothing to scroll, whatever else sticks out of it */

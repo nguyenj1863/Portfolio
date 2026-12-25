@@ -75,6 +75,32 @@ test('words are only seen on their own stop’s colours', () => {
   }
 });
 
+test('on a journey only the words of its two ends are seen, whatever it passes', () => {
+  for (const [from, to] of [[0, 8], [8, 0], [3, 5], [6, 7]]) {
+    const d = new Drive(stops(), from);
+    const seen = new Set();
+    const look = () => THEMES.forEach((_, s) => d.words(s) > 0.02 && seen.add(s));
+    look();
+    d.go(to, 0);
+    run(d, look);
+    assert.deepEqual([...seen].sort(), [from, to].sort(), `${from} to ${to}`);
+    assert.equal(d.words(to), 1);
+  }
+  // somebody who changes their mind on the way, wherever they are then: what can be read never jumps
+  for (let when = 1; when < 140; when += 3) {
+    const d = new Drive(stops(), 0);
+    d.go(8, 0);
+    for (let i = 0; i < when; i++) d.update(DT);
+    const was = THEMES.map((_, s) => d.words(s));
+    d.go(2, 0);
+    THEMES.forEach((_, s) => assert.ok(Math.abs(d.words(s) - was[s]) < 1e-9 || s === 2, `${s} after ${when} frames`));
+    const seen = new Set();
+    run(d, () => THEMES.forEach((_, s) => d.words(s) > 0.02 && seen.add(s)));
+    assert.ok([...seen].every((s) => s === 2 || was[s] > 0), `${[...seen]} after ${when} frames`);
+    assert.equal(d.words(2), 1);
+  }
+});
+
 test('a lean shows the next stop’s colours at the edge, and takes them back', () => {
   const d = new Drive(stops(), 0);
   d.row.lean(1);

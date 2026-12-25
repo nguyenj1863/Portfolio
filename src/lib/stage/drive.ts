@@ -61,6 +61,8 @@ export class Drive {
   k = 0;
   /** goes up whenever this moves without travelling */
   cuts = 0;
+  /** the stop whose words could be read when the journey under way began (-1: none) */
+  private left = -1;
   private readonly real: number[];
   private readonly tone: number[];
   private readonly want: number[];
@@ -80,6 +82,7 @@ export class Drive {
     // a stop that is out of sight has its entry ready before it comes into view
     if (Math.abs(stop - this.row.x) > 0.98) pick.jump(entry);
     else pick.to(entry);
+    this.left = [this.row.at, this.left].find((s) => this.words(s) > 0) ?? -1;
     this.row.to(stop);
     this.plan();
   }
@@ -91,6 +94,16 @@ export class Drive {
     this.picks[stop].jump(entry);
     for (let i = 0; i < this.real.length; i++) this.tone[i] = this.want[i] = this.real[i];
     this.front();
+  }
+
+  /**
+   * How well a stop's words can be read now. On a journey that is only for the
+   * stop it left and the one it goes to: the words of those between would
+   * flash by, a frame or two each.
+   */
+  words(stop: number) {
+    const { row } = this;
+    return row.travelling && stop !== row.at && stop !== this.left ? 0 : wordsAt(stop - row.x);
   }
 
   /** nothing moves */

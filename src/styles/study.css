@@ -61,16 +61,16 @@ html[data-theme='light'] .study-shade {
   cursor: auto;
   outline: none;
   container: study / inline-size;
-  animation: study-in 0.55s cubic-bezier(0.16, 0.84, 0.24, 1) backwards;
+  animation: study-in 0.45s cubic-bezier(0.16, 0.84, 0.24, 1) backwards;
 }
 .study-view[data-how='first'] .study-panel {
   animation: none;
 }
 .study-view[data-how='next'] .study-panel {
-  animation-delay: 0.32s;
+  animation-delay: 0.26s;
 }
 .study-view[data-how='out'] .study-panel {
-  animation: study-out 0.4s cubic-bezier(0.5, 0, 0.8, 0.4) forwards;
+  animation: study-out 0.32s cubic-bezier(0.5, 0, 0.8, 0.4) forwards;
 }
 @keyframes study-in {
   from {

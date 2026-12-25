@@ -13,19 +13,21 @@ function settle(tr, dt = 1 / 60, max = 6) {
   return xs;
 }
 
-test('one stop takes two thirds to four fifths of a second, the whole site about a second and a half at most', () => {
-  assert.ok(journeyTime(1) >= 0.65 && journeyTime(1) <= 0.85);
-  assert.ok(journeyTime(5) >= 1 && journeyTime(5) <= 1.4);
-  assert.ok(journeyTime(9) >= 1 && journeyTime(9) <= 1.4);
+test('one stop takes 550 to 750 ms, a distant one 850 to 1,150', () => {
+  assert.ok(journeyTime(1) >= 0.55 && journeyTime(1) <= 0.75);
+  for (let d = 2; d <= 9; d++) assert.ok(journeyTime(d) >= 0.85 && journeyTime(d) <= 1.15, `${d} stops: ${journeyTime(d)}`);
 });
 
 test('a journey ends exactly on its stop, at rest, without passing it', () => {
   const tr = new Travel(9);
-  tr.to(1);
-  const xs = settle(tr);
-  assert.equal(tr.x, 1);
-  assert.equal(tr.v, 0);
-  assert.ok(Math.max(...xs) <= 1 + 1e-9);
+  for (const to of [1, 2, 9, 4, 0]) {
+    const from = tr.x;
+    tr.to(to);
+    const xs = settle(tr);
+    assert.equal(tr.x, to);
+    assert.equal(tr.v, 0);
+    assert.ok(Math.max(...xs) <= Math.max(from, to) + 1e-9 && Math.min(...xs) >= Math.min(from, to) - 1e-9, `${from} to ${to}`);
+  }
 });
 
 test('it answers in the first frames', () => {
@@ -52,7 +54,7 @@ test('a distant journey passes every stop between, slow at both ends and quick i
   const peak = Math.max(...speeds);
   assert.ok(speeds.indexOf(peak) > speeds.length * 0.3 && speeds.indexOf(peak) < speeds.length * 0.7);
   // each of them is on stage long enough to be seen
-  assert.ok(at.get(4) - at.get(3) > 0.07);
+  assert.ok(at.get(4) - at.get(3) > 0.07, `${at.get(4) - at.get(3)}`);
 });
 
 test('a new destination takes over smoothly: position, speed and acceleration carry on', () => {
@@ -71,7 +73,7 @@ test('a new destination takes over smoothly: position, speed and acceleration ca
   }
 });
 
-test('a pull leans the row a little, resists, and springs back within half a second', () => {
+test('a pull leans the row a little, resists, and is back in 180 to 300 ms', () => {
   const tr = new Travel(9, 3);
   let far = 0;
   for (let k = 0; k < 40; k++) {
@@ -81,8 +83,13 @@ test('a pull leans the row a little, resists, and springs back within half a sec
   }
   assert.ok(far > 0.1 && far < 0.2, `leaned ${far}`);
   tr.lean(0);
-  for (let k = 0; k < 27; k++) tr.update(1 / 60);
-  assert.ok(Math.abs(tr.x - 3) < 0.02, `after 450 ms it is ${tr.x - 3} away`);
+  // a pixel or two of the window is 0.0015 of a stop: back means less than a twentieth of the way it had leaned, for good
+  let back = 0;
+  for (let t = 1; t <= 600; t++) {
+    tr.update(1 / 1000);
+    if (Math.abs(tr.x - 3) > far * 0.05) back = t;
+  }
+  assert.ok(back >= 180 && back <= 300, `it took ${back} ms`);
   settle(tr);
   assert.equal(tr.x, 3);
   assert.equal(tr.at, 3);

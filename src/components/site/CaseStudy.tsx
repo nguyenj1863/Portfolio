@@ -43,7 +43,7 @@ interface View {
 }
 
 /** longer than the panel takes to leave (styles/study.css) */
-const GONE = 460;
+const GONE = 380;
 let views = 0;
 
 export function CaseStudies({ at, close, go }: { at: Located; close: () => void; go: (path: string) => void }) {

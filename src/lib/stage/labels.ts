@@ -66,7 +66,7 @@ const PLATE_COMPACT = 26;
 const TURNED = 0.34;
 const LEAN = 0.09;
 /** seconds from the sculpture to its place, and how much later the next one sets off */
-const OUT = 0.74;
+const OUT = 0.68;
 const AFTER = 0.032;
 const IN = 0.26;
 /** px of margin round a plate that still count as the plate */
