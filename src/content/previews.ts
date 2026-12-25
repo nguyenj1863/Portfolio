@@ -94,9 +94,9 @@ export const PREVIEWS: Record<string, Preview> = {
         ['tests', 'Physics, motion and wording'],
       ],
       langs: [
-        ['TypeScript', 75],
-        ['Python', 17],
-        ['CSS', 4],
+        ['TypeScript', 70],
+        ['Python', 15],
+        ['JavaScript', 10],
       ],
     },
   },
