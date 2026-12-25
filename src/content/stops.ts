@@ -283,6 +283,7 @@ export const STOPS: Stop[] = [
           'Used retrieval to ground risk scores in WHO maternal health guidelines and patient history.',
         ],
         tech: ['twilio', 'fastapi', 'claude', 'postgresql', 'react'],
+        spots: [{ at: [-1.24, 1.62, 0] }, { at: [-1.36, 1.02, 0] }, { at: [1.12, 1.68, 0] }, { at: [1.42, 1.26, 0] }, { at: [1.5, 0.5, 0] }],
         links: [
           { label: 'Devpost', href: 'https://devpost.com/software/aasha-ez5c4u', preview: 'aasha-devpost' },
           { label: 'GitHub', href: 'https://github.com/arjunmenon17/Aasha', preview: 'repo-aasha' },

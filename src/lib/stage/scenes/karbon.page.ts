@@ -33,7 +33,7 @@ const BARS = [51, 53, 55, 63, 58, 56];
 const BX = 650;
 const BW = 48;
 const BG = 24;
-const barTop = (v: number) => BASE - (v - 44) * 11.4;
+const barTop = (v: number) => BASE - (v - 44) * 9.6;
 
 export const PASSAGES: Passage[] = [
   { id: 'table', box: [LEFT - 12, ROW - 37, RIGHT + 12, ROW + 15], look: [640, ROW - 10], ask: 'What was the intake pressure?', answer: '41 psi', from: 'Table 1, page 4' },

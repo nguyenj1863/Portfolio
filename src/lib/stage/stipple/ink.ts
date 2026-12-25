@@ -11,6 +11,9 @@ import { GRAIN, GRAIN_SPAN, grainVolume } from './grain.ts';
  * what gives a shape its volume. Dark things are drawn the other way round:
  * plain and dark, with light dots only where they catch the light.
  *
+ * A flat wall is as light all over: dots on it would be noise, so it has a
+ * plain tone, and dots only where a corner or an edge makes it darker.
+ *
  * The outline is part of the same drawing: on a light page the shade closes up
  * toward the edge, on a dark one the edge catches a little light, so a shape
  * stands out from the page without a line round it.
@@ -194,12 +197,16 @@ uniform float uBeamK;
 #ifdef PRINT
 PRINT_GLSL
 #endif
+// (nearly none is none: a few dots on a plain surface would be dirt)
+float shadeOf(float lit) { return max(0.0, 1.0 - smoothstep(uSpan.y, uSpan.x, lit) - 0.055) / 0.945; }
 void main() {
   float t = grainOf(vRest);
   // it gathers out of its own dots
   if (uAppear < 1.0 && t > uAppear * 1.02 - 0.01) discard;
   float th = envAt(gl_FragCoord.xy);
   vec3 n = normalize(vNv);
+  // how flat it is here: by how much it turns for each metre
+  float wall = 1.0 - smoothstep(0.7, 2.0, length(fwidth(n)) / max(length(fwidth(vPv)), 1e-5));
   #ifdef TWO_SIDED
   if (!gl_FrontFacing) n = -n;
   #endif
@@ -236,22 +243,24 @@ void main() {
     float window = smoothstep(0.42, 0.62, y) * smoothstep(0.34, 0.12, abs(r.x + 0.3));
     lit = mix(lit, 0.05 + 0.92 * max(room, window), uMetal);
   }
+  float plain = shadeOf(lit * tone);
   lit *= ao * covered;
   float rim = turned * turned * turned;
   lit -= rim * uEdge * th;
   lit += rim * uEdge * (1.0 - th) * (0.35 + 0.9 * max(dot(n, uRimV), 0.0));
   lit *= tone;
-  // (nearly none is none: a few dots on a plain wall would be dirt)
-  float shade = max(0.0, 1.0 - smoothstep(uSpan.y, uSpan.x, lit) - 0.055) / 0.945;
+  float shade = shadeOf(lit);
   #ifdef NIGHT
   // plain and dark, a little lighter toward the light; dots only where it is caught
   float light = (1.0 - shade) * 0.94;
-  vec3 body = mix(lo, hi, soft * smoothstep(0.3, 1.0, lit));
+  vec3 body = mix(lo, hi, min(1.0, soft * smoothstep(0.3, 1.0, lit) + wall * light * 0.4));
+  light *= 1.0 - wall;
   vec3 col = mix(body, hi, inkedAt(light, t, vRest));
   #else
-  float ink = inkedAt(shade * 0.985, t, vRest);
-  // a breath of tone under the dots, so a surface curves before the first of them
-  vec3 body = mix(hi, lo, soft * clamp(1.05 - lit, 0.0, 1.0));
+  float corner = max(0.0, shade - plain) / max(0.25, 1.0 - plain);
+  float ink = inkedAt(mix(shade, corner, wall) * 0.985, t, vRest);
+  // a breath of tone under the dots, so a surface curves before the first of them; walls have all of theirs that way
+  vec3 body = mix(hi, lo, max(soft * clamp(1.05 - lit, 0.0, 1.0), wall * plain * (0.12 + 0.72 * plain)));
   vec3 col = mix(body, lo, ink);
   #endif
   if (gloss > 0.0) {

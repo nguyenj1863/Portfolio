@@ -58,7 +58,7 @@ export const INK = {
   shell: { light: ['#E6E6E0', '#FBFBF7'], dark: ['#101311', '#171A18'] },
   mid: { light: ['#A9AEA9', '#C9CCC7'], dark: ['#101311', '#171A18'] },
   steel: { light: ['#EFF0EC', '#F6F7F3'], dark: ['#0F1210', '#161917'] },
-  coal: { light: ['#8E948F', '#7F8580'], dark: ['#202421', '#1D211F'] },
+  coal: { light: ['#8E948F', '#7F8580'], dark: ['#202421', '#171A18'] },
   cream: { light: ['#FAF6EC', '#FDFAF3'], dark: ['#746A5B', '#7E7464'] },
 } satisfies Record<string, { light: Pair; dark: Pair }>;
 
@@ -69,7 +69,8 @@ export const LOOKS: Record<string, Look> = {
   grey: { as: 'ink', ...INK.mid },
   metal: { as: 'ink', ...INK.steel, metal: 0.92, gloss: 0.5, soft: 0.3, from: 0.8, to: 0.02 },
   face: { as: 'ink', ...INK.china, soft: 0.3, from: 0.42, edge: 0.3 },
-  coal: { as: 'ink', ...INK.coal, night: true, from: 1.2, to: 0.78, soft: 0.36, edge: 0.3, gloss: 0.35 },
+  key: { as: 'ink', ...INK.shell, soft: 0.2, edge: 0.2, ao: 0.5 },
+  coal: { as: 'ink', ...INK.coal, night: true, from: 1.2, to: 0.78, soft: 0.3, edge: 0.3, gloss: 0.35 },
   bead: { as: 'ink', light: ['#4B463F', '#4B463F'], dark: ['#15120F', '#15120F'], night: true, from: 0.98, to: 0.6, soft: 0, gloss: 0.95, edge: 0 },
   hair: { as: 'ink', light: ['#5F574B', '#5F574B'], dark: ['#4A433A', '#4A433A'], edge: 0 },
   spot: { as: 'ink', light: ['#A2978A', '#A2978A'], dark: ['#8A8074', '#8A8074'], edge: 0 },

@@ -84,11 +84,8 @@ float seg(vec2 p, vec2 a, vec2 b) { vec2 d = b - a; return length(p - a - d * cl
 void paint(vec3 at, float th, inout vec3 hi, inout vec3 lo, inout float soft, inout float gloss) {
   if (vFace < -0.2) return;
   float ink = 1.0 - texture2D(uText, vMap).g;
-  float wide = 1.0 - texture2D(uText, vMap, 2.6).g;
-  float t = grainOf(at);
-  // what is large breaks up into dots, what is small runs together into grey
-  float big = smoothstep(0.5, 0.95, wide);
-  float dark = mix(ink * 0.8, inkedAt(ink * 0.86, t, at), big);
+  // large type is blacker than small type, as in print
+  float dark = ink * mix(0.78, 0.94, smoothstep(0.45, 0.9, 1.0 - texture2D(uText, vMap, 2.6).g));
   hi = mix(hi, uGreen, marked(vMap) * 0.72);
   hi = mix(hi, vec3(0.012, 0.016, 0.014), dark);
   hi = mix(hi, vec3(0.008, 0.226, 0.073), linked(vMap));
