@@ -188,7 +188,7 @@ function Credits({ i }: { i: number }) {
   return (
     <details className="fold credits r" style={at(i)}>
       <summary>Credits</summary>
-      <dl data-scroll>
+      <dl>
         {CREDITS.map((c) => (
           <div key={c.what}>
             <dt>{c.what}</dt>

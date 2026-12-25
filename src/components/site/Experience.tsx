@@ -5,7 +5,7 @@ import { STOPS, STUDY, locate, type Entry } from '@/content/stops';
 import { GROUND, SITE } from '@/content/site';
 import type { TechId } from '@/content/tech';
 import { Drive } from '@/lib/stage/drive.ts';
-import { WheelGesture, swipeStep, touchKind, wheelPixels } from '@/lib/stage/gesture';
+import { WheelGesture, swipeStep, touchKind, wheelPixels, wordsScroll } from '@/lib/stage/gesture';
 import { askFor } from '@/lib/stage/models';
 import { onTick } from '@/lib/motion/ticker';
 import type { Stage, StageStop } from '@/lib/stage/stage';
@@ -54,8 +54,6 @@ const stageStops = (): StageStop[] =>
     entries: s.entries.map((e) => ({ id: e.id, scene: e.scene, word: e.word, tech: e.tech ?? [], labels: e.labels ?? 'tag', spots: e.spots })),
   }));
 
-const scroller = (t: EventTarget | null) => (t instanceof Element ? (t.closest('[data-scroll]') as HTMLElement | null) : null);
-const canScroll = (el: HTMLElement, d: number) => (d > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0);
 /** something in front of the stage with a life of its own: an index, a case study, the receipt */
 const overlaid = (t: EventTarget | null) => t instanceof Element && !!t.closest('[data-overlay]');
 
@@ -383,8 +381,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
       }
       if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
       const px = wheelPixels(e, innerHeight);
-      const sc = scroller(e.target);
-      if (sc && canScroll(sc, Math.sign(px))) {
+      if (wordsScroll(e.target, Math.sign(px))) {
         // the words scroll first; their momentum must not then turn the page
         g.hold(e.timeStamp);
         return;
@@ -441,8 +438,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
         default:
           return;
       }
-      const sc = scroller(el);
-      if (sc && e.key.startsWith('Arrow') && canScroll(sc, d)) return;
+      if (e.key.startsWith('Arrow') && wordsScroll(el, d)) return;
       e.preventDefault();
       if (!ready.current) return;
       const now = performance.now();
@@ -451,14 +447,14 @@ export function Experience({ initialPath }: { initialPath: string }) {
       step(d);
     };
     // a finger on the words: they scroll while they can, then the row moves (the canvas has its own pointer handling)
-    let touch: { x: number; y: number; sc: HTMLElement | null; kind: ReturnType<typeof touchKind> | 'words'; t: number; ly: number; v: number } | null = null;
+    let touch: { x: number; y: number; on: EventTarget | null; kind: ReturnType<typeof touchKind> | 'words'; t: number; ly: number; v: number } | null = null;
     const onTouchStart = (e: TouchEvent) => {
       if (e.touches.length !== 1 || e.target === canvasRef.current || overlaid(e.target) || covered() || !ready.current) {
         touch = null;
         return;
       }
       const t = e.touches[0];
-      touch = { x: t.clientX, y: t.clientY, sc: scroller(e.target), kind: 'undecided', t: e.timeStamp, ly: t.clientY, v: 0 };
+      touch = { x: t.clientX, y: t.clientY, on: e.target, kind: 'undecided', t: e.timeStamp, ly: t.clientY, v: 0 };
     };
     const onTouchMove = (e: TouchEvent) => {
       if (!touch) return;
@@ -466,7 +462,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
       const dy = t.clientY - touch.y;
       if (touch.kind === 'undecided') {
         touch.kind = touchKind(t.clientX - touch.x, dy);
-        if (touch.kind === 'vertical' && touch.sc && canScroll(touch.sc, dy < 0 ? 1 : -1)) touch.kind = 'words';
+        if (touch.kind === 'vertical' && wordsScroll(touch.on, dy < 0 ? 1 : -1)) touch.kind = 'words';
         if (touch.kind === 'vertical') fingers.current = true;
       }
       if (touch.kind !== 'vertical') return;

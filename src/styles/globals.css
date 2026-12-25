@@ -20,6 +20,8 @@
   --deep: #176b45;
   --pad: clamp(20px, 3.6vw, 72px);
   --col: clamp(290px, 28.5vw, 500px);
+  /* what stands low enough in the column to meet the platform stops short of it */
+  --col-low: min(26vw, 460px);
   --head: clamp(18px, 11.5vh, 128px);
   --top-h: 64px;
   --nav-h: 74px;
@@ -351,6 +353,7 @@ html[data-settling] .settle {
   color: var(--fg2);
 }
 .points {
+  max-width: var(--col-low);
   margin-top: 1.15rem;
   font-size: 0.94rem;
   line-height: 1.45;
@@ -513,6 +516,7 @@ html[data-settling] .settle {
 }
 /* a list that is closed until somebody wants it */
 .fold {
+  max-width: var(--col-low);
   margin-top: 1.15rem;
   font-size: 0.92rem;
 }
@@ -544,12 +548,7 @@ html[data-settling] .settle {
   text-decoration-color: currentColor;
 }
 .fold > :not(summary) {
-  max-height: min(34svh, 19rem);
   margin-top: 0.5rem;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--line2) transparent;
   border-top: 1px solid var(--line);
 }
 .fold a {
@@ -557,6 +556,18 @@ html[data-settling] .settle {
 }
 .fold a:hover {
   color: var(--acc);
+}
+/* forty lines: beside the platform they scroll in a box of their own, as tall as the room below them */
+.all-albums ul {
+  /* the texts for screen readers stand where their lines are, and must not stretch what is around the box */
+  position: relative;
+  max-height: max(8rem, min(34svh, 19rem, 100svh - var(--top-h) - var(--head) - var(--nav-h) - 19.4rem));
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line2) transparent;
+  padding-bottom: 26px;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 32px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 32px), transparent);
 }
 .all-albums li {
   border-bottom: 1px solid var(--line);
@@ -576,7 +587,7 @@ html[data-settling] .settle {
 }
 .credits dl > div {
   display: grid;
-  grid-template-columns: 6.4rem 1fr;
+  grid-template-columns: 5.9rem 1fr;
   align-items: baseline;
   padding: 0.24rem 0.5rem 0.24rem 0;
   line-height: 1.4;
@@ -1384,6 +1395,7 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
   :root {
     --top-h: 56px;
     --nav-h: 66px;
+    --col-low: none;
   }
   .timeline {
     display: none;
@@ -1391,6 +1403,14 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
   .quick > a:not(:first-of-type),
   .quick .ix {
     display: none;
+  }
+  /* little room for the words: the list scrolls with them */
+  .all-albums ul {
+    max-height: none;
+    overflow: visible;
+    padding-bottom: 0;
+    -webkit-mask-image: none;
+    mask-image: none;
   }
   .dock {
     position: absolute;
@@ -1491,6 +1511,10 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
     font-size: 0.9rem;
     font-weight: 600;
     background: var(--surface);
+  }
+  /* beside the button, so that it never lies over the frame of a focused entry */
+  .sheet > ol {
+    margin-right: 3.9rem;
   }
   .sheet > ol > li > a {
     display: flex;
@@ -1671,18 +1695,28 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
   }
 }
 
-/* a case study and three links don't fit on one line of a phone: the button gets a line to itself */
-@media (max-width: 480px) {
+/* where a case study and three links don't fit on one line (a phone, or beside the platform on a laptop), the button gets a line to itself */
+@media (max-width: 480px), (max-width: 1420px) and (min-aspect-ratio: 21/20) and (min-height: 481px), (max-width: 1520px) and (min-aspect-ratio: 5/3) and (min-height: 481px) {
   .links:has(a:nth-child(4)) {
     display: block;
   }
   .links:has(a:nth-child(4)) .study {
     display: flex;
     width: fit-content;
+    margin-bottom: 0.35rem;
   }
   .links:has(a:nth-child(4)) a:not(.study) {
     display: inline-block;
     margin: 0.2rem 1.25rem 0 0;
+  }
+}
+/* a case study and two links just fit beside a small platform, closer together */
+@media (max-width: 1080px) and (min-aspect-ratio: 21/20) and (min-height: 481px) {
+  .links {
+    column-gap: 0.7rem;
+  }
+  .study {
+    padding-inline: 0.85rem;
   }
 }
 
@@ -1690,6 +1724,9 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
   .links a:not(.study),
   .contact a {
     padding: 0.62rem 0;
+  }
+  .links:has(a:nth-child(4)) .study {
+    margin-bottom: 0;
   }
 }
 

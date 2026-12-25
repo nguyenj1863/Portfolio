@@ -173,6 +173,21 @@ export function wheelPixels(e: { deltaY: number; deltaMode: number }, pageHeight
   return e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * pageHeight : e.deltaY;
 }
 
+/** words whose box they fit in have nothing to scroll, whatever else sticks out of it */
+const canScroll = (el: HTMLElement, d: number) =>
+  el.dataset.fits === undefined && (d > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0);
+
+/**
+ * Whether the words under the hand can still scroll that way (+1 on, -1 back):
+ * the list it is on, or the column that list stands in. Only when neither can
+ * does a wheel, a key or a finger move the row.
+ */
+export function wordsScroll(on: EventTarget | null, d: number) {
+  let el = (on as Element | null)?.closest?.<HTMLElement>('[data-scroll]') ?? null;
+  while (el && !canScroll(el, d)) el = el.parentElement?.closest<HTMLElement>('[data-scroll]') ?? null;
+  return el !== null;
+}
+
 /** what a touch has turned out to be, from how far (px) and how long (ms) the finger has moved */
 export type TouchKind = 'undecided' | 'vertical' | 'horizontal';
 export function touchKind(dx: number, dy: number, slop = 9): TouchKind {

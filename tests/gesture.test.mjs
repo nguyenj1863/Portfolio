@@ -1,7 +1,7 @@
 // node --test tests/   (Node 22.18+ strips the TypeScript types of the modules under test)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { WheelGesture, swipeStep, touchKind, wheelPixels } from '../src/lib/stage/gesture.ts';
+import { WheelGesture, swipeStep, touchKind, wheelPixels, wordsScroll } from '../src/lib/stage/gesture.ts';
 
 /** feed a list of [dy, t] events; return the steps that fired */
 function run(g, events) {
@@ -195,4 +195,31 @@ test('a finger: far enough or quick enough is a step, anything else springs back
   assert.equal(swipeStep(-40, -0.05, 800), 0, 'a small slow drag');
   assert.equal(swipeStep(-10, -0.9, 800), 0, 'a twitch');
   assert.equal(swipeStep(-160, 0.6, 800), 0, 'it came back before it lifted');
+});
+
+/** a box of words `tall` high, of which 200 show, scrolled to `at`, in another one */
+const box = (tall, at = 0, around = null, fits = false) => {
+  const el = { dataset: fits ? { fits: '' } : {}, scrollTop: at, clientHeight: 200, scrollHeight: tall };
+  el.closest = () => el;
+  el.parentElement = around && { closest: () => around };
+  return el;
+};
+
+test('the words under the hand scroll first, and then the column they stand in', () => {
+  assert.equal(wordsScroll(box(900), 1), true);
+  assert.equal(wordsScroll(box(900), -1), false, 'at its top already');
+  assert.equal(wordsScroll(box(900, 700), 1), false, 'at its end already');
+  assert.equal(wordsScroll(box(900, 700, box(500)), 1), true, 'the list is at its end, the column is not');
+  assert.equal(wordsScroll(box(900, 700, box(500, 300)), 1), false);
+  assert.equal(wordsScroll(box(200, 0, box(500, 120)), -1), true, 'a list that is all there leaves it to the column');
+});
+
+test('words that fit do not hold the wheel, even when something sticks out of their box', () => {
+  assert.equal(wordsScroll(box(1300, 0, null, true), 1), false);
+});
+
+test('away from the words nothing is in the way', () => {
+  assert.equal(wordsScroll(null, 1), false);
+  assert.equal(wordsScroll({ closest: () => null }, 1), false);
+  assert.equal(wordsScroll({}, 1), false, 'the window itself');
 });

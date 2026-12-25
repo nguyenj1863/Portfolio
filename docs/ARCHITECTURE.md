@@ -26,7 +26,7 @@ Where the visitor is along the row of ten stops is one number, `drive.row.x`. 0 
 
 - **`travel.ts`** moves `x`. A *journey* is a quintic from wherever `x` is now, at the speed and acceleration it has now, so a new journey replaces a running one without a jolt. One stop takes 0.78 s, all nine take 1.38 s. A *pull* leans the row by at most 0.17 stops and springs back when it is let go.
 - **`drive.ts`** holds the row and, for each stop with several entries, which one is up. It works out the theme on both sides of the halftone front and where that front is. It has no DOM and no WebGL, and both the page and the stage read it.
-- **`gesture.ts`** decides what a wheel means. About 116 px of travel is a step, less is a pull. One swipe is one step however long its momentum lasts. A new swipe during the old one's momentum is recognised by the flow of events (pixels per millisecond over the last 48 ms) climbing out of its trough. A single event's size is never used for that, because a browser that misses a frame hands over several events as one.
+- **`gesture.ts`** decides what a wheel means. About 116 px of travel is a step, less is a pull. One swipe is one step however long its momentum lasts. A new swipe during the old one's momentum is recognised by the flow of events (pixels per millisecond over the last 48 ms) climbing out of its trough. A single event's size is never used for that, because a browser that misses a frame hands over several events as one. Words that don't fit scroll first (`wordsScroll`): the list under the hand, then the column it stands in, and only then the row.
 
 Each frame runs in this order (`src/lib/motion/ticker.ts`): the drive, then the page's own parts (`sync.ts`), then the stage.
 
