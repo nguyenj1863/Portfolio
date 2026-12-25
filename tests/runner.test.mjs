@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GAP, LAND, Runner, WAIT, groundAt } from '../src/lib/stage/scenes/chromaticity.run.ts';
+import { GAP, LAND, OVER, Runner, WAIT, groundAt } from '../src/lib/stage/scenes/chromaticity.run.ts';
 import { sight } from '../src/lib/stage/scenes/motion.ts';
 
 test('the runner clears the gap and lands on the first slab', () => {
@@ -22,6 +22,17 @@ test('the runner clears the gap and lands on the first slab', () => {
     assert.ok(Math.abs(r.z - LAND) < 0.35, `${fps}: ${r.z}`);
     assert.ok(Math.abs(r.y - groundAt(r.z)) < 0.06, `${r.y}`);
   }
+});
+
+test('with reduced motion they are shown over the gap, and back', () => {
+  const r = new Runner();
+  assert.ok(r.jump());
+  r.step(OVER);
+  assert.equal(r.state, 'leap');
+  assert.ok(r.z < GAP.from && r.z > GAP.to, `${r.z}`);
+  assert.ok(r.y > 1.2, `${r.y}`);
+  r.ready();
+  assert.ok(r.jump(), 'and they can jump again');
 });
 
 test('they come back to where they wait, in a few seconds, and can jump again', () => {

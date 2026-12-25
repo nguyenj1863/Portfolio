@@ -27,6 +27,8 @@ const SIDE = -5.4;
 
 const CROUCH = 0.13;
 const LEAP = 0.64;
+/** from the press until they are half way over the gap (s) */
+export const OVER = CROUCH + LEAP / 2;
 /** the pull downwards, and how fast they leave the ground */
 const G = 21;
 const UP = (SLABS[0][1] - GROUND) / LEAP + (G * LEAP) / 2;

@@ -48,7 +48,7 @@ class Website extends Sculpture {
   private readonly at = new Spring(REACH, { frequency: 3.1, damping: 0.94 });
   private strip!: THREE.MeshBasicMaterial;
   private readonly wires: THREE.ShaderMaterial[] = [];
-  /** a finger has it; and since when nobody has moved it (s) */
+  /** a finger has it; and since when nobody has moved it (s; below nothing, it stays where it is until then) */
   private held = false;
   private rest = 9;
 
@@ -143,7 +143,11 @@ class Website extends Sculpture {
   /** once over all of it: first none of it is drawn, then all of it is */
   private run(from = this.at.value) {
     this.ctx.say('The gate runs over the homepage’s dessert and turns the bare model into the finished drawing.');
-    if (this.reduced) return this.at.snap(this.at.value < 0 ? HOME : -REACH);
+    if (this.reduced) {
+      // without the way there: all of it is drawn for a moment, then both halves can be seen again
+      this.rest = -1.6;
+      return this.at.snap(this.at.value < 0 ? HOME : -REACH);
+    }
     const back = from < REACH - 0.05 ? 0.55 : 0;
     this.tasks.run('run', back + 2.9, (_, t) => {
       const x = t < back ? lerp(from, REACH, inOut(t / back)) : t < back + 1.5 ? lerp(REACH, -REACH, inOut(win(t, back + 0.1, back + 1.5))) : lerp(-REACH, HOME, inOut(win(t, back + 1.95, back + 2.9)));
@@ -165,7 +169,7 @@ class Website extends Sculpture {
 
   protected tick(dt: number, m: Motion) {
     if (!this.held && !this.tasks.has('run') && !this.tasks.has('go')) {
-      const x = m.held ? null : this.under();
+      const x = m.held || this.rest < 0 ? null : this.under();
       this.rest = x === null ? this.rest + dt : 0;
       if (x !== null) this.at.target = x;
       // left alone it goes back, without a hurry, to where both halves can be seen

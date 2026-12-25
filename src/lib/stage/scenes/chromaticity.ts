@@ -4,7 +4,7 @@ import { Kit, Sculpture, toward } from './kit';
 import { backOut, clamp01, sight, smooth, win } from './motion';
 import { Cave } from './chromaticity.cave';
 import { GEMS, Gem } from './chromaticity.gem';
-import { Runner } from './chromaticity.run';
+import { OVER, Runner } from './chromaticity.run';
 import type { View } from '../camera';
 import type { EnterMode, Motion, Part, SceneContext, ShadowPen, StageScene } from './types';
 
@@ -275,10 +275,13 @@ class Chromaticity extends Sculpture {
   }
 
   private jump() {
-    if (this.reduced) return this.ctx.say('The runner jumps the gap.');
     if (!this.runner.jump()) return;
     this.watched = 1.1;
     this.ctx.say('The runner jumps the gap.');
+    if (!this.reduced) return;
+    // without the way there: over the gap for a moment, then back where they wait
+    this.runner.step(OVER);
+    this.tasks.after('land', this.watched, () => this.runner.ready());
   }
 
   // ---------------------------------------------------------------------------
