@@ -72,22 +72,26 @@ const Words = memo(function Words({ entry }: { entry: Entry }) {
  * The words scroll when they don't fit (a phone, a short window). While they
  * overflow the area is a tab stop of its own, so a keyboard can reach it and
  * scroll it with the arrow keys, which then turn the page once the words run out.
+ * Words that fit need no box: they slide with their platform and nothing cuts
+ * them off at the edge of the column.
  */
 function Scroll({ children }: { children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [overflows, setOverflows] = useState(false);
+  const [fits, setFits] = useState<boolean | null>(null);
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const check = () => setOverflows(el.scrollHeight > el.clientHeight + 1);
+    const words = ref.current?.firstElementChild as HTMLElement | undefined;
+    const room = ref.current?.parentElement;
+    if (!words || !room) return;
+    // their own height: what the browser would scroll also counts how far the lines are away while they slide
+    const check = () => setFits(words.offsetHeight <= room.clientHeight + 1);
     const ro = new ResizeObserver(check);
-    ro.observe(el);
-    for (const c of Array.from(el.children)) ro.observe(c);
+    ro.observe(words);
+    ro.observe(room);
     check();
     return () => ro.disconnect();
   }, []);
   return (
-    <div ref={ref} className="scroll" data-scroll data-overflows={overflows ? '' : undefined} tabIndex={overflows ? 0 : undefined}>
+    <div ref={ref} className="scroll" data-scroll data-fits={fits ? '' : undefined} data-overflows={fits === false ? '' : undefined} tabIndex={fits === false ? 0 : undefined}>
       {children}
     </div>
   );
