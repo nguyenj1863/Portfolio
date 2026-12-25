@@ -43,6 +43,7 @@ export class Veil {
   k = 0;
   /** something is on the FRONT layer */
   front = false;
+  private prepared = false;
   private frame: THREE.FramebufferTexture | null = null;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.Camera();
@@ -74,7 +75,10 @@ export class Veil {
 
   /** have its shader ready before it is needed */
   prepare(r: THREE.WebGLRenderer) {
-    return r.compileAsync(this.scene, this.camera).catch(() => {});
+    if (this.prepared) return;
+    this.prepared = true;
+    if (r.extensions.has('KHR_parallel_shader_compile')) void r.compileAsync(this.scene, this.camera).catch(() => {});
+    else r.compile(this.scene, this.camera);
   }
 
   get on() {
@@ -90,7 +94,7 @@ export class Veil {
       if (!this.frame || this.frame.image.width !== width || this.frame.image.height !== height) {
         this.frame?.dispose();
         this.frame = new THREE.FramebufferTexture(width, height);
-        this.frame.generateMipmaps = true;
+        // (three makes room for the smaller sizes because of this filter; they are drawn below)
         this.frame.minFilter = THREE.LinearMipmapLinearFilter;
         this.frame.magFilter = THREE.LinearFilter;
         r.initTexture(this.frame);

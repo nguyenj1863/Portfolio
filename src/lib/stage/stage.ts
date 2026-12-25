@@ -230,7 +230,6 @@ export class Stage {
   /** the share of the window a panel covers from the right, and how far the picture has moved over for it (NDC) */
   private share = 0;
   private aside = 0;
-  private veilReady: Promise<unknown> | null = null;
   private disposers: (() => void)[] = [];
   private alive = true;
   private started = 0;
@@ -724,7 +723,7 @@ export class Stage {
       },
       veil: (k, front = false) => {
         const { veil, renderer } = this.engine;
-        if (!this.veilReady) this.veilReady = veil.prepare(renderer);
+        veil.prepare(renderer);
         if (c !== this.current) return;
         veil.k = k;
         veil.front = front;
