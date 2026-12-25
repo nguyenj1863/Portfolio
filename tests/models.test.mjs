@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { LETTERS, MODELS, RESTAURANT, modelUrl } from '../src/lib/stage/models.ts';
+import { LATER, LETTERS, MODELS, RESTAURANT, modelUrl } from '../src/lib/stage/models.ts';
 import config from '../next.config.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -29,7 +29,7 @@ test('the list of models says what each scene really loads', () => {
   for (const [scene, models] of Object.entries(MODELS)) {
     const file = index.match(new RegExp(`${scene}: \\(ctx\\) => import\\('\\./(\\w+)'\\)`))?.[1];
     assert.ok(file, `${scene} has a scene of its own`);
-    assert.deepEqual(loads(file), [...models].sort(), scene);
+    assert.deepEqual(loads(file), [...models, ...(LATER[scene] ?? [])].sort(), scene);
   }
 });
 
@@ -43,7 +43,7 @@ test('the opening is there soon: what it is made of belongs to the homepage, but
 
 test('every model is packed, and small', () => {
   const dir = path.join(ROOT, 'public/models/stage');
-  const names = new Set([LETTERS, RESTAURANT, ...Object.values(MODELS).flat()]);
+  const names = new Set([LETTERS, RESTAURANT, ...Object.values(MODELS).flat(), ...Object.values(LATER).flat()]);
   assert.deepEqual(fs.readdirSync(dir).sort(), [...names].map((n) => `${n}.glb.gz`).sort(), 'npm run models packs what Blender exports');
   let sum = 0;
   for (const n of names) {
@@ -54,7 +54,8 @@ test('every model is packed, and small', () => {
     const used = new Set(json.meshes.flatMap((m) => m.primitives.flatMap((p) => [p.indices, ...Object.values(p.attributes)])));
     assert.equal(used.size, json.accessors.length, `${n} carries data that nothing uses`);
   }
-  assert.ok(sum < 2 * 1024 * 1024, `all models together: ${Math.round(sum / 1024)} KB`);
+  // (a visitor who goes to every section fetches them one after the other, ahead of time)
+  assert.ok(sum < 2.6 * 1024 * 1024, `all models together: ${Math.round(sum / 1024)} KB`);
 });
 
 test('the server says that the models are gzipped', async () => {

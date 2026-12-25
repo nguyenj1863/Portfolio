@@ -137,10 +137,16 @@ function Left({ entry: e, chosen, choose }: { entry: Entry } & Choice) {
         <div className="choices r" role="group" aria-label={e.choices.label} style={at(i++)}>
           {e.choices.of.map((c) => (
             <button key={c.id} type="button" aria-pressed={c.id === (chosen ?? e.choices!.of[0].id)} onClick={() => choose?.(c.id)}>
+              {c.door && <i style={{ background: c.door }} aria-hidden="true" />}
               {c.name}
             </button>
           ))}
         </div>
+      )}
+      {e.choices?.note && (
+        <p className="note r" style={at(i++)}>
+          {e.choices.note}
+        </p>
       )}
       {e.id === 'off-the-clock' && <Music i={i++} />}
       {e.id === 'contact' && <Contact i={i++} />}

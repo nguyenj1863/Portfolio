@@ -24,6 +24,8 @@ export interface Repo {
 
 export interface Preview {
   shot?: Shot;
+  /** a second picture of the same size, in turns with the first */
+  then?: Shot;
   repo?: Repo;
   /** one of the cards in Cards.tsx, and the picture on it */
   card?: 'linkedin' | 'github' | 'email';
@@ -44,7 +46,8 @@ export const PREVIEWS: Record<string, Preview> = {
   'aasha-video': { shot: own('aasha-video'), lines: ['A check-in by text message', 'From the demo video'] },
   'chromaticity-devpost': { shot: own('chromaticity-devpost', 427), lines: ['The title screen'] },
   'greenshift-devpost': { shot: own('greenshift'), lines: ['The map, with Regent Park open'] },
-  'roblox-game': { shot: { src: '/images/stills/roblox-700.webp', w: 700, h: 521 }, lines: ['Gorillaz, a solo RPG', '4,500+ visits'], theme: 'light' },
+  // (frames of the game itself: its two islands)
+  'roblox-game': { shot: own('roblox-windmill', 372), then: own('roblox-plastic', 372), lines: ['The original game', 'Gorillaz, a solo RPG with 4,500+ visits'] },
   'repo-aasha': {
     repo: {
       owner: 'arjunmenon17',

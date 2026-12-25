@@ -13,7 +13,7 @@ export const MODELS: Record<SceneKey, string[]> = {
   kal: ['kal'],
   guelph: ['guelph'],
   codeninjas: ['codeninjas'],
-  roblox: ['roblox'],
+  roblox: ['roblox', 'windmill'],
   studypet: ['studypet'],
   aasha: ['aasha'],
   chromaticity: ['chromaticity'],
@@ -21,6 +21,11 @@ export const MODELS: Record<SceneKey, string[]> = {
   process: ['dessert', 'website'],
   shelf: ['music'],
   contact: ['contact', 'glass', 'dessert'],
+};
+
+/** what a scene fetches itself, once it stands on the plate */
+export const LATER: Partial<Record<SceneKey, string[]>> = {
+  roblox: ['plastic'],
 };
 
 /** the alphabet of the titles */

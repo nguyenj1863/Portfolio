@@ -102,7 +102,7 @@ export function Preview({ where }: { where: string }) {
       const card = previewOf(link.dataset.preview ?? '');
       if (!card) return hide();
       const src = card.shot?.src ?? card.picture;
-      const there = src ? picture(src) : Promise.resolve();
+      const there = Promise.all([src, card.then?.src].flatMap((s) => (s ? [picture(s)] : [])));
       timer = setTimeout(
         () =>
           there.then(
@@ -280,6 +280,10 @@ export function Preview({ where }: { where: string }) {
       {card.shot && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={card.shot.src} width={card.shot.w} height={card.shot.h} alt="" decoding="sync" />
+      )}
+      {card.then && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img className="pv-then" src={card.then.src} width={card.then.w} height={card.then.h} alt="" decoding="sync" />
       )}
       {(card.lines || at.host) && card.card !== 'email' && (
         <p className="pv-text">

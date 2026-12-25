@@ -515,6 +515,20 @@ html:not([data-gl='on']) .still,
   cursor: pointer;
   transition: background-color 0.16s, color 0.16s, box-shadow 0.16s;
 }
+/* a door, as in the game's lobby */
+.choices i {
+  display: inline-block;
+  width: 0.52rem;
+  height: 0.78rem;
+  margin: 0 0.46rem 0 -0.08rem;
+  border-radius: 0.12rem 0.12rem 0 0;
+  vertical-align: -0.06rem;
+  transition: transform 0.2s var(--ease, ease);
+  transform-origin: 50% 100%;
+}
+.choices button:hover i {
+  transform: scaleY(1.16);
+}
 .choices button:hover {
   color: var(--fg);
   box-shadow: inset 0 0 0 1px var(--fg);
@@ -526,6 +540,14 @@ html:not([data-gl='on']) .still,
 html:not([data-gl='on']) .choices,
 .site[data-still] .choices {
   display: none;
+}
+.note {
+  max-width: 21rem;
+  margin-top: 0.7rem;
+  text-wrap: balance;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--fg2);
 }
 
 /* the entries that share a section: what they are and when */
@@ -1200,6 +1222,28 @@ html[data-paused] .mouse i {
   width: 100%;
   height: auto;
   border-radius: 5px;
+}
+.pv > .pv-then {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  width: calc(100% - 14px);
+  opacity: 0;
+  animation: pv-then 5.6s linear 0.5s infinite;
+}
+@keyframes pv-then {
+  0%,
+  28% {
+    opacity: 0;
+  }
+  36%,
+  78% {
+    opacity: 1;
+  }
+  86%,
+  100% {
+    opacity: 0;
+  }
 }
 .pv-text {
   display: flex;

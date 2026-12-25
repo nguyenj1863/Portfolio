@@ -75,7 +75,7 @@ export interface Entry {
   /** one or two sentences */
   lead?: string;
   /** ways of looking at the artwork: it changes with the one that is chosen (the first, to begin with) */
-  choices?: { label: string; of: { id: string; name: string }[] };
+  choices?: { label: string; of: { id: string; name: string; /** the colour of the door that leads there */ door?: string }[]; note?: string };
 
   // the column on the right: what John did
   built?: { head: string; points: string[] };
@@ -257,6 +257,14 @@ export const SECTIONS: Section[] = [
         role: 'Independent Game Developer',
         period: '2017–2019',
         lead: 'I started programming before I was a teenager, building obstacle courses and role-playing games on Roblox, including a world inspired by Gorillaz.',
+        choices: {
+          label: 'Two islands from the game',
+          of: [
+            { id: 'windmill', name: 'Windmill Island', door: '#D9503E' },
+            { id: 'plastic', name: 'Plastic Island', door: '#2FA9A3' },
+          ],
+          note: 'Based on a game I started building in 2017, with 4,500+ visits.',
+        },
         built: {
           head: 'What I built',
           points: [
@@ -269,7 +277,7 @@ export const SECTIONS: Section[] = [
         spots: [{ at: [-1.16, 1.36, 0] }, { at: [1.2, 1.34, 0] }, { at: [1.34, 0.6, 0] }],
         links: [{ label: 'Play it on Roblox', href: 'https://www.roblox.com/games/832108181/Gorillaz', preview: 'roblox-game' }],
         brief: ['Game Developer, 2017 to 2019', 'A solo RPG inspired by Gorillaz'],
-        art: 'A small floating obstacle course made of blocks. A blocky figure jumps, misses, and starts again at the last checkpoint.',
+        art: 'Two floating islands from the game, made by hand. One has a red and white windmill on felt grass, with an anchor hanging from it: its blades can blow the small player to the edge. The other is a pink island in a slab of sea, with a white house, a lighthouse and a ship. The player goes from one to the other through a portal.',
       },
     ],
   },
