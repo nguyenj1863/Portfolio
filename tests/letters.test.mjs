@@ -5,7 +5,7 @@ import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { ENTRIES } from '../src/content/stops.ts';
 import { lettersOf, modelUrl } from '../src/lib/stage/models.ts';
-import { clearance, tuck } from '../src/lib/stage/kern.ts';
+import { clearance, outside, tuck } from '../src/lib/stage/kern.ts';
 import { titleOf } from '../src/lib/stage/titles.ts';
 import { Rail } from '../src/lib/stage/rail.ts';
 import { Lean } from '../src/lib/stage/lean.ts';
@@ -45,6 +45,19 @@ test('every letter comes with its outline and the shape it collides with', () =>
         assert.ok((x1 - x0) * (y2 - y1) - (y1 - y0) * (x2 - x1) > 0, `${c}: convex, and anticlockwise`);
       }
     }
+});
+
+test('a letter is taken anywhere within its outline, also where there is a hole in it', () => {
+  for (const cut of CUTS)
+    for (const [c, g] of Object.entries(glyphs[cut])) {
+      const mid = g.hull.filter((_, k) => k % 2 === 0).reduce((a, x) => a + x, 0) / (g.hull.length / 2);
+      const high = g.hull.filter((_, k) => k % 2 === 1).reduce((a, y) => a + y, 0) / (g.hull.length / 2);
+      assert.equal(outside(g.hull, mid, high), 0, `${cut} ${c}: its middle`);
+      assert.ok(outside(g.hull, -0.2, high) > 0.15 && outside(g.hull, g.advance + 0.2, high) > 0.15, `${cut} ${c}: beside it`);
+    }
+  const square = [0, 0, 1, 0, 1, 1, 0, 1];
+  assert.equal(outside(square, 0.5, 0.01), 0);
+  assert.ok(Math.abs(outside(square, 1.3, 0.5) - 0.3) < 1e-9 && Math.abs(outside(square, 1.3, 1.4) - 0.5) < 1e-9);
 });
 
 test('open letters move together, straight ones stay where they are', () => {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SHARED, ENV_GLSL, envUniforms } from './shared';
 import { ENV } from './palette';
-import { clearance, tuck, type Outline } from './kern.ts';
+import { clearance, outside, tuck, type Outline } from './kern.ts';
 import { titleOf } from './titles.ts';
 import { Rail, type RailSize, type Spot } from './rail.ts';
 import { Body, Shape, Sheet, overlap } from './sheet.ts';
@@ -14,9 +14,9 @@ import { Lean } from './lean.ts';
  * to do with each other:
  *
  * - The pointer is on it: it tilts where it stands, on the edge of its foot,
- *   the way the pointer pushes it. Only the letter whose own shape is under
- *   the pointer does this, and it comes upright again once the pointer has
- *   gone. It never leaves its spot.
+ *   the way the pointer pushes it. Only the letter that is under the pointer
+ *   does this, and it comes upright again once the pointer has gone. It never
+ *   leaves its spot.
  * - The visitor presses and drags it: it comes along, hanging from the point
  *   it was taken by. Let go, it falls, lands and stays where it lands
  *   (sheet.ts), next to or on top of the others. Any number of them may lie
@@ -202,6 +202,7 @@ const O = new THREE.Vector3();
 const Q = new THREE.Quaternion();
 const Q2 = new THREE.Quaternion();
 const RAY = new THREE.Raycaster();
+const INV = new THREE.Matrix4();
 const HITS: THREE.Intersection[] = [];
 const SPOT: Spot = { x: 0, z: 0, yaw: 0 };
 const TAU = Math.PI * 2;
@@ -331,16 +332,34 @@ export class Word {
 
   // --- the pointer ---------------------------------------------------------
 
-  /** the letter a ray meets first, and where; the ray is in the room */
-  pick(ray: THREE.Ray): { letter: Letter; point: THREE.Vector3; distance: number } | null {
+  /**
+   * The letter a ray meets first, and where; the ray is in the room. One that
+   * goes through the hole of an O or between the arms of a U means that letter
+   * as well, and so does one that passes it within `reach` (cap heights).
+   */
+  pick(ray: THREE.Ray, reach = 0): { letter: Letter; point: THREE.Vector3; distance: number } | null {
     RAY.ray.copy(ray);
     let best: { letter: Letter; point: THREE.Vector3; distance: number } | null = null;
-    for (const l of this.letters) {
-      if (l.mode === 'away' || !l.group.visible) continue;
+    const there = this.letters.filter((l) => l.mode !== 'away' && l.group.visible);
+    for (const l of there) {
       HITS.length = 0;
       if (l.mode === 'home') l.spot.raycast(RAY, HITS);
       l.mesh.raycast(RAY, HITS);
       for (const h of HITS) if (!best || h.distance < best.distance) best = { letter: l, point: h.point.clone(), distance: h.distance };
+    }
+    if (best) return best;
+    let least = Infinity;
+    for (const l of there) {
+      const at = (l.mode === 'home' ? l.spot : l.mesh).matrixWorld;
+      const { origin, direction } = RAY.ray.copy(ray).applyMatrix4(INV.copy(at).invert());
+      const k = (DEPTH / 2 - origin.z) / direction.z;
+      if (!(k > 0)) continue;
+      RAY.ray.at(k, V);
+      const off = outside(this.glyphs.hull.get(l.ch)!, V.x, V.y);
+      if (off > reach || off >= least) continue;
+      least = off;
+      const point = V.clone().applyMatrix4(at);
+      best = { letter: l, point, distance: point.distanceTo(ray.origin) };
     }
     return best;
   }

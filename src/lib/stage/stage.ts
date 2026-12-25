@@ -110,6 +110,8 @@ const WARM_MS = 2;
 const BROKEN = 30;
 /** px of the pointer's way between two looks at what lies under it: no letter is narrower */
 const STRIDE = 7;
+/** a finger takes a letter it passes this closely (cap heights) */
+const THUMB = 0.14;
 
 /** a drag that takes hold of nothing */
 const STILL: Grab = { move() {}, release() {} };
@@ -1089,7 +1091,7 @@ export class Stage {
     for (const part of scene?.parts ?? []) for (const m of part.meshes) owner.set(m, part);
     const list = [...(labels?.group.visible ? labels.bodies : []), ...owner.keys()];
     const hit = ray.intersectObjects(list, false).find((h) => shown(h.object));
-    const l = word?.pick(ray.ray);
+    const l = word?.pick(ray.ray, p.touch ? THUMB : 0);
     if (l && (!hit || l.distance <= hit.distance)) return this.letterTarget(c, l.letter, l.point);
     if (hit) {
       const part = owner.get(hit.object);

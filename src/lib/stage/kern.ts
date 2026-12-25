@@ -16,6 +16,22 @@ const DEEP = 0.25;
 const TAKE = 0.75;
 const USE = 0.8;
 
+/** how far a place is outside a convex outline (x0, y0, x1, y1, … anticlockwise); 0 within it */
+export function outside(hull: readonly number[], x: number, y: number) {
+  const n = hull.length;
+  let within = true;
+  let near = Infinity;
+  for (let i = 0; i < n; i += 2) {
+    const [x0, y0] = [hull[i], hull[i + 1]];
+    const [ex, ey] = [hull[(i + 2) % n] - x0, hull[(i + 3) % n] - y0];
+    const [dx, dy] = [x - x0, y - y0];
+    if (ex * dy - ey * dx < 0) within = false;
+    const k = Math.max(0, Math.min(1, (dx * ex + dy * ey) / (ex * ex + ey * ey || 1)));
+    near = Math.min(near, Math.hypot(dx - ex * k, dy - ey * k));
+  }
+  return within ? 0 : near;
+}
+
 /** how much closer two letters stand than their widths alone would have them (cap heights) */
 export function tuck(a?: Outline, b?: Outline) {
   const n = a?.right.length;
