@@ -106,6 +106,16 @@ test('a sculpture has six technologies round it at most, each a name with an ico
   }
 });
 
+test('the ways to look at an artwork that a page offers are the ones its scene knows, in the same order', () => {
+  for (const s of STOPS)
+    for (const e of s.entries) {
+      if (!e.choices) continue;
+      const code = fs.readFileSync(path.join(ROOT, `src/lib/stage/scenes/${e.scene}.ts`), 'utf8');
+      const layers = code.match(/const LAYERS = \[([^\]]+)\]/)?.[1].match(/'(\w+)'/g).map((x) => x.slice(1, -1));
+      assert.deepEqual(layers, e.choices.map((c) => c.id), e.id);
+    }
+});
+
 test('the dates John corrected are the ones that are shown', () => {
   const pet = ENTRIES.find((e) => e.id === 'study-pet');
   assert.match(pet.period, /^September 2026/);

@@ -152,6 +152,9 @@ export interface StageScene {
   /** how it is framed, where that differs from the usual view */
   view?(compact: boolean): Partial<View>;
   readonly actions?: Action[];
+  /** the way it is looked at now, where the page offers several (an entry's `choices`), and another one */
+  readonly chosen?: string;
+  choose?(id: string): void;
   /** how much of it is there: 1 whole, 0 nothing yet (it arrived late, or the opening puts it together) */
   assemble(k: number): void;
   enter(mode: EnterMode): void;

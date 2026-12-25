@@ -63,6 +63,8 @@ export function Experience({ initialPath }: { initialPath: string }) {
   /** the visitor stopped the scenes' motion (WCAG 2.2.2); <html data-paused> holds it for the tab */
   const [paused, setPaused] = useState(false);
   const [actions, setActions] = useState<readonly Action[]>([]);
+  /** the way the artwork with several is looked at (an entry's `choices`) */
+  const [chosen, setChosen] = useState<string>();
   /** letters lie about where the visitor left them */
   const [stray, setStray] = useState(false);
   /** the page is running: the other entries' words join the one the server sent */
@@ -140,6 +142,8 @@ export function Experience({ initialPath }: { initialPath: string }) {
     },
     [go, entryAt],
   );
+
+  const choose = useCallback((id: string) => stageRef.current?.choose(id), []);
 
   const togglePause = useCallback(() => {
     const html = document.documentElement;
@@ -242,7 +246,10 @@ export function Experience({ initialPath }: { initialPath: string }) {
             },
             onStray: setStray,
             onSay: (text) => setSaid(text),
-            onActions: () => setActions([...(stageRef.current?.actions ?? [])]),
+            onActions: () => {
+              setActions([...(stageRef.current?.actions ?? [])]);
+              if (stageRef.current?.chosen) setChosen(stageRef.current.chosen);
+            },
           });
         } catch (e) {
           if (process.env.NODE_ENV !== 'production') console.error(e);
@@ -457,7 +464,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
       />
       <TopBar entry={loc.entry} theme={loc.stop.theme} />
       <main id="main" className="stage-main">
-        <Panels current={loc.entry} all={all} />
+        <Panels current={loc.entry} all={all} chosen={chosen} choose={choose} />
         <Controls stage={stageRef} actions={actions} />
         <button type="button" className="tidy" data-theme={loc.stop.theme} data-on={stray ? '' : undefined} inert={!stray} onClick={() => stageRef.current?.tidy()}>
           Reset letters

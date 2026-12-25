@@ -2,11 +2,10 @@
 
 Everything on the stage that is not listed here was made for this site: the models are built by the scripts in `assets-src/blender/stage`, and the prints on them (screens, tickets, labels, stickers, invoices) are drawn in code beside the scene that uses them. There are no third-party 3D models or textures. The notices the licences ask for are in `public/licenses.txt`, which every page links to from its head (`rel="license"`).
 
-## GreenShift's city (`public/data/toronto.json`)
+## GreenShift's city
 
-- **Contains information licensed under the Open Government Licence – Toronto.** The outlines of the 158 neighbourhoods, the green spaces, the rents of the 2021 census and the development applications come from [Open Data Toronto](https://open.toronto.ca), under [this licence](https://open.toronto.ca/open-data-licence/).
-- `assets-src/data/toronto.py` turns the downloads into the file and says which ones it needs. The figures on the cards are the city's own, not scores of the project.
-- The buildings, the CN Tower, the streetcar, the ferry and the stadium are this site's models. No operator's logo is on them.
+- The city is this site's own model (`assets-src/blender/stage/build_greenshift.py`). No operator's logo is on its train, its stadium or its towers.
+- **Contains information licensed under the Open Government Licence – Toronto.** The seven rents in `src/lib/stage/scenes/greenshift.ts`, by which the blocks rise, are the city's own: "Average monthly shelter costs for rented dwellings ($)" of the 2021 census, from the [Neighbourhood Profiles](https://open.toronto.ca/dataset/neighbourhood-profiles/) (158-neighbourhood model), under [this licence](https://open.toronto.ca/open-data-licence/). They are not scores of the project.
 
 ## Study Pet (`public/images/stage/study-pet`)
 

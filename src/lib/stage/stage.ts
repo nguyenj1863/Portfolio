@@ -349,6 +349,14 @@ export class Stage {
     return this.current.scene?.actions ?? [];
   }
 
+  /** the way the artwork is looked at (an entry's `choices`), and another one */
+  get chosen(): string | undefined {
+    return this.current.scene?.chosen;
+  }
+  choose(id: string) {
+    this.current.scene?.choose?.(id);
+  }
+
   /** turn the sculpture without a pointer: a push, in rad/s */
   spin(v: number) {
     this.current.turn.push(v);

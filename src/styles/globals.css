@@ -316,6 +316,43 @@ html:not([data-gl='on']) .still,
   font-size: 0.95rem;
   color: var(--fg2);
 }
+/* ways of looking at the artwork; without the stage there is nothing to look at */
+.choices {
+  display: flex;
+  width: fit-content;
+  margin-top: 1.3rem;
+  border: 1px solid var(--line2);
+  border-radius: 4px;
+  overflow: clip;
+}
+.choices button {
+  padding: 0.58rem clamp(0.6rem, 0.95vw, 0.95rem) 0.56rem;
+  font-size: 0.92rem;
+  font-weight: 560;
+  line-height: 1.2;
+  color: var(--fg2);
+  cursor: pointer;
+  transition: background-color 0.16s, color 0.16s;
+}
+.choices button + button {
+  border-left: 1px solid var(--line2);
+}
+.choices button:hover {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+.choices button[aria-pressed='true'] {
+  color: var(--bg);
+  background: var(--fg);
+}
+.choices button:focus-visible {
+  outline-offset: -3px;
+}
+html:not([data-gl='on']) .choices,
+.site[data-still] .choices {
+  display: none;
+}
+
 .points {
   max-width: var(--col-low);
   margin-top: 1.15rem;

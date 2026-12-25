@@ -60,6 +60,8 @@ export interface Entry {
   award?: string;
   /** one strong sentence */
   lead?: string;
+  /** ways of looking at the artwork: it changes with the one that is chosen (the first, to begin with) */
+  choices?: { id: string; name: string }[];
   /** two or three short lines */
   points?: string[];
   /** the technologies that float round the sculpture (icon and name, nothing else), and where */
@@ -350,11 +352,17 @@ export const STOPS: Stop[] = [
         context: 'Hack the 6ix 2025, Toronto. Team of four',
         period: 'July 2025',
         lead: 'A map prototype that compares Toronto’s neighbourhoods by green space, rent and new development to show where change could push residents out.',
+        choices: [
+          { id: 'green', name: 'Green space' },
+          { id: 'rent', name: 'Rent' },
+          { id: 'new', name: 'Development' },
+        ],
         points: [
           'Wrote the Flask server that reads the city’s open data on parks, permits and housing, and finished the map.',
           'Built at my first hackathon, with three other first-timers.',
         ],
         tech: ['mapbox', 'flask', 'react', 'python', 'gemini'],
+        spots: [{ at: [1.4, 1.52, 0] }, { at: [-1.4, 1.42, 0] }, { at: [1.24, 1.1, 0.1] }, { at: [-0.98, 1.04, 0.1] }, { at: [0.86, 1.38, -0.1] }],
         links: [
           { label: 'Devpost', href: 'https://devpost.com/software/greenshift-kxpn9v', preview: 'greenshift-devpost' },
           { label: 'GitHub', href: 'https://github.com/ZainNizami/GreenShift', preview: 'repo-greenshift' },

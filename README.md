@@ -117,4 +117,4 @@ Nothing plays sound, asks for the webcam or asks visitors to sign in.
 
 ## Where the parts come from
 
-Models, scenes, shaders and illustrations were made for this site. The fonts are open source, Toronto's map is the city's open data (Contains information licensed under the Open Government Licence – Toronto), and the album covers, logos and the pet's artwork belong to their owners. [docs/ASSETS.md](docs/ASSETS.md) has the whole list.
+Models, scenes, shaders and illustrations were made for this site. The fonts are open source, the rents behind Toronto's blocks are the city's open data (Contains information licensed under the Open Government Licence – Toronto), and the album covers, logos and the pet's artwork belong to their owners. [docs/ASSETS.md](docs/ASSETS.md) has the whole list.

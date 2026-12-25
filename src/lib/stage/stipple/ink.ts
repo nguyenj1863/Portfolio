@@ -80,6 +80,8 @@ export interface InkOpts {
   metal?: number;
   /** how deep baked occlusion goes */
   ao?: number;
+  /** all of it is shaded in plain tones, like a flat wall: for many small things close together */
+  plain?: boolean;
   /** the edge: how much it closes up on a light page, and lights up on a dark one */
   edge?: number;
   /** the mesh carries occlusion, tone and paints in its vertex colours (kit.py) */
@@ -206,7 +208,11 @@ void main() {
   float th = envAt(gl_FragCoord.xy);
   vec3 n = normalize(vNv);
   // how flat it is here: by how much it turns for each metre
+  #ifdef PLAIN
+  const float wall = 1.0;
+  #else
   float wall = 1.0 - smoothstep(0.7, 2.0, length(fwidth(n)) / max(length(fwidth(vPv)), 1e-5));
+  #endif
   #ifdef TWO_SIDED
   if (!gl_FrontFacing) n = -n;
   #endif
@@ -309,6 +315,7 @@ export function createInkMaterial(o: InkOpts, own: Record<string, THREE.IUniform
   };
   const defines: Record<string, string> = {};
   if (o.night) defines.NIGHT = '';
+  if (o.plain) defines.PLAIN = '';
   if (o.baked) defines.USE_BAKED = '';
   if (o.twoSided) defines.TWO_SIDED = '';
   if (o.paints) {

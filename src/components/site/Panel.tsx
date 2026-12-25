@@ -10,18 +10,24 @@ import { Music } from './Music';
  * in with its platform (sync.ts). The server renders the entry that was asked
  * for; the others join once the page is running.
  */
-export function Panels({ current, all }: { current: Entry; all: boolean }) {
+export function Panels({ current, all, ...choice }: { current: Entry; all: boolean } & Choice) {
   return (
     <>
       {STOPS.map((stop, s) => (
-        <Column key={stop.id} stop={stop} s={s} current={stop.entries.includes(current) ? current : null} all={all} />
+        <Column key={stop.id} stop={stop} s={s} current={stop.entries.includes(current) ? current : null} all={all} {...(stop.entries.some((e) => e.choices) ? choice : {})} />
       ))}
     </>
   );
 }
 
+/** the way an artwork with several is looked at, and another one */
+interface Choice {
+  chosen?: string;
+  choose?: (id: string) => void;
+}
+
 /** `current`: the entry that is up, if it is one of this stop's (a step changes two stops, not all of them) */
-const Column = memo(function Column({ stop, s, current, all }: { stop: Stop; s: number; current: Entry | null; all: boolean }) {
+const Column = memo(function Column({ stop, s, current, all, ...choice }: { stop: Stop; s: number; current: Entry | null; all: boolean } & Choice) {
   const here = !!current;
   if (!all && !here) return null;
   return (
@@ -56,7 +62,7 @@ const Column = memo(function Column({ stop, s, current, all }: { stop: Stop; s: 
             aria-labelledby={`t-${e.id}`}
           >
             <Scroll>
-              <Words entry={e} />
+              <Words entry={e} {...(e.choices ? choice : {})} />
             </Scroll>
           </article>
         ) : null,
@@ -65,8 +71,8 @@ const Column = memo(function Column({ stop, s, current, all }: { stop: Stop; s: 
   );
 });
 
-const Words = memo(function Words({ entry }: { entry: Entry }) {
-  return entry.path === '/' ? <Home entry={entry} /> : <Body entry={entry} />;
+const Words = memo(function Words({ entry, ...choice }: { entry: Entry } & Choice) {
+  return entry.path === '/' ? <Home entry={entry} /> : <Body entry={entry} {...choice} />;
 });
 
 /**
@@ -128,7 +134,7 @@ function Home({ entry }: { entry: Entry }) {
   );
 }
 
-function Body({ entry }: { entry: Entry }) {
+function Body({ entry, chosen, choose }: { entry: Entry } & Choice) {
   let i = 0;
   const meta = [entry.context, entry.period].filter(Boolean) as string[];
   return (
@@ -153,6 +159,15 @@ function Body({ entry }: { entry: Entry }) {
         <p className="lead r" style={at(i++)}>
           {entry.lead}
         </p>
+      )}
+      {entry.choices && (
+        <div className="choices r" role="group" aria-label="What the model shows" style={at(i++)}>
+          {entry.choices.map((c) => (
+            <button key={c.id} type="button" aria-pressed={c.id === (chosen ?? entry.choices![0].id)} onClick={() => choose?.(c.id)}>
+              {c.name}
+            </button>
+          ))}
+        </div>
       )}
       {entry.points && (
         <ul className="points">
