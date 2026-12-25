@@ -184,6 +184,9 @@ export interface Letter {
   /** where the pointer would have it lean */
   sT: number;
   fT: number;
+  /** a push from a passing pointer (rad/s) that reaches it in `due` seconds */
+  push: number;
+  due: number;
   /** seconds since it was let go or knocked over */
   since: number;
   delay: number;
@@ -220,6 +223,13 @@ const K_LEAN = (2 * Math.PI * 2.25) ** 2;
 const C_LEAN = 2 * 0.2 * 2 * Math.PI * 2.25;
 /** how far (m) the pointer is felt */
 const REACH = 0.36;
+/** what a passing pointer gives a letter: rad/s for each metre it moves right beside it, and at most */
+const SWEEP = 26;
+const SHOVE = 12.5;
+/** m/s: a wave runs along the word no faster than this, however quick the hand was */
+const WAVE = 9;
+/** how much of a pointer's way is felt between here and there: the area under the bell curve, near enough */
+const felt = (u: number) => REACH * 0.886 * Math.tanh((1.2 * u) / REACH);
 /** rad: a letter pushed over this far comes off its hinge */
 const TOPPLE = 0.95;
 
@@ -247,7 +257,10 @@ export class Word {
   private readonly steps = new Steps();
   /** the lines of xray(), made the first time they are asked for */
   private lines: { mesh: Wire[]; box: Wire[] } | null = null;
-  private lastU: number[] = [];
+  /** where the pointer was in each letter's plane in the last frame */
+  private last: ({ u: number; v: number } | null)[] = [];
+  /** seconds until the wave has caught up with the pointer */
+  private wave = 0;
   /** how hard letters have been landing (read and reset by the stage, for a shake) */
   thud = 0;
   /** a sweep that knocked at least this many over in a row is a domino run */
@@ -273,7 +286,7 @@ export class Word {
       this.letters.push({
         i: this.letters.length, ch, group, mesh, mat, body: new Rigid(0.1, 0.1, 0.05), mode: 'home',
         x: 0, z: 0, yaw: 0, hx: 0.1, hy: 0.15, hz: 0.05, gap: 1,
-        s: 0, sv: 0, f: 0, fv: 0, hop: 0, hopV: 0, tw: 0, twV: 0, sT: 0, fT: 0,
+        s: 0, sv: 0, f: 0, fv: 0, hop: 0, hopV: 0, tw: 0, twV: 0, sT: 0, fT: 0, push: 0, due: 0,
         since: 0, delay: 0, grip: new THREE.Vector3(), aim: new THREE.Vector3(), held: 0, wasAbove: true,
       });
     }
@@ -317,7 +330,7 @@ export class Word {
 
   private settle(l: Letter) {
     l.mode = 'home';
-    l.s = l.sv = l.f = l.fv = l.hop = l.hopV = l.tw = l.twV = l.since = l.delay = 0;
+    l.s = l.sv = l.f = l.fv = l.hop = l.hopV = l.tw = l.twV = l.push = l.due = l.since = l.delay = 0;
   }
 
   letterOf(o: THREE.Object3D) {
@@ -508,19 +521,22 @@ export class Word {
     if (dt <= 0) return;
     const { ray } = env;
     // where the pointer passes each letter, in the plane it stands in
+    let way = 0;
+    this.wave = Math.max(0, this.wave - dt);
     for (const l of this.letters) {
       l.held += ((l.mode === 'held' ? 1 : 0) - l.held) * Math.min(1, dt * 12);
       l.mat.uniforms.uHeld.value = l.held;
       for (const s of l.mat.uniforms.uStain.value) if (s.w > 0) s.w = Math.max(0, s.w - dt / 14);
       if (l.mode !== 'home') {
-        this.lastU[l.i] = NaN;
+        this.last[l.i] = null;
+        l.push = l.due = 0;
         continue;
       }
       let sT = 0;
       let fT = 0;
       const c = Math.cos(l.yaw);
       const s = Math.sin(l.yaw);
-      let u = NaN;
+      let now: { u: number; v: number } | null = null;
       if (ray) {
         N.set(s, 0, c);
         const dn = ray.direction.dot(N);
@@ -528,25 +544,36 @@ export class Word {
           const t = (l.x * s + l.z * c - ray.origin.dot(N)) / dn;
           if (t > 0) {
             ray.at(t, V);
-            u = (V.x - l.x) * c - (V.z - l.z) * s;
+            const u = (V.x - l.x) * c - (V.z - l.z) * s;
             const v = V.y - l.hy;
-            const dv = Math.max(0, Math.abs(v) - l.hy * 0.6);
-            const near = Math.exp(-((u * u) / (REACH * REACH) + (dv * dv) / 0.018));
+            now = { u, v };
+            const level = (v: number) => Math.exp(-(Math.max(0, Math.abs(v) - l.hy * 0.6) ** 2) / 0.018);
+            const near = Math.exp(-(u * u) / (REACH * REACH)) * level(v);
             if (near > 0.01) {
               // it leans away from the pointer, and a little back when the pointer is right on it
               sT = -0.32 * Math.tanh(u / 0.07) * near;
               fT = -0.17 * near;
-              const was = this.lastU[l.i];
-              if (was === was) {
-                // a passing pointer pushes it along: slowly it only leans, quickly it swings
-                const speed = THREE.MathUtils.clamp((u - was) / dt, -16, 16);
-                l.sv += speed * near * dt * 26;
+            }
+            const was = this.last[l.i];
+            if (was && u !== was.u) {
+              // A passing pointer pushes it along: slowly it only leans, quickly it swings. A quick hand
+              // clears several letters between two frames, so it is the way that counts, not where it ended.
+              const k = THREE.MathUtils.clamp(-was.u / (u - was.u), 0, 1);
+              const push = SWEEP * (felt(u) - felt(was.u)) * level(was.v + (v - was.v) * k);
+              if (Math.abs(push) > 0.01) {
+                if (!l.push) l.due = this.wave + (k * Math.abs(u - was.u)) / WAVE;
+                l.push = THREE.MathUtils.clamp(l.push + push, -SHOVE, SHOVE);
               }
+              way = Math.max(way, Math.abs(u - was.u));
             }
           }
         }
       }
-      this.lastU[l.i] = u;
+      this.last[l.i] = now;
+      if (l.push && (l.due -= dt) <= 0) {
+        l.sv += l.push;
+        l.push = 0;
+      }
       // carried by the platform: it lags, then swings
       const ax = env.swayX * c - env.swayZ * s;
       const az = env.swayX * s + env.swayZ * c;
@@ -555,6 +582,8 @@ export class Word {
       l.sT = sT;
       l.fT = fT;
     }
+    // (somebody who scrubs back and forth shouldn't have to wait for it)
+    this.wave = Math.min(0.2, this.wave + way / WAVE);
 
     const n = this.steps.take(dt);
     let run = 0;

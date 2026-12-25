@@ -140,6 +140,11 @@ html[data-theme='light'] .study-shade {
   stroke-linecap: round;
   transition: transform 0.3s var(--ease);
 }
+@media (pointer: coarse) {
+  .study-close {
+    height: 46px;
+  }
+}
 .study-close:hover {
   background: var(--fg);
   color: var(--bg);
@@ -951,6 +956,9 @@ html[data-theme='light'] .study-shade {
   }
 }
 .fig-link {
+  /* taller to a finger than it looks */
+  margin: -0.45rem 0;
+  padding: 0.45rem 0;
   font-weight: 600;
   color: var(--fg);
   text-decoration: underline;

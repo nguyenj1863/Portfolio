@@ -49,6 +49,8 @@ interface Item {
   compact: THREE.Vector3;
   /** where `at` is once it has been kept inside the window */
   place: THREE.Vector3;
+  /** its spot at this moment (room) */
+  home: THREE.Vector3;
   p: THREE.Vector3;
   v: THREE.Vector3;
   /** turning away from the resting pose (pitch, yaw, roll) and its speed */
@@ -76,6 +78,8 @@ const COIN = 0.43;
 const TYPE = { row: LH / 1.7, stack: SH / 3.48, coin: COIN / 6.2 };
 const READ = 11.5;
 const DEEP = 0.036;
+/** how hard two labels make way for each other (m/s²) */
+const PASS = 9;
 const BEVEL = 0.009;
 
 function rrect(w: number, h: number, r: number, s = new THREE.Shape()) {
@@ -409,7 +413,7 @@ export class Labels {
     const at = new THREE.Vector3(...spot.at);
     this.items.push({
       i, id, group, body, solid, labels, hw: f.w / 2, hh: f.h / 2, x0: geo.boundingBox!.min.x, x1: geo.boundingBox!.max.x, at, compact: new THREE.Vector3(), place: at.clone(),
-      p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Vector3(), w: new THREE.Vector3(),
+      home: new THREE.Vector3(), p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Vector3(), w: new THREE.Vector3(),
       tilt: ((i * 53) % 17) / 17 * 0.2 - 0.1, phase: i * 1.7 + 0.4,
       out: 0, want: 0, delay: 0, hover: 0, over: false, grip: 1, held: false, aim: new THREE.Vector3(),
     });
@@ -597,7 +601,7 @@ export class Labels {
         if (it.delay > 0) continue;
         if (it.want) {
           it.out += (1 - it.out) * Math.min(1, h * 11);
-          this.spot(it, compact, drift * (1 - it.hover * 0.9), A);
+          it.home.copy(this.spot(it, compact, drift * (1 - it.hover * 0.9), A));
           // forward for whoever points at it, and out of its way for the others
           A.addScaledVector(OUT, it.hover * 0.24);
           if (lead && lead !== it) {
@@ -638,7 +642,7 @@ export class Labels {
         it.w.z += (wr * wr * (THREE.MathUtils.clamp(-vx * 0.09, -0.45, 0.45) - it.r.z) - 2 * zr * wr * it.w.z) * h;
         it.r.addScaledVector(it.w, h);
       }
-      this.bump();
+      this.bump(h);
     }
 
     const cam = camera.position;
@@ -668,7 +672,7 @@ export class Labels {
   }
 
   /** labels that run into each other bounce off (as flat rectangles facing the viewer) */
-  private bump() {
+  private bump(h: number) {
     const n = this.items.length;
     for (let i = 0; i < n; i++)
       for (let j = i + 1; j < n; j++) {
@@ -687,6 +691,14 @@ export class Labels {
         const axis = flat ? RIGHT : UP;
         const side = Math.sign(flat ? x : y) || 1;
         const deep = flat ? ox : oy;
+        // Knocked past each other, their springs would press them together for good. Once those have
+        // their strength back, the one with further to go slips by in front.
+        if (!a.held && !b.held && Math.min(a.grip, b.grip) > 0.6 && A.copy(a.home).sub(b.home).dot(axis) * side < 0) {
+          const front = a.p.distanceToSquared(a.home) > b.p.distanceToSquared(b.home) ? 1 : -1;
+          a.v.addScaledVector(OUT, front * PASS * h);
+          b.v.addScaledVector(OUT, -front * PASS * h);
+          continue;
+        }
         const ma = a.held ? 0 : 1;
         const mb = b.held ? 0 : 1;
         const m = ma + mb || 1;
