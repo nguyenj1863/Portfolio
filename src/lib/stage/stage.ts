@@ -109,6 +109,9 @@ const WARM_MS = 2;
 
 /** this many frames in a row that could not be drawn, and the stage gives up */
 const BROKEN = 30;
+/** s an untouched sculpture waits before it turns a little by itself */
+const INVITE = 3.4;
+const INVITE_HOME = 9;
 
 /** a drag that takes hold of nothing */
 const STILL: Grab = { move() {}, release() {} };
@@ -234,6 +237,10 @@ export class Stage {
   private tech: TechId | null = null;
   /** the sculpture the visitor touched last: Space and Escape go to it first */
   private playing: Cell | null = null;
+  /** how often a sculpture may still turn by itself, the last one that did, and how long nobody has touched this one (s) */
+  private invites = matchMedia('(pointer: coarse)').matches ? 2 : 1;
+  private invited: Cell | null = null;
+  private alone = 0;
   /** the share of the window a panel covers from the right, and how far the picture has moved over for it (NDC) */
   private share = 0;
   private aside = 0;
@@ -869,12 +876,38 @@ export class Stage {
       }
     });
     this.hand(real);
+    this.invite(real);
     this.pointer.frame();
     if (!this.busy) {
       this.warmSome();
       if (!this.loading && this.queue.length && !this.warming) this.pump();
     }
     cam.updateMatrixWorld();
+  }
+
+  /**
+   * Nothing on the page says that a sculpture can be turned, and a finger has
+   * no cursor that would show it. So one that nobody touches does it by itself:
+   * a little way and back, once, and on a touch screen once more at another
+   * stop. Whoever has taken hold of anything needs no invitation.
+   */
+  private invite(real: number) {
+    if (!this.invites) return;
+    if (this.pointer.touched) {
+      this.invites = 0;
+      return;
+    }
+    const c = this.current;
+    if (!c.here || !c.scene || c === this.invited || this.reduced || this.intro || this.engine.paused || this.share || this.tech || !this.drive.still) {
+      this.alone = 0;
+      return;
+    }
+    this.alone += real;
+    // (at the first stop the drink is being made)
+    if (this.alone < (c.stop ? INVITE : INVITE_HOME)) return;
+    this.invites--;
+    this.invited = c;
+    c.turn.nudge(0.7);
   }
 
   /** something goes along with a visitor on the way to the next stop */

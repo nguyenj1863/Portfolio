@@ -84,6 +84,8 @@ export class Pointer {
   private trail: { t: number; x: number; y: number }[] = [];
   private off: (() => void)[] = [];
   enabled = true;
+  /** the visitor has pressed or taken hold of something of the stage, at least once */
+  touched = false;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -144,6 +146,7 @@ export class Pointer {
     this.read(e);
     this.inside = true;
     this.press = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, target: this.host.find(this.at), grab: null, paging: false, lx: e.clientX, ly: e.clientY };
+    if (this.press.target) this.touched = true;
     this.press.target?.press?.();
     try {
       this.canvas.setPointerCapture(e.pointerId);
@@ -175,6 +178,7 @@ export class Pointer {
       } else if (Math.hypot(dx, dy) < SLOP_MOUSE) return;
       if (!p.paging) {
         this.at.dx = this.at.dy = 0;
+        this.touched = true;
         p.grab = p.target?.grab?.(this.at) ?? this.host.turn(this.at);
         this.canvas.style.cursor = 'grabbing';
         document.documentElement.dataset.grabbing = '';

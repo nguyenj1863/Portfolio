@@ -74,6 +74,14 @@ export class Turn {
     this.v = Math.max(-FASTEST, Math.min(FASTEST, this.v + v));
   }
 
+  /** a little way out and straight back, as if somebody had brushed against it */
+  nudge(v: number) {
+    if (!this.resting) return;
+    this.push(v);
+    // nobody has set it down there: it doesn't stay
+    this.idle = REST - 0.25;
+  }
+
   /** go to the front now, from wherever it is */
   recall() {
     if (this.held) return;

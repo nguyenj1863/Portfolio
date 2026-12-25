@@ -35,6 +35,28 @@ test('it can go all the way round, and comes home to the nearest front', () => {
   assert.equal(t.yaw, 0);
 });
 
+test('a nudge goes a little way and comes straight back; a hand on it wins', () => {
+  const t = new Turn();
+  t.nudge(0.7);
+  let far = 0;
+  let s = 0;
+  while (!t.resting && s < 10) {
+    t.update(1 / 60);
+    s += 1 / 60;
+    far = Math.max(far, t.yaw);
+  }
+  assert.ok(far > 0.2 && far < 0.5, `as far as ${far}`);
+  assert.ok(s < 5, `back after ${s} s`);
+  // what somebody has set in motion is left alone
+  t.hold();
+  t.move(1, 0);
+  t.nudge(0.7);
+  assert.equal(t.yaw, 1);
+  t.release(0);
+  t.nudge(0.7);
+  assert.equal(t.v, 0);
+});
+
 test('taking hold interrupts the way back', () => {
   const t = new Turn();
   t.hold();
