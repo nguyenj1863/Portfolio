@@ -31,17 +31,25 @@ function random(seed: number) {
   };
 }
 
+/** a cell and its 26 neighbours, the nearest first: that is where whatever is in the way usually is */
+const ROUND = Array.from({ length: 27 }, (_, c) => [(c % 3) - 1, (Math.floor(c / 3) % 3) - 1, Math.floor(c / 9) - 1]).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+
 /** points in a cube of `span` units that wraps round, in an order of which every beginning is evenly spread */
 export function grainPoints(span = GRAIN_SPAN, seed = 11) {
   const rnd = random(seed);
   const pts: number[] = [];
   for (const r of [3.2, 2.5, 2, 1.6, 1.28, 1.05, 0.9]) {
-    // a grid of cells no smaller than the radius
+    // a grid of cells no smaller than the radius: the last point of each, and for each point the one before it
     const m = Math.max(3, Math.floor(span / r));
     const cell = span / m;
-    const grid: number[][] = Array.from({ length: m * m * m }, () => []);
+    const last = new Int32Array(m * m * m).fill(-1);
+    const before: number[] = [];
     const at = (v: number) => Math.min(m - 1, Math.floor(v / cell));
-    const put = (i: number) => grid[(at(pts[i + 2]) * m + at(pts[i + 1])) * m + at(pts[i])].push(i);
+    const put = (i: number) => {
+      const c = (at(pts[i + 2]) * m + at(pts[i + 1])) * m + at(pts[i]);
+      before[i / 3] = last[c];
+      last[c] = i / 3;
+    };
     for (let i = 0; i < pts.length; i += 3) put(i);
     const tries = Math.round((9 * span * span * span) / (r * r * r));
     for (let n = 0; n < tries; n++) {
@@ -53,13 +61,14 @@ export function grainPoints(span = GRAIN_SPAN, seed = 11) {
       const cz = at(z);
       let free = true;
       for (let c = 0; c < 27 && free; c++) {
-        const gx = (cx + (c % 3) - 1 + m) % m;
-        const gy = (cy + (Math.floor(c / 3) % 3) - 1 + m) % m;
-        const gz = (cz + Math.floor(c / 9) - 1 + m) % m;
-        for (const i of grid[(gz * m + gy) * m + gx]) {
-          let dx = Math.abs(pts[i] - x);
-          let dy = Math.abs(pts[i + 1] - y);
-          let dz = Math.abs(pts[i + 2] - z);
+        const [ox, oy, oz] = ROUND[c];
+        const gx = (cx + ox + m) % m;
+        const gy = (cy + oy + m) % m;
+        const gz = (cz + oz + m) % m;
+        for (let k = last[(gz * m + gy) * m + gx]; k >= 0; k = before[k]) {
+          let dx = Math.abs(pts[k * 3] - x);
+          let dy = Math.abs(pts[k * 3 + 1] - y);
+          let dz = Math.abs(pts[k * 3 + 2] - z);
           if (dx > span / 2) dx = span - dx;
           if (dy > span / 2) dy = span - dy;
           if (dz > span / 2) dz = span - dz;
@@ -89,8 +98,10 @@ export function grainVolume(n = GRAIN, step = GRAIN_STEP, seed = 11): Uint8Array
   const count = pts.length / 3;
   const field = new Float32Array(n * n * n).fill(1e3);
   const far = Math.ceil(step * 1.12);
-  // the same for every point: how far each voxel round it is
   const wrap = (v: number) => ((v % n) + n) % n;
+  // where a point's voxels are along x, and how far away (squared): the same for every row of them
+  const col = new Int32Array(far * 2 + 1);
+  const dx = new Float64Array(far * 2 + 1);
   for (let i = 0; i < count; i++) {
     const rank = i / count;
     const x = pts[i * 3] * step;
@@ -99,6 +110,10 @@ export function grainVolume(n = GRAIN, step = GRAIN_STEP, seed = 11): Uint8Array
     const X = Math.round(x);
     const Y = Math.round(y);
     const Z = Math.round(z);
+    for (let h = 0; h <= far * 2; h++) {
+      col[h] = wrap(X - far + h);
+      dx[h] = (X - far + h + 0.5 - x) ** 2;
+    }
     for (let k = Z - far; k <= Z + far; k++) {
       const dz = (k + 0.5 - z) ** 2;
       const pz = wrap(k) * n;
@@ -106,11 +121,13 @@ export function grainVolume(n = GRAIN, step = GRAIN_STEP, seed = 11): Uint8Array
         const dy = dz + (j + 0.5 - y) ** 2;
         if (dy > far * far) continue;
         const py = (pz + wrap(j)) * n;
-        for (let h = X - far; h <= X + far; h++) {
-          const d = dy + (h + 0.5 - x) ** 2;
+        for (let h = 0; h <= far * 2; h++) {
+          const d = dy + dx[h];
           if (d > far * far) continue;
+          const at = py + col[h];
+          // (an earlier point is there already: most voxels are never reached by a later one)
+          if (rank >= field[at]) continue;
           const t = rank + reach(Math.sqrt(d) / step);
-          const at = py + wrap(h);
           if (t < field[at]) field[at] = t;
         }
       }
@@ -121,14 +138,14 @@ export function grainVolume(n = GRAIN, step = GRAIN_STEP, seed = 11): Uint8Array
   const top = 4;
   const hist = new Uint32Array(BINS + 1);
   const bin = (v: number) => Math.min(BINS, Math.floor((v / top) * BINS));
-  for (const v of field) hist[bin(v)]++;
-  const cdf = new Float32Array(BINS + 1);
+  for (let i = 0; i < field.length; i++) hist[bin(field[i])]++;
+  const tone = new Uint8Array(BINS + 1);
   let sum = 0;
   for (let b = 0; b <= BINS; b++) {
     sum += hist[b];
-    cdf[b] = sum / field.length;
+    tone[b] = Math.round(Math.fround(sum / field.length) * 255);
   }
   const out = new Uint8Array(n * n * n);
-  for (let i = 0; i < field.length; i++) out[i] = Math.round(cdf[bin(field[i])] * 255);
+  for (let i = 0; i < field.length; i++) out[i] = tone[bin(field[i])];
   return out;
 }

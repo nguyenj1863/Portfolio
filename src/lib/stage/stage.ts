@@ -7,7 +7,7 @@ import { PIVOT, VIEW, VIEW_COMPACT, blendViews, type Frame, type View } from './
 import { COMPACT, Platform, WIDE, disposePlatforms, type PlatformSize } from './platform';
 import { Word, type GlyphSet, type Letter } from './letters';
 import { titleOf, type Cut } from './titles.ts';
-import { setGrain } from './stipple/ink';
+import { grainTexture, setGrain } from './stipple/ink';
 import { Rail } from './rail.ts';
 import { Labels, type LabelSpot } from './labels';
 import { Turn } from './turn';
@@ -270,6 +270,7 @@ export class Stage {
       .then((built) => built || !this.alive || this.opts.onBroken?.())
       .catch(() => {});
     this.fetchLetters();
+    grainTexture();
     this.engine.add({ order: 0, update: (dt, _t, real) => this.update(dt, real) });
     let bad = 0;
     this.disposers.push(

@@ -115,7 +115,7 @@ void main() {
 
 /** the cracks of one tap, seen from above: a small star with branches, drawn once */
 function cracks(at: THREE.Vector2, size = 224) {
-  const lines: { ax: number; ay: number; bx: number; by: number; from: number; to: number }[] = [];
+  const lines: { ax: number; ay: number; dx: number; dy: number; l2: number; from: number; to: number }[] = [];
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const run = (x: number, y: number, dir: number, long: number, gone: number, branch: boolean) => {
@@ -125,7 +125,7 @@ function cracks(at: THREE.Vector2, size = 224) {
       const bx = x + (Math.cos(dir) * long) / steps;
       const by = y + (Math.sin(dir) * long) / steps;
       const to = gone + 0.034 / 0.36;
-      lines.push({ ax: x, ay: y, bx, by, from: gone, to });
+      lines.push({ ax: x, ay: y, dx: bx - x, dy: by - y, l2: (bx - x) ** 2 + (by - y) ** 2, from: gone, to });
       if (branch && i > 0 && rnd() < 0.4) run(bx, by, dir + (rnd() < 0.5 ? -1 : 1) * (0.6 + rnd() * 0.5), long * 0.38, to, false);
       x = bx;
       y = by;
@@ -134,32 +134,38 @@ function cracks(at: THREE.Vector2, size = 224) {
   };
   const arms = [0.2, 1.15, 2.25, 3.3, 4.2, 5.25];
   arms.forEach((a, i) => run(at.x, at.y, a, [0.2, 0.22, 0.34, 0.3, 0.14, 0.2][i], 0, true));
+  const tilt = [0.5, -0.35, 0.2, -0.6, 0.35, -0.15];
   const data = new Uint8Array(size * size * 4);
   for (let j = 0; j < size; j++)
     for (let i = 0; i < size; i++) {
       const x = ((i + 0.5) / size - 0.5) * SUGAR_R * 2;
       const y = ((j + 0.5) / size - 0.5) * SUGAR_R * 2;
+      const away = Math.sqrt((x - at.x) ** 2 + (y - at.y) ** 2);
       let best = 1;
       let along = 1;
-      if (Math.hypot(x - at.x, y - at.y) < 0.42)
+      if (away < 0.42)
         for (const l of lines) {
-          const dx = l.bx - l.ax;
-          const dy = l.by - l.ay;
-          const u = Math.max(0, Math.min(1, ((x - l.ax) * dx + (y - l.ay) * dy) / (dx * dx + dy * dy)));
+          const px = x - l.ax;
+          const py = y - l.ay;
+          const u = Math.max(0, Math.min(1, (px * l.dx + py * l.dy) / l.l2));
+          const ex = px - l.dx * u;
+          const ey = py - l.dy * u;
           // they are finer toward their ends
-          const d = Math.hypot(x - l.ax - dx * u, y - l.ay - dy * u) + 0.0028 * (l.from + (l.to - l.from) * u);
+          const gone = l.from + (l.to - l.from) * u;
+          const d = Math.sqrt(ex * ex + ey * ey) + 0.0028 * gone;
           if (d < best) {
             best = d;
-            along = l.from + (l.to - l.from) * u;
+            along = gone;
           }
         }
       const a = (Math.atan2(y - at.y, x - at.x) + Math.PI * 2 + 0.05) % (Math.PI * 2);
-      const piece = arms.filter((q) => a > q).length % arms.length;
-      const near = Math.max(0, 1 - Math.hypot(x - at.x, y - at.y) / 0.2);
+      let piece = 0;
+      while (piece < arms.length && a > arms[piece]) piece++;
+      const near = Math.max(0, 1 - away / 0.2);
       const o = (j * size + i) * 4;
       data[o] = Math.round(255 * Math.max(0, 1 - best / 0.0155));
       data[o + 1] = Math.round(255 * Math.min(1, along));
-      data[o + 2] = Math.round(127.5 + 127.5 * [0.5, -0.35, 0.2, -0.6, 0.35, -0.15][piece] * Math.min(1, near * 2.2));
+      data[o + 2] = Math.round(127.5 + 127.5 * tilt[piece % arms.length] * Math.min(1, near * 2.2));
       data[o + 3] = 255;
     }
   const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);

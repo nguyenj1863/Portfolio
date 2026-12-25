@@ -20,8 +20,8 @@ import { GRAIN, GRAIN_SPAN, grainVolume } from './grain.ts';
  */
 
 let block: THREE.Data3DTexture | null = null;
-/** the dots, made once for all surfaces */
-function grainTexture() {
+/** the dots, made once for all surfaces (the stage asks for them ahead, while the card still builds the first shaders) */
+export function grainTexture() {
   if (!block) {
     block = new THREE.Data3DTexture(grainVolume(), GRAIN, GRAIN, GRAIN);
     block.format = THREE.RedFormat;
