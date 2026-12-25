@@ -43,7 +43,6 @@ const E = new THREE.Euler();
 
 export class Tumbler {
   readonly group = new THREE.Group();
-  readonly drink: Drink;
   readonly cubes: Cube[] = [];
   /** how high the drink stands */
   level = 0.79;
@@ -56,8 +55,9 @@ export class Tumbler {
 
   /** `melt`: how large the cubes still are */
   static async load(ctx: SceneContext, cubes: readonly CubeAt[], melt = 1) {
-    const [kit, fonts] = await Promise.all([Kit.load(ctx, 'glass'), printFonts()]);
-    const it = new Tumbler(ctx, kit, cubes, melt);
+    let drink!: Drink;
+    const [kit, fonts] = await Promise.all([Kit.load(ctx, 'glass', {}, (k) => (drink = createDrink(k.get('drink'), k.get('surface')))), printFonts()]);
+    const it = new Tumbler(ctx, kit, drink, cubes, melt);
     it.stick(fonts);
     return it;
   }
@@ -65,11 +65,11 @@ export class Tumbler {
   private constructor(
     private readonly ctx: SceneContext,
     readonly kit: Kit,
+    readonly drink: Drink,
     at: readonly CubeAt[],
     melt: number,
   ) {
     this.group.add(kit.root);
-    this.drink = createDrink(kit.get('drink'), kit.get('surface'));
     // the pointer goes through to the glass
     this.drink.body.userData.pass = true;
     for (const m of [this.drink.body, this.drink.surface]) kit.own(m.material as THREE.ShaderMaterial);

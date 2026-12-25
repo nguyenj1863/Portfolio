@@ -16,7 +16,7 @@
     --study: 0.66;
   }
 }
-@media (max-width: 860px), (max-aspect-ratio: 21/20) {
+@media (max-width: 860px), (max-aspect-ratio: 21/20), (max-height: 480px) {
   :root {
     --study: 1;
   }

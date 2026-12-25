@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { glyphsFrom, type GlyphSet } from './letters';
+import { LETTERS, modelFile } from './models';
 
 /**
  * Model loading for the stage. Each file is fetched once and shared: scenes
@@ -12,14 +13,29 @@ import { glyphsFrom, type GlyphSet } from './letters';
 const cache = new Map<string, Promise<GLTF>>();
 let loader: GLTFLoader | null = null;
 
-export function loadGLB(url: string): Promise<GLTF> {
-  let p = cache.get(url);
+/**
+ * The models are gzipped by scripts/optimize-models.mjs, because hosts don't
+ * compress this type on the way. The browser unpacks them; one from before
+ * 2023 is given the code for it.
+ */
+async function unpack(file: ArrayBuffer): Promise<ArrayBuffer> {
+  const [a, b] = new Uint8Array(file, 0, 2);
+  // a server that calls it an encoding has had it unpacked by the browser already
+  if (a !== 0x1f || b !== 0x8b) return file;
+  if ('DecompressionStream' in window) return new Response(new Blob([file]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const { gunzipSync } = await import('three/examples/jsm/libs/fflate.module.js');
+  return gunzipSync(new Uint8Array(file)).buffer as ArrayBuffer;
+}
+
+export function loadGLB(name: string): Promise<GLTF> {
+  let p = cache.get(name);
   if (!p) {
     loader ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    p = loader.loadAsync(url);
-    // a failed request may be retried later (a flaky connection should not break the page for good)
-    p.catch(() => cache.delete(url));
-    cache.set(url, p);
+    p = modelFile(name)
+      .then(unpack)
+      .then((b) => loader!.parseAsync(b, ''));
+    p.catch(() => cache.delete(name));
+    cache.set(name, p);
   }
   return p;
 }
@@ -27,7 +43,7 @@ export function loadGLB(url: string): Promise<GLTF> {
 let glyphs: Promise<GlyphSet> | null = null;
 
 export function loadGlyphs(): Promise<GlyphSet> {
-  glyphs ??= loadGLB('/models/stage/letters.glb').then((g) => glyphsFrom(g.scene));
+  glyphs ??= loadGLB(LETTERS).then((g) => glyphsFrom(g.scene));
   glyphs.catch(() => (glyphs = null));
   return glyphs;
 }

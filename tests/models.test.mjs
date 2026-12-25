@@ -1,0 +1,52 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { gunzipSync } from 'node:zlib';
+import { ENTRIES } from '../src/content/stops.ts';
+import { LETTERS, MODELS, modelUrl } from '../src/lib/stage/models.ts';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+const SCENES = path.join(ROOT, 'src/lib/stage/scenes');
+const code = (f) => fs.readFileSync(path.join(SCENES, `${f}.ts`), 'utf8');
+
+/** the JSON part of a packed model */
+function read(name) {
+  const file = path.join(ROOT, 'public', modelUrl(name));
+  const glb = gunzipSync(fs.readFileSync(file));
+  return { size: fs.statSync(file).size, json: JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString()) };
+}
+
+test('the list of models says what each scene really loads', () => {
+  const index = code('index');
+  for (const [scene, models] of Object.entries(MODELS)) {
+    const file = index.match(new RegExp(`${scene}: \\(ctx\\) => import\\('\\./(\\w+)'\\)`))?.[1];
+    assert.ok(file, `${scene} has a scene of its own`);
+    // a scene and what it borrows from its neighbours (the glass is a scene part two of them use)
+    const text = [file, ...[...code(file).matchAll(/from '\.\/([\w.]+)'/g)].map((m) => m[1])].filter((f) => fs.existsSync(path.join(SCENES, `${f}.ts`))).map(code).join('\n');
+    const loads = [...text.matchAll(/Kit\.load\((?:this\.)?ctx,\s*'(\w+)'/g)].map((m) => m[1]);
+    assert.deepEqual([...new Set(loads)].sort(), [...models].sort(), scene);
+  }
+});
+
+test('every model is packed, and small', () => {
+  const dir = path.join(ROOT, 'public/models/stage');
+  const names = new Set([LETTERS, ...Object.values(MODELS).flat()]);
+  assert.deepEqual(fs.readdirSync(dir).sort(), [...names].map((n) => `${n}.glb.gz`).sort(), 'npm run models packs what Blender exports');
+  let sum = 0;
+  for (const n of names) {
+    const { size, json } = read(n);
+    sum += size;
+    assert.ok(json.extensionsRequired?.includes('EXT_meshopt_compression'), n);
+    // data that no mesh uses is still downloaded
+    const used = new Set(json.meshes.flatMap((m) => m.primitives.flatMap((p) => [p.indices, ...Object.values(p.attributes)])));
+    assert.equal(used.size, json.accessors.length, `${n} carries data that nothing uses`);
+  }
+  assert.ok(sum < 2 * 1024 * 1024, `all models together: ${Math.round(sum / 1024)} KB`);
+});
+
+test("the lettering has every letter of the stops' words, and no others", () => {
+  const have = read(LETTERS).json.nodes.map((n) => n.extras.char).sort();
+  const need = [...new Set(ENTRIES.flatMap((e) => [...e.word.toUpperCase()]))].filter((c) => c !== ' ').sort();
+  assert.deepEqual(have, need, 'npm run models -- letters makes the file again');
+});

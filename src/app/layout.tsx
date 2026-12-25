@@ -47,11 +47,10 @@ for (const s of STOPS) {
  * Runs before the first paint:
  * - data-gl: whether the 3D stage can run (no WebGL 2, ?nogl or save-data: the page shows stills);
  * - data-intro="pending": the opening will play (a normal entry to the homepage), so the
- *   homepage's words wait for it instead of flashing first. Not on a connection the browser
- *   reports as 2G or 3G: the homepage's models could not arrive in time for the opening, so the
- *   words show at once. (Its bandwidth estimate is no guide: a fresh profile reports 1.6 Mbps
- *   on any network.) A failsafe in the CSS shows them anyway if the script that runs the
- *   opening is slow or never arrives; Experience skips the opening if the stage arrives late.
+ *   homepage's words wait for it instead of flashing first. Not for long: the CSS shows them
+ *   after a second whatever happens, and a stage that arrives later plays its part of the
+ *   opening around them. On a connection the browser reports as 2G or 3G they show at once.
+ *   (Its bandwidth estimate is no guide: a fresh profile reports 1.6 Mbps on any network.)
  * - data-paused: the visitor paused the scenes earlier in this tab (sessionStorage "paused",
  *   kept by Experience), so they stay still and the opening doesn't play.
  * - data-theme: the stop's colours.

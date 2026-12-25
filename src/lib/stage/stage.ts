@@ -12,6 +12,7 @@ import { Pointer, rayAt, shown, type Grab, type PointerState, type Target } from
 import { createWorld, type Post, type World } from './physics';
 import { FRONT_X, FRONT_Y, type Drive } from './drive.ts';
 import { loadGlyphs } from './assets';
+import { start as startWorkers } from './stipple/pool';
 import { SCENE_LOADERS } from './scenes';
 import type { Handoffs, Side } from './handoffs';
 import type { Action, EnterMode, Hand, Motion, Part, SceneContext, StageScene } from './scenes/types';
@@ -93,6 +94,8 @@ const OPEN = { room: 0.55, rise: 0.26, risen: 0.74, letters: 0.46, make: 0.8, wo
 /** how long the opening's clock may wait for the letters and for the homepage's artwork (s) */
 const HOLD_LETTERS = 0.9;
 const HOLD_ART = 0.7;
+/** the words come after this long at the latest, whatever is still missing (s) */
+const WORDS_BY = 1.6;
 /** reduced motion: seconds to fade out and in (the words' fades in globals.css match), and to wait in between */
 const FADE_OUT = 0.14;
 const FADE_IN = 0.22;
@@ -101,6 +104,9 @@ const FADE_WAIT_FIRST = 1.5;
 /** what a waiting scene hands to the graphics card per frame: bytes of its shapes, or pictures for this long (ms) */
 const WARM_BYTES = 1.6e6;
 const WARM_MS = 2;
+
+/** a drag that takes hold of nothing */
+const STILL: Grab = { move() {}, release() {} };
 
 const A = new THREE.Vector3();
 const B = new THREE.Vector3();
@@ -218,7 +224,7 @@ export class Stage {
   private warming: { cell: Cell; items: { geo: THREE.BufferGeometry; mat: THREE.Material; points: boolean; bytes: number }[]; maps: THREE.Texture[] } | null = null;
   private readonly warmScene = new THREE.Scene();
   private readonly lag = new THREE.Vector3();
-  private intro: { t: number; heldLetters: number; heldArt: number; letters: boolean; made: boolean; words: boolean } | null = null;
+  private intro: { t: number; whole: number; heldLetters: number; heldArt: number; letters: boolean; made: boolean; words: boolean; free: boolean } | null = null;
   private fade: { phase: 'out' | 'wait' | 'in'; alpha: number; waited: number; limit: number; then: (() => void) | null } | null = null;
   private tech: TechId | null = null;
   /** the sculpture the visitor touched last: Space and Escape go to it first */
@@ -253,17 +259,18 @@ export class Stage {
     });
     this.layout();
     this.pointer = new Pointer(canvas, {
-      find: (p) => this.find(p),
-      turn: (p) => this.turning(p),
+      // (while the opening plays there is nothing to take hold of, but a finger may still turn the page)
+      find: (p) => (this.intro ? null : this.find(p)),
+      turn: (p) => (this.intro ? STILL : this.turning(p)),
       page: opts.page,
       over: (t, p) => this.hint(t, p),
       miss: () => this.showTech(null),
     });
     if (opts.intro && !opts.reduced) {
-      this.intro = { t: 0, heldLetters: 0, heldArt: 0, letters: false, made: false, words: false };
+      this.intro = { t: 0, whole: 0, heldLetters: 0, heldArt: 0, letters: false, made: false, words: false, free: false };
       this.room.reveal.value = 0;
-      this.pointer.enabled = false;
     } else if (opts.reduced) this.fade = { phase: 'wait', alpha: 0, waited: 0, limit: FADE_WAIT_FIRST, then: null };
+    startWorkers();
     // the platform is up before its shaders are needed, and so are the first letters
     this.engine.precompile([this.current.root]).catch(() => {});
     loadGlyphs()
@@ -275,6 +282,8 @@ export class Stage {
         if (!this.alive) return word.dispose();
         this.glyphs = g;
         this.spell(c, word);
+        // the platform is already in view: they arrive on it, as in the opening
+        if (!this.intro && !this.reduced && !this.engine.paused && c === this.current && c.root.visible && this.drive.still) c.word?.drop(0, 0.028);
         for (const o of this.cells) if (o.root.visible) this.spell(o);
       })
       .catch(() => (this.glyphsFailed = true)); // the page's own heading still names the stop
@@ -330,7 +339,7 @@ export class Stage {
     if (share === this.share) return;
     this.share = share;
     this.pointer.cancel();
-    this.pointer.enabled = !share && !this.intro;
+    this.pointer.enabled = !share;
     if (share) this.showTech(null);
   }
 
@@ -656,6 +665,7 @@ export class Stage {
       spacing: 0.0046 * this.engine.tier.spacing,
       reduced: () => this.reduced,
       compact: () => this.compact,
+      prepare: (o) => void this.engine.precompile([o]).catch(() => {}),
       camera: this.engine.cam.camera,
       pointer: () => (c === this.current && !this.pointer.at.touch && (this.pointer.inside || this.pointer.holding) ? this.pointer.at : null),
       poke: (at, k = 1) => this.poke(c.table.localToWorld(B.copy(at)), k),
@@ -705,6 +715,7 @@ export class Stage {
     if (it.t >= OPEN.rise && !c.word && !this.glyphsFailed && it.heldLetters < HOLD_LETTERS) it.heldLetters += real;
     else if (it.t >= OPEN.make && !it.made && c.state !== 'ready' && c.state !== 'failed' && it.heldArt < HOLD_ART) it.heldArt += real;
     else it.t += real;
+    it.whole += real;
     const t = it.t;
     this.room.reveal.value = easeOut(win(t, 0, OPEN.room));
     const up = win(t, OPEN.rise, OPEN.risen);
@@ -720,9 +731,13 @@ export class Stage {
       c.scene.assemble(1); // the scene brings its own pieces in
       this.enter(c, 'intro');
     }
-    if (!it.words && t >= OPEN.words) {
+    if (!it.words && (t >= OPEN.words || it.whole >= WORDS_BY)) {
       it.words = true;
       this.opts.onReveal?.();
+    }
+    if (!it.free && it.whole >= OPEN.done) {
+      it.free = true;
+      this.opts.onIntroDone?.();
     }
     this.engine.cam.back = 1 + 0.07 * (1 - easeOut(win(t, 0, 1.7)));
     if (t >= OPEN.done) this.endIntro();
@@ -738,8 +753,7 @@ export class Stage {
     c.root.position.y = 0;
     for (const o of this.cells) if (o.word && !it.letters) o.word.reset();
     if (!it.words) this.opts.onReveal?.();
-    this.pointer.enabled = !this.share;
-    this.opts.onIntroDone?.();
+    if (!it.free) this.opts.onIntroDone?.();
   }
 
   // -------------------------------------------------------------------------

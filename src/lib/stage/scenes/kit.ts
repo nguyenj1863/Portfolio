@@ -86,9 +86,13 @@ export class Kit {
   private readonly byName = new Map<string, Dotted>();
   private shown = 1;
 
-  /** `over` changes the look of single parts, or with '@shell' of every part that has that look */
-  static async load(ctx: SceneContext, name: string, over: Record<string, Partial<Look> | string> = {}) {
-    const gltf = await loadGLB(`/models/stage/${name}.glb`);
+  /**
+   * `over` changes the look of single parts, or with '@shell' of every part that has that look.
+   * `early` is for a material of the scene's own that takes long to build: the parts are there,
+   * their dots are not yet.
+   */
+  static async load(ctx: SceneContext, name: string, over: Record<string, Partial<Look> | string> = {}, early?: (kit: Kit) => void) {
+    const gltf = await loadGLB(name);
     const kit = new Kit();
     kit.root.name = `kit:${name}`;
     const tree = gltf.scene.clone(true);
@@ -98,14 +102,16 @@ export class Kit {
       kit.nodes.set(o.name, o);
       if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
     });
-    await Promise.all(
-      meshes.map((m) => {
-        const own = over[m.name];
-        const name = typeof own === 'string' ? own : ((m.userData.look as string) ?? 'shell');
-        const all = over[`@${name}`];
-        return kit.dress(m, { ...LOOKS[name], ...(typeof all === 'object' ? all : {}), ...(typeof own === 'object' ? own : {}) } as Look, ctx);
-      }),
-    );
+    const dressing = meshes.map((m) => {
+      const own = over[m.name];
+      const name = typeof own === 'string' ? own : ((m.userData.look as string) ?? 'shell');
+      const all = over[`@${name}`];
+      return kit.dress(m, { ...LOOKS[name], ...(typeof all === 'object' ? all : {}), ...(typeof own === 'object' ? own : {}) } as Look, ctx);
+    });
+    // the graphics card builds the shaders while the workers place the dots
+    early?.(kit);
+    ctx.prepare(kit.root);
+    await Promise.all(dressing);
     return kit;
   }
 
@@ -134,7 +140,7 @@ export class Kit {
       const half = m.userData.half as [number, number, number] | undefined;
       if (half) o.ice = new THREE.Vector3(...half);
       for (const mat of glassMesh(m, o, order).materials) this.own(mat);
-    } else if (look.as === 'stand') m.material = UNSEEN;
+    } else m.material = UNSEEN; // the scene's own is still to come
   }
 
   /** a material that should gather with the rest (it has uAppear) */

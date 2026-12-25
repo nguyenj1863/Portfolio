@@ -49,6 +49,8 @@ export interface SceneContext {
   reduced: () => boolean;
   /** a portrait screen */
   compact: () => boolean;
+  /** have the shaders of something that will be shown soon built in the meantime */
+  prepare(o: THREE.Object3D): void;
   /** the stage's camera, for things that turn to the viewer */
   camera: THREE.PerspectiveCamera;
   /** where the visitor's mouse is on the stage (-1..1, y up); null when it isn't */

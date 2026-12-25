@@ -95,10 +95,10 @@ export function TechBadge({ id }: { id: TechId }) {
       {'src' in icon ? (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={icon.src} alt="" width={16} height={16} decoding="async" data-tone={icon.tone} data-on={icon.light ? 'dark' : undefined} />
+          <img src={icon.src} alt="" width={16} height={16} loading="lazy" decoding="async" data-tone={icon.tone} data-on={icon.light ? 'dark' : undefined} />
           {icon.light && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={icon.light} alt="" width={16} height={16} decoding="async" data-on="light" />
+            <img src={icon.light} alt="" width={16} height={16} loading="lazy" decoding="async" data-on="light" />
           )}
         </>
       ) : (

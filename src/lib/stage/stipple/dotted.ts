@@ -72,30 +72,12 @@ export async function dotMesh(mesh: THREE.Mesh, spec: DotSpec, spacingScale = 1)
   }
   const index = geo.index ? Uint32Array.from(geo.index.array as ArrayLike<number>) : null;
   const spacing = spec.spacing * spacingScale;
-  const out = await sampleAsync({
-    position: toF32(pos, 3),
-    normal: toF32(nrm, 3),
-    index,
-    ao,
-    tone,
-    uv: spec.map && uvA ? toF32(uvA, 2) : null,
-    spacing,
-    seed: hashString(spec.seed ?? mesh.name ?? 'part'),
-    max: spec.max ?? 600000,
-  });
-
-  const pg = new THREE.BufferGeometry();
-  pg.setAttribute('position', new THREE.BufferAttribute(out.position, 3));
-  pg.setAttribute('normal', new THREE.BufferAttribute(out.normal, 3));
-  pg.setAttribute('aAo', new THREE.BufferAttribute(out.ao, 1));
-  pg.setAttribute('aRank', new THREE.BufferAttribute(out.rank, 1));
-  if (out.uv) pg.setAttribute('uv', new THREE.BufferAttribute(out.uv, 2));
-  if (out.tone) pg.setAttribute('aTone', new THREE.BufferAttribute(out.tone, 1));
   if (!geo.boundingSphere) geo.computeBoundingSphere();
-  pg.boundingSphere = geo.boundingSphere!.clone();
-  pg.boundingSphere.radius *= 1.05;
 
-  const material = createStippleMaterial({ ...spec, spacing, tone: !!out.tone });
+  // What the part looks like is known before its dots are. Everything that needs a shader is made
+  // first, so those can be built while the workers are busy (Kit.load).
+  const pg = new THREE.BufferGeometry();
+  const material = createStippleMaterial({ ...spec, spacing, tone: !!tone });
   const points = new THREE.Points(pg, material);
   points.name = `${mesh.name}:dots`;
   points.renderOrder = 2;
@@ -118,5 +100,26 @@ export async function dotMesh(mesh: THREE.Mesh, spec: DotSpec, spacingScale = 1)
     hull.renderOrder = 0;
     mesh.add(hull);
   }
+
+  const out = await sampleAsync({
+    position: toF32(pos, 3),
+    normal: toF32(nrm, 3),
+    index,
+    ao,
+    tone,
+    uv: spec.map && uvA ? toF32(uvA, 2) : null,
+    spacing,
+    seed: hashString(spec.seed ?? mesh.name ?? 'part'),
+    max: spec.max ?? 600000,
+  });
+
+  pg.setAttribute('position', new THREE.BufferAttribute(out.position, 3));
+  pg.setAttribute('normal', new THREE.BufferAttribute(out.normal, 3));
+  pg.setAttribute('aAo', new THREE.BufferAttribute(out.ao, 1));
+  pg.setAttribute('aRank', new THREE.BufferAttribute(out.rank, 1));
+  if (out.uv) pg.setAttribute('uv', new THREE.BufferAttribute(out.uv, 2));
+  if (out.tone) pg.setAttribute('aTone', new THREE.BufferAttribute(out.tone, 1));
+  pg.boundingSphere = geo.boundingSphere!.clone();
+  pg.boundingSphere.radius *= 1.05;
   return { mesh, points, material, paper, hull, count: out.count, ms: out.ms };
 }

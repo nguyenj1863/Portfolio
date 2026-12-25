@@ -44,7 +44,8 @@ function retire(hand: Hand) {
   }
 }
 
-function start() {
+/** Starts the workers; called as early as possible, because their script has to arrive too. */
+export function start() {
   if (hands) return hands;
   hands = [];
   if (typeof Worker === 'undefined') return hands;

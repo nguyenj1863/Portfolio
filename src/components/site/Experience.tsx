@@ -6,6 +6,7 @@ import { GROUND, SITE } from '@/content/site';
 import type { TechId } from '@/content/tech';
 import { Drive } from '@/lib/stage/drive.ts';
 import { WheelGesture, swipeStep, touchKind, wheelPixels } from '@/lib/stage/gesture';
+import { askFor } from '@/lib/stage/models';
 import { onTick } from '@/lib/motion/ticker';
 import type { Stage, StageStop } from '@/lib/stage/stage';
 import type { Action } from '@/lib/stage/scenes/types';
@@ -29,17 +30,21 @@ import { Preview } from './Preview';
  * there is; the drive moves it.
  */
 
-/**
- * Milliseconds after navigation past which the opening would only hold the
- * words back (a slow connection or device): the words show at once and the
- * homepage's artwork gathers when it arrives. Below the stylesheet's failsafe
- * (2.5 s after the first style), so the two never disagree.
- */
-const LATE = 2000;
 /** how long the graphics context may be gone (ms) before the stills stand in for the stage */
 const LOST = 2000;
 /** sessionStorage key for the pause switch (the prepaint script in app/layout.tsx reads it too) */
 const PAUSED_KEY = 'paused';
+/** how long the stylesheet takes to show words that the opening has kept waiting (ms) */
+const SHOW = 400;
+
+// The stage is a chunk of its own, and its first scene has files of its own. Asking for them as
+// this script starts, rather than each when the one before it has arrived, saves the visitor on a
+// slow connection seconds.
+if (typeof document !== 'undefined' && document.documentElement.dataset.gl === 'on') {
+  import('@/lib/stage/stage').catch(() => {});
+  const here = locate(location.pathname);
+  if (here) askFor(here.entry.scene);
+}
 
 export type Go = (path: string) => void;
 
@@ -192,10 +197,13 @@ export function Experience({ initialPath }: { initialPath: string }) {
     const html = document.documentElement;
     const pending = html.dataset.intro === 'pending';
     let failsafe: ReturnType<typeof setInterval> | null = null;
+    // The words wait for the opening, but not for long: on a slow connection the stylesheet shows
+    // them before the stage is there. From then on the page is in use, whatever the stage does.
+    let early = false;
     const reveal = () => {
       if (failsafe) clearInterval(failsafe);
       failsafe = null;
-      if (html.dataset.intro === undefined) return;
+      if (early || html.dataset.intro === undefined) return;
       delete html.dataset.intro;
       // the words and the bars settle into place, once
       html.dataset.settling = '';
@@ -212,7 +220,19 @@ export function Experience({ initialPath }: { initialPath: string }) {
       done();
       syncRef.current?.measure();
     };
-    if (pending) ready.current = false;
+    const bar = rootRef.current!.querySelector('.settle')!;
+    const onShown = (e?: Event) => {
+      if (early || (e && e.target !== bar)) return;
+      early = ready.current = true;
+      setTimeout(() => {
+        if (html.dataset.intro === 'pending') delete html.dataset.intro;
+      }, SHOW);
+    };
+    if (pending) {
+      ready.current = false;
+      if (parseFloat(getComputedStyle(bar).opacity) > 0) onShown();
+      else bar.addEventListener('animationstart', onShown);
+    }
     const here = locate(pathRef.current)!;
     remembered.current.set(here.stopIndex, here.entryIndex);
     const mq = matchMedia('(prefers-reduced-motion: reduce)');
@@ -239,8 +259,10 @@ export function Experience({ initialPath }: { initialPath: string }) {
     import('@/lib/stage/stage')
       .then(({ Stage }) => {
         if (!alive) return;
-        const intro = pending && performance.now() < LATE;
-        if (pending && !intro) reveal();
+        // the words may have gone ahead, and the visitor too
+        const intro = pending && locate(pathRef.current)!.entry.path === '/' && html.dataset.paused === undefined;
+        const held = intro && !early;
+        if (!intro) reveal();
         try {
           stage = new Stage(canvasRef.current!, {
             drive: driveRef.current,
@@ -249,11 +271,11 @@ export function Experience({ initialPath }: { initialPath: string }) {
             intro,
             beats: (window as unknown as { __beats?: number[] }).__beats,
             onReveal: reveal,
-            onIntroDone: done,
+            onIntroDone: () => held && done(),
             onSceneError: (id) => setFailed((f) => new Set(f).add(id)),
             page: {
               start: () => (fingers.current = true),
-              move: (dy) => driveRef.current.row.drag(-dy / (innerHeight * 0.72)),
+              move: (dy) => ready.current && driveRef.current.row.drag(-dy / (innerHeight * 0.72)),
               end: (dy, v) => {
                 fingers.current = false;
                 driveRef.current.row.drag(0);
@@ -274,9 +296,9 @@ export function Experience({ initialPath }: { initialPath: string }) {
         stageRef.current = stage;
         if (html.dataset.paused !== undefined) stage.setPaused(true);
         if (locate(pathRef.current)!.study) stage.makeRoom(studyShare());
-        if (intro) {
-          // the stage now runs the opening, so the stylesheet's timed failsafe stands down; this
-          // one shows the page if the stage ever stops advancing before the opening ends
+        if (held) {
+          // the stage now says when the words come, so the stylesheet stands down; this shows the
+          // page if the stage ever stops advancing before the opening ends
           html.dataset.intro = 'playing';
           let last = -1;
           failsafe = setInterval(() => {
@@ -284,7 +306,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
             const t = stage.engine.time;
             if (!stage.introPlaying || t === last) {
               reveal();
-              done();
+              if (!ready.current) done();
             }
             last = t;
           }, 1500);
@@ -319,6 +341,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
       clearTimeout(gone);
       canvas.removeEventListener('webglcontextlost', onLost);
       canvas.removeEventListener('webglcontextrestored', onRestored);
+      bar.removeEventListener('animationstart', onShown);
       stage?.dispose();
       stageRef.current = null;
       delete html.dataset.stage;

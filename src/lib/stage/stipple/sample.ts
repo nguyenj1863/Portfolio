@@ -140,6 +140,20 @@ export function samplePoints(inp: SampleIn): SampleOut {
   return { count: n, position: oPos, normal: oNrm, ao: oAo, tone: oTone, rank: oRank, uv: oUv, ms };
 }
 
+const HX = 73856093;
+const HY = 19349663;
+const HZ = 83492791;
+/**
+ * The 27 cells around a point, its own first and the corners last. Most points
+ * are turned away by one close by, so this order finds that one soonest.
+ */
+const NEAR = new Int8Array(
+  [-1, 0, 1]
+    .flatMap((x) => [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((z) => [x, y, z])))
+    .sort((a, b) => a[0] ** 2 + a[1] ** 2 + a[2] ** 2 - (b[0] ** 2 + b[1] ** 2 + b[2] ** 2))
+    .flat(),
+);
+
 /** progressive blue-noise order of the points (see the file comment) */
 function rankBlueNoise(pos: Float32Array, n: number, s: number, rnd: () => number) {
   const order = new Uint32Array(n);
@@ -167,7 +181,7 @@ function rankBlueNoise(pos: Float32Array, n: number, s: number, rnd: () => numbe
     head.fill(-1);
     const insert = (i: number) => {
       const cx = Math.floor(pos[i * 3] * inv), cy = Math.floor(pos[i * 3 + 1] * inv), cz = Math.floor(pos[i * 3 + 2] * inv);
-      const h = ((Math.imul(cx, 73856093) ^ Math.imul(cy, 19349663) ^ Math.imul(cz, 83492791)) >>> 0) & mask;
+      const h = ((Math.imul(cx, HX) ^ Math.imul(cy, HY) ^ Math.imul(cz, HZ)) >>> 0) & mask;
       next[i] = head[h];
       head[h] = i;
     };
@@ -176,20 +190,27 @@ function rankBlueNoise(pos: Float32Array, n: number, s: number, rnd: () => numbe
       const i = perm[k];
       if (taken[i]) continue;
       const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
-      const cx = Math.floor(x * inv), cy = Math.floor(y * inv), cz = Math.floor(z * inv);
+      const gx = x * inv, gy = y * inv, gz = z * inv;
+      const cx = Math.floor(gx), cy = Math.floor(gy), cz = Math.floor(gz);
+      // how far it is to the next cell on either side, in cells
+      const lx = gx - cx, ly = gy - cy, lz = gz - cz;
       let ok = true;
-      for (let dz = -1; dz <= 1 && ok; dz++)
-        for (let dy = -1; dy <= 1 && ok; dy++)
-          for (let dx = -1; dx <= 1 && ok; dx++) {
-            const h = ((Math.imul(cx + dx, 73856093) ^ Math.imul(cy + dy, 19349663) ^ Math.imul(cz + dz, 83492791)) >>> 0) & mask;
-            for (let j = head[h]; j >= 0; j = next[j]) {
-              const ex = pos[j * 3] - x, ey = pos[j * 3 + 1] - y, ez = pos[j * 3 + 2] - z;
-              if (ex * ex + ey * ey + ez * ez < r2) {
-                ok = false;
-                break;
-              }
-            }
+      for (let c = 0; c < 81 && ok; c += 3) {
+        const dx = NEAR[c], dy = NEAR[c + 1], dz = NEAR[c + 2];
+        const ax = dx === 0 ? 0 : dx < 0 ? lx : 1 - lx;
+        const ay = dy === 0 ? 0 : dy < 0 ? ly : 1 - ly;
+        const az = dz === 0 ? 0 : dz < 0 ? lz : 1 - lz;
+        // (a hair more than 1: the cell's edge is only as exact as the division was)
+        if (ax * ax + ay * ay + az * az > 1.0001) continue;
+        const h = ((Math.imul(cx + dx, HX) ^ Math.imul(cy + dy, HY) ^ Math.imul(cz + dz, HZ)) >>> 0) & mask;
+        for (let j = head[h]; j >= 0; j = next[j]) {
+          const ex = pos[j * 3] - x, ey = pos[j * 3 + 1] - y, ez = pos[j * 3 + 2] - z;
+          if (ex * ex + ey * ey + ez * ez < r2) {
+            ok = false;
+            break;
           }
+        }
+      }
       if (ok) {
         taken[i] = 1;
         order[m++] = i;
