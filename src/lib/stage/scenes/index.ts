@@ -7,7 +7,7 @@ import type { SceneContext, StageScene } from './types';
  * not wait for the models of the stops after it.
  */
 export const SCENE_LOADERS: Record<SceneKey, (ctx: SceneContext) => Promise<StageScene>> = {
-  dessert: (ctx) => import('./home').then((m) => m.createHome(ctx)),
+  dessert: (ctx) => import('./dessert').then((m) => m.createDessert(ctx)),
   karbon: (ctx) => import('./karbon').then((m) => m.createKarbon(ctx)),
   kal: (ctx) => import('./kal').then((m) => m.createKal(ctx)),
   guelph: (ctx) => import('./guelph').then((m) => m.createGuelph(ctx)),

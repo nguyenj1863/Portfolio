@@ -9,7 +9,7 @@ import { titleOf, type Cut } from './titles.ts';
 
 /** what each scene is made of */
 export const MODELS: Record<SceneKey, string[]> = {
-  dessert: ['station', 'glass'],
+  dessert: ['dessert', 'glass'],
   karbon: ['karbon'],
   kal: ['kal'],
   guelph: ['guelph'],

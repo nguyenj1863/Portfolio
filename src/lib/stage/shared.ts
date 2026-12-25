@@ -49,6 +49,10 @@ export const SHARED = {
   uKeyV: { value: new THREE.Vector3(0, 0, 1) },
   uFillV: { value: new THREE.Vector3(0, 0, 1) },
   uRimV: { value: new THREE.Vector3(0, 0, -1) },
+  /** the light the sculptures are drawn by (stipple/ink.ts): more from the front than the letters' */
+  uSunV: { value: new THREE.Vector3(0, 0, 1) },
+  /** blocks of dots to a metre (stipple/grain.ts) */
+  uGrainK: { value: 5 },
   /** global stipple controls */
   uDensity: { value: 1 },
   uDot: { value: 1.55 },
@@ -155,6 +159,7 @@ export const LIGHTS = {
   key: new THREE.Vector3(-0.78, 0.66, 0.3).normalize(),
   fill: new THREE.Vector3(0.75, 0.15, 0.55).normalize(),
   rim: new THREE.Vector3(0.2, 0.35, -0.95).normalize(),
+  sun: new THREE.Vector3(-0.5, 0.72, 0.52).normalize(),
 };
 
 export const ENV_GLSL = /* glsl */ `

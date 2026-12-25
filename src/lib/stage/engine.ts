@@ -254,6 +254,7 @@ export class Engine {
     SHARED.uKeyV.value.copy(V.set(Math.sin(key.az) * KEY_FLAT, LIGHTS.key.y, Math.cos(key.az) * KEY_FLAT).transformDirection(view)).multiplyScalar(key.k);
     SHARED.uFillV.value.copy(V.copy(LIGHTS.fill).transformDirection(view));
     SHARED.uRimV.value.copy(V.copy(LIGHTS.rim).transformDirection(view));
+    SHARED.uSunV.value.copy(V.copy(LIGHTS.sun).transformDirection(view));
     SHARED.uProj.value = (cam.projectionMatrix.elements[5] * SHARED.uRes.value.y) / 2;
     this.onBeforeRender?.(dt);
     this.renderer.render(this.scene, cam);

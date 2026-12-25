@@ -4,6 +4,7 @@ import { PALETTE } from '../palette';
 import { dotMesh, type DotSpec, type Dotted } from '../stipple/dotted';
 import { addOutlineNormals, createHullMaterial, createSolidMaterial, type SolidOpts } from '../stipple/materials';
 import { glassMesh, type GlassOpts } from '../stipple/glass';
+import { createInkMaterial, type InkOpts } from '../stipple/ink';
 import { Particles } from '../stipple/fx';
 import { clamp01 } from './motion';
 import type { Action, EnterMode, Motion, Part, SceneContext, ShadowPen, StageScene } from './types';
@@ -28,7 +29,8 @@ type Dots = { as: 'dots' } & Omit<Partial<DotSpec>, 'spacing'> & {
   };
 type Solid = { as: 'solid'; tone: Pair; hull?: number } & Partial<Omit<SolidOpts, 'face' | 'side'>>;
 type See = { as: 'glass'; order?: number } & GlassOpts;
-export type Look = Dots | Solid | See | { as: 'stand' } | { as: 'own' };
+type Drawn = { as: 'ink'; hull?: number } & InkOpts;
+export type Look = Dots | Solid | See | Drawn | { as: 'stand' } | { as: 'own' };
 
 /** solid tones, on a dark page and on a light one */
 export const TONE = {
@@ -50,7 +52,29 @@ function hasPaint(g: THREE.BufferGeometry) {
   return false;
 }
 
+/** what things are made of (stipple/ink.ts): their colour in the light, and what their shadows are drawn with */
+export const INK = {
+  china: { light: ['#EDECE6', '#FDFCF9'], dark: ['#101311', '#171A18'] },
+  shell: { light: ['#E6E6E0', '#FBFBF7'], dark: ['#101311', '#171A18'] },
+  mid: { light: ['#A9AEA9', '#C9CCC7'], dark: ['#101311', '#171A18'] },
+  steel: { light: ['#EFF0EC', '#F6F7F3'], dark: ['#0F1210', '#161917'] },
+  coal: { light: ['#8E948F', '#7F8580'], dark: ['#202421', '#1D211F'] },
+  cream: { light: ['#FAF6EC', '#FDFAF3'], dark: ['#746A5B', '#7E7464'] },
+} satisfies Record<string, { light: Pair; dark: Pair }>;
+
 export const LOOKS: Record<string, Look> = {
+  // drawn: calm in the light, dots in the shade
+  china: { as: 'ink', ...INK.china, gloss: 0.6, soft: 0.24 },
+  body: { as: 'ink', ...INK.shell },
+  grey: { as: 'ink', ...INK.mid },
+  metal: { as: 'ink', ...INK.steel, metal: 0.92, gloss: 0.5, soft: 0.3, from: 0.8, to: 0.02 },
+  coal: { as: 'ink', ...INK.coal, night: true, edge: 0.3 },
+  bead: { as: 'ink', light: ['#4B463F', '#4B463F'], dark: ['#15120F', '#15120F'], night: true, from: 0.98, to: 0.6, gloss: 0.95, edge: 0 },
+  hair: { as: 'ink', light: ['#5F574B', '#5F574B'], dark: ['#4A433A', '#4A433A'], edge: 0 },
+  spot: { as: 'ink', light: ['#A2978A', '#A2978A'], dark: ['#8A8074', '#8A8074'], edge: 0 },
+  berry: { as: 'ink', light: ['#C0402F', '#C44534'], dark: ['#470F0B', '#5A130D'], gloss: 0.5, from: 0.56, edge: 0.3, soft: 0.3 },
+  seed: { as: 'ink', light: ['#E2BE6B', '#E2BE6B'], dark: ['#7A5520', '#7A5520'], edge: 0 },
+  leaf: { as: 'ink', light: ['#7FA45A', '#7FA45A'], dark: ['#23381A', '#23381A'], edge: 0.2 },
   // dotted
   shell: { as: 'dots', albedo: 0.9, rim: 0.3, hull: 1.1, contrast: 1.6 },
   mid: { as: 'dots', albedo: 0.62, rim: 0.3, hull: 1.1, contrast: 1.6 },
@@ -127,20 +151,31 @@ export class Kit {
       const mat = createSolidMaterial({ face: tone, side: tone, baked: !!m.geometry.getAttribute('color'), paints: hasPaint(m.geometry) ? PAINTS : undefined, poked: true, ...o });
       m.material = mat;
       this.own(mat);
-      if (hull) {
-        addOutlineNormals(m.geometry);
-        const line = createHullMaterial(hull);
-        const h = new THREE.Mesh(m.geometry, line);
-        h.name = `${m.name}:hull`;
-        m.add(h);
-        m.userData.hull = h;
-      }
+      if (hull) this.line(m, hull);
+    } else if (look.as === 'ink') {
+      const { as: _, hull, ...o } = look;
+      m.material = this.own(createInkMaterial({ baked: !!m.geometry.getAttribute('color'), paints: hasPaint(m.geometry) ? PAINTS : undefined, ...o }));
+      if (hull) this.line(m, hull);
     } else if (look.as === 'glass') {
       const { as: _, order, ...o } = look;
       const half = m.userData.half as [number, number, number] | undefined;
       if (half) o.ice = new THREE.Vector3(...half);
       for (const mat of glassMesh(m, o, order).materials) this.own(mat);
     } else m.material = UNSEEN; // the scene's own is still to come
+  }
+
+  /** a thin line round a part that would be lost on a page of its own colour */
+  private line(m: THREE.Mesh, width: number) {
+    addOutlineNormals(m.geometry);
+    const h = new THREE.Mesh(m.geometry, createHullMaterial(width));
+    h.name = `${m.name}:hull`;
+    m.add(h);
+    m.userData.hull = h;
+  }
+
+  /** the model stands this much larger than it was made: its dots stay as large as everybody's */
+  scaled(k: number) {
+    for (const m of this.made) if (m.name === 'stage:ink') (m as THREE.ShaderMaterial).uniforms.uUnit.value *= k;
   }
 
   /** a material that should gather with the rest (it has uAppear) */

@@ -7,6 +7,7 @@ import { PIVOT, VIEW, VIEW_COMPACT, blendViews, type Frame, type View } from './
 import { COMPACT, Platform, WIDE, disposePlatforms, type PlatformSize } from './platform';
 import { Word, type GlyphSet, type Letter } from './letters';
 import { titleOf, type Cut } from './titles.ts';
+import { setGrain } from './stipple/ink';
 import { Rail } from './rail.ts';
 import { Labels, type LabelSpot } from './labels';
 import { Turn } from './turn';
@@ -414,6 +415,8 @@ export class Stage {
     if (words) this.room.words(words.offsetLeft, h - words.offsetTop - words.offsetHeight, words.offsetLeft + words.offsetWidth, h - words.offsetTop);
     const cam = this.engine.cam;
     const { distance } = cam.solve(base, this.frame, size.radius, size.height);
+    // the sculptures' dots are as large on every screen
+    setGrain((2 * distance * Math.tan((base.fov * DEG) / 2)) / h / this.artScale);
     const half = (distance + DEPTH) * Math.tan((base.fov * DEG) / 2) * (w / h);
     this.span = half * (1 + Math.abs(this.frame.x)) + size.radius + 0.2;
     for (const c of this.cells) {

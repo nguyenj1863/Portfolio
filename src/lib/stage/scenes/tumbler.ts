@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { Kit } from './kit';
 import { createDrink, DRINK_ICE, type Drink } from '../stipple/glass';
-import { createPicture, createPrint, printFonts } from '../stipple/picture';
 import { Spring } from '../../motion/spring';
 import type { Motion, SceneContext } from './types';
 
@@ -56,10 +55,9 @@ export class Tumbler {
   /** `melt`: how large the cubes still are */
   static async load(ctx: SceneContext, cubes: readonly CubeAt[], melt = 1) {
     let drink!: Drink;
-    const [kit, fonts] = await Promise.all([Kit.load(ctx, 'glass', {}, (k) => (drink = createDrink(k.get('drink'), k.get('surface')))), printFonts()]);
-    const it = new Tumbler(ctx, kit, drink, cubes, melt);
-    it.stick(fonts);
-    return it;
+    const kit = await Kit.load(ctx, 'glass', {}, (k) => (drink = createDrink(k.get('drink'), k.get('surface'))));
+    kit.get('sticker').visible = false;
+    return new Tumbler(ctx, kit, drink, cubes, melt);
   }
 
   private constructor(
@@ -102,30 +100,6 @@ export class Tumbler {
       u.uIceHalf.value[i].copy(whole);
     });
     for (let i = this.cubes.length; i < DRINK_ICE; i++) u.uIceHalf.value[i].set(0, 0, 0);
-  }
-
-  /** what somebody stuck on the back of it */
-  private stick(fonts: Awaited<ReturnType<typeof printFonts>>) {
-    const note = createPrint(300, 200, 2);
-    note.draw((g, w, h) => {
-      g.fillStyle = '#FBFAF4';
-      g.beginPath();
-      g.roundRect(0, 0, w, h, 26);
-      g.fill();
-      g.strokeStyle = '#26D980';
-      g.lineWidth = 7;
-      g.beginPath();
-      g.roundRect(14, 14, w - 28, h - 28, 16);
-      g.stroke();
-      g.fillStyle = '#15191A';
-      g.textAlign = 'center';
-      g.font = fonts.sans(800, 34);
-      g.fillText('PLEASE DO NOT', w / 2, 84);
-      g.fillText('TAP THE GLASS', w / 2, 124);
-      g.font = fonts.mono(400, 18);
-      g.fillText('it encourages the ice', w / 2, 158);
-    });
-    this.kit.get('sticker').material = this.kit.own(createPicture(note.texture, { lit: 0.6, back: '#E9E8E0', transparent: true }));
   }
 
   /** where a cube comes to rest */
