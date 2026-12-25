@@ -4,6 +4,27 @@ import { FRESH, gap, rate } from '../src/lib/study/reviews.ts';
 import { find, quoted } from '../src/lib/study/quotes.ts';
 import { QUESTIONS, after } from '../src/lib/study/checkin.ts';
 import { LASTS, body, judge } from '../src/lib/study/jump.ts';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+const read = (dir) =>
+  fs
+    .readdirSync(path.join(ROOT, dir))
+    .filter((f) => f.endsWith('.tsx'))
+    .map((f) => [f, fs.readFileSync(path.join(ROOT, dir, f), 'utf8')]);
+const PAGES = [...read('src/components/study'), ...read('src/content/studies')];
+
+// a picture that was a link to its own file took the whole window with it: back in the browser started the site over
+test('pictures in a case study are only pictures', () => {
+  for (const [f, text] of PAGES) {
+    assert.ok(!/<a[\s>]/.test(text), `a link in ${f}: the links of a study are at its end (CaseStudy.tsx)`);
+    assert.ok(!/<button[^>]*>\s*(\{\/\*[^}]*\*\/\}\s*)?<img/.test(text), `a picture inside a button in ${f}`);
+    for (const [img] of text.matchAll(/<img[\s\S]*?\/>/g)) assert.ok(!/onClick|onKey|tabIndex|role=/.test(img), `a picture that does something in ${f}`);
+    assert.ok(!/lightbox|fullscreen|enlarge|zoom/i.test(text), `something that enlarges in ${f}`);
+  }
+  for (const f of ['study.css', 'globals.css']) assert.ok(!/cursor:\s*zoom/.test(fs.readFileSync(path.join(ROOT, 'src/styles', f), 'utf8')), `a zoom cursor in ${f}`);
+});
 
 const known = (days, ease) => ({ state: 'known', days, ease });
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);

@@ -1528,20 +1528,12 @@ g[data-missed] .rv-hop,
     grid-column: 1 / -1;
   }
 }
-.shot a {
-  display: block;
-  overflow: hidden;
-  border-radius: 4px;
-  box-shadow: 0 0 0 1px var(--line2);
-  transition: box-shadow 0.2s;
-}
-.shot a:hover {
-  box-shadow: 0 0 0 2px var(--acc);
-}
 .shot img {
   display: block;
   width: 100%;
   height: auto;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px var(--line2);
 }
 .shot figcaption {
   margin-top: 0.7rem;

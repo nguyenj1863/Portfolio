@@ -25,7 +25,8 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
   title: { default: SITE.title, template: `%s · ${SITE.name}` },
   description: SITE.description,
-  icons: { icon: '/favicon.ico' },
+  // what others made, and the terms it comes under: a file of its own, not a part of the page
+  icons: { icon: '/favicon.ico', other: { rel: 'license', url: '/licenses.txt' } },
 };
 
 export const viewport: Viewport = {

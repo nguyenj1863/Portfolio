@@ -1,6 +1,6 @@
 # Where things come from
 
-Everything on the stage that is not listed here was made for this site: the models are built by the scripts in `assets-src/blender/stage`, and the prints on them (screens, tickets, labels, stickers, invoices) are drawn in code beside the scene that uses them. There are no third-party 3D models or textures. What the site borrows is also named on the page itself, in the closed list at the end of Contact (`src/content/credits.ts`).
+Everything on the stage that is not listed here was made for this site: the models are built by the scripts in `assets-src/blender/stage`, and the prints on them (screens, tickets, labels, stickers, invoices) are drawn in code beside the scene that uses them. There are no third-party 3D models or textures. The notices the licences ask for are in `public/licenses.txt`, which every page links to from its head (`rel="license"`).
 
 ## GreenShift's city (`public/data/toronto.json`)
 
@@ -46,4 +46,4 @@ Everything on the stage that is not listed here was made for this site: the mode
 
 - **Lettering on the platforms:** [Archivo Black](https://fonts.google.com/specimen/Archivo+Black), SIL Open Font License ([copy](../assets-src/fonts/ArchivoBlack-OFL.txt)), turned into meshes.
 - **Text:** [Archivo](https://fonts.google.com/specimen/Archivo) and [IBM Plex Mono](https://fonts.google.com/specimen/IBM+Plex+Mono), both SIL Open Font License, served from this site.
-- **Icons:** [Simple Icons](https://simpleicons.org) (CC0) and [Lucide](https://lucide.dev) (ISC) through react-icons, and a few images from the original site (`public/images/tech_icons`). Product names and logos belong to their owners and only say what a project was built with.
+- **Icons:** [Simple Icons](https://simpleicons.org) (CC0) and [Font Awesome Free](https://fontawesome.com) (CC BY 4.0) through react-icons, and a few images from the original site (`public/images/tech_icons`). Product names and logos belong to their owners and only say what a project was built with.

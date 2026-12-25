@@ -581,44 +581,6 @@ html[data-settling] .settle {
   margin-left: 0.35rem;
   color: var(--fg2);
 }
-.credits {
-  margin-top: 1.9rem;
-  font-size: 0.84rem;
-}
-.credits dl > div {
-  display: grid;
-  grid-template-columns: 5.9rem 1fr;
-  align-items: baseline;
-  padding: 0.24rem 0.5rem 0.24rem 0;
-  line-height: 1.4;
-}
-.credits dl > div + div {
-  border-top: 1px solid var(--line);
-}
-.credits dt {
-  color: var(--fg2);
-}
-.credits dd {
-  grid-column: 2;
-  text-wrap: pretty;
-}
-.credits a {
-  /* big enough for a finger, and its row no taller than the others */
-  display: block;
-  width: fit-content;
-  padding: 0.28rem 0;
-  text-decoration: underline;
-  text-decoration-color: var(--line2);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.26em;
-}
-.credits dd:first-of-type a {
-  margin-top: -0.28rem;
-}
-.credits dd:last-of-type a {
-  margin-bottom: -0.28rem;
-}
-
 /* the entries that share a stop */
 .picker {
   bottom: auto;

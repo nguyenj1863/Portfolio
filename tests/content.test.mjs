@@ -24,6 +24,13 @@ test('removed projects appear nowhere on the site', () => {
   }
 });
 
+test('the notices the licences ask for are served with the site, and are not a part of the page', () => {
+  const notices = fs.readFileSync(path.join(ROOT, 'public', 'licenses.txt'), 'utf8');
+  for (const name of ['OpenStreetMap contributors', 'Mapbox', 'Archivo', 'IBM Plex Mono', 'SIL OPEN FONT LICENSE', 'three.js', 'Simple Icons', 'Nagano']) assert.ok(notices.includes(name), name);
+  assert.match(fs.readFileSync(path.join(ROOT, 'src/app/layout.tsx'), 'utf8'), /rel: 'license', url: '\/licenses\.txt'/);
+  for (const [f, text] of sources) if (/\.(tsx?|css)$/.test(f)) assert.ok(!/\bcredits\b/i.test(text.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')), `credits in ${f}`);
+});
+
 test('no phone number is published', () => {
   const phone = /(\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b/;
   for (const [f, text] of sources) assert.ok(!phone.test(text), `a phone-like number in ${f}`);

@@ -46,8 +46,9 @@ next-env.d.ts
 # extra build directories (NEXT_DIST_DIR)
 /.next-*/
 
-# reference screen recordings kept locally, never committed
+# reference recordings kept locally, never committed
 /Screen Recording *.mp4
+/Download.mp4
 
 # screenshots and recordings of the finished site, kept locally
 /review/

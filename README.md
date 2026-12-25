@@ -65,7 +65,7 @@ More to read: the [art direction](docs/ART_DIRECTION.md), the [analysis of the r
 
 ```
 src/app/                   the page (one catch-all route) and the script that runs before the first paint
-src/content/               every word on the site: stops.ts, the case studies, previews, albums, credits
+src/content/               every word on the site: stops.ts, the case studies, previews, albums
 src/components/site/       the page: panels, bars, timeline, previews, receipt, and Experience, which runs it
 src/components/study/      the figures inside the case studies
 src/lib/stage/             the stage: travel, gestures, letters, labels, turntable, physics, camera, engine

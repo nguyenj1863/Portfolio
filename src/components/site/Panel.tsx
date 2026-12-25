@@ -1,7 +1,6 @@
 import type { CSSProperties } from 'react';
 import { memo, useEffect, useRef, useState } from 'react';
 import { STOPS, STUDY, type Entry, type Stop } from '@/content/stops';
-import { CREDITS } from '@/content/credits';
 import { SOCIALS } from '@/content/site';
 import { TechList } from '@/content/tech';
 import { Music } from './Music';
@@ -178,36 +177,8 @@ function Body({ entry }: { entry: Entry }) {
         </p>
       )}
       {entry.tech && <TechList uses={entry.tech} className="tech-list r" />}
-      {entry.id === 'contact' && <Credits i={i++} />}
       <p className="sr-only">Artwork: {entry.art}</p>
     </div>
-  );
-}
-
-function Credits({ i }: { i: number }) {
-  return (
-    <details className="fold credits r" style={at(i)}>
-      <summary>Credits</summary>
-      <dl>
-        {CREDITS.map((c) => (
-          <div key={c.what}>
-            <dt>{c.what}</dt>
-            {c.who.map((w) => (
-              <dd key={w.name}>
-                {w.href ? (
-                  <a href={w.href} target="_blank" rel="noopener noreferrer">
-                    {w.name}
-                    <span className="sr-only"> (opens in a new tab)</span>
-                  </a>
-                ) : (
-                  w.name
-                )}
-              </dd>
-            ))}
-          </div>
-        ))}
-      </dl>
-    </details>
   );
 }
 
