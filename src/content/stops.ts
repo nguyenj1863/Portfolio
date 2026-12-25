@@ -147,7 +147,7 @@ export const SECTIONS: Section[] = [
           ],
         },
         tech: ['textract', 'python', 'flask', 'react', 'typescript', 'docker'],
-        spots: [{ at: [1.18, 1.4, 0] }, { at: [-1.12, 1.36, 0.1] }, { at: [1.36, 1.02, 0] }, { at: [-1.3, 0.98, 0.1] }, { at: [1.1, 0.62, 0.1] }, { at: [-1.1, 0.6, 0] }],
+        spots: [{ at: [1.02, 1.46, 0] }, { at: [-1.1, 1.4, 0.1] }, { at: [0.36, 1.78, 0] }, { at: [-1.16, 1.12, 0.1] }, { at: [-0.32, 1.76, 0] }, { at: [-1.08, 0.84, 0.1] }],
         study: {
           by: ['AI Engineer', 'May to August 2026', 'Toronto, Ontario'],
           lead: 'Karbon Digital’s platform reads scanned documents and answers questions about them. I worked on how it reads, finds and checks.',

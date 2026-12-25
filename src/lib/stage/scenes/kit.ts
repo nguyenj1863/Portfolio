@@ -66,6 +66,8 @@ const LOOKS: Record<string, Look> = {
   body: { as: 'ink', ...INK.shell },
   // cast metal under a coat of white: finer, softer dots that begin early and gather slowly, so it is round all the way
   cast: { as: 'ink', light: ['#E2E5E1', '#F4F5F2'], dark: ['#1C2220', '#272E2B'], from: 0.98, to: 0, soft: 0.42, pale: 0.78, gloss: 0.45, edge: 0.4, scale: 1.5 },
+  // bright metal for small and thin parts: a highlight and a shade, and dots only where it is darkest
+  nickel: { as: 'ink', light: ['#DDE1DE', '#E6EAE7'], dark: ['#1D2320', '#363E3A'], metal: 0.36, from: 0.56, to: -0.16, soft: 0.7, pale: 0.62, gloss: 0.7, edge: 0.3, ao: 0.6, scale: 1.7 },
   grey: { as: 'ink', ...INK.mid },
   metal: { as: 'ink', ...INK.steel, metal: 0.92, gloss: 0.5, soft: 0.3, from: 0.8, to: 0.02 },
   face: { as: 'ink', ...INK.china, soft: 0.3, from: 0.42, edge: 0.3 },
