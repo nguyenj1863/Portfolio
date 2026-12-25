@@ -37,6 +37,12 @@ export interface Link {
   preview?: string;
 }
 
+/** a case study's headline, and the sentence that says what it is about */
+export interface Study {
+  title: string;
+  lead: string;
+}
+
 export interface Entry {
   id: string;
   /** URL path */
@@ -61,8 +67,8 @@ export interface Entry {
   labels?: LabelKind;
   spots?: LabelSpot[];
   links?: Link[];
-  /** it has a case study at <path>/case-study */
-  study?: boolean;
+  /** it has a case study at <path>/case-study (its pages: content/studies) */
+  study?: Study;
   /** two short lines for the navigation: what and when, and what it was about */
   brief: [string, string];
   /** label in the stop's selector, for grouped stops */
@@ -133,7 +139,10 @@ export const STOPS: Stop[] = [
           { id: 'docker', how: 'Ran the services the same way on every machine.' },
         ],
         spots: [{ at: [1.66, 1.46, 0.1] }, { at: [-1.06, 1.6, 0] }, { at: [1.72, 1.12, 0.2] }, { at: [-1.5, 1.22, 0.1] }, { at: [1.74, 0.8, 0.25] }, { at: [1.66, 0.46, 0.35] }, { at: [-0.4, 1.5, -0.1] }],
-        study: true,
+        study: {
+          title: 'Making scanned documents searchable',
+          lead: 'Karbon Digital’s AI answers questions about scanned documents. It got four out of ten wrong, and the reason turned out to be the reading, not the thinking.',
+        },
         brief: ['AI Engineer · 2026', 'Document intelligence and retrieval'],
         art: 'A small mechanical document processor: rollers pull a scanned invoice under a green light, the machine sorts it into dates, amounts and table rows, and an arm picks out one sentence and hands it back highlighted.',
       },
@@ -170,7 +179,10 @@ export const STOPS: Stop[] = [
           { id: 'python', how: 'Tied the data, the reports and the classifier together.' },
         ],
         spots: [{ at: [1.8, 1.2, 0.1] }, { at: [1.88, 0.9, 0.2] }, { at: [1.72, 0.6, 0.3] }, { at: [1.6, 0.3, 0.42] }, { at: [-0.42, 1.38, -0.1] }, { at: [-1.46, 0.84, 0.15] }, { at: [-1.3, 1.3, 0] }],
-        study: true,
+        study: {
+          title: 'Keeping bad data off the factory floor',
+          lead: 'Kal-Polymers recycles plastic on nine production lines. I built the screens that show 200+ workers what those lines are doing, and the checks behind the numbers.',
+        },
         brief: ['Software Engineer · 2025', 'Live dashboards for a recycling plant'],
         art: 'A miniature recycling line: plastic rides a conveyor under an inspection camera, a robotic arm lifts out the contaminated piece, and a dashboard wired to the line counts what passes.',
       },
@@ -285,7 +297,10 @@ export const STOPS: Stop[] = [
           { at: [1.62, 1.02, 0.1], compact: [0.34, 1.84, 0] },
           { at: [-1.52, 1.02, 0.1], compact: [1.14, 1.89, 0] },
         ],
-        study: true,
+        study: {
+          title: 'I was supposed to be studying',
+          lead: 'So naturally, I built a desktop pet instead. It wanders around your screen and quizzes you on your own notes, with an AI that runs on your computer.',
+        },
         brief: ['Personal project · 2026', 'A desktop pet that quizzes you'],
         art: 'A desk with a computer on it and study notes open on the screen. A passage is marked, comes out of the monitor as a card and turns over: it is a question in the app’s own window, held up by the pet. A right answer lands on a pile of known cards, a wrong one goes back into the notes.',
       },
@@ -333,7 +348,10 @@ export const STOPS: Stop[] = [
           { label: 'GitHub', href: 'https://github.com/arjunmenon17/Aasha' },
           { label: 'Demo video', href: 'https://www.youtube.com/watch?v=6VcOOIesIVM' },
         ],
-        study: true,
+        study: {
+          title: 'A check-in that works on any phone',
+          lead: 'Aasha checks in on expecting mothers by text message: no smartphone, no app, no internet. I led the team of four that built the prototype in a weekend.',
+        },
         brief: ['Team lead · 2026', 'Maternal health check-ins over SMS'],
         art: 'An ordinary phone with a keypad, a communications mast and a doctor’s display. A check-in rings the phone. The green reply flies to the mast, rides down a wire and drops into the display, where one patient’s tile turns over and moves to its place in a list ordered by severity.',
       },
@@ -378,7 +396,10 @@ export const STOPS: Stop[] = [
           { label: 'Devpost', href: 'https://devpost.com/software/chromaticity-zh8tyc' },
           { label: 'GitHub', href: 'https://github.com/nguyenj1863/Chromaticity' },
         ],
-        study: true,
+        study: {
+          title: 'Teaching a webcam what a jump looks like',
+          lead: 'Chromaticity is a fitness game: you run, jump and shoot for real, and colour comes back to the world. Two of us built it in a weekend and placed third.',
+        },
         brief: ['3rd Place · DandyHacks 2025', 'A game you play by moving'],
         art: 'A shooting gallery with a grey pixel landscape behind its targets. Every hit gives a patch of the landscape its colour back, and three crystals bring back the reds, the blues and the greens. A runner made of tracked joints jumps hurdles on a belt in front. A handheld controller aims and fires green shots, and a bronze trophy holds pictures of the real game.',
       },

@@ -15,6 +15,7 @@ import { Panels } from './Panel';
 import { Dock, Timeline } from './Timeline';
 import { Controls, Hint, TechCard } from './Artwork';
 import { Receipt } from './Receipt';
+import { CaseStudies } from './CaseStudy';
 
 /**
  * The whole site: one 3D stage behind plain HTML. Each stop is a full-screen
@@ -87,14 +88,16 @@ export function Experience({ initialPath }: { initialPath: string }) {
     loc.entryIndex,
   );
 
-  const go = useCallback((to: string, how: 'push' | 'pop' = 'push') => {
+  const go = useCallback((to: string, how: 'push' | 'replace' | 'pop' = 'push') => {
     const next = locate(to);
     const prev = locate(pathRef.current);
     if (!next || !prev) return;
     const url = next.entry.path === '/' ? '/' : next.entry.path + (next.study ? STUDY : '');
     if (url === pathRef.current) return;
+    // where it was opened from, so that closing a case study goes back instead of further on
+    if (how === 'push') history.pushState({ from: pathRef.current }, '', url);
+    else if (how === 'replace') history.replaceState({}, '', url);
     pathRef.current = url;
-    if (how === 'push') history.pushState({}, '', url);
     setPath(url);
     const drive = driveRef.current;
     const stage = stageRef.current;
@@ -111,8 +114,16 @@ export function Experience({ initialPath }: { initialPath: string }) {
       } else drive.go(next.stopIndex, next.entryIndex);
       stage?.went();
     }
-    document.title = next.entry.path === '/' ? SITE.title : `${next.study ? 'Case study: ' : ''}${next.entry.title} · ${SITE.name}`;
+    document.title = next.entry.path === '/' ? SITE.title : `${next.study ? next.entry.study!.title : next.entry.title} · ${SITE.name}`;
   }, []);
+
+  /** the panel slides away and what was behind it is where it was left */
+  const closeStudy = useCallback(() => {
+    const here = locate(pathRef.current);
+    if (!here?.study) return;
+    if ((history.state as { from?: string } | null)?.from === here.entry.path) history.back();
+    else go(here.entry.path, 'replace');
+  }, [go]);
 
   /** the entry a stop opens with: the one last seen there */
   const entryAt = useCallback((i: number): Entry => STOPS[i].entries[remembered.current.get(i) ?? 0], []);
@@ -261,7 +272,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
         }
         stageRef.current = stage;
         if (html.dataset.paused !== undefined) stage.setPaused(true);
-        if (locate(pathRef.current)!.study) stage.setAside(ASIDE());
+        if (locate(pathRef.current)!.study) stage.makeRoom(studyShare());
         if (intro) {
           // the stage now runs the opening, so the stylesheet's timed failsafe stands down; this
           // one shows the page if the stage ever stops advancing before the opening ends
@@ -315,7 +326,11 @@ export function Experience({ initialPath }: { initialPath: string }) {
 
   // the stage makes room for a case study
   useEffect(() => {
-    stageRef.current?.setAside(loc.study ? ASIDE() : 0);
+    const room = () => stageRef.current?.makeRoom(loc.study ? studyShare() : 0);
+    room();
+    if (!loc.study) return;
+    window.addEventListener('resize', room);
+    return () => window.removeEventListener('resize', room);
   }, [loc.study]);
 
   // input: wheel and trackpad, keys, touch swipes on the words, the browser's back and forward
@@ -468,7 +483,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
   return (
     <>
     {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
-    <div ref={rootRef} className="site" data-stop={loc.stop.id} data-study={loc.study ? '' : undefined} data-still={still ? '' : undefined} onClick={onClick}>
+    <div ref={rootRef} className="site" data-stop={loc.stop.id} data-study={loc.study ? '' : undefined} data-still={still ? '' : undefined} inert={loc.study} onClick={onClick}>
       <canvas ref={canvasRef} className="stage-canvas" aria-hidden="true" />
       {/* where the stage can't run (no WebGL, no JavaScript) its place holds a still of the scene */}
       <img
@@ -496,6 +511,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
       </p>
     </div>
     <Receipt say={setSaid} />
+    <CaseStudies at={loc} close={closeStudy} go={go} />
     <p className="sr-only" aria-live="polite">
       {said}
     </p>
@@ -503,7 +519,5 @@ export function Experience({ initialPath }: { initialPath: string }) {
   );
 }
 
-/** how far the picture moves over (NDC) while a case study covers the right side of the window */
-function ASIDE() {
-  return innerWidth / innerHeight < 1.05 ? 0.0001 : -0.8;
-}
+/** how much of the window an open case study covers (styles/study.css) */
+const studyShare = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--study')) || 1;

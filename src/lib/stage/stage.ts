@@ -203,8 +203,9 @@ export class Stage {
   private tech: TechId | null = null;
   /** the sculpture the visitor touched last: Space and Escape go to it first */
   private playing: Cell | null = null;
+  /** the share of the window a panel covers from the right, and how far the picture has moved over for it (NDC) */
+  private share = 0;
   private aside = 0;
-  private asideTo = 0;
   private veilReady: Promise<unknown> | null = null;
   private disposers: (() => void)[] = [];
   private alive = true;
@@ -273,6 +274,7 @@ export class Stage {
 
   /** the drive has a new destination: have it ready first */
   went() {
+    this.engine.resting = false;
     if (this.intro) this.endIntro();
     this.showTech(null);
     this.playing = null;
@@ -283,16 +285,23 @@ export class Stage {
 
   /** reduced motion: fade out, let the page put everything where it belongs, fade in */
   cutTo(then: () => void) {
+    this.engine.resting = false;
     this.showTech(null);
     this.fade = { phase: 'out', alpha: this.fade?.alpha ?? 1, waited: 0, limit: FADE_WAIT, then };
   }
 
-  /** a panel covers part of the window: the picture moves over (NDC) and slows down */
-  setAside(k: number) {
-    this.asideTo = k;
+  /**
+   * A panel covers this share of the window, from the right: the picture moves
+   * to the middle of what is left and slows down. Once a panel covers all of it
+   * the stage finishes what it is loading and rests.
+   */
+  makeRoom(share: number) {
+    this.engine.resting = false;
+    if (share === this.share) return;
+    this.share = share;
     this.pointer.cancel();
-    this.pointer.enabled = !k && !this.intro;
-    if (k) this.showTech(null);
+    this.pointer.enabled = !share && !this.intro;
+    if (share) this.showTech(null);
   }
 
   get introPlaying() {
@@ -366,6 +375,7 @@ export class Stage {
 
   /** the room the page leaves for the picture, and everything that follows from it */
   private layout() {
+    this.engine.resting = false;
     const compact = this.isCompact();
     const changed = compact !== this.compact || !this.started;
     this.compact = compact;
@@ -678,7 +688,7 @@ export class Stage {
     c.root.position.y = 0;
     for (const o of this.cells) if (o.word && !it.letters) o.word.reset();
     if (!it.words) this.opts.onReveal?.();
-    this.pointer.enabled = !this.asideTo;
+    this.pointer.enabled = !this.share;
     this.opts.onIntroDone?.();
   }
 
@@ -707,14 +717,24 @@ export class Stage {
     this.canvas.style.opacity = f.alpha < 1 ? f.alpha.toFixed(3) : '';
   }
 
+  /** the picture makes room for a panel, at its own pace whatever the scenes' is */
+  private moveOver() {
+    const { share, engine, current } = this;
+    const k = paced(engine.wall, 7);
+    const to = share > 0 && share < 1 ? -share - this.frame.x : 0;
+    this.aside += (to - this.aside) * (this.reduced ? 1 : k);
+    engine.timeScale += ((share ? 0.28 : 1) - engine.timeScale) * k;
+    if (share < 1 || !this.drive.still || this.loading || this.queue.length || this.warming || this.fade) return;
+    engine.resting = current.state === 'ready' || current.state === 'failed';
+  }
+
   /** dt: scene time (stops while paused); real: for whatever the visitor set moving */
   private update(dt: number, real: number) {
     this.started++;
     const { drive } = this;
     const { row } = drive;
     if (this.reduced) this.updateFade(real);
-    this.aside += (this.asideTo - this.aside) * paced(real, 7);
-    this.engine.timeScale = 1 - 0.72 * Math.min(1, Math.abs(this.aside) * 3);
+    this.moveOver();
     if (this.intro) this.updateIntro(real);
     this.theme();
     this.aim(real);

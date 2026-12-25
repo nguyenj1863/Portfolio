@@ -86,11 +86,15 @@ export class Engine {
   private fpsAcc = 0;
   private fpsN = 0;
   paused = false;
+  /** something opaque covers the whole window: nothing is drawn until it goes */
+  resting = false;
   /** development: slow time down to capture animation frame by frame */
   timeScale = 1;
   /** development: when set, every frame advances exactly this much (deterministic capture) */
   fixedStep = 0;
   time = 0;
+  /** how long the last frame really took (s), whatever the time scale */
+  wall = 0;
   /** where the key light comes from (rad about the vertical, 0: from the viewer) and how much of it there is */
   private readonly key = { az: KEY_AZ, k: 1, toAz: KEY_AZ, toK: 1 };
   onBeforeRender: ((dt: number) => void) | null = null;
@@ -165,6 +169,10 @@ export class Engine {
   }
 
   frame(dtReal: number) {
+    if (this.resting) {
+      this.lastAt = -Infinity;
+      return;
+    }
     if (!this.pace) {
       // The first frame is drawn, the next ones wait until the browser has shown how often it calls
       // back when it has nothing to wait for. Most loads have taken long enough to show it already;
@@ -177,6 +185,7 @@ export class Engine {
     const gap = now - this.lastAt;
     this.lastAt = now;
     if (!this.fixedStep && gap < 2000 && this.pace?.push(gap)) this.resize();
+    this.wall = this.fixedStep > 0 ? this.fixedStep : dtReal;
     const dtIn = this.fixedStep > 0 ? this.fixedStep : dtReal * this.timeScale;
     const dt = this.paused ? 0 : dtIn;
     this.time += dt;

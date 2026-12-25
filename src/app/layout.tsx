@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Archivo, IBM_Plex_Mono } from 'next/font/google';
 import '../styles/globals.css';
+import '../styles/study.css';
 import { GROUND, SITE } from '@/content/site';
 import { STOPS, STUDY } from '@/content/stops';
 

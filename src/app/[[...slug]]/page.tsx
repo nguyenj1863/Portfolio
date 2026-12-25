@@ -26,17 +26,20 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   if (!loc) return {};
   const e = loc.entry;
   const home = e.path === '/';
-  const description = home ? SITE.description : [e.lead, e.award].filter(Boolean).join(' ');
+  const study = loc.study ? e.study : undefined;
+  const title = study?.title ?? e.title;
+  const description = home ? SITE.description : (study?.lead ?? [e.lead, e.award].filter(Boolean).join(' '));
+  const url = e.path + (study ? STUDY : '');
   return {
-    title: home ? { absolute: SITE.title } : e.title,
+    title: home ? { absolute: SITE.title } : title,
     description,
-    alternates: { canonical: e.path },
+    alternates: { canonical: url },
     openGraph: {
       type: 'website',
       siteName: SITE.name,
-      title: home ? SITE.title : `${e.title} · ${SITE.name}`,
+      title: home ? SITE.title : `${title} · ${SITE.name}`,
       description,
-      url: e.path,
+      url,
       // npm run cards
       images: [{ url: `/images/cards/${e.scene}.jpg`, width: 1200, height: 630, alt: e.art }],
     },
