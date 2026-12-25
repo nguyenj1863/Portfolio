@@ -1,90 +1,54 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { KINDS, Line, STEPS } from '../src/lib/stage/scenes/kal.line.ts';
+import { CAMERA, FLIGHT, GAP, PUSH, kindOf, pieces, reading } from '../src/lib/stage/scenes/kal.line.ts';
 
-const run = (l, s, each) => {
-  for (let t = 0; t < s; t += 1 / 60) {
-    l.step(1 / 60);
-    each?.(l);
-  }
+const END = 0.34;
+const belt = () => Array.from({ length: 7 }, () => ({ n: 0, kind: 'plastic', at: 0, off: 0 }));
+const on = (run) => {
+  const out = belt();
+  return out.slice(0, pieces(run, END, out));
 };
-const LONG = Object.values(STEPS).reduce((a, b) => a + b, 0);
 
-test('one piece goes through every step, in order, and is counted once', () => {
-  const l = new Line();
-  const seen = [];
-  l.onStep = (a) => seen.push(a.step);
-  assert.ok(l.send('battery'));
-  run(l, LONG + 0.2);
-  assert.deepEqual(seen, Object.keys(STEPS));
-  assert.deepEqual(l.count, { plastic: 0, other: 1 });
-  assert.equal(l.last.id, 'battery');
-  run(l, 2);
-  assert.equal(l.piece('battery').place, 'tray', 'it can go again');
-});
-
-test('the dashboard never names anything but the piece under the camera', () => {
-  // everything a visitor can do, as fast as they like
-  const l = new Line();
-  let seed = 5;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  let held = null;
-  let sorted = 0;
-  l.onSorted = (kind) => {
-    sorted++;
-    assert.equal(l.reading.kind, kind, 'the piece that was sorted is the one that is shown');
-  };
-  const check = () => {
-    const { kind, state } = l.reading;
-    const a = l.active;
-    if (a) {
-      const on = Object.keys(STEPS).indexOf(a.step);
-      if (on < 2) assert.deepEqual([kind, state], [null, 'waiting'], 'nothing is under the camera yet, and the last verdict is gone');
-      else assert.equal(kind, a.piece.kind);
-      assert.equal(state === 'known', on >= 4);
-      assert.equal(l.goal, on >= 4 ? (a.piece.kind.plastic ? 'plastic' : 'other') : null);
-      assert.equal(a.piece.place, 'line');
-    } else assert.equal(l.goal, null);
-    assert.equal(l.pieces.filter((p) => p.place === 'line').length, a ? 1 : 0, 'one piece at a time');
-    for (const p of l.pieces) assert.equal(p.place === 'next', l.queue.includes(p));
-  };
-  for (let i = 0; i < 60 * 120; i++) {
-    const r = rnd();
-    const id = KINDS[Math.floor(rnd() * 4)].id;
-    if (r < 0.06) l.send(id);
-    else if (r < 0.08 && !held && l.take(id)) held = id;
-    else if (r < 0.12 && held) {
-      l.drop(held, rnd() < 0.6);
-      held = null;
+test('the display never names anything but the piece under the camera', () => {
+  // any place the belt can be at, in steps no visitor could stop it between
+  for (let i = 0; i < 40000; i++) {
+    const run = -0.4 + i * 0.00013;
+    const now = reading(run);
+    const all = on(run);
+    const nearest = all.reduce((a, b) => (Math.abs(b.at - CAMERA) < Math.abs(a.at - CAMERA) ? b : a));
+    if (!now) continue;
+    const it = all.find((p) => p.n === now.n);
+    assert.ok(it, 'it is on the belt');
+    if (now.says === null) assert.ok(it.at < CAMERA && it.at > CAMERA - GAP / 2, 'it is looking at what comes');
+    else {
+      assert.equal(now.says, it.kind);
+      assert.ok(it.at >= CAMERA, 'nothing is called anything before it has been seen');
     }
-    l.step(rnd() < 0.02 ? 0.4 : 1 / 60);
-    check();
+    // (until it is on its way off the belt, no other piece is nearer)
+    if (it.at < CAMERA + GAP / 2 && it.at > CAMERA - GAP / 2) assert.equal(nearest.n, now.n);
   }
-  assert.ok(sorted > 30, `${sorted} pieces`);
-  assert.equal(l.count.plastic + l.count.other, sorted);
 });
 
-test('pieces that are sent together all go, one after another', () => {
-  const l = new Line();
-  const order = [];
-  l.onSorted = (k) => order.push(k.id);
-  for (const k of KINDS) l.send(k.id);
-  assert.equal(l.send('cap'), false, 'it is already on its way');
-  run(l, LONG * 4);
-  assert.deepEqual(order, KINDS.map((k) => k.id));
-  assert.deepEqual(l.count, { plastic: 2, other: 2 });
+test('only what the display calls metal is blown off, and while it says so', () => {
+  assert.ok(PUSH > CAMERA);
+  for (let i = 0; i < 40000; i++) {
+    const run = i * 0.00013;
+    for (const p of on(run)) {
+      if (p.kind === 'plastic') assert.equal(p.off, 0);
+      if (p.off > 0 && p.off < 0.02) assert.deepEqual(reading(run), { n: p.n, says: 'metal' });
+    }
+  }
 });
 
-test('a piece put on the belt by hand is inspected like the others', () => {
-  const l = new Line();
-  assert.ok(l.take('screw'));
-  assert.equal(l.send('screw'), false, 'it is in somebody’s hand');
-  l.drop('screw', true);
-  assert.equal(l.active.step, 'in');
-  assert.ok(l.take('cap'));
-  l.drop('cap', false);
-  assert.equal(l.piece('cap').place, 'tray');
-  run(l, LONG);
-  assert.equal(l.last.id, 'screw');
-  assert.equal(l.count.other, 1);
+test('both kinds come, pieces keep their distance, and none appears or vanishes in the middle', () => {
+  const kinds = new Set(Array.from({ length: 20 }, (_, n) => kindOf(n - 5)));
+  assert.deepEqual([...kinds].sort(), ['metal', 'plastic']);
+  let was = on(0);
+  for (let i = 1; i < 20000; i++) {
+    const now = on(i * 0.00021);
+    for (const p of was) if (!now.some((q) => q.n === p.n)) assert.ok(p.at > Math.min(END, PUSH + FLIGHT) - 0.002, `piece ${p.n} was gone at ${p.at}`);
+    for (const p of now) if (!was.some((q) => q.n === p.n)) assert.ok(p.at < 0.002);
+    for (let j = 1; j < now.length; j++) assert.ok(Math.abs(now[j].at - now[j - 1].at - GAP) < 1e-9);
+    was = now;
+  }
 });

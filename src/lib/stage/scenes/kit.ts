@@ -68,6 +68,8 @@ const LOOKS: Record<string, Look> = {
   cast: { as: 'ink', light: ['#E2E5E1', '#F4F5F2'], dark: ['#1C2220', '#272E2B'], from: 0.98, to: 0, soft: 0.42, pale: 0.78, gloss: 0.45, edge: 0.4, scale: 1.5 },
   // bright metal for small and thin parts: a highlight and a shade, and dots only where it is darkest
   nickel: { as: 'ink', light: ['#DDE1DE', '#E6EAE7'], dark: ['#1D2320', '#363E3A'], metal: 0.36, from: 0.56, to: -0.16, soft: 0.7, pale: 0.62, gloss: 0.7, edge: 0.3, ao: 0.6, scale: 1.7 },
+  // white enamel for small machines: they are shaded in plain tones, with dots only in the deepest corners
+  enamel: { as: 'ink', light: ['#E9ECE8', '#F7F8F5'], dark: ['#3A423E', '#59615C'], from: 0.62, to: -0.42, soft: 0.88, pale: 0.85, gloss: 0.4, edge: 0.22, ao: 0.8, scale: 1.8 },
   grey: { as: 'ink', ...INK.mid },
   metal: { as: 'ink', ...INK.steel, metal: 0.92, gloss: 0.5, soft: 0.3, from: 0.8, to: 0.02 },
   face: { as: 'ink', ...INK.china, soft: 0.3, from: 0.42, edge: 0.3 },
@@ -173,6 +175,21 @@ export class Kit {
     const h = new THREE.Mesh(m.geometry, createHullMaterial(width));
     h.name = `${m.name}:hull`;
     m.add(h);
+  }
+
+  /** a part that is modelled once and stands in many places (from where it was made); drawn in one go */
+  many(name: string, places: THREE.Matrix4[]) {
+    const m = this.get(name);
+    m.updateMatrix();
+    const all = new THREE.InstancedMesh(m.geometry, m.material, places.length);
+    all.name = name;
+    all.userData = m.userData;
+    const at = new THREE.Matrix4();
+    places.forEach((p, i) => all.setMatrixAt(i, at.multiplyMatrices(p, m.matrix)));
+    m.parent!.add(all);
+    m.removeFromParent();
+    this.nodes.set(name, all);
+    return all;
   }
 
   /** the model stands this much larger than it was made: its dots stay as large as everybody's */

@@ -572,7 +572,8 @@ export class Stage {
       const lo = (left - f.x) * d * wide + hw;
       const hi = (right - f.x) * d * wide - hw;
       at.x = lo > hi ? (lo + hi) / 2 : THREE.MathUtils.clamp(at.x, lo, hi);
-      at.y = Math.min(at.y, (f.high - shift) * d * tall + height - hh);
+      // under the bar, and under the room's ceiling
+      at.y = Math.min(at.y, (f.high - shift) * d * tall + height - hh, ROOM.ceil - hh - 0.02);
     });
   }
 
