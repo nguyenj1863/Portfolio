@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type RefObject } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import type { Stage } from '@/lib/stage/stage';
 
 /**
@@ -36,14 +36,14 @@ export const Hints = forwardRef<HintsHandle, { stage: RefObject<Stage | null>; h
   /** the note beside the stage, and whether the way on is shown */
   const [note, setNote] = useState<'letter' | 'turn' | null>(null);
   const [scroll, setScroll] = useState(false);
-  const [at, setAt] = useState({ letter: { x: 0, y: 0 }, turn: { x: 0, y: 0 }, scroll: { x: 0, y: 0 } });
+  const [at, setAt] = useState({ letter: { x: 0, y: 0 }, turn: { x: 0, y: 0 }, edge: 0 });
   const done = useRef<Set<Hint>>(new Set());
   const begun = useRef(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   const place = useCallback(() => {
     const s = stage.current;
-    if (s) setAt({ letter: s.anchor('letter'), turn: s.anchor('side'), scroll: s.anchor('edge') });
+    if (s) setAt({ letter: s.anchor('letter'), turn: s.anchor('side'), edge: s.anchor('edge').x });
   }, [stage]);
 
   /** the next note that is still news */
@@ -116,13 +116,16 @@ export const Hints = forwardRef<HintsHandle, { stage: RefObject<Stage | null>; h
   const spot = (p: { x: number; y: number }) => ({ transform: `translate3d(${p.x.toFixed(0)}px, ${p.y.toFixed(0)}px, 0)` });
   return (
     <div className="hints" data-theme="dark" aria-hidden="true" data-on={home ? '' : undefined}>
-      <div className="hint" data-hint="letter" data-on={note === 'letter' ? '' : undefined} style={spot(at.letter)}>
+      {/* (from the last letter over the plate's edge to where the ground is empty) */}
+      <div className="hint" data-hint="letter" data-on={note === 'letter' ? '' : undefined} style={{ ...spot(at.letter), '--far': `${Math.max(40, at.edge - at.letter.x).toFixed(0)}px` } as CSSProperties}>
         <p>
-          <svg viewBox="0 0 64 56">
-            <path pathLength="1" d="M60 6C40 2 17 11 12 44" />
-            <path pathLength="1" d="M3.5 34.5 11.6 46 21 36.4" />
+          <svg viewBox="0 0 120 40">
+            <path pathLength="1" d="M117 33C84 42 32 36 6 10" />
+            <path pathLength="1" d="M4 23.5 4.8 8.2 19.4 12.4" />
           </svg>
-          Try dragging my name
+          <span>
+            Try dragging <span>my name</span>
+          </span>
         </p>
       </div>
       <div className="hint" data-hint="turn" data-on={note === 'turn' ? '' : undefined} style={spot(at.turn)}>
@@ -134,7 +137,7 @@ export const Hints = forwardRef<HintsHandle, { stage: RefObject<Stage | null>; h
           Drag to rotate
         </p>
       </div>
-      <div className="hint" data-hint="scroll" data-on={scroll ? '' : undefined} style={spot(at.scroll)}>
+      <div className="hint" data-hint="scroll" data-on={scroll ? '' : undefined}>
         <p>
           <span className="mouse">
             <i />

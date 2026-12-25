@@ -154,7 +154,7 @@ export class Dust {
     const meshes: THREE.Mesh[] = [];
     art.traverseVisible((o) => {
       const m = o as THREE.Mesh;
-      if (m.isMesh && m.geometry?.getAttribute('position') && !m.name.endsWith(':hull') && !m.name.endsWith(':far') && colours(m.material)) meshes.push(m);
+      if (m.isMesh && m.geometry?.getAttribute('position') && !m.name.endsWith(':hull') && !m.name.endsWith(':far') && !m.name.endsWith(':fuzz') && m.name !== 'cable' && colours(m.material)) meshes.push(m);
     });
     for (const mesh of meshes) {
       const many = (mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh).count : 1;

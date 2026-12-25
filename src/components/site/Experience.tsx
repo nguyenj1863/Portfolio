@@ -39,9 +39,11 @@ const PAUSED_KEY = 'paused';
 // this script starts, rather than each when the one before it has arrived, saves the visitor on a
 // slow connection seconds.
 if (typeof document !== 'undefined' && document.documentElement.dataset.gl === 'on') {
+  const opens = document.documentElement.dataset.intro !== undefined;
   import('@/lib/stage/stage').catch(() => {});
+  if (opens) import('@/lib/stage/opening').catch(() => {});
   const here = locate(location.pathname);
-  if (here) askFor(here.entry.scene);
+  if (here) askFor(here.entry.scene, opens);
 }
 
 export type Go = (path: string) => void;
@@ -207,7 +209,12 @@ export function Experience({ initialPath }: { initialPath: string }) {
             reduced: mq.matches,
             intro,
             beats: (window as unknown as { __beats?: number[] }).__beats,
-            onIntroDone: () => {
+            onIntro: (phase) => {
+              if (phase !== 'done') {
+                html.dataset.intro = phase;
+                return;
+              }
+              delete html.dataset.intro;
               hints.current?.begin();
               // momentum from scrolling during the opening must not turn the page afterwards
               gesture.current.hold(performance.now());

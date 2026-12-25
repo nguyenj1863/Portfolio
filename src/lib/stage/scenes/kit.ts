@@ -4,6 +4,8 @@ import { PALETTE } from '../palette';
 import { addOutlineNormals, createHullMaterial, createSolidMaterial, type SolidOpts } from '../stipple/materials';
 import { glassMesh } from '../stipple/glass';
 import { createInkMaterial, type InkOpts } from '../stipple/ink';
+import { coat, createFelt, type FeltOpts } from '../stipple/felt';
+import { createOil, type OilOpts } from '../stipple/oil';
 import { clamp01 } from './motion';
 import type { Action, EnterMode, Motion, Part, SceneContext, ShadowPen, StageScene } from './types';
 
@@ -13,7 +15,8 @@ import type { Action, EnterMode, Motion, Part, SceneContext, ShadowPen, StageSce
  * names a look, and the looks are shared by every scene, so machines, bowls
  * and buildings belong to one world:
  *
- * - drawn ones for almost everything: calm in the light, dots in the shade (stipple/ink.ts);
+ * - drawn ones for machines and anything exact: calm in the light, dots in the shade (stipple/ink.ts);
+ * - felt for everything soft and alive (stipple/felt.ts), paint for wood, houses and ground (stipple/oil.ts);
  * - solid ones for what carries weight or is pressed: rubber, steel, buttons;
  * - glass and ice;
  * - pictures in their own colours for screens, covers and print.
@@ -23,7 +26,9 @@ type Pair = [THREE.ColorRepresentation, THREE.ColorRepresentation];
 
 type Solid = { as: 'solid'; tone: Pair } & Partial<Omit<SolidOpts, 'face' | 'side'>>;
 type Drawn = { as: 'ink' } & InkOpts;
-export type Look = Solid | Drawn | { as: 'glass' } | { as: 'stand' } | { as: 'own' };
+type Woollen = { as: 'felt' } & FeltOpts;
+type Painted = { as: 'oil' } & OilOpts;
+export type Look = Solid | Drawn | Woollen | Painted | { as: 'glass' } | { as: 'stand' } | { as: 'own' };
 
 /** solid tones, on a dark page and on a light one */
 const TONE = {
@@ -59,6 +64,8 @@ const LOOKS: Record<string, Look> = {
   // drawn: calm in the light, dots in the shade
   china: { as: 'ink', ...INK.china, gloss: 0.6, soft: 0.24 },
   body: { as: 'ink', ...INK.shell },
+  // cast metal under a coat of white: finer, softer dots that begin early and gather slowly, so it is round all the way
+  cast: { as: 'ink', light: ['#E2E5E1', '#F4F5F2'], dark: ['#1C2220', '#272E2B'], from: 0.98, to: 0, soft: 0.42, pale: 0.78, gloss: 0.45, edge: 0.4, scale: 1.5 },
   grey: { as: 'ink', ...INK.mid },
   metal: { as: 'ink', ...INK.steel, metal: 0.92, gloss: 0.5, soft: 0.3, from: 0.8, to: 0.02 },
   face: { as: 'ink', ...INK.china, soft: 0.3, from: 0.42, edge: 0.3 },
@@ -71,8 +78,10 @@ const LOOKS: Record<string, Look> = {
   berry: { as: 'ink', light: ['#C0402F', '#C44534'], dark: ['#470F0B', '#5A130D'], gloss: 0.5, from: 0.56, edge: 0.3, soft: 0.3 },
   seed: { as: 'ink', light: ['#E2BE6B', '#E2BE6B'], dark: ['#7A5520', '#7A5520'], edge: 0 },
   ink_green: { as: 'ink', light: ['#1B9A5A', '#16834C'], dark: ['#06331C', '#07371F'], edge: 0.3 },
+  // glazed: smooth, with a window in it
+  glaze: { as: 'ink', light: ['#F1EFE9', '#FBF9F4'], dark: ['#2B2A27', '#4A4741'], from: 0.72, to: -0.1, soft: 0.6, pale: 0.72, gloss: 0.9, edge: 0.25, scale: 1.3 },
   // for thin frames and smooth housings: only their deepest shade is drawn
-  case: { as: 'ink', ...INK.shell, from: 0.48, to: 0.02, soft: 0.26, ao: 0, edge: 0.28 },
+  case: { as: 'ink', ...INK.shell, from: 0.6, to: 0, soft: 0.42, pale: 0.7, ao: 0, edge: 0.28, scale: 1.4 },
   grip: { as: 'ink', ...INK.coal, night: true, from: 1.2, to: 0.78, soft: 0.34, edge: 0.3, gloss: 0.35, ao: 0.3 },
   bronze: { as: 'ink', light: ['#D0935A', '#C07F42'], dark: ['#4A2811', '#4A2A12'], gloss: 0.6, metal: 0.18, from: 0.5, to: 0.02, soft: 0.5, edge: 0.45, ao: 0.6 },
   leaf: { as: 'ink', light: ['#7FA45A', '#7FA45A'], dark: ['#23381A', '#23381A'], edge: 0.2 },
@@ -80,6 +89,13 @@ const LOOKS: Record<string, Look> = {
   rubber: { as: 'solid', tone: TONE.rubber, spec: 0.1 },
   graphite: { as: 'solid', tone: TONE.graphite, spec: 0.14 },
   steel: { as: 'solid', tone: TONE.steel, spec: 0.3 },
+  cream: { as: 'ink', ...INK.cream, from: 0.46, to: -0.12, soft: 0.6, ao: 1, edge: 0.15 },
+  // wool
+  wool_red: { as: 'felt', light: ['#CF3B2C', '#CC3D2E'], dark: ['#4C0D0A', '#6A1610'], nap: 0.008 },
+  wool_seed: { as: 'felt', light: ['#F2DC9E', '#F2DC9E'], dark: ['#8C6A2E', '#8C6A2E'], nap: 0 },
+  wool_leaf: { as: 'felt', light: ['#6F9A4C', '#668F45'], dark: ['#1C3015', '#2A421F'], nap: 0.006 },
+  // painted
+  wood: { as: 'oil', light: ['#C89560', '#C08C57'], dark: ['#3B2414', '#5A3B22'], second: ['#DDB07C', '#D6A872'], along: 'x', span: [0.8, 0.42], strokes: 0.5, gloss: 0.18 },
   // seen through
   glass: { as: 'glass' },
   // catches the pointer, never seen
@@ -133,6 +149,15 @@ export class Kit {
     } else if (look.as === 'ink') {
       const { as: _, ...o } = look;
       m.material = this.own(createInkMaterial({ ...drawn(), ...o }));
+    } else if (look.as === 'felt') {
+      const { as: _, ...o } = look;
+      const { wool, fuzz } = createFelt({ baked: !!m.geometry.getAttribute('color'), ...o });
+      m.material = this.own(wool);
+      this.made.push(fuzz);
+      if (o.nap !== 0) coat(m, fuzz);
+    } else if (look.as === 'oil') {
+      const { as: _, ...o } = look;
+      m.material = this.own(createOil({ baked: !!m.geometry.getAttribute('color'), ...o }));
     } else if (look.as === 'glass') {
       const half = m.userData.half as [number, number, number] | undefined;
       for (const mat of glassMesh(m, half && new THREE.Vector3(...half))) this.own(mat);

@@ -83,6 +83,22 @@ html {
   font-size: clamp(100%, min(0.54rem + 0.48vw, 0.54rem + 0.95vh), 125%);
 }
 
+/*
+ * The opening (lib/stage/opening.ts): a warm white table, and nothing to read
+ * until the view has gone in through the restaurant's window. The words are
+ * there all the same for whoever has the page read to them.
+ */
+html[data-gl='on'][data-intro] {
+  background: #f7f0e4;
+}
+html[data-gl='on'][data-intro] :is(.topbar, .stage-main, .timeline, .dock) {
+  opacity: 0;
+}
+html[data-gl='on'][data-intro='words'] :is(.topbar, .stage-main, .timeline, .dock) {
+  opacity: 1;
+  transition: opacity 0.45s;
+}
+
 body {
   height: 100%;
   overflow: hidden;
@@ -1016,14 +1032,17 @@ html:not([data-stage='on']) .hints,
   }
 }
 .hint[data-hint='letter'] p {
-  left: 2px;
-  bottom: 14px;
+  left: 9px;
+  top: -4px;
+  align-items: flex-end;
   gap: 8px;
 }
+.hint[data-hint='letter'] p > span > span {
+  display: block;
+}
 .hint[data-hint='letter'] svg {
-  width: 50px;
-  height: 44px;
-  margin-top: 0.2em;
+  width: calc(var(--far, 100px) + 27px);
+  height: auto;
 }
 .hint[data-hint='turn'] p {
   flex-direction: column;
@@ -1933,12 +1952,14 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
     gap: 9px;
     transform: translateX(-50%);
   }
+  .hint[data-hint='letter'] p > span > span {
+    display: inline;
+  }
   .hint[data-hint='letter'] svg {
-    width: 19px;
-    height: 17px;
-    margin: 0;
-    transform: rotate(150deg);
-    stroke-width: 3;
+    width: 21px;
+    height: 14px;
+    transform: rotate(48deg);
+    stroke-width: 3.6;
   }
   .hint[data-hint='turn'] svg {
     width: 34px;

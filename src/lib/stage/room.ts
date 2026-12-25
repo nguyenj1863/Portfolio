@@ -42,6 +42,7 @@ uniform vec2 uRes;
 uniform float uCeil;
 uniform vec3 uTint;
 uniform vec2 uMid;
+uniform float uSize;
 varying vec3 vWorld;
 varying vec3 vSide;
 
@@ -75,7 +76,7 @@ void main() {
   float corner = flat_ ? max(cornerX, cornerZ) : wall ? max(cornerY, cornerZ) : max(cornerX, cornerY);
 
   // how far this is from the middle of the picture, in heights of the window
-  vec2 at = (gl_FragCoord.xy - uMid) / uRes.y;
+  vec2 at = (gl_FragCoord.xy - uMid) / (uRes.y * uSize);
   float r = length(at * vec2(0.62, 0.9));
   float near = 1.0 - smoothstep(0.16, 0.66, r);
   // a pool of light round whatever stands in the middle; the room falls off toward its ends
@@ -115,6 +116,7 @@ export class Room {
         uRes: SHARED.uRes,
         uTint: { value: this.glow },
         uMid: { value: this.mid },
+        uSize: { value: 1 },
         uCeil: { value: ROOM.ceil },
       },
       vertexShader: VERT,
@@ -157,9 +159,10 @@ export class Room {
     pos.needsUpdate = true;
   }
 
-  /** where on the window the picture is (NDC): the room is lightest there, and its lines are strongest */
-  middle(x: number, y: number) {
+  /** where on the window the picture is (NDC), and how large: the room is lightest there, and its lines are strongest */
+  middle(x: number, y: number, size = 1) {
     this.mid.set((x * 0.5 + 0.5) * SHARED.uRes.value.x, (y * 0.5 + 0.5) * SHARED.uRes.value.y);
+    this.material.uniforms.uSize.value = size;
   }
 
   /** the dark of the room takes on a little of this colour (null: none) */

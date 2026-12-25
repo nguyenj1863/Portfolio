@@ -74,6 +74,8 @@ export interface InkOpts {
   to?: number;
   /** 0..1: how much of the shade is a plain tone under the dots (cream, cloth: things without an edge to their shadows) */
   soft?: number;
+  /** 0..1: how much paler the first dots are than those in full shade (nothing: all alike) */
+  pale?: number;
   /** a shine */
   gloss?: number;
   /** 0..1: it mirrors the room in bands (steel) */
@@ -171,6 +173,7 @@ uniform vec3 uRimV;
 uniform float uTone;
 uniform vec2 uSpan;
 uniform float uSoft;
+uniform float uPale;
 uniform float uGloss;
 uniform float uMetal;
 uniform float uAo;
@@ -275,7 +278,7 @@ void main() {
   float ink = inkedAt(mix(shade, corner, wall) * 0.985, t, vRest);
   // a breath of tone under the dots, so a surface curves before the first of them; walls have all of theirs that way
   vec3 body = mix(hi, lo, max(soft * clamp(1.05 - lit, 0.0, 1.0), wall * plain * (0.12 + 0.72 * plain)));
-  vec3 col = mix(body, lo, ink);
+  vec3 col = mix(body, mix(lo, body, uPale * (1.0 - smoothstep(0.12, 0.9, shade))), ink);
   #endif
   if (gloss > 0.0) {
     float s = pow(max(dot(n, normalize(uSunV + v)), 0.0), 70.0);
@@ -310,6 +313,7 @@ export function createInkMaterial(o: InkOpts, own: Record<string, THREE.IUniform
     uTone: { value: o.tone ?? 1 },
     uSpan: { value: new THREE.Vector2(o.from ?? 0.62, o.to ?? 0.06) },
     uSoft: { value: o.soft ?? 0.14 },
+    uPale: { value: o.pale ?? 0 },
     uGloss: { value: o.gloss ?? 0 },
     uMetal: { value: o.metal ?? 0 },
     uAo: { value: o.ao ?? 0.9 },

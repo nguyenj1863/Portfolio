@@ -8,7 +8,7 @@ import type { SceneKey } from '@/content/stops';
 
 /** what each scene is made of */
 export const MODELS: Record<SceneKey, string[]> = {
-  home: ['dessert', 'glass'],
+  home: ['home', 'seal'],
   karbon: ['karbon'],
   kal: ['kal'],
   guelph: ['guelph'],
@@ -25,6 +25,10 @@ export const MODELS: Record<SceneKey, string[]> = {
 
 /** the alphabet of the titles */
 export const LETTERS = 'letters';
+/** the restaurant the site opens with (opening.ts) */
+export const RESTAURANT = 'restaurant';
+/** how long the page waits for it before it shows itself without (ms after the page's first bytes; a development server builds what it is asked for first) */
+export const PATIENCE = process.env.NODE_ENV === 'production' ? 2400 : 20000;
 
 /** compressed by scripts/optimize-models.mjs, unpacked by assets.ts */
 export const modelUrl = (name: string) => `/models/stage/${name}.glb.gz`;
@@ -47,6 +51,6 @@ export function modelFile(name: string, priority?: RequestPriority): Promise<Arr
 }
 
 /** what a page needs first, no more urgent than the scripts that are still to come */
-export function askFor(scene: SceneKey) {
-  for (const name of [LETTERS, ...MODELS[scene]]) modelFile(name, 'low').catch(() => {});
+export function askFor(scene: SceneKey, opening = false) {
+  for (const name of [...(opening ? [RESTAURANT] : []), ...MODELS[scene], LETTERS]) modelFile(name, 'low').catch(() => {});
 }

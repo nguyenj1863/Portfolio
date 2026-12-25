@@ -4,6 +4,7 @@ import { CameraRig } from './camera';
 import { BEATS, Pace, restingPace } from './pace';
 import { PALETTE } from './palette';
 import { Veil } from './veil';
+import { COAT } from './stipple/felt';
 
 /**
  * The persistent renderer: one canvas, one scene, one camera rig. Everything
@@ -19,11 +20,13 @@ export interface Tier {
   name: TierName;
   maxDpr: number;
   antialias: boolean;
+  /** how many layers wool is made of (stipple/felt.ts) */
+  wool: number;
 }
 const TIERS: Record<TierName, Tier> = {
-  low: { name: 'low', maxDpr: 1.5, antialias: false },
-  medium: { name: 'medium', maxDpr: 1.75, antialias: true },
-  high: { name: 'high', maxDpr: 2, antialias: true },
+  low: { name: 'low', maxDpr: 1.5, antialias: false, wool: 4 },
+  medium: { name: 'medium', maxDpr: 1.75, antialias: true, wool: 6 },
+  high: { name: 'high', maxDpr: 2, antialias: true, wool: 7 },
 };
 
 function pickTier(): TierName {
@@ -91,6 +94,8 @@ export class Engine {
   /** how long the last frame really took (s), whatever the time scale */
   wall = 0;
   onBeforeRender: ((dt: number) => void) | null = null;
+  /** drawn over the picture (the opening); it is given the way to turn the lights into its own camera's frame */
+  over: ((r: THREE.WebGLRenderer, light: (view: THREE.Matrix4) => void) => void) | null = null;
 
   /** `beats`: when the browser called back, ms, still being added to by the page; the first frames wait for enough of them */
   constructor(
@@ -99,6 +104,7 @@ export class Engine {
     private readonly beats?: readonly number[],
   ) {
     this.tier = TIERS[tier];
+    COAT.layers = this.tier.wool;
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: this.tier.antialias,
@@ -199,12 +205,12 @@ export class Engine {
    * drawn into one pixel that the frame paints over. (In a target of its own
    * it would need other programs than on the page, and wait for each.)
    */
-  upload(scene: THREE.Scene) {
+  upload(scene: THREE.Scene, camera: THREE.Camera = this.cam.camera) {
     const r = this.renderer;
     r.setScissorTest(true);
     r.setScissor(0, 0, 1, 1);
     r.setViewport(0, 0, 1, 1);
-    r.render(scene, this.cam.camera);
+    r.render(scene, camera);
     r.setScissorTest(false);
     r.setViewport(0, 0, this.w, this.h);
   }
@@ -232,16 +238,20 @@ export class Engine {
     this.time += dt;
     for (const u of this.units) u.update(dt, this.time, dtIn);
     const cam = this.cam.camera;
-    const view = cam.matrixWorldInverse;
+    this.light(cam.matrixWorldInverse);
+    this.onBeforeRender?.(dt);
+    this.renderer.render(this.scene, cam);
+    if (this.veil.on) this.veil.draw(this.renderer, this.scene, cam, SHARED.uPx.value);
+    this.over?.(this.renderer, this.light);
+    this.measure(dtIn);
+  }
+
+  private readonly light = (view: THREE.Matrix4) => {
     SHARED.uKeyV.value.copy(V.copy(LIGHTS.key).transformDirection(view));
     SHARED.uFillV.value.copy(V.copy(LIGHTS.fill).transformDirection(view));
     SHARED.uRimV.value.copy(V.copy(LIGHTS.rim).transformDirection(view));
     SHARED.uSunV.value.copy(V.copy(LIGHTS.sun).transformDirection(view));
-    this.onBeforeRender?.(dt);
-    this.renderer.render(this.scene, cam);
-    if (this.veil.on) this.veil.draw(this.renderer, this.scene, cam, SHARED.uPx.value);
-    this.measure(dtIn);
-  }
+  };
 
   private measure(dt: number) {
     const ms = dt * 1000;
