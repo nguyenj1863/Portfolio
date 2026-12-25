@@ -223,7 +223,7 @@ export const SECTIONS: Section[] = [
         tech: ['excel', 'office', 'mfa'],
         spots: [{ at: [1.04, 1.32, 0] }, { at: [-1.1, 1.24, 0] }, { at: [1.3, 0.92, 0] }],
         brief: ['IT Help Desk Analyst, 2025', '50+ support requests a day'],
-        art: 'A small support ticket printer beside a service bell. The bell prints a ticket, and a stamp marks it resolved.',
+        art: 'A small blue ticket printer with googly eyes on a wooden help desk, beside a service bell. The bell makes it print: one ticket, then another, then far too many. A mechanical stamp marks each one as resolved, and the strip folds itself onto a neat pile.',
       },
       {
         id: 'code-ninjas',

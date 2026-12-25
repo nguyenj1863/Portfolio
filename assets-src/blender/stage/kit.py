@@ -401,14 +401,15 @@ class Kit:
 
     # -- output --------------------------------------------------------------
     def bake(self, rays=20, dist=0.16, skip=(), floor=True, strength=1.0, apart=()):
-        """`apart`: groups of names that only share a place in the file; each shades itself and nothing else."""
+        """`apart`: groups of names that only share a place in the file; each shades itself and nothing else.
+        `floor`: whether there is ground at y = 0, or how high it is."""
         bpy.context.view_layer.update()
         solid = [self.objs[n] for n in self.order if self.objs[n].type == "MESH"]
         occ = [o for o in solid if o["look"] not in ("glass", "ice", "stand") and o.name not in skip]
         groups = [[o for o in occ if o.name in names] for names in apart]
         for g in [[o for o in occ if not any(o in g for g in groups)], *groups]:
             if g:
-                lib.bake_ao(g, g, rays=rays, dist=dist, floor_z=0.0 if floor else None, strength=strength)
+                lib.bake_ao(g, g, rays=rays, dist=dist, floor_z=None if floor is None or floor is False else float(floor) if floor is not True else 0.0, strength=strength)
         for o in solid:
             attr = o.data.color_attributes.get("AO")
             if not attr:
