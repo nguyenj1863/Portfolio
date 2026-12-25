@@ -1548,6 +1548,31 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
   .tech-list {
     order: 2;
   }
+  /* the ways to write are rows for a thumb here: there is room for them */
+  .contact {
+    display: block;
+    align-self: stretch;
+    margin-top: 1.4rem;
+    border-top: 1px solid var(--line);
+    font-size: 1.08rem;
+  }
+  .contact li {
+    border-bottom: 1px solid var(--line);
+  }
+  .contact a {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 1.05rem 0;
+    text-decoration: none;
+  }
+  .contact a::after {
+    content: '↗';
+    content: '↗' / '';
+    font-size: 1rem;
+    font-weight: 500;
+    color: var(--fg3);
+  }
   .still {
     left: 0;
     right: 0;
