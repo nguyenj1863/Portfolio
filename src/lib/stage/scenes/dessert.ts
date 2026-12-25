@@ -79,7 +79,7 @@ class Dessert extends Sculpture {
     this.part(['stand'], { cursor: 'pointer', click: () => this.tap(), hover: (on) => (this.near = on ? 1 : 0) });
     this.actions.push({ id: 'tap', label: 'Tap the caramel', run: () => this.tap() });
     this.pose();
-    this.seal.step(0, 0, 0);
+    this.seal.step(0, 0);
     this.finish();
   }
 
@@ -238,12 +238,12 @@ class Dessert extends Sculpture {
       this.play(this.opening);
       if (this.opening >= 2.5) this.finish();
     } else this.seal.lid(dt, this.t, this.here && !this.reduced);
-    this.seal.step(dt, this.t, this.reduced ? 0 : 1);
+    this.seal.step(dt, this.t);
     // the spoon rises a little when somebody is about to tap
     const hold = this.near && !this.tasks.has('tap') && this.opening > 2.4 ? 0.05 : 0;
     this.kit.get('spoon').userData.up = toward(this.kit.get('spoon').userData.up ?? 0, hold, 12, dt);
     this.pose();
-    this.glass.step(dt, this.t, m, this.reduced ? 0 : 1);
+    this.glass.step(dt, this.t, m);
   }
 
   private pose() {

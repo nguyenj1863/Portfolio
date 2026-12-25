@@ -264,8 +264,12 @@ export abstract class Sculpture implements StageScene {
   readonly actions: Action[] = [];
   protected readonly tasks = new Tasks();
   protected kit!: Kit;
-  /** the time of the scene's own motion (s), and of the stage */
+  /**
+   * The time (s) of everything that moves by itself: a breath, a boat, the ice.
+   * It stands still where less motion is wished for, so nothing does then.
+   */
   protected t = 0;
+  /** the stage's own time */
   protected now = 0;
   protected readonly motion: Motion = { yaw: 0, yawV: 0, held: false, tip: 0, ax: 0, az: 0, near: 0 };
   protected here = false;
@@ -309,7 +313,7 @@ export abstract class Sculpture implements StageScene {
 
   update(dt: number, now: number, m: Motion) {
     this.now = now;
-    this.t += dt;
+    if (!this.reduced) this.t += dt;
     Object.assign(this.motion, m);
     this.tasks.update(dt);
     this.tick(dt, m);

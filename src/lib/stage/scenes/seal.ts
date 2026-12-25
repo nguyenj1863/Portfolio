@@ -142,10 +142,10 @@ export class Seal {
     }
   }
 
-  /** the body goes on; `breath` 0 keeps it still */
-  step(dt: number, t: number, breath = 1) {
+  /** the body goes on; `t`: the scene's own time, for its breath */
+  step(dt: number, t: number) {
     for (const s of [this.turn, this.nod, this.lean, this.tall]) s.step(dt);
-    const tall = this.tall.value + 0.006 * breath * Math.sin(t * 1.5);
+    const tall = this.tall.value + 0.006 * Math.sin(t * 1.5);
     const [x, y, z] = [this.turn.value, this.nod.value, this.lean.value];
     (this.material.uniforms.uPose.value as THREE.Vector4).set(x, y, z, tall);
     const wide = 1 / Math.sqrt(1 + tall);

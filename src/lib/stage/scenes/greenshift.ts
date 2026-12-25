@@ -188,7 +188,7 @@ class GreenShift extends Sculpture {
     this.plant();
     this.found();
 
-    this.pose(0);
+    this.pose();
   }
 
   /** dollar signs on a block's outer wall, just below its top: under the ground until it rises */
@@ -307,7 +307,7 @@ class GreenShift extends Sculpture {
   /** the chosen category, all of it, at once */
   private settle() {
     for (const l of LAYERS) this.k[l] = l === this.layer ? 1 : 0;
-    this.pose(0);
+    this.pose();
   }
 
   protected begin(mode: EnterMode) {
@@ -323,12 +323,12 @@ class GreenShift extends Sculpture {
       for (const l of LAYERS) this.k[l] = clamp01(this.k[l] + (l === this.layer ? dt / IN[l] : -dt / OUT[l]));
     if (!this.reduced) this.train.step(dt);
     for (const b of this.blocks) b.lift.step(dt || 1 / 60);
-    this.pose(dt);
+    this.pose();
   }
 
-  private pose(dt: number) {
+  private pose() {
     const { k, kit } = this;
-    this.tide.value += dt;
+    this.tide.value = this.t;
     // rent: the blocks go up one after another, from the west, and carry what stands on them
     for (const [i, b] of this.blocks.entries()) {
       const u = win(k.rent, i * 0.055, i * 0.055 + 0.58);

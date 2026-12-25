@@ -360,14 +360,13 @@ class Chromaticity extends Sculpture {
 
   private pose(dt: number) {
     const { kit, gem } = this;
-    const still = this.reduced ? 0 : 1;
     // the controller
     const gun = kit.get('gun');
     const kick = this.kick.value;
     gun.rotation.set(this.pitch.value - kick * 0.13, this.yaw.value, -this.off[0].value * 0.5, 'YXZ');
     gun.position.copy(this.home);
     gun.position.x += this.off[0].value;
-    gun.position.y += this.off[1].value + Math.sin(this.t * 1.35) * 0.007 * still;
+    gun.position.y += this.off[1].value + Math.sin(this.t * 1.35) * 0.007;
     gun.position.z += this.off[2].value;
     gun.position.addScaledVector(V.copy(FORWARD).applyEuler(gun.rotation), -kick * 0.055);
     kit.get('trigger').rotation.x = -this.pull.value * 0.42 - this.near * 0.08;
@@ -390,7 +389,7 @@ class Chromaticity extends Sculpture {
     });
     this.lamp.color.copy(DARK);
     if (this.watched > 0) this.lamp.color.set('#65D994');
-    this.cave.pose(this.runner, this.t * still, this.eager);
+    this.cave.pose(this.runner, this.t, this.eager);
 
     // the shot
     const s = this.shot;

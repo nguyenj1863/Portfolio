@@ -401,9 +401,9 @@ class Contact extends Sculpture {
     if (this.held && !receipt.now.open && (this.open.target === 1 || this.mine.has('tear'))) this.putBack();
     // while somebody reads, the room behind slows down
     const slow = dt * (1 - 0.8 * clamp01(this.open.value));
-    this.glass.step(slow, this.reduced ? 0 : this.t, m, this.reduced ? 0 : 1);
+    this.glass.step(slow, this.t, m);
     this.seal.lid(slow, this.t, this.here && !this.reduced);
-    this.seal.step(slow, this.t, this.reduced ? 0 : 1);
+    this.seal.step(slow, this.t);
 
     this.buzz.step(own);
     if (this.printing && !this.reduced) this.buzz.kick((Math.random() - 0.5) * 1.4);
@@ -425,7 +425,7 @@ class Contact extends Sculpture {
       dx = p.x - V.x;
       near = Math.exp(-(dx * dx) / 0.05 - (p.y - V.y - 0.1) ** 2 / 0.3);
     }
-    const breeze = this.reduced ? 0 : Math.sin(this.t * 0.83) * 0.01;
+    const breeze = Math.sin(this.t * 0.83) * 0.01;
     this.lean.target = breeze - near * 0.04 + THREE.MathUtils.clamp(-m.az * 0.012, -0.3, 0.3) - this.pull.y * 0.35;
     this.tip.target = this.touched && !this.reduced ? -2.4 : 1.7 + breeze * 6;
     this.twist.target = near * THREE.MathUtils.clamp(dx * 2.2, -0.35, 0.35) + THREE.MathUtils.clamp(-m.ax * 0.014 - m.yawV * 0.05, -0.4, 0.4) + this.pull.x * 1.6;

@@ -40,6 +40,8 @@ export class Tumbler {
   private readonly cubes: Cube[] = [];
   private readonly leanX = new Spring(0, { frequency: 1.9, damping: 0.13 });
   private readonly leanZ = new Spring(0, { frequency: 2.05, damping: 0.13 });
+  /** how far the milk has gone round because the platform turned */
+  private stirred = 0;
 
   /** `level`: how high the drink stands; `melt`: how large the cubes still are; `tea`: 1 when milk and matcha are one */
   static async load(ctx: SceneContext, level: number, cubes: readonly CubeAt[], melt = 1, tea = 0) {
@@ -84,8 +86,8 @@ export class Tumbler {
     this.leanX.velocity += k;
   }
 
-  /** `t`: the scene's own time; `drift` 0 keeps the ice still */
-  step(dt: number, t: number, m: Motion, drift = 1) {
+  /** `t`: the scene's own time, which the milk and the ice go by */
+  step(dt: number, t: number, m: Motion) {
     const { u } = this.drink;
     // it leans away from the way it is pushed, and round the outside when it turns
     this.leanX.target = THREE.MathUtils.clamp(-m.ax * 0.018, -0.34, 0.34);
@@ -94,7 +96,8 @@ export class Tumbler {
     this.leanZ.step(dt);
     const [lx, lz] = [this.leanX.value, this.leanZ.value];
     u.uLean.value.set(lx, lz);
-    u.uFlow.value += dt * (0.5 + Math.abs(m.yawV) * 0.25);
+    this.stirred += dt * Math.abs(m.yawV) * 0.25;
+    u.uFlow.value = t * 0.5 + this.stirred;
     this.group.updateWorldMatrix(true, false);
     u.uEye.value.copy(this.ctx.camera.position).applyMatrix4(M.copy(this.group.matrixWorld).invert());
     const steps = Math.max(1, Math.ceil(dt / 0.008));
@@ -110,7 +113,7 @@ export class Tumbler {
         c.vy = 0;
       }
       // what floats never quite holds still; what lies on the bottom does
-      const loose = drift * Math.min(1, Math.max(0, (c.rest - c.lie) / 0.02));
+      const loose = Math.min(1, Math.max(0, (c.rest - c.lie) / 0.02));
       const keep = Math.min(1, (boreAt(Math.max(0.12, Math.min(0.94, c.y))) - 0.012 - Math.max(c.half.x, c.half.z) * 1.12) / Math.max(1e-3, Math.hypot(c.x, c.z)));
       c.mesh.position.set(c.x * keep + lx * 0.05, c.y + Math.sin(t * 1.2 + i * 1.7) * 0.0035 * loose, c.z * keep + lz * 0.05);
       c.mesh.rotation.set(c.base.x + lz * 0.8, c.base.y + t * 0.03 * (i % 2 ? 1 : -1) * loose, c.base.z - lx * 0.8);

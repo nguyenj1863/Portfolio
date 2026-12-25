@@ -167,7 +167,13 @@ class Karbon extends Sculpture {
       this.actions.push({
         id: p.id,
         label: { table: 'Read the table', figure: 'Read the figure', finding: 'Read the findings' }[p.id],
-        run: () => ((this.touched = true), this.aim(LOOK[i].x, LOOK[i].y), this.reduced && this.settle(i)),
+        run: () => {
+          this.touched = true;
+          this.aim(LOOK[i].x, LOOK[i].y);
+          if (this.reduced) this.settle(i);
+          // what lies under the lens already isn't found a second time
+          if (this.found === i) this.tell(i);
+        },
       }),
     );
     this.settle(0);
@@ -232,10 +238,14 @@ class Karbon extends Sculpture {
       this.level = LEVEL[i];
       this.print(i);
     });
+    this.tell(i);
+  }
+  private level = LEVEL[0];
+
+  private tell(i: number) {
     const p = PASSAGES[i];
     this.ctx.say(`${p.ask} ${p.answer}. ${p.from}.`);
   }
-  private level = LEVEL[0];
 
   protected begin(mode: EnterMode) {
     this.settle(0);

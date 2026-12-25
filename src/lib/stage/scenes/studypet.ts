@@ -94,7 +94,7 @@ class StudyPet extends Sculpture {
       }),
     );
     this.parts.push({ meshes: [this.card.body], cursor: 'grab', click: () => this.asked.known && this.shut() });
-    this.parts.push({ meshes: [this.pet.body], cursor: 'pointer', click: () => this.poke(), hover: (on) => on && this.pet.clip === 'idle' && this.pet.play('wave', 1, () => this.pet.play('idle')) });
+    this.parts.push({ meshes: [this.pet.body], cursor: 'pointer', click: () => this.poke(), hover: (on) => on && !this.reduced && this.pet.clip === 'idle' && this.pet.play('wave', 1, () => this.pet.play('idle')) });
     this.part(['screen'], { cursor: 'pointer', click: () => this.poke() });
     this.tell();
     this.lay();
@@ -142,7 +142,7 @@ class StudyPet extends Sculpture {
     if (this.reduced) {
       this.mark = this.out = 1;
       this.write();
-      this.tell();
+      this.asks();
       return;
     }
     this.tasks.run('mark', 0.42, (u) => {
@@ -151,9 +151,13 @@ class StudyPet extends Sculpture {
     }, undefined, wait);
     this.tasks.run('card', OPEN, (u) => (this.out = Math.max(1e-3, u)), () => {
       this.out = 1;
-      this.tell();
-      this.ctx.say(`The pet asks: ${this.q.ask} ${this.q.options.join(', ')}?`);
+      this.asks();
     }, wait + 0.34);
+  }
+
+  private asks() {
+    this.tell();
+    this.ctx.say(`The pet asks: ${this.q.ask} ${this.q.options.join(', ')}?`);
   }
 
   private answer(i: number) {
@@ -161,8 +165,10 @@ class StudyPet extends Sculpture {
     if (this.out < 0.9 || a.known || a.tried.includes(i)) return;
     if (i !== this.q.right) {
       a.tried.push(i);
-      this.shake.velocity += 11;
-      if (!this.reduced) this.pet.play('stomp', 1, () => this.pet.play('idle'));
+      if (!this.reduced) {
+        this.shake.velocity += 11;
+        this.pet.play('stomp', 1, () => this.pet.play('idle'));
+      }
       this.ctx.say(`${this.q.options[i]}: not quite. Try again.`);
       return;
     }
@@ -246,7 +252,7 @@ class StudyPet extends Sculpture {
     pet.flat = 1 - smooth(win(u, 0.1, 0.5));
     if (u > 0 && u < 1 && pet.clip !== 'fall') pet.play('fall');
     else if (u === 1 && pet.clip === 'fall') pet.play('idle');
-    pet.update(dt, m.yaw, u > 0.4 ? this.stand.y : null);
+    pet.update(this.reduced ? 0 : dt, m.yaw, u > 0.4 ? this.stand.y : null);
 
     // the card: from the marked sentence to above the pet
     card.node.visible = this.out > 0;
@@ -256,7 +262,7 @@ class StudyPet extends Sculpture {
     const flat = clamp01(1 - smooth(win(this.out, 0.05, 0.75)));
     const big = small ? 1.62 : 1;
     const from = this.from();
-    const tip = V.copy(this.stand).add(W.set(0.02, BIG + 0.045 + (this.reduced ? 0 : Math.sin(this.t * 1.25) * 0.006), 0.1));
+    const tip = V.copy(this.stand).add(W.set(0.02, BIG + 0.045 + Math.sin(this.t * 1.25) * 0.006, 0.1));
     card.node.quaternion.setFromEuler(E.set(-0.07, -m.yaw - 0.05 + this.shake.value * 0.1, 0)).slerp(this.flat, flat);
     const sx = lerp(from.sx, big, k);
     const sy = lerp(from.sy, big, k);
