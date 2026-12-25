@@ -38,6 +38,7 @@ uniform float uReveal;
 uniform float uCell;
 uniform float uSlide;
 uniform vec3 uTint;
+uniform vec4 uCalm;
 varying vec3 vWorld;
 varying float vFace;
 
@@ -68,7 +69,10 @@ void main() {
   float corner = vFace > 0.5 ? smoothstep(2.6, 0.0, vWorld.z + 3.5) : smoothstep(0.9, 0.0, vWorld.y + 0.24) * 0.6;
   bg *= 1.0 - corner * mix(0.24, 0.035, th);
   float drawn = 1.0 - smoothstep(uReveal * 9.0 - 1.6, uReveal * 9.0, length(vWorld - vec3(0.0, 0.0, -0.5)));
-  gl_FragColor = vec4(mix(bg, grid, line * drawn * mix(0.35, 1.0, pool)), 1.0);
+  // the lines hold back where the words are
+  vec2 at = gl_FragCoord.xy / uPx;
+  float calm = smoothstep(0.0, 110.0, length(max(max(uCalm.xy - at, at - uCalm.zw), 0.0)));
+  gl_FragColor = vec4(mix(bg, grid, line * drawn * mix(0.35, 1.0, pool) * mix(0.38, 1.0, calm)), 1.0);
   #include <colorspace_fragment>
 }
 `;
@@ -80,6 +84,7 @@ export class Room {
   readonly slide = { value: 0 };
   /** what the dark takes on now, and what it is on its way to (linear light, already as faint as it is drawn) */
   private readonly glow = new THREE.Color(0, 0, 0);
+  private readonly calm = new THREE.Vector4(0, 0, 0, 0);
   private readonly toGlow = new THREE.Color(0, 0, 0);
 
   constructor() {
@@ -93,6 +98,7 @@ export class Room {
         uReveal: this.reveal,
         uSlide: this.slide,
         uTint: { value: this.glow },
+        uCalm: { value: this.calm },
         uCell: { value: 0.7 },
       },
       vertexShader: VERT,
@@ -129,6 +135,11 @@ export class Room {
     if (pos.getY(6) === y) return;
     for (let i = 6; i < 12; i++) pos.setY(i, y);
     pos.needsUpdate = true;
+  }
+
+  /** the words are here: CSS pixels, from the lower left corner of the window */
+  words(left: number, bottom: number, right: number, top: number) {
+    this.calm.set(left, bottom, right, top);
   }
 
   /** the dark of the room takes on a little of this colour (null: none) */

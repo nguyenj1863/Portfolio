@@ -83,7 +83,8 @@ const ROLL = 1.15;
 const DEPTH = 1.15;
 /** from one entry's platform to the next one under it, where they share a stop (m) */
 const STOREY = 2.45;
-/** the height that has to fit on a narrow screen when labels float above the artwork (m) */
+/** a narrow screen: from the artwork to the labels above it (what stands further back looks higher up), and how high they reach until they are there to be measured (m) */
+const LABELS_GAP = 0.16;
 const LABELS_TOP = 1.76;
 /** seconds a scene takes to gather when it arrives after the visitor did */
 const GATHER = 0.7;
@@ -137,6 +138,8 @@ class Cell {
   d = 99;
   lift = 99;
   lod = 1;
+  /** a narrow screen: how high it is with its labels above it */
+  tall = LABELS_TOP;
   readonly view: View = { ...VIEW };
   readonly motion: Motion = { yaw: 0, yawV: 0, held: false, tip: 0, ax: 0, az: 0, near: 0 };
 
@@ -397,12 +400,14 @@ export class Stage {
       const share = px('--stage-share', 0.47);
       this.frame = { high: 1 - (2 * (top + 2)) / h, low: 1 - 2 * share, x: 0, reach: 0.97, centre: 1 };
     } else {
-      const x = THREE.MathUtils.clamp(0.29 - (w / h - 1.3) * 0.11, 0.19, 0.29);
+      const x = THREE.MathUtils.clamp(0.31 - (w / h - 1.3) * 0.11, 0.21, 0.3);
       this.frame = { high: 1 - (2 * (top + 4)) / h, low: -1 + (2 * (nav + 8)) / h, x, reach: 1 - x - 0.035, centre: 0 };
     }
     const size = compact ? COMPACT : WIDE;
     const base = compact ? VIEW_COMPACT : VIEW;
     this.room.ceiling = compact ? ROOM.high : ROOM.ceil;
+    const words = document.querySelector<HTMLElement>('.panel:not(.picker)');
+    if (words) this.room.words(words.offsetLeft, h - words.offsetTop - words.offsetHeight, words.offsetLeft + words.offsetWidth, h - words.offsetTop);
     const cam = this.engine.cam;
     const { distance } = cam.solve(base, this.frame, size.radius, size.height);
     const half = (distance + DEPTH) * Math.tan((base.fov * DEG) / 2) * (w / h);
@@ -411,9 +416,9 @@ export class Stage {
       if (changed) {
         c.platform.resize(size);
         c.word?.place(size.letters);
-        if (c.labels) c.labels.size = compact ? 0.84 : 1;
         c.table.scale.setScalar(this.artScale);
       }
+      this.fence(c);
       Object.assign(c.view, this.framing(c));
       const { left, right } = { left: half * (1 + this.frame.x), right: half * (1 - this.frame.x) };
       Object.assign(c.world, {
@@ -427,17 +432,30 @@ export class Stage {
       });
       c.hull.scale.set(size.table, c.view.top, size.table);
       c.hull.position.y = c.view.top / 2;
-      this.fence(c);
     }
   }
 
-  /** a stop's labels stay between the words and the edge of the window, and under the bar */
+  /**
+   * A stop's labels stay between the words and the edge of the window, and
+   * under the bar. On a narrow screen they stand above the artwork, and the
+   * picture leaves room for them.
+   */
   private fence(c: Cell) {
     if (!c.labels) return;
-    if (this.compact) return c.labels.fence(null);
     const { w, h } = this.engine.size;
     const f = this.frame;
-    const v = c.view;
+    const v = { ...(this.compact ? VIEW_COMPACT : VIEW), ...c.scene?.view?.(this.compact) };
+    if (this.compact) {
+      const half = Math.tan((v.fov * DEG) / 2) * (w / h);
+      c.tall = LABELS_TOP;
+      // their size depends on how far away the camera stands, and that on how high they reach
+      for (let i = 0; i < 3; i++) {
+        const { distance } = this.engine.cam.solve({ ...v, top: c.tall }, f, COMPACT.radius, COMPACT.height);
+        const wide = 2 * half * (distance - (c.tall - PIVOT) * Math.sin(v.el * DEG));
+        c.tall = c.labels.rows(wide * (1 - 36 / w), wide / w, v.top + LABELS_GAP);
+      }
+      return;
+    }
     const { distance, shift } = this.engine.cam.solve(v, f, WIDE.radius, WIDE.height);
     const tall = Math.tan((v.fov * DEG) / 2);
     const wide = tall * (w / h);
@@ -445,7 +463,7 @@ export class Stage {
     const k = Math.cos(v.el * DEG);
     const words = document.querySelector<HTMLElement>('.panel');
     const left = ((words ? words.offsetLeft + words.offsetWidth : w * 0.32) / w) * 2 - 1 + 16 / w;
-    const right = 1 - 24 / w;
+    const right = 1 - 40 / w;
     c.labels.fence((at, x0, x1, hh) => {
       const d = distance - (at.y - PIVOT) * s - at.z * k;
       const lo = (left - f.x) * d * wide - x0;
@@ -456,11 +474,11 @@ export class Stage {
     });
   }
 
-  /** how a stop is framed; on a narrow screen its labels float above it, so there has to be room for them */
+  /** how a stop is framed */
   private framing(c: Cell): View {
     const base = this.compact ? VIEW_COMPACT : VIEW;
     const view = { ...base, ...c.scene?.view?.(this.compact) };
-    if (this.compact && c.entry.tech.length) view.top = Math.max(view.top, LABELS_TOP);
+    if (this.compact && c.entry.tech.length) view.top = Math.max(view.top, c.tall);
     return view;
   }
 
@@ -529,11 +547,10 @@ export class Stage {
       if (scene.ground) c.root.add(scene.ground);
       if (labels) {
         labels.origin.copy(scene.origin);
-        labels.size = this.compact ? 0.84 : 1;
         this.engine.scene.add(labels.group);
       }
-      Object.assign(c.view, this.framing(c));
       this.fence(c);
+      Object.assign(c.view, this.framing(c));
       const wanted = c === this.current;
       c.state = 'ready';
       if (wanted && (c.root.visible || this.intro)) {

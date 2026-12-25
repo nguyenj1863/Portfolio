@@ -123,7 +123,7 @@ class Aasha extends Sculpture {
   private readonly home = { phone: new THREE.Quaternion(), desk: new THREE.Quaternion() };
 
   view(compact: boolean): Partial<View> {
-    return compact ? { top: 1.72, el: 13 } : { top: 1.64, el: 11.5 };
+    return compact ? { top: 1.5, el: 13 } : { top: 1.64, el: 11.5 };
   }
 
   async build() {

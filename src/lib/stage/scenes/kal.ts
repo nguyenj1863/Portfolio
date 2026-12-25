@@ -182,7 +182,7 @@ class Kal extends Sculpture {
   private tagMesh!: THREE.Mesh;
 
   view(compact: boolean): Partial<View> {
-    return compact ? { top: 1.34, el: 14 } : { top: 1.36, el: 12.5 };
+    return compact ? { top: 1.14, el: 14 } : { top: 1.36, el: 12.5 };
   }
 
   async build() {

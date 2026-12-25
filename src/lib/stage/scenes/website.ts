@@ -135,7 +135,7 @@ class Website extends Sculpture {
   private show = 0;
 
   view(compact: boolean): Partial<View> {
-    return compact ? { top: 1.72, el: 12.5 } : { top: 1.7, el: 12 };
+    return compact ? { top: 1.5, el: 12.5 } : { top: 1.7, el: 12 };
   }
 
   private layer(id: Id) {

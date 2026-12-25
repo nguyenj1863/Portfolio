@@ -186,7 +186,7 @@ class Chromaticity extends Sculpture {
   }
 
   view(compact: boolean): Partial<View> {
-    return compact ? { top: 1.72, el: 12 } : { top: 1.68 };
+    return compact ? { top: 1.38, el: 12 } : { top: 1.68 };
   }
 
   async build() {

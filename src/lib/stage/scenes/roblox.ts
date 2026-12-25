@@ -148,7 +148,7 @@ class Roblox extends Sculpture {
   private readonly bars = Array.from({ length: 22 }, () => 0);
 
   view(compact: boolean): Partial<View> {
-    return compact ? { top: 1.52, el: 15 } : { top: 1.52, el: 13 };
+    return compact ? { top: 1.3, el: 15 } : { top: 1.52, el: 13 };
   }
 
   async build() {

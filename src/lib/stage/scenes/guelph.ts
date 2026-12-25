@@ -143,7 +143,7 @@ class Guelph extends Sculpture {
   private shown: Slip | null = null;
 
   view(compact: boolean): Partial<View> {
-    return compact ? { top: 1.5, el: 13 } : { top: 1.54, el: 11.5 };
+    return compact ? { top: 1.35, el: 13 } : { top: 1.54, el: 11.5 };
   }
 
   async build() {

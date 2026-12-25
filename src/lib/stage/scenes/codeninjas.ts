@@ -130,7 +130,7 @@ class CodeNinjas extends Sculpture {
   private readonly curve = new THREE.CatmullRomCurve3(SLIDE.map(([x, y, z]) => new THREE.Vector3(x, y, z)), false, 'catmullrom', 0.5);
 
   view(compact: boolean): Partial<View> {
-    return compact ? { top: 1.5, el: 14 } : { top: 1.5, el: 12.5 };
+    return compact ? { top: 1.3, el: 14 } : { top: 1.5, el: 12.5 };
   }
 
   async build() {

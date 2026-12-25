@@ -5,6 +5,7 @@ import { Sheet } from '../stipple/sheet';
 import { Spring } from '../../motion/spring';
 import { clamp01, easeOut, inOut, lerp, smooth, win } from './motion';
 import { CARD, PAGE, PAPERS, drawAnswer, drawCards, drawDisplay, drawExcerpt, drawNote, drawRaw, drawRead } from './karbon.papers';
+import type { View } from '../camera';
 import type { Carry, EnterMode, Motion, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
@@ -106,6 +107,10 @@ class Karbon extends Sculpture {
   private grip = 0;
   private press = new Spring(0, { frequency: 7, damping: 0.6 });
   private keys = [0, 1, 2, 3].map(() => new Spring(0, { frequency: 7, damping: 0.6 }));
+
+  view(compact: boolean): Partial<View> {
+    return compact ? { top: 1.26 } : {};
+  }
 
   get running() {
     return this.f < RUN;

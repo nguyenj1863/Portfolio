@@ -171,7 +171,7 @@ class GreenShift extends Sculpture {
   ];
 
   view(compact: boolean): Partial<View> {
-    return compact ? { top: 1.5, el: 20 } : { top: 1.45, el: 19 };
+    return compact ? { top: 1.18, el: 20 } : { top: 1.45, el: 19 };
   }
 
   async build() {

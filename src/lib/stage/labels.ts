@@ -3,6 +3,7 @@ import { TECH, type TechId, type TechUse } from '@/content/tech';
 import { createLabelMaterial, drawLabel, techIconSvg, type LabelMaterial } from './label';
 import { createSolidMaterial } from './stipple/materials';
 import { ENV } from './palette';
+import { breakRows } from './rows';
 
 /**
  * The technologies behind a piece of work, as small solid things that float
@@ -26,9 +27,8 @@ import { ENV } from './palette';
 export type LabelKind = 'page' | 'tag' | 'key' | 'block' | 'brick' | 'tab' | 'bubble' | 'token' | 'sign' | 'layer';
 
 export interface LabelSpot {
-  /** where it floats, from the middle of the platform */
+  /** where it floats beside the artwork, from the middle of the platform */
   at: [number, number, number];
-  compact?: [number, number, number];
 }
 
 interface Item {
@@ -45,8 +45,9 @@ interface Item {
   x0: number;
   x1: number;
   at: THREE.Vector3;
+  /** and where on a narrow screen */
   compact: THREE.Vector3;
-  /** where that is once it has been kept inside the window */
+  /** where `at` is once it has been kept inside the window */
   place: THREE.Vector3;
   p: THREE.Vector3;
   v: THREE.Vector3;
@@ -71,6 +72,9 @@ const STACKED: LabelKind[] = ['key'];
 const LH = 0.112;
 const SH = 0.25;
 const COIN = 0.43;
+/** how large the letters are on a label of size 1 (m; how drawLabel sets each layout), and how large they should be on a small screen (px) */
+const TYPE = { row: LH / 1.7, stack: SH / 3.48, coin: COIN / 6.2 };
+const READ = 11.5;
 const DEEP = 0.036;
 const BEVEL = 0.009;
 
@@ -337,14 +341,7 @@ function spots(n: number): LabelSpot[] {
     const k = Math.floor(i / 2);
     const t = rows > 1 ? k / (rows - 1) : 0.5;
     const y = 1.52 - t * 0.86 + (side < 0 ? -0.12 : 0);
-    // a narrow screen has no room beside the artwork: two loose rows above it
-    const low = i % 2;
-    const row = low ? Math.floor(n / 2) : Math.ceil(n / 2);
-    const across = row > 1 ? (k / (row - 1)) * 2 - 1 : 0;
-    return {
-      at: [side * (1.2 + 0.3 * Math.sin(k * 2.1 + (side > 0 ? 0.6 : 2))), y, 0.25 - 0.4 * t],
-      compact: [across * (low ? 0.72 : 0.94), (low ? 1.55 : 1.79) + 0.03 * Math.sin(i * 2.6), 0.1],
-    };
+    return { at: [side * (1.2 + 0.3 * Math.sin(k * 2.1 + (side > 0 ? 0.6 : 2))), y, 0.25 - 0.4 * t] };
   });
 }
 
@@ -358,7 +355,6 @@ export class Labels {
   private readonly frame = new THREE.Matrix4();
   /** where they come from (platform frame, turned with the sculpture by the stage) */
   readonly origin = new THREE.Vector3(0, 0.8, 0);
-  /** how far apart things are drawn on portrait screens */
   size = 1;
 
   private constructor(readonly kind: LabelKind) {
@@ -411,9 +407,8 @@ export class Labels {
     }
     this.group.add(group);
     const at = new THREE.Vector3(...spot.at);
-    const compact = spot.compact ? new THREE.Vector3(...spot.compact) : new THREE.Vector3(spot.at[0] * 0.5, spot.at[1], spot.at[2]);
     this.items.push({
-      i, id, group, body, solid, labels, hw: f.w / 2, hh: f.h / 2, x0: geo.boundingBox!.min.x, x1: geo.boundingBox!.max.x, at, compact, place: at.clone(),
+      i, id, group, body, solid, labels, hw: f.w / 2, hh: f.h / 2, x0: geo.boundingBox!.min.x, x1: geo.boundingBox!.max.x, at, compact: new THREE.Vector3(), place: at.clone(),
       p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Vector3(), w: new THREE.Vector3(),
       tilt: ((i * 53) % 17) / 17 * 0.2 - 0.1, phase: i * 1.7 + 0.4,
       out: 0, want: 0, delay: 0, hover: 0, over: false, grip: 1, held: false, aim: new THREE.Vector3(),
@@ -435,12 +430,47 @@ export class Labels {
   }
 
   /** the window has a new size: `keep` moves a place until a label from x0 to x1, hh high, is in the clear there */
-  fence(keep: ((at: THREE.Vector3, x0: number, x1: number, hh: number) => void) | null) {
+  fence(keep: (at: THREE.Vector3, x0: number, x1: number, hh: number) => void) {
+    this.size = 1;
     for (const it of this.items) {
       it.place.copy(it.at);
       // a little more than itself, because it drifts and tilts
-      keep?.(it.place, it.x0 * this.size - 0.035, it.x1 * this.size + 0.035, it.hh * this.size + 0.05);
+      keep(it.place, it.x0 - 0.035, it.x1 + 0.035, it.hh + 0.05);
     }
+  }
+
+  /**
+   * A narrow screen has no room beside the artwork: they stand in a row or two
+   * above it, as large as is easy to read or, where that's too much, as large
+   * as the width allows. `wide` is how much there is from side to side, `px`
+   * the size of a pixel where they float, `from` how high up they begin (all in
+   * m). Returns how high they reach.
+   */
+  rows(wide: number, px: number, from: number) {
+    const { items } = this;
+    const coin = this.kind === 'token';
+    const type = TYPE[coin ? 'coin' : STACKED.includes(this.kind) ? 'stack' : 'row'];
+    const want = THREE.MathUtils.clamp((READ * px) / type, 0.84, 1.4);
+    const gap = 9 * px;
+    const widths = items.map((it) => it.x1 - it.x0);
+    // coins are as high as they are wide: there is no room for two rows of them
+    const { size, first } = breakRows(widths, wide, gap, want, coin ? 0 : 0.86);
+    this.size = size;
+    const split = [items.slice(0, first), items.slice(first)].filter((row) => row.length);
+    const high = 2 * items[0].hh * size;
+    const line = high + 7 * px;
+    split.forEach((row, r) => {
+      const own = row.reduce((s, it) => s + widths[it.i] * size, 0);
+      // loosely, but not so far apart that they stop being a row
+      const g = row.length > 1 ? Math.min((wide - own) / (row.length - 1), gap * 2.6) : 0;
+      const used = own + g * (row.length - 1);
+      let x = -used / 2 + (split.length > 1 ? (r ? 1 : -1) * Math.min((wide - used) / 2, gap) : 0);
+      for (const it of row) {
+        it.compact.set(x - it.x0 * size, from + high / 2 + (split.length - 1 - r) * line + 2.5 * px * Math.sin(it.i * 2.6), 0.05);
+        x += widths[it.i] * size + g;
+      }
+    });
+    return from + high + (split.length - 1) * line;
   }
 
   /** they come out of the sculpture, one after another */

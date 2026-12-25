@@ -148,7 +148,7 @@ class StudyPet extends Sculpture {
   private readonly lift = new Spring(0, { frequency: 4.4, damping: 0.3 });
 
   view(compact: boolean): Partial<View> {
-    return compact ? { top: 1.72, el: 13 } : { top: 1.62, el: 11.5 };
+    return compact ? { top: 1.6, el: 13 } : { top: 1.62, el: 11.5 };
   }
 
   /** where it stands while it waits for an answer */
