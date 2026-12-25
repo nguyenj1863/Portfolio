@@ -2,8 +2,9 @@ import type { Theme } from './stops.ts';
 
 /**
  * What comes up beside a link before it is followed (components/site/Preview.tsx):
- * a picture of the page it leads to, or the repository in a few lines. Only
- * links that lead off the site have one; `data-preview` holds its key.
+ * a picture of the page it leads to, the repository in a few lines, or one of
+ * the three small cards that lead to John (Cards.tsx). Only links that lead
+ * off the site have one; `data-preview` holds its key.
  */
 
 export interface Shot {
@@ -24,6 +25,9 @@ export interface Repo {
 export interface Preview {
   shot?: Shot;
   repo?: Repo;
+  /** one of the cards in Cards.tsx, and the picture on it */
+  card?: 'linkedin' | 'github' | 'email';
+  picture?: string;
   /** the first one is the stronger */
   lines?: string[];
   /** the ground it stands on; without one, the opposite of what the link stands on */
@@ -33,6 +37,9 @@ export interface Preview {
 const own = (name: string, h = 480): Shot => ({ src: `/images/previews/${name}.webp`, w: 640, h });
 
 export const PREVIEWS: Record<string, Preview> = {
+  linkedin: { card: 'linkedin' },
+  github: { card: 'github', picture: '/images/previews/avatar.webp' },
+  email: { card: 'email', theme: 'light' },
   'aasha-devpost': { shot: own('aasha-devpost'), lines: ['The dashboard we submitted', 'With sample patients'] },
   'aasha-video': { shot: own('aasha-video'), lines: ['A check-in by text message', 'From the demo video'] },
   'chromaticity-devpost': { shot: own('chromaticity-devpost', 427), lines: ['The title screen'] },

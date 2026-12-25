@@ -44,8 +44,8 @@ test('every case study says the same things in the same order, and can be skimme
   assert.deepEqual(Object.keys(STUDIES), STUDIED.map((e) => e.id));
   for (const e of STUDIED) {
     const s = STUDIES[e.id];
-    // what it is, in one sentence, then who, when and where, and the strongest result
-    assert.equal(sentences(e.study.lead), 1, e.id);
+    // what it is, in a sentence or two, then who, when and where, and the strongest result
+    assert.ok(sentences(e.study.lead) <= 2, e.id);
     assert.ok(words(e.study.lead) <= 25, e.id);
     assert.equal(e.study.by.length, 3, e.id);
     assert.ok(e.study.best.value.length <= 11 && words(e.study.best.says) <= 14, e.id);

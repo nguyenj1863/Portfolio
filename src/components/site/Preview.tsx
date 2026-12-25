@@ -6,10 +6,11 @@ import { previewOf, type Preview as Card, type Repo } from '@/content/previews';
 import type { Theme } from '@/content/stops';
 import { Spring } from '@/lib/motion/spring';
 import { onTick } from '@/lib/motion/ticker';
+import { CARDS } from './Cards';
 
 /** how long the pointer rests on a link before its preview comes up, and on the next one while one is up (ms) */
-const WAIT = 170;
-const NEXT = 45;
+const WAIT = 80;
+const NEXT = 20;
 /** how long it stays without the pointer: enough to move onto it */
 const LINGER = 150;
 /** what it takes to leave (.pv in globals.css agrees) */
@@ -17,6 +18,8 @@ const LEAVE = 150;
 /** between it and the link, and between it and the window's edge */
 const GAP = 12;
 const EDGE = 12;
+/** the timeline's height */
+const FOOT = 74;
 
 interface Shown {
   card: Card;
@@ -34,7 +37,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
 
 const hostOf = (link: HTMLElement) => {
   const url = new URL((link as HTMLAnchorElement).href, location.href);
-  return url.origin === location.origin ? null : url.hostname.replace(/^(www|open)\./, '');
+  return url.protocol === 'mailto:' || url.origin === location.origin ? null : url.hostname.replace(/^(www|open)\./, '');
 };
 
 /** the ground a card without its own stands on: the opposite of what is behind the link */
@@ -59,6 +62,9 @@ function picture(src: string) {
  * beside any `a[data-preview]` the pointer rests on, never over the link
  * itself, and moves along with the pointer. Tab brings it up in place. Escape,
  * a press or leaving the link puts it away. Touch goes straight to the link.
+ *
+ * One that hangs from the bar at the top has the right column's place, like
+ * the menus there: the words step back for as long as it is up.
  */
 export function Preview({ where }: { where: string }) {
   const [at, setAt] = useState<Shown | null>(null);
@@ -95,7 +101,8 @@ export function Preview({ where }: { where: string }) {
       on = link;
       const card = previewOf(link.dataset.preview ?? '');
       if (!card) return hide();
-      const there = card.shot ? picture(card.shot.src) : Promise.resolve();
+      const src = card.shot?.src ?? card.picture;
+      const there = src ? picture(src) : Promise.resolve();
       timer = setTimeout(
         () =>
           there.then(
@@ -198,6 +205,15 @@ export function Preview({ where }: { where: string }) {
     return () => clearTimeout(t);
   }, [out]);
 
+  // (the menus of the same bar do this as well)
+  const top = !!at && !out && !!at.link.closest('.topbar');
+  useEffect(() => {
+    if (!top) return;
+    const html = document.documentElement;
+    html.dataset.card = '';
+    return () => void delete html.dataset.card;
+  }, [top]);
+
   const was = useRef(false);
   useLayoutEffect(() => {
     const el = box.current;
@@ -213,9 +229,10 @@ export function Preview({ where }: { where: string }) {
       const { x, y } = pointer.current;
       if (held.current || (!at.keyed && (x < r.left - 6 || x > r.right + 6 || y < r.top - 6 || y > r.bottom + 6))) return;
       const px = at.keyed || at.calm ? r.left + Math.min(r.width, w) / 2 : x;
-      const above = r.top - GAP - h >= EDGE || r.top > innerHeight - r.bottom;
+      // under the link if there is room above the timeline: what stands over a link is what it belongs to
+      const below = r.bottom + GAP + h <= innerHeight - FOOT || r.top - GAP - h < EDGE;
       m.x.target = clamp(px - w / 2, EDGE, innerWidth - EDGE - w);
-      m.y.target = above ? Math.max(EDGE, r.top - GAP - h) : r.bottom + GAP;
+      m.y.target = below ? r.bottom + GAP : r.top - GAP - h;
     };
     const draw = () => {
       el.style.transform = `translate3d(${m.x.value.toFixed(1)}px, ${m.y.value.toFixed(1)}px, 0)`;
@@ -242,13 +259,14 @@ export function Preview({ where }: { where: string }) {
 
   if (!at) return null;
   const { card } = at;
+  const Drawn = card.card && CARDS[card.card];
   return (
     /* a copy of what the link leads to: everything in it can be read on the page or behind the link */
     <div
       ref={box}
       className="pv"
       data-theme={at.theme}
-      data-kind={card.repo ? 'repo' : 'shot'}
+      data-kind={card.card ?? (card.repo ? 'repo' : 'shot')}
       data-out={out ? '' : undefined}
       data-overlay=""
       aria-hidden="true"
@@ -258,11 +276,12 @@ export function Preview({ where }: { where: string }) {
       }}
     >
       {card.repo && <RepoCard repo={card.repo} />}
+      {Drawn && <Drawn />}
       {card.shot && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={card.shot.src} width={card.shot.w} height={card.shot.h} alt="" decoding="sync" />
       )}
-      {(card.lines || at.host) && (
+      {(card.lines || at.host) && card.card !== 'email' && (
         <p className="pv-text">
           {card.lines && <strong>{card.lines[0]}</strong>}
           {card.lines?.[1] && <span>{card.lines[1]}</span>}

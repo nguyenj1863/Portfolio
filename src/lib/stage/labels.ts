@@ -1,8 +1,6 @@
 import * as THREE from 'three';
 import type { TechId } from '@/content/tech';
-import { createLabelMaterial, drawPlate, type LabelMaterial } from './label';
-import { createSolidMaterial } from './stipple/materials';
-import { ENV } from './palette';
+import { createLabelMaterial, createPlateMaterial, drawPlate, type Active, type LabelMaterial } from './label';
 import { breakRows } from './rows.ts';
 
 /**
@@ -15,8 +13,10 @@ import { breakRows } from './rows.ts';
  *   they go back into it.
  * - They float: a few pixels up and down and a few degrees, none in step with
  *   another.
- * - Under the pointer one tilts a little. It can be dragged about, and glides
- *   back to its place when it is let go.
+ * - Under the pointer one tilts a little. Pressed it gives way and turns green
+ *   (palette.ts: TECH_ACTIVE), and it stays green for as long as it is away
+ *   from its place: in the hand, let go, and all the way home. Once it has
+ *   settled there it has its own colours again.
  */
 
 export interface LabelSpot {
@@ -48,6 +48,12 @@ interface Item {
   p: THREE.Vector3;
   v: THREE.Vector3;
   aim: THREE.Vector3;
+  /** a finger or a button is down on it; how long it stays green after that (s); how green it is; how far it is pushed in, and its speed */
+  pressed: boolean;
+  glow: number;
+  on: Active;
+  push: number;
+  pushV: number;
   /** turned about its own axes (pitch, yaw, roll), where to, and how fast */
   r: THREE.Vector3;
   to: THREE.Vector3;
@@ -66,9 +72,16 @@ const PLATE_COMPACT = 26;
 const TURNED = 0.34;
 const LEAN = 0.09;
 /** seconds from the sculpture to its place, and how much later the next one sets off */
-const OUT = 0.68;
-const AFTER = 0.032;
-const IN = 0.26;
+const OUT = 0.62;
+const AFTER = 0.035;
+const IN = 0.2;
+/** seconds until one that was only tapped has its own colours again, and how long either change of colour takes */
+const TAP = 0.17;
+const TURN_GREEN = 0.05;
+const TURN_BACK = 0.13;
+/** how much smaller it gets under a finger, and how it springs back (Hz, damping) */
+const PUSH = 0.055;
+const PUSHES = [9, 0.55] as const;
 /** px of margin round a plate that still count as the plate */
 const EASY = 7;
 
@@ -158,8 +171,9 @@ export class Labels {
       curveSegments: 6,
     });
     plate.translate(0, 0, -DEEP / 2 + BEVEL);
-    const solid = createSolidMaterial({ face: [ENV.dark.letter, ENV.light.letter], side: [ENV.dark.letterSide, ENV.light.letterSide], spec: 0.03 });
-    const words = createLabelMaterial(print.texture);
+    const on: Active = { value: 0 };
+    const solid = createPlateMaterial(on);
+    const words = createLabelMaterial(print.texture, on);
     const body = new THREE.Mesh(plate, solid);
     const front = new THREE.Mesh(new THREE.PlaneGeometry(w, HIGH), words);
     front.position.z = DEEP / 2 + 0.0012;
@@ -174,6 +188,7 @@ export class Labels {
       i, id, group, hit, solid, print: words, hw: w / 2, at, place: at.clone(), phase: i * 2.4 + 0.7,
       out: 0, want: 0, delay: 0, loose: false, held: false,
       p: new THREE.Vector3(), v: new THREE.Vector3(), aim: new THREE.Vector3(),
+      pressed: false, glow: 0, on, push: 0, pushV: 0,
       r: new THREE.Vector3(), to: new THREE.Vector3(), w: new THREE.Vector3(),
     };
   }
@@ -259,7 +274,7 @@ export class Labels {
     for (const it of this.items) {
       it.want = 1;
       it.delay = it.out > 0 ? 0 : delay + it.i * AFTER;
-      it.held = it.loose = false;
+      this.calm(it);
     }
   }
 
@@ -268,9 +283,15 @@ export class Labels {
     for (const it of this.items) {
       it.want = 0;
       it.delay = 0;
-      it.held = it.loose = false;
+      it.held = it.loose = it.pressed = false;
     }
     this.over = null;
+  }
+
+  /** nobody has touched it */
+  private calm(it: Item) {
+    it.held = it.loose = it.pressed = false;
+    it.glow = it.push = it.pushV = it.on.value = 0;
   }
 
   /** on their way out or back */
@@ -285,7 +306,7 @@ export class Labels {
     for (const it of this.items) {
       it.want = it.out = out ? 1 : 0;
       it.delay = 0;
-      it.held = it.loose = false;
+      this.calm(it);
       it.r.set(0, 0, 0);
       it.to.set(0, 0, 0);
       it.w.set(0, 0, 0);
@@ -299,6 +320,14 @@ export class Labels {
     // it gives way where it is touched
     V.copy(at).applyMatrix4(INV.copy(this.over.group.matrixWorld).invert());
     this.over.to.set(-THREE.MathUtils.clamp(V.y / (HIGH / 2), -1, 1) * 0.16, THREE.MathUtils.clamp(V.x / this.over.hw, -1, 1) * 0.17, 0);
+  }
+
+  /** a finger or a button goes down on one, or comes up again */
+  press(o: THREE.Object3D, on: boolean) {
+    const it = this.items.find((x) => x.hit === o);
+    if (!it || it.pressed === on) return;
+    it.pressed = on;
+    it.glow = TAP;
   }
 
   /** take one by the hand; the returned grab moves it, and lets it glide back */
@@ -374,10 +403,21 @@ export class Labels {
           it.v.addScaledVector(V, h);
           it.p.addScaledVector(it.v, h);
         }
-        if (!it.held && it.p.distanceTo(A) < px * 0.4 && it.v.length() < px * 12) it.loose = false;
+        if (!it.held && it.p.distanceTo(A) < px * 0.5 && it.v.length() < px * 14) it.loose = false;
       } else {
         it.p.copy(A);
         it.v.set(0, 0, 0);
+      }
+
+      // green from the moment it is pressed until it has settled in its place again
+      const active = it.pressed || it.loose || (it.glow -= dt) > 0;
+      if (it.pressed || it.loose) it.glow = it.loose ? 0 : TAP;
+      it.on.value = active ? Math.min(1, it.on.value + dt / TURN_GREEN) : Math.max(0, it.on.value - dt / TURN_BACK);
+      for (let left = dt; left > 0; left -= 1 / 240) {
+        const h = Math.min(left, 1 / 240);
+        const w = 2 * Math.PI * PUSHES[0];
+        it.pushV += (((it.pressed ? 1 : 0) - it.push) * w * w - 2 * PUSHES[1] * w * it.pushV) * h;
+        it.push += it.pushV * h;
       }
 
       // how it is turned: under the pointer as it is touched, in the hand as it is moved
@@ -405,7 +445,7 @@ export class Labels {
         'YXZ',
       );
       g.quaternion.copy(Q.setFromEuler(E));
-      g.scale.setScalar(this.size * Math.min(1, 0.2 + 0.8 * glide(Math.min(1, it.out * 1.5))));
+      g.scale.setScalar(this.size * Math.min(1, 0.2 + 0.8 * glide(Math.min(1, it.out * 1.5))) * (1 - PUSH * it.push));
       it.print.uniforms.uOpacity.value = Math.min(1, it.out * 2.5);
     }
   }

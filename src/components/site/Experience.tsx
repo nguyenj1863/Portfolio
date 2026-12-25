@@ -1,27 +1,28 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { STOPS, locate, nameOf, studyOf, type Entry } from '@/content/stops';
+import { ENTRIES, SECTIONS, locate, nameOf, studyOf } from '@/content/stops';
 import { GROUND, SITE } from '@/content/site';
 import { Drive } from '@/lib/stage/drive.ts';
 import { WheelGesture, swipeStep, touchKind, wheelPixels, wordsScroll } from '@/lib/stage/gesture';
 import { askFor } from '@/lib/stage/models';
 import { onTick } from '@/lib/motion/ticker';
-import type { Stage, StageStop } from '@/lib/stage/stage';
+import type { Stage, StageEntry } from '@/lib/stage/stage';
 import type { Action } from '@/lib/stage/scenes/types';
 import { Sync } from './sync';
 import { TopBar } from './TopBar';
 import { Panels } from './Panel';
 import { Dock, Timeline } from './Timeline';
 import { Controls } from './Artwork';
+import { Hints, type HintsHandle } from './Hints';
 import { Receipt } from './Receipt';
 import { CaseStudies } from './CaseStudy';
 import { Preview } from './Preview';
 
 /**
- * The whole site: one 3D stage behind plain HTML. Each stop is a full-screen
+ * The whole site: one 3D stage behind plain HTML. Each entry is a full-screen
  * composition with its own URL. One deliberate gesture (a wheel or trackpad
- * swipe, a key, a touch swipe, a click on a name) travels exactly one stop, a
+ * swipe, a key, a touch swipe, a click on a name) travels exactly one entry, a
  * smaller one only leans toward it. Every entry's words are server-rendered,
  * so the page reads the same without JavaScript or WebGL.
  *
@@ -40,16 +41,12 @@ const PAUSED_KEY = 'paused';
 if (typeof document !== 'undefined' && document.documentElement.dataset.gl === 'on') {
   import('@/lib/stage/stage').catch(() => {});
   const here = locate(location.pathname);
-  if (here) askFor(here.entry.scene, here.entry.word);
+  if (here) askFor(here.entry.scene);
 }
 
 export type Go = (path: string) => void;
 
-const stageStops = (): StageStop[] =>
-  STOPS.map((s) => ({
-    theme: s.theme,
-    entries: s.entries.map((e) => ({ id: e.id, scene: e.scene, word: e.word, tech: e.tech ?? [], spots: e.spots })),
-  }));
+const stageEntries = (): StageEntry[] => ENTRIES.map((e) => ({ id: e.id, scene: e.scene, word: e.word, tech: e.tech ?? [], spots: e.spots }));
 
 /** something in front of the stage with a life of its own: an index, a case study, the receipt */
 const overlaid = (t: EventTarget | null) => t instanceof Element && !!t.closest('[data-overlay]');
@@ -74,8 +71,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<Stage | null>(null);
   const pathRef = useRef(initialPath);
-  /** the entry last seen at each stop */
-  const remembered = useRef(new Map<number, number>());
+  const hints = useRef<HintsHandle>(null);
   const syncRef = useRef<Sync | null>(null);
   /** a name that was clicked while the opening played: that is where it goes afterwards */
   const next = useRef<string | null>(null);
@@ -87,9 +83,8 @@ export function Experience({ initialPath }: { initialPath: string }) {
   const fingers = useRef(false);
   const driveRef = useRef<Drive>(null as unknown as Drive);
   driveRef.current ??= new Drive(
-    STOPS.map((s) => ({ theme: s.theme, entries: s.entries.length })),
-    loc.stopIndex,
-    loc.entryIndex,
+    ENTRIES.map((e) => e.theme),
+    loc.at,
   );
 
   const go = useCallback((to: string, how: 'push' | 'replace' | 'pop' = 'push') => {
@@ -106,19 +101,19 @@ export function Experience({ initialPath }: { initialPath: string }) {
     const drive = driveRef.current;
     const stage = stageRef.current;
     if (next.entry !== prev.entry) {
-      remembered.current.set(next.stopIndex, next.entryIndex);
-      const html = document.documentElement;
-      html.dataset.theme = next.stop.theme;
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', GROUND[next.stop.theme]);
-      setAnnounce(`${next.entry.title.replace(/\.$/, '')}. Section ${next.stopIndex + 1} of ${STOPS.length}.`);
+      const { theme } = next.entry;
+      document.documentElement.dataset.theme = theme;
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', GROUND[theme]);
+      setAnnounce(`${next.entry.name}. Section ${next.section + 1} of ${SECTIONS.length}.`);
+      hints.current?.done('scroll');
       if (reduced.current) {
-        const cut = () => drive.cut(next.stopIndex, next.entryIndex);
+        const cut = () => drive.cut(next.at);
         if (stage) stage.cutTo(cut);
         else cut();
-      } else drive.go(next.stopIndex, next.entryIndex);
+      } else drive.go(next.at);
       stage?.went();
     }
-    document.title = next.entry.path === '/' ? SITE.title : `${next.study ? nameOf(next.entry) : next.entry.title} · ${SITE.name}`;
+    document.title = next.entry.path === '/' ? SITE.title : `${next.study ? nameOf(next.entry) : next.entry.name} · ${SITE.name}`;
   }, []);
 
   /** the opening plays: it is short, and nothing else happens meanwhile */
@@ -132,15 +127,12 @@ export function Experience({ initialPath }: { initialPath: string }) {
     else go(here.entry.path, 'replace');
   }, [go]);
 
-  /** the entry a stop opens with: the one last seen there */
-  const entryAt = useCallback((i: number): Entry => STOPS[i].entries[remembered.current.get(i) ?? 0], []);
-
   const step = useCallback(
     (d: number) => {
-      const i = driveRef.current.row.at + d;
-      if (i >= 0 && i < STOPS.length) go(entryAt(i).path);
+      const to = ENTRIES[driveRef.current.row.at + d];
+      if (to) go(to.path);
     },
-    [go, entryAt],
+    [go],
   );
 
   const choose = useCallback((id: string) => stageRef.current?.choose(id), []);
@@ -192,8 +184,6 @@ export function Experience({ initialPath }: { initialPath: string }) {
       html.dataset.gl = 'off';
       syncRef.current?.measure();
     };
-    const here = locate(pathRef.current)!;
-    remembered.current.set(here.stopIndex, here.entryIndex);
     const mq = matchMedia('(prefers-reduced-motion: reduce)');
     reduced.current = mq.matches;
     const onMotion = () => {
@@ -213,11 +203,12 @@ export function Experience({ initialPath }: { initialPath: string }) {
         try {
           stage = new Stage(canvasRef.current!, {
             drive: driveRef.current,
-            stops: stageStops(),
+            entries: stageEntries(),
             reduced: mq.matches,
             intro,
             beats: (window as unknown as { __beats?: number[] }).__beats,
             onIntroDone: () => {
+              hints.current?.begin();
               // momentum from scrolling during the opening must not turn the page afterwards
               gesture.current.hold(performance.now());
               const to = next.current;
@@ -245,6 +236,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
               },
             },
             onStray: setStray,
+            onDid: (what) => hints.current?.done(what),
             onSay: (text) => setSaid(text),
             onActions: () => {
               setActions([...(stageRef.current?.actions ?? [])]);
@@ -260,6 +252,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
         if (html.dataset.paused !== undefined) stage.setPaused(true);
         if (locate(pathRef.current)!.study) stage.makeRoom(studyShare());
         html.dataset.stage = 'on';
+        if (!intro) hints.current?.begin();
         (window as unknown as { __stage: unknown }).__stage = stage;
       })
       .catch((e) => {
@@ -340,10 +333,12 @@ export function Experience({ initialPath }: { initialPath: string }) {
       let d = 0;
       switch (e.key) {
         case 'ArrowDown':
+        case 'ArrowRight':
         case 'PageDown':
           d = 1;
           break;
         case 'ArrowUp':
+        case 'ArrowLeft':
         case 'PageUp':
           d = -1;
           break;
@@ -351,25 +346,15 @@ export function Experience({ initialPath }: { initialPath: string }) {
           if (el.closest?.('a, button, summary, [role="button"]')) return;
           d = e.shiftKey ? -1 : 1;
           break;
-        case 'ArrowRight':
-        case 'ArrowLeft': {
-          // between the entries of one stop
-          const stop = STOPS[row.at];
-          const to = driveRef.current.picks[row.at].at + (e.key === 'ArrowRight' ? 1 : -1);
-          if (opening() || !stop.entries[to]) return;
-          e.preventDefault();
-          go(stop.entries[to].path);
-          return;
-        }
         case 'Home':
         case 'End':
           e.preventDefault();
-          if (!opening()) go(e.key === 'Home' ? '/' : entryAt(STOPS.length - 1).path);
+          if (!opening()) go(ENTRIES[e.key === 'Home' ? 0 : ENTRIES.length - 1].path);
           return;
         default:
           return;
       }
-      if (e.key.startsWith('Arrow') && wordsScroll(el, d)) return;
+      if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && wordsScroll(el, d)) return;
       e.preventDefault();
       if (opening()) return;
       const now = performance.now();
@@ -429,7 +414,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
       window.removeEventListener('touchcancel', onTouchEnd);
       window.removeEventListener('popstate', onPop);
     };
-  }, [go, step, entryAt, opening]);
+  }, [go, step, opening]);
 
   /** links inside the site travel instead of loading a page */
   const onClick = useCallback(
@@ -448,7 +433,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
   const still = failed.has(loc.entry.id);
   return (
     <>
-    <div ref={rootRef} className="site" data-stop={loc.stop.id} data-study={loc.study ? '' : undefined} data-still={still ? '' : undefined} inert={loc.study} onClick={onClick}>
+    <div ref={rootRef} className="site" data-at={loc.entry.id} data-study={loc.study ? '' : undefined} data-still={still ? '' : undefined} inert={loc.study} onClick={onClick}>
       <canvas ref={canvasRef} className="stage-canvas" aria-hidden="true" />
       {/* where the stage can't run (no WebGL, no JavaScript) its place holds a still of the scene */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -458,21 +443,22 @@ export function Experience({ initialPath }: { initialPath: string }) {
         data-fresh={announce ? '' : undefined}
         src={`/images/stills/${loc.entry.scene}-1200.webp`}
         srcSet={`/images/stills/${loc.entry.scene}-700.webp 700w, /images/stills/${loc.entry.scene}-1200.webp 1200w`}
-        sizes="(max-aspect-ratio: 21/20) 100vw, 72vw"
+        sizes="100vw"
         alt=""
         loading="lazy"
         decoding="async"
       />
-      <TopBar entry={loc.entry} theme={loc.stop.theme} />
+      <TopBar entry={loc.entry} />
       <main id="main" className="stage-main">
-        <Panels current={loc.entry} all={all} chosen={chosen} choose={choose} />
+        <Panels current={loc.at} all={all} chosen={chosen} choose={choose} />
+        <Hints ref={hints} stage={stageRef} home={loc.at === 0 && !loc.study} />
         <Controls stage={stageRef} actions={actions} />
-        <button type="button" className="tidy" data-theme={loc.stop.theme} data-on={stray ? '' : undefined} inert={!stray} onClick={() => stageRef.current?.tidy()}>
+        <button type="button" className="tidy" data-theme={loc.entry.theme} data-on={stray ? '' : undefined} inert={!stray} onClick={() => stageRef.current?.tidy()}>
           Reset letters
         </button>
       </main>
-      <Timeline current={loc.stopIndex} remembered={remembered.current} paused={paused} onPause={togglePause} />
-      <Dock current={loc.stopIndex} entry={loc.entry} remembered={remembered.current} theme={loc.stop.theme} paused={paused} onPause={togglePause} />
+      <Timeline at={loc} paused={paused} onPause={togglePause} />
+      <Dock at={loc} paused={paused} onPause={togglePause} />
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {announce}
       </p>

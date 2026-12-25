@@ -32,7 +32,8 @@ import {
   SiTypescript,
 } from 'react-icons/si';
 import { FaFileExcel, FaJava, FaKey, FaMicrosoft } from 'react-icons/fa6';
-import { ENV_GLSL, envUniforms, colorUniforms } from './shared';
+import { SHARED, ENV_GLSL, envUniforms, colorUniforms } from './shared';
+import { TECH_ACTIVE } from './palette';
 import { CHexagon, TECH, type TechId } from '@/content/tech';
 
 /**
@@ -121,7 +122,7 @@ function svgImage(svg: string) {
 }
 
 /** the family next/font registered for the page */
-const family = () => getComputedStyle(document.documentElement).getPropertyValue('--font-archivo').trim() || 'Archivo, system-ui, sans-serif';
+const family = () => getComputedStyle(document.documentElement).getPropertyValue('--font-text').trim() || 'system-ui, sans-serif';
 
 async function fontsReady(font: string) {
   try {
@@ -173,6 +174,55 @@ export async function drawPlate(id: TechId): Promise<Label> {
   return { texture, aspect: canvas.width / canvas.height };
 }
 
+/** both materials of a plate read how active it is from here: 0 at rest, 1 in the visitor's hand */
+export interface Active {
+  value: number;
+}
+const active = { value: new THREE.Color(TECH_ACTIVE) };
+
+const PLATE_VERT = /* glsl */ `
+varying vec3 vNo;
+varying vec3 vNv;
+void main() {
+  vNo = normal;
+  vNv = normalize(normalMatrix * normal);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+
+const PLATE_FRAG = /* glsl */ `
+${ENV_GLSL}
+uniform vec3 uLetterD;
+uniform vec3 uLetterL;
+uniform vec3 uLetterSideD;
+uniform vec3 uLetterSideL;
+uniform vec3 uActive;
+uniform vec3 uKeyV;
+uniform float uOn;
+varying vec3 vNo;
+varying vec3 vNv;
+void main() {
+  float th = envAt(gl_FragCoord.xy);
+  // the front is as it was mixed, no light changes it; the edge round it has some shape
+  float front = smoothstep(0.8, 0.97, vNo.z);
+  float light = 0.5 + 0.62 * clamp(dot(normalize(vNv), uKeyV) * 0.75 + 0.35, 0.0, 1.0);
+  vec3 face = mix(mix(uLetterD, uLetterL, th), uActive, uOn);
+  vec3 side = mix(mix(uLetterSideD, uLetterSideL * 0.42, th), uActive * 0.72, uOn) * light;
+  gl_FragColor = vec4(mix(side, face, front), 1.0);
+  #include <colorspace_fragment>
+}
+`;
+
+/** the body of a nameplate: off-white on dark ground, near black on light ground, and one green in the hand on both */
+export function createPlateMaterial(on: Active) {
+  return new THREE.ShaderMaterial({
+    name: 'stage:plate',
+    uniforms: { ...envUniforms(), ...(colorUniforms('letter', 'letterSide').uniforms as Record<string, THREE.IUniform>), uKeyV: SHARED.uKeyV, uActive: active, uOn: on },
+    vertexShader: PLATE_VERT,
+    fragmentShader: PLATE_FRAG,
+  });
+}
+
 const LABEL_VERT = /* glsl */ `
 varying vec2 vUv;
 void main() {
@@ -187,22 +237,23 @@ uniform sampler2D uMap;
 uniform vec3 uBgD;
 uniform vec3 uBgL;
 uniform float uOpacity;
+uniform float uOn;
 varying vec2 vUv;
 void main() {
   float a = texture2D(uMap, vUv).a * uOpacity;
   if (a < 0.01) discard;
-  // the plate has the colour of the letters, and the print that of the page
-  gl_FragColor = vec4(mix(uBgD, uBgL, envAt(gl_FragCoord.xy)), a);
+  // the plate has the colour of the letters, and the print that of the page; on green it is white
+  gl_FragColor = vec4(mix(mix(uBgD, uBgL, envAt(gl_FragCoord.xy)), vec3(1.0), uOn), a);
   #include <colorspace_fragment>
 }
 `;
 
 export type LabelMaterial = THREE.ShaderMaterial & { uniforms: { uOpacity: { value: number }; uMap: { value: THREE.Texture } } };
 
-export function createLabelMaterial(texture: THREE.Texture): LabelMaterial {
+export function createLabelMaterial(texture: THREE.Texture, on: Active): LabelMaterial {
   return new THREE.ShaderMaterial({
     name: 'stage:label',
-    uniforms: { ...envUniforms(), ...(colorUniforms('bg').uniforms as Record<string, THREE.IUniform>), uMap: { value: texture }, uOpacity: { value: 1 } },
+    uniforms: { ...envUniforms(), ...(colorUniforms('bg').uniforms as Record<string, THREE.IUniform>), uMap: { value: texture }, uOpacity: { value: 1 }, uOn: on },
     vertexShader: LABEL_VERT,
     fragmentShader: LABEL_FRAG,
     transparent: true,

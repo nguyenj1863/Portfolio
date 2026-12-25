@@ -1,39 +1,38 @@
 import * as THREE from 'three';
 import { SHARED, ENV_GLSL, envUniforms, colorUniforms } from './shared';
-import type { RailSize } from './rail.ts';
 import { FLOOR } from './letters';
 
 /**
- * What everything stands on: a flat round platform with a turntable set into
- * it. The letters stand on the outer ring, which never turns; the sculpture
- * stands on the turntable.
+ * What everything stands on: one round plate in the middle of the room, in the
+ * middle of the window, for as long as the visitor stays. It is thrown like a
+ * dish: a flat face with a fine bead round it, a belly that curves in under
+ * the edge, and a foot that lifts it off the floor. Its glaze is satin, dark
+ * or white with the room.
  *
- * Whatever stands on it or hangs over it leaves a contact shadow: a soft
- * blob drawn as a halftone in the platform's own space, so it stays put while
- * the camera moves.
+ * The titles stand on it in a circle, and when the visitor travels it is this
+ * plate that turns them (`turned`): a scale engraved near its edge goes round
+ * with them.
+ *
+ * Whatever stands on it or hangs over it leaves a contact shadow: a soft blob
+ * drawn as a halftone in the plate's own space, so it stays put while the
+ * camera moves.
  */
 
-export interface PlatformSize {
-  /** the whole platform, and the turntable in it */
-  radius: number;
-  table: number;
-  height: number;
-  /** the letters: the line they stand on (rail.ts), and their size against what their title asks for */
-  letters: RailSize & { scale: number };
-}
-
-export const WIDE: PlatformSize = { radius: 1.66, table: 1.0, height: 0.125, letters: { front: 1.3, bend: 1.7, width: 2.36, scale: 1 } };
-export const COMPACT: PlatformSize = { radius: 1.3, table: 0.86, height: 0.105, letters: { front: 1.0, bend: 1.36, width: 1.86, scale: 0.86 } };
+/** the plate, the part of it a sculpture has to itself, its height, and the circle the letters stand on (m) */
+export const PLATE = { radius: 1.8, table: 1.18, height: 0.125, ring: 1.55 };
 
 const VERT = /* glsl */ `
 varying vec3 vNo;
 varying vec3 vPo;
 varying vec3 vNv;
+varying vec3 vPv;
 void main() {
   vNo = normal;
   vPo = position;
   vNv = normalize(normalMatrix * normal);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vPv = mv.xyz;
+  gl_Position = projectionMatrix * mv;
 }
 `;
 
@@ -47,35 +46,56 @@ uniform vec3 uInkD;
 uniform vec3 uInkL;
 uniform vec3 uKeyV;
 uniform vec3 uFillV;
-uniform float uRadius;
-uniform float uTable;
+uniform vec3 uRimV;
+uniform float uTurned;
 uniform float uPx;
 varying vec3 vNo;
 varying vec3 vPo;
 varying vec3 vNv;
-float hair(float d, float w) { return 1.0 - smoothstep(w * uPx, w * uPx + 1.0, d); }
+varying vec3 vPv;
+const float R = ${PLATE.radius.toFixed(3)};
+/** 1 on a line this many CSS pixels wide, d device pixels from its middle */
+float hair(float d, float w) { return 1.0 - smoothstep(0.5 * w * uPx, 0.5 * w * uPx + 1.0, d); }
 void main() {
   float th = envAt(gl_FragCoord.xy);
-  vec3 top = mix(uPlinthD, uPlinthL, th);
-  vec3 edge = mix(uPlinthEdgeD, uPlinthEdgeL, th);
-  vec3 ink = mix(uInkD, uInkL, th);
-  float up = smoothstep(0.6, 0.95, vNo.y);
   vec3 n = normalize(vNv);
-  float k = max(dot(n, uKeyV), 0.0);
-  float f = max(dot(n, uFillV), 0.0);
-  // the side is lit from the left and falls off toward the floor
-  float side = (0.5 + 0.95 * k + 0.12 * f) * mix(0.7, 1.0, smoothstep(-0.12, 0.0, vPo.y));
-  vec3 col = mix(edge * side, top * (0.94 + 0.1 * k), up);
+  vec3 v = normalize(-vPv);
+  vec3 ink = mix(uInkD, uInkL, th);
+  float r = length(vPo.xz);
+  float up = smoothstep(0.55, 0.97, vNo.y);
+  float key = clamp((dot(n, uKeyV) + 0.4) / 1.4, 0.0, 1.0);
+  float fill = max(dot(n, uFillV), 0.0);
+  // the face: lit from above, brightest where the sculpture stands, a little darker toward the edge
+  float pool = 1.0 - smoothstep(0.2, 1.9, length(vPo.xz * vec2(0.82, 1.0) - vec2(-0.12, 0.1)));
+  vec3 face = mix(uPlinthD, uPlinthL, th) * mix(mix(0.8, 0.95, th), mix(1.42, 1.035, th), pool);
+  // the belly: bright under the edge on the left, falling off round the side and toward the floor
+  float round = smoothstep(-0.125, -0.012, vPo.y);
+  vec3 side = mix(uPlinthEdgeD, uPlinthEdgeL, th) * (mix(0.2, 0.52, th) + mix(1.15, 0.52, th) * key * key + 0.16 * fill) * mix(mix(0.22, 0.6, th), 1.0, round);
+  vec3 col = mix(side, face, up);
+  // satin: a wide sheen, and the light of the room along the turning of the edge
+  vec3 h = normalize(uKeyV + v);
+  float sheen = pow(max(dot(n, h), 0.0), 16.0);
+  float graze = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0);
+  col += sheen * mix(0.07, 0.1, th) * (1.0 - 0.7 * up);
+  col += graze * (0.35 + 0.65 * max(dot(n, uRimV), 0.0)) * mix(0.05, 0.03, th) * (1.0 - up);
   if (vNo.y > 0.98) {
-    float r = length(vPo.xz);
-    float px = fwidth(r);
-    // the turntable sits a hair lower: a fine seam round it
-    float seam = hair(abs(r - uTable) / px, 0.55);
-    col = mix(col, mix(vec3(0.0), ink, th * 0.6), seam * mix(0.7, 0.26, th));
-    // and a fine line follows the edge all the way round
-    float line = hair(abs(r - uRadius + 0.016) / px, 0.5);
-    col = mix(col, ink, line * mix(0.5, 0.3, th));
+    float px = max(fwidth(r), 1e-5);
+    // where the turntable ends: a fine seam
+    float seam = hair(abs(r - ${PLATE.table.toFixed(3)}) / px, 1.1);
+    col = mix(col, mix(vec3(0.0), ink, th), seam * mix(0.55, 0.13, th));
+    // the scale: a mark every three degrees, a longer one every fifteen
+    float a = atan(vPo.x, vPo.z) - uTurned;
+    float every = a / radians(3.0);
+    float n5 = abs(fract(every / 5.0 + 0.5) - 0.5) * 5.0;
+    float off = abs(fract(every + 0.5) - 0.5) * radians(3.0) * r;
+    float along = max(length(fwidth(vPo.xz)) * 0.5, 1e-5);
+    float mark = hair(off / along, 1.0) * step(r, 1.722) * step(n5 < 0.5 ? 1.668 : 1.697, r);
+    mark *= 1.0 - smoothstep(0.012, 0.03, along);
+    col = mix(col, ink, mark * mix(0.3, 0.26, th));
   }
+  // the bead round the edge catches the light
+  float bead = smoothstep(0.0015, 0.0075, vPo.y) * (0.45 + 0.55 * key);
+  col = mix(col, mix(vec3(0.5), vec3(1.0), th), bead * mix(0.5, 0.75, th));
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
 }
@@ -132,7 +152,7 @@ void main() {
 
 const MAX = 48;
 
-/** the contact shadows on one platform, or on the floor beside it: written afresh each frame */
+/** the contact shadows on the plate, or on the floor beside it: written afresh each frame */
 class Shadows {
   readonly mesh: THREE.Mesh;
   private readonly geo: THREE.InstancedBufferGeometry;
@@ -209,35 +229,30 @@ class Shadows {
   }
 }
 
-const geometries = new Map<PlatformSize, THREE.BufferGeometry>();
-
-/** the profile turned round: a flat bottom, a rounded top edge, a flat top */
-function geometryOf(size: PlatformSize) {
-  let geo = geometries.get(size);
-  if (geo) return geo;
-  const { radius: R, height: H } = size;
-  const b = 0.012;
-  const pts: THREE.Vector2[] = [new THREE.Vector2(0, -H), new THREE.Vector2(R - 0.025, -H), new THREE.Vector2(R, -H + 0.025)];
-  for (let i = 0; i <= 6; i++) {
-    const a = (i / 6) * (Math.PI / 2);
-    pts.push(new THREE.Vector2(R - b + Math.cos(a) * b, -b + Math.sin(a) * b));
+/** the profile turned round: a flat face, a fine bead, a belly that curves in, and a foot under it */
+function dish() {
+  const { radius: R, height: H } = PLATE;
+  const pts: THREE.Vector2[] = [new THREE.Vector2(0, -H), new THREE.Vector2(R - 0.33, -H), new THREE.Vector2(R - 0.3, -H + 0.022), new THREE.Vector2(R - 0.22, -H + 0.026)];
+  const curve = new THREE.CubicBezierCurve(new THREE.Vector2(R - 0.2, -H + 0.028), new THREE.Vector2(R - 0.07, -H + 0.032), new THREE.Vector2(R, -0.07), new THREE.Vector2(R, -0.012));
+  pts.push(...curve.getPoints(14));
+  // the bead
+  for (let i = 1; i <= 8; i++) {
+    const a = (i / 8) * Math.PI;
+    pts.push(new THREE.Vector2(R - 0.013 + Math.cos(a) * 0.013, -0.002 + Math.sin(a) * 0.0095));
   }
-  pts.push(new THREE.Vector2(0, 0));
-  geo = new THREE.LatheGeometry(pts, 180);
-  geometries.set(size, geo);
-  return geo;
+  pts.push(new THREE.Vector2(R - 0.034, 0), new THREE.Vector2(0, 0));
+  return new THREE.LatheGeometry(pts, 220);
 }
 
 export class Platform {
   readonly group = new THREE.Group();
-  /** on the platform, and on the floor of the room */
+  /** on the plate, and on the floor of the room */
   readonly shadows: Shadows;
   readonly under: Shadows;
   readonly mesh: THREE.Mesh;
   private readonly mat: THREE.ShaderMaterial;
-  private readonly radius = { value: 1 };
 
-  constructor(public size: PlatformSize) {
+  constructor() {
     const cu = colorUniforms('plinth', 'plinthEdge', 'ink');
     this.mat = new THREE.ShaderMaterial({
       name: 'stage:platform',
@@ -246,36 +261,30 @@ export class Platform {
         ...(cu.uniforms as Record<string, THREE.IUniform>),
         uKeyV: SHARED.uKeyV,
         uFillV: SHARED.uFillV,
-        uRadius: this.radius,
-        uTable: { value: 1 },
+        uRimV: SHARED.uRimV,
+        uTurned: { value: 0 },
         uPx: SHARED.uPx,
       },
       vertexShader: VERT,
       fragmentShader: FRAG,
     });
-    this.mesh = new THREE.Mesh(geometryOf(size), this.mat);
+    this.mesh = new THREE.Mesh(dish(), this.mat);
     this.mesh.name = 'platform';
-    this.shadows = new Shadows(this.radius);
+    this.shadows = new Shadows({ value: PLATE.radius });
     this.under = new Shadows({ value: 99 }, FLOOR);
+    this.group.name = 'plate';
     this.group.add(this.mesh, this.shadows.mesh, this.under.mesh);
-    this.resize(size);
   }
 
-  resize(size: PlatformSize) {
-    this.size = size;
-    this.mesh.geometry = geometryOf(size);
-    this.radius.value = size.radius;
-    this.mat.uniforms.uTable.value = size.table;
+  /** how far it has turned with the titles (rad) */
+  set turned(a: number) {
+    this.mat.uniforms.uTurned.value = a % (Math.PI * 2);
   }
 
   dispose() {
     this.shadows.dispose();
     this.under.dispose();
+    this.mesh.geometry.dispose();
     this.mat.dispose();
   }
-}
-
-export function disposePlatforms() {
-  for (const g of geometries.values()) g.dispose();
-  geometries.clear();
 }

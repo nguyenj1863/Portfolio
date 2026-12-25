@@ -25,20 +25,20 @@ const nextConfig = {
       },
     ];
   },
-  // Old URLs keep working: the record-player site's pages and case studies
-  // now live at the stops of the stage.
+  // Old URLs keep working: what the first site's pages were about now has a
+  // place of its own on the stage.
   async redirects() {
     return [
-      { source: '/about', destination: '/music', permanent: true },
-      { source: '/misc', destination: '/music', permanent: true },
+      { source: '/about', destination: '/', permanent: true },
+      { source: '/misc', destination: '/off-the-clock', permanent: true },
       { source: '/overview', destination: '/', permanent: true },
       { source: '/work', destination: '/study-pet', permanent: true },
       { source: '/work/chiikawa', destination: '/study-pet', permanent: true },
       { source: '/work/study-pet', destination: '/study-pet', permanent: true },
       { source: '/work/aasha', destination: '/aasha', permanent: true },
       { source: '/work/chromaticity', destination: '/chromaticity', permanent: true },
-      { source: '/work/greenshift', destination: '/more/greenshift', permanent: true },
-      { source: '/work/personal-website', destination: '/more/this-website', permanent: true },
+      { source: '/work/greenshift', destination: '/greenshift', permanent: true },
+      { source: '/work/personal-website', destination: '/behind-the-site', permanent: true },
     ];
   },
 };

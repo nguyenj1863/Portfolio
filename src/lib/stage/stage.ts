@@ -3,13 +3,12 @@ import { Engine } from './engine';
 import { Room, ROOM } from './room';
 import { SHARED } from './shared';
 import { ENV } from './palette';
-import { PIVOT, VIEW, VIEW_COMPACT, blendViews, type Frame, type View } from './camera';
-import { COMPACT, Platform, WIDE, disposePlatforms, type PlatformSize } from './platform';
+import { VIEW, VIEW_COMPACT, blendFrames, blendViews, type Frame, type Stand, type View } from './camera';
+import { PLATE, Platform } from './platform';
 import { Word, type GlyphSet, type Letter } from './letters';
-import { titleOf, type Cut } from './titles.ts';
 import { grainTexture, setGrain } from './stipple/ink';
-import { Rail } from './rail.ts';
 import { Labels, type LabelSpot } from './labels';
+import { Dust } from './dust';
 import { Turn } from './turn';
 import { Pointer, rayAt, shown, type Grab, type PointerState, type Target } from './pointer';
 import { FRONT_X, FRONT_Y, type Drive } from './drive.ts';
@@ -18,21 +17,27 @@ import { SCENE_LOADERS, emptyScene } from './scenes';
 import type { Action, EnterMode, Hand, Motion, Part, SceneContext, StageScene } from './scenes/types';
 import { clamp01, easeOut, smooth } from './scenes/motion';
 import { onTick } from '../motion/ticker';
-import type { SceneKey, Theme } from '@/content/stops';
+import type { SceneKey } from '@/content/stops';
 import type { TechId } from '@/content/tech';
 
 /**
- * The stage: one canvas for the whole site, holding a row of platforms the
- * visitor travels along. Each platform (a cell) carries a sculpture on its
- * turntable, a title of solid letters along its front, and a few nameplates
- * of technologies that float round it.
+ * The stage: one canvas for the whole site, and in it one round plate that
+ * never leaves its place in the middle. What stands on it changes.
  *
- * Where the visitor is comes from the drive (drive.ts), which the page moves.
- * Everything here follows it frame by frame: the platforms come in from the
- * side on a long curve, rolling as if they stood on one great carousel, and
- * go out the other way. A partial pull on the wheel moves them partly; a long
- * journey passes everything on the way. Entries that share a stop stand above
- * one another: the next one rises out of the floor as this one leaves upward.
+ * Every entry has a sculpture, a title of solid letters and a few nameplates
+ * of technologies that float round the sculpture (together: a cell). Where the
+ * visitor is comes from the drive (drive.ts), which the page moves, and
+ * everything here follows it frame by frame:
+ *
+ * - the titles stand on one circle round the plate, each a good way on from
+ *   the last, and the plate turns under the visitor: one title goes round to
+ *   the left and sinks into it while the next rises out of it on the right;
+ * - the sculpture turns away with it and falls apart into its own dots, which
+ *   the turning carries off (dust.ts); by half way it is gone, and from there
+ *   the next one gathers.
+ *
+ * So a partial pull on the wheel moves both a little, going back turns
+ * everything the other way, and a long journey lets every entry between go by.
  *
  * With reduced motion nothing travels: the picture fades out, changes while
  * nothing shows, and fades back in.
@@ -40,23 +45,18 @@ import type { TechId } from '@/content/tech';
 
 export interface StageEntry {
   id: string;
-  /** 'empty': a bare platform with its title, for the letters' test page (app/lab) */
+  /** 'empty': a bare plate with a title, for the letters' test page (app/lab) */
   scene: SceneKey | 'empty';
   word: string;
   tech: readonly TechId[];
   spots?: readonly LabelSpot[];
 }
 
-export interface StageStop {
-  theme: Theme;
-  entries: StageEntry[];
-}
-
 export interface StageOptions {
   drive: Drive;
-  stops: StageStop[];
+  entries: StageEntry[];
   reduced: boolean;
-  /** play the opening first (homepage entries only) */
+  /** play the opening first (homepage only) */
   intro: boolean;
   /** when the browser called back (ms) while there was nothing to draw: its own pace, which no resolution beats (pace.ts) */
   beats?: readonly number[];
@@ -70,6 +70,8 @@ export interface StageOptions {
   page: { start(): void; move(dy: number): void; end(dy: number, v: number): void };
   /** letters lie about where the visitor has left them, or all of them are home again */
   onStray?: (stray: boolean) => void;
+  /** the visitor has taken a letter by the hand, or has turned the sculpture (the hints know then) */
+  onDid?: (what: 'letter' | 'turn') => void;
   /** something happened that a visitor who can't see the stage should hear */
   onSay?: (text: string) => void;
   /** what can be done with the current artwork changed */
@@ -77,24 +79,33 @@ export interface StageOptions {
 }
 
 const DEG = Math.PI / 180;
-/** how far a platform turns on the way to the next stop, and how far back its curve goes */
-const ROLL = 0.95;
-const DEPTH = 1.15;
-/** from one entry's platform to the next one under it, where they share a stop (m) */
-const STOREY = 2.45;
+/** from one title to the next round the circle; at speed they stand closer together, or a long journey would only be a blur (rad) */
+const STEP = 150 * DEG;
+const TIGHT = 104 * DEG;
+/** stops per second from which they begin to, and at which they do */
+const FAST = [3, 10] as const;
+/** how far the sculpture turns along with them */
+const ALONG = 0.42;
+/** how far away (in stops) a sculpture begins to fall apart, and is gone; the turning carries its dots this far round (rad) */
+const WHOLE = 0.07;
+const GONE = 0.56;
+const SWIRL = 1.5;
 /** a window as low as this one is a phone held sideways (CSS px, the same in globals.css) */
 const SHORT = 480;
-/** a narrow screen: from the artwork to the labels above it (what stands further back looks higher up), and how high they reach until they are there to be measured (m) */
+/** the share of the window the plate is wide, and of its height where its foot stands */
+const WIDE = 0.675;
+const FOOT = 0.868;
+/** a portrait screen: the plate runs past both its sides, so that what stands on it can be larger */
+const WIDE_COMPACT = 1.2;
+/** and how much smaller letters are there */
+const LETTERS_COMPACT = 0.98;
+/** a narrow screen: from the artwork to the labels above it, and how high they reach until they are there to be measured (m) */
 const LABELS_GAP = 0.13;
 const LABELS_TOP = 1.7;
 /** seconds a scene takes to gather when it arrives after the visitor did */
 const GATHER = 0.7;
-/**
- * The opening (s): the stage fades up, the scene plays its own part, the title
- * stands up and everything is at rest. Nothing slides and the camera holds
- * still: a picture that moves as a whole looks like a page that scrolls.
- */
-const OPEN = { light: 0.35, letters: 1.5, apart: 0.024, done: 2.4 };
+/** the opening (s): the stage fades up, and the title comes round to the front from this far away (rad) */
+const OPEN = { light: 0.35, from: 0.1, round: 1.15, angle: 2.05, done: 1.35 };
 /** it waits this long for what it is made of (s), and then begins without */
 const HOLD = 3.5;
 /** reduced motion: seconds to fade out and in (the words' fades in globals.css match), and to wait in between */
@@ -105,6 +116,8 @@ const FADE_WAIT_FIRST = 1.5;
 /** what a waiting scene hands to the graphics card per frame: bytes of its shapes, or pictures for this long (ms) */
 const WARM_BYTES = 1.6e6;
 const WARM_MS = 2;
+/** and how long it looks for the places of its dust (ms a frame) */
+const GRIND_MS = 2.5;
 
 /** this many frames in a row that could not be drawn, and the stage gives up */
 const BROKEN = 30;
@@ -142,47 +155,54 @@ class Cell {
   readonly root = new THREE.Group();
   /** what turns with the sculpture */
   readonly table = new THREE.Group();
-  readonly platform: Platform;
   readonly turn = new Turn();
   /** stands in for the sculpture under the pointer */
   readonly hull: THREE.Mesh;
   word: Word | null = null;
   scene: StageScene | null = null;
+  dust: Dust | null = null;
   labels: Labels | null = null;
   state: 'empty' | 'loading' | 'ready' | 'failed' = 'empty';
-  /** how much of the scene is there */
+  /** how much of the scene is built, and how much of it can be seen from where the visitor is */
   made = 0;
+  whole = 1;
+  private shown = -1;
   /** the visitor is here */
   here = false;
   visits = 0;
   /** it was entered as a still because the visitor had paused */
   owed = false;
-  /** how far letters may be taken along their rail, and up (m) */
-  readonly limits = { left: -2.6, right: 2.6, top: 1.6 };
-  /** how far away it is: along the row, and up or down among its stop's entries */
+  /** how far letters may be taken along their line, and up (m) */
+  readonly limits = { left: -2.6, right: 2.6, top: 1.4 };
+  /** how far away it is along the line */
   d = 99;
-  lift = 99;
   /** a narrow screen: how high it is with its labels above it */
   tall = LABELS_TOP;
-  readonly view: View = { ...VIEW };
   readonly motion: Motion = { yaw: 0, yawV: 0, held: false, tip: 0, ax: 0, az: 0, near: 0 };
 
   constructor(
-    readonly stop: number,
     readonly index: number,
     readonly entry: StageEntry,
-    size: PlatformSize,
   ) {
     this.root.name = `cell:${entry.id}`;
-    this.platform = new Platform(size);
     this.hull = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 20), UNSEEN);
-    this.root.add(this.platform.group, this.table, this.hull);
+    this.root.add(this.table, this.hull);
     this.root.visible = false;
     restful(this.root);
+    restful(this.table);
   }
 
   get far() {
-    return Math.max(Math.abs(this.d), Math.abs(this.lift));
+    return Math.abs(this.d);
+  }
+
+  /** show as much of the scene as there is, and as belongs here */
+  dress() {
+    const k = Math.min(this.made, this.whole);
+    this.table.visible = !!this.scene && k > 0.01;
+    if (!this.scene || k === this.shown) return;
+    this.shown = k;
+    this.scene.assemble(k);
   }
 }
 
@@ -204,35 +224,41 @@ function release(scene: StageScene) {
 export class Stage {
   readonly engine: Engine;
   readonly room = new Room();
-  readonly cells: Cell[] = [];
-  private readonly stops: Cell[][] = [];
+  readonly plate = new Platform();
+  readonly cells: Cell[];
   private readonly drive: Drive;
   private readonly pointer: Pointer;
-  private readonly glyphs = new Map<Cut, GlyphSet>();
+  private glyphs: GlyphSet | null = null;
   private glyphsFailed = false;
-  private rail!: Rail;
   private compact = false;
   private reduced: boolean;
-  private frame: Frame = { low: -0.8, high: 0.8, x: 0.2, reach: 0.72, centre: 0 };
-  /** metres between two stops */
-  private span = 6.5;
+  /** where the picture belongs on the window: by itself, beside an open panel, and now */
+  private readonly own: Frame = { low: -0.74, high: 0.86, x: 0, reach: 0.67, centre: 0 };
+  private readonly beside: Frame = { ...this.own };
+  private readonly frame: Frame = { ...this.own };
+  /** and where the camera has to stand for that */
+  private readonly stand: Stand = { distance: 5, height: 1, shift: 0 };
   private readonly view: View = { ...VIEW };
+  /** how far the plate has turned with the titles since the visitor came (rad), and where the visitor was then */
+  private turned = 0;
+  private lastX: number;
   private queue: Cell[] = [];
   private loading: Cell | null = null;
   private warming: { cell: Cell; items: { geo: THREE.BufferGeometry; mat: THREE.Material; bytes: number }[]; maps: THREE.Texture[] } | null = null;
   private readonly warmScene = new THREE.Scene();
-  private intro: { t: number; held: number; begun: boolean; stood: boolean } | null = null;
+  /** clouds whose dots still have to be found */
+  private readonly grinding: Dust[] = [];
+  private intro: { t: number; held: number; begun: boolean; ready: boolean } | null = null;
   private fade: { phase: 'out' | 'wait' | 'in'; alpha: number; waited: number; limit: number; then: (() => void) | null } | null = null;
   /** the letter in the visitor's hand */
   private carrying: Letter | null = null;
   /** where the pointer was when it was last asked what it touches (CSS px) */
   private last: { x: number; y: number } | null = null;
-  /** the share of the window a panel covers from the right, and how far the picture has moved over for it (NDC) */
+  /** the share of the window a panel covers from the right, and how far the picture has moved over for it (0..1) */
   private share = 0;
   private aside = 0;
   private disposers: (() => void)[] = [];
   private alive = true;
-  private started = 0;
   private lastFrame = 0;
 
   constructor(
@@ -240,19 +266,14 @@ export class Stage {
     private readonly opts: StageOptions,
   ) {
     this.drive = opts.drive;
+    this.lastX = this.drive.row.x;
     this.reduced = opts.reduced;
     this.engine = new Engine(canvas, undefined, opts.beats);
-    this.engine.scene.add(this.room.mesh);
+    this.engine.scene.add(this.room.mesh, this.plate.group);
     this.engine.cam.parallax = opts.reduced ? 0 : 1;
     this.compact = this.isCompact();
-    const size = this.compact ? COMPACT : WIDE;
-    this.rail = new Rail(size.letters, size.radius);
-    opts.stops.forEach((s, i) => {
-      const cells = s.entries.map((e, k) => new Cell(i, k, e, size));
-      this.stops.push(cells);
-      this.cells.push(...cells);
-      for (const c of cells) this.engine.scene.add(c.root);
-    });
+    this.cells = opts.entries.map((e, i) => new Cell(i, e));
+    for (const c of this.cells) this.engine.scene.add(c.root);
     this.layout();
     this.pointer = new Pointer(canvas, {
       // (while the opening plays there is nothing to take hold of, but a finger may still turn the page)
@@ -261,12 +282,14 @@ export class Stage {
       page: opts.page,
     });
     if (opts.intro && !opts.reduced) {
-      this.intro = { t: 0, held: 0, begun: false, stood: false };
+      this.intro = { t: 0, held: 0, begun: false, ready: false };
       canvas.style.opacity = '0';
     } else if (opts.reduced) this.fade = { phase: 'wait', alpha: 0, waited: 0, limit: FADE_WAIT_FIRST, then: null };
-    // the platform is up before its shaders are needed, and so are the first letters
+    // the plate is up before its shaders are needed, and so are the first letters
+    const dust = new Dust(null, this.plate.group);
+    dust.points.visible = true;
     this.engine
-      .precompile([this.current.root])
+      .precompile([this.room.mesh, this.plate.group, dust.points])
       .then((built) => built || !this.alive || this.opts.onBroken?.())
       .catch(() => {});
     this.fetchLetters();
@@ -293,8 +316,7 @@ export class Stage {
 
   /** the cell the visitor is at or heading for */
   get current(): Cell {
-    const s = this.drive.row.at;
-    return this.stops[s][this.drive.picks[s].at];
+    return this.cells[this.drive.row.at];
   }
 
   // -------------------------------------------------------------------------
@@ -306,6 +328,8 @@ export class Stage {
     this.engine.resting = false;
     if (this.intro) this.endIntro();
     this.pointer.cancel();
+    // letters that lie about are home before the title has got anywhere
+    for (const c of this.cells) if (c.word?.busy) c.word.gather();
     this.enqueue();
     this.opts.onStray?.(false);
     this.opts.onActions?.();
@@ -319,13 +343,14 @@ export class Stage {
 
   /**
    * A panel covers this share of the window, from the right: the picture moves
-   * to the middle of what is left, slows down and stops. Then the stage
-   * finishes what it is loading and rests.
+   * into what is left and gets as large as that allows, slows down and stops.
+   * Then the stage finishes what it is loading and rests.
    */
   makeRoom(share: number) {
     this.engine.resting = false;
     if (share === this.share) return;
     this.share = share;
+    this.setBeside();
     this.pointer.cancel();
     this.pointer.enabled = !share;
   }
@@ -358,6 +383,19 @@ export class Stage {
     this.current.word?.tidy();
   }
 
+  /** where on the window (CSS px) things are that the page points at: a letter of the title, the plate's front edge, the side of the sculpture */
+  anchor(what: 'letter' | 'edge' | 'side') {
+    const { w, h } = this.engine.size;
+    const word = this.current.word;
+    let at = { x: 0, y: -0.06, z: PLATE.radius };
+    if (what === 'letter' && word) {
+      const l = word.letters[Math.max(0, word.letters.length - 2)];
+      at = { ...word.spot(l.s), y: word.cap };
+    } else if (what === 'side') at = { x: 0.85, y: 0.55, z: 0.2 };
+    const p = this.project(at);
+    return { x: ((p.x + 1) / 2) * w, y: ((1 - p.y) / 2) * h };
+  }
+
   setReduced(r: boolean) {
     if (r === this.reduced) return;
     if (this.intro) this.endIntro();
@@ -386,153 +424,144 @@ export class Stage {
     return innerWidth / Math.max(1, innerHeight) < 1.05;
   }
 
+  /** the columns of words that are up: how far they reach into the window from both sides (CSS px); 0: there is none */
+  private columns() {
+    const { w } = this.engine.size;
+    const box = (side: string) => document.querySelector<HTMLElement>(`.panel[data-current] .col-${side}, .panel .col-${side}`)?.getBoundingClientRect();
+    if (this.compact) return { left: 0, right: 0 };
+    const l = box('left');
+    const r = box('right');
+    return { left: l?.width ? l.right : 0, right: r?.width && r.left > w / 2 ? w - r.left : 0 };
+  }
+
   /** the room the page leaves for the picture, and everything that follows from it */
   private layout() {
     this.engine.resting = false;
     const compact = this.isCompact();
-    const changed = compact !== this.compact || !this.started;
+    const changed = compact !== this.compact || !this.lastFrame;
     this.compact = compact;
-    const size = compact ? COMPACT : WIDE;
-    if (changed) this.rail = new Rail(size.letters, size.radius);
     this.engine.resize();
     const { w, h } = this.engine.size;
     const cs = getComputedStyle(document.documentElement);
     const px = (name: string, or: number) => parseFloat(cs.getPropertyValue(name)) || or;
     const top = px('--top-h', 60);
-    const nav = px('--nav-h', 72);
-    const words = document.querySelector<HTMLElement>('.panel:not(.picker)');
+    const f = this.own;
     if (compact) {
       // the picture has the upper part of the screen, the words the rest
-      const share = px('--stage-share', 0.47);
-      this.frame = { high: 1 - (2 * (top + 2)) / h, low: 1 - 2 * share, x: 0, reach: 0.97, centre: 1 };
+      const share = px('--stage-share', 0.5);
+      Object.assign(f, { high: 1 - (2 * (top + 2)) / h, low: 1 - 2 * share, x: 0, reach: WIDE_COMPACT, centre: 0.75 });
     } else {
-      let x = THREE.MathUtils.clamp(0.31 - (w / h - 1.3) * 0.11, 0.21, 0.3);
-      let reach = 1 - x - 0.035;
-      if (h <= SHORT && words) {
-        // a phone held sideways: between the words and the column of labels, the rim a little under both
-        const from = (2 * (words.offsetLeft + words.offsetWidth)) / w - 1;
-        const to = 1 - (2 * (words.offsetLeft + 108)) / w;
-        x = (from + to) / 2;
-        reach = Math.max(0.3, (to - from) * 0.6);
+      const nav = px('--nav-h', 84);
+      const foot = Math.min(FOOT, 1 - (nav + 14) / h);
+      Object.assign(f, { high: 1 - (2 * (top + 12)) / h, low: 1 - 2 * foot, x: 0, reach: WIDE, centre: 0 });
+      if (h <= SHORT) {
+        // a phone held sideways: the words have the left, the picture what is beside them
+        const from = (2 * this.columns().left) / w - 1;
+        const x = (from + 1) / 2;
+        Object.assign(f, { high: 1 - (2 * (top - 8)) / h, low: 1 - 2 * (1 - (nav + 4) / h), x, reach: (1 - x) * 1.02 });
       }
-      this.frame = { high: 1 - (2 * (top + 4)) / h, low: -1 + (2 * (nav + 8)) / h, x, reach, centre: 0 };
     }
-    const base = compact ? VIEW_COMPACT : VIEW;
+    this.setBeside();
     this.room.ceiling = compact ? ROOM.high : ROOM.ceil;
-    if (words) this.room.words(words.offsetLeft, h - words.offsetTop - words.offsetHeight, words.offsetLeft + words.offsetWidth, h - words.offsetTop);
-    const cam = this.engine.cam;
-    const { distance } = cam.solve(base, this.frame, size.radius, size.height);
-    // the sculptures' dots are as large on every screen
-    setGrain((2 * distance * Math.tan((base.fov * DEG) / 2)) / h / this.artScale);
-    const half = (distance + DEPTH) * Math.tan((base.fov * DEG) / 2) * (w / h);
-    this.span = half * (1 + Math.abs(this.frame.x)) + size.radius + 0.2;
+    Object.assign(this.view, compact ? VIEW_COMPACT : VIEW);
+    // on a narrow screen the labels stand above the artwork, and the picture leaves room for them
     for (const c of this.cells) {
-      if (changed) {
-        c.platform.resize(size);
-        c.word?.place(this.setting);
-        c.table.scale.setScalar(this.artScale);
-      }
+      if (changed) c.word?.place(this.setting);
       this.fence(c);
-      Object.assign(c.view, this.framing(c));
-      this.enclose(c);
-      c.hull.scale.set(size.table * 0.9, c.view.top * 0.92, size.table * 0.9);
-      c.hull.position.y = (c.view.top * 0.92) / 2;
     }
+    this.aim(0);
+    const { distance } = this.stand;
+    // the sculptures' dots are as large on every screen
+    setGrain((2 * distance * Math.tan((this.view.fov * DEG) / 2)) / h);
+    for (const c of this.cells) {
+      this.enclose(c);
+      c.hull.scale.set(PLATE.table * 0.86, 1.3, PLATE.table * 0.86);
+      c.hull.position.y = 0.65;
+    }
+  }
+
+  /** what is left of the window beside an open panel */
+  private setBeside() {
+    const { share, own, beside } = this;
+    if (share > 0 && share < 1 && !this.compact) Object.assign(beside, own, { x: -share, reach: (1 - share) * 0.95, centre: 0.42 });
   }
 
   private get setting() {
-    return { rail: this.rail, scale: this.compact ? COMPACT.letters.scale : 1 };
+    return { ring: PLATE.ring, radius: PLATE.radius, scale: this.compact ? LETTERS_COMPACT : 1 };
   }
 
-  /** where on the window (NDC) a point of the row's own room is while its stop is in view: x, and y */
-  private project(v: View, at: { x: number; y: number; z: number }) {
+  /** where on the window (NDC) a point of the room is while the camera stands where it belongs */
+  private project(at: { x: number; y: number; z: number }) {
     const { w, h } = this.engine.size;
-    const f = this.frame;
-    const size = this.compact ? COMPACT : WIDE;
-    const { distance, shift } = this.engine.cam.solve(v, f, size.radius, size.height);
-    const tall = Math.tan((v.fov * DEG) / 2);
-    const s = Math.sin(v.el * DEG);
-    const k = Math.cos(v.el * DEG);
-    const d = distance - (at.y - PIVOT) * s - at.z * k;
-    return { x: at.x / (d * tall * (w / h)) + f.x, y: ((at.y - PIVOT) * k - at.z * s) / (d * tall) + shift, d };
+    const { distance, height, shift } = this.stand;
+    const tall = Math.tan((this.view.fov * DEG) / 2);
+    const d = Math.max(0.1, distance - at.z);
+    return { x: at.x / (d * tall * (w / h)) + this.own.x, y: (at.y - height) / (d * tall) + shift, d };
   }
 
-  /** letters can be carried as far as the words on one side, the window's edge on the other and the bar at the top */
+  /** letters can be carried as far as the words on either side, and up to the bar at the top */
   private enclose(c: Cell) {
+    const { word } = c;
+    if (!word) return;
     const { w, h } = this.engine.size;
-    const v = this.framing(c);
-    const words = document.querySelector<HTMLElement>('.panel:not(.picker)');
-    const from = this.compact || !words ? 10 : words.offsetLeft + words.offsetWidth + 14;
-    const left = (from / w) * 2 - 1;
-    const right = 1 - 20 / w;
-    const at = (s: number) => this.project(v, { ...this.rail.at(s), y: 0.15 }).x;
-    c.limits.left = this.rail.find((s) => at(s) - left);
-    c.limits.right = this.rail.find((s) => at(s) - right);
-    // up to where a letter would pass under the bar; the row curves away from the viewer, so its ends look higher up
-    const bar = this.frame.high - 20 / h;
-    const under = (y: number) => [c.limits.left, 0, c.limits.right].every((s) => this.project(v, { ...this.rail.at(s), y }).y < bar);
+    const words = this.columns();
+    const left = ((words.left ? words.left + 14 : 10) / w) * 2 - 1;
+    const right = 1 - ((words.right ? words.right + 14 : 10) / w) * 2;
+    // (its front, when it is in the hand: far round the circle that is a good deal further out than the letter)
+    const at = (s: number) => {
+      const { x, z, yaw } = word.spot(s);
+      return this.project({ x: x + Math.sin(yaw) * word.reach, y: 0.15, z: z + Math.cos(yaw) * word.reach }).x;
+    };
+    c.limits.left = word.find((s) => at(s) - left);
+    c.limits.right = word.find((s) => at(s) - right);
+    // up to where a letter would pass under the bar
+    const bar = this.own.high - 8 / h;
+    const under = (y: number) => [c.limits.left, 0, c.limits.right].every((s) => this.project({ ...word.spot(s), y }).y < bar);
     let top = 0.4;
     while (top < 3 && under(top + 0.02)) top += 0.02;
     c.limits.top = top;
-    c.word?.fence(c.limits.left, c.limits.right, c.limits.top);
+    word.fence(c.limits.left, c.limits.right, c.limits.top);
   }
 
   /**
-   * A stop's labels stay between the words and the edge of the window, and
-   * under the bar. On a narrow screen they stand above the artwork, and the
-   * picture leaves room for them; on a phone held sideways, at its edge.
+   * An entry's labels stay between the two columns of words and under the bar.
+   * On a narrow screen they stand above the artwork; on a phone held sideways,
+   * at its edge.
    */
   private fence(c: Cell) {
     if (!c.labels) return;
     const { w, h } = this.engine.size;
-    const f = this.frame;
-    const v = { ...(this.compact ? VIEW_COMPACT : VIEW), ...c.scene?.view?.(this.compact) };
+    const f = this.own;
+    const cam = this.engine.cam;
+    const v = this.view;
+    const tall = Math.tan((v.fov * DEG) / 2);
+    const wide = tall * (w / h);
     if (this.compact) {
-      const half = Math.tan((v.fov * DEG) / 2) * (w / h);
       c.tall = LABELS_TOP;
       // their size depends on how far away the camera stands, and that on how high they reach
       for (let i = 0; i < 3; i++) {
-        const { distance } = this.engine.cam.solve({ ...v, top: c.tall }, f, COMPACT.radius, COMPACT.height);
-        const wide = 2 * half * (distance - (c.tall - PIVOT) * Math.sin(v.el * DEG));
-        c.tall = c.labels.rows(wide * (1 - 36 / w), wide / w, v.top + LABELS_GAP);
+        const { distance } = cam.solve({ ...VIEW_COMPACT, top: c.tall }, f, PLATE.radius, PLATE.height);
+        const room = 2 * wide * distance;
+        c.tall = c.labels.rows(room * (1 - 36 / w), room / w, VIEW_COMPACT.top + LABELS_GAP);
       }
       return;
     }
-    const { distance, shift } = this.engine.cam.solve(v, f, WIDE.radius, WIDE.height);
-    const tall = Math.tan((v.fov * DEG) / 2);
-    const wide = tall * (w / h);
-    const s = Math.sin(v.el * DEG);
-    const k = Math.cos(v.el * DEG);
-    const words = document.querySelector<HTMLElement>('.panel:not(.picker)');
-    const left = ((words ? words.offsetLeft + words.offsetWidth : w * 0.32) / w) * 2 - 1 + 40 / w;
-    const right = 1 - 48 / w;
-    const px = (2 * tall * (distance - 0.3 * s)) / h;
+    const { distance, height, shift } = cam.solve(VIEW, f, PLATE.radius, PLATE.height);
+    const words = this.columns();
+    const px = (2 * tall * distance) / h;
     if (h <= SHORT) {
-      const d = distance - (1 - PIVOT) * s;
-      const edge = 1 - (2 * (words?.offsetLeft ?? 24)) / w;
-      c.labels.column(px, (edge - f.x) * d * wide, ((f.high - 12 / h - shift) * d * tall) / k + PIVOT);
+      c.labels.column(px, (1 - f.x - 24 / w) * distance * wide, (f.high - shift) * distance * tall + height);
       return;
     }
+    const left = ((words.left || w * 0.02) / w) * 2 - 1 + 36 / w;
+    const right = 1 - ((words.right || w * 0.02) / w) * 2 - 36 / w;
     c.labels.fence(px, h, (at, hw, hh) => {
-      const d = distance - (at.y - PIVOT) * s - at.z * k;
+      const d = distance - at.z;
       const lo = (left - f.x) * d * wide + hw;
       const hi = (right - f.x) * d * wide - hw;
       at.x = lo > hi ? (lo + hi) / 2 : THREE.MathUtils.clamp(at.x, lo, hi);
-      const top = ((f.high - shift) * d * tall + at.z * s) / k + PIVOT - hh;
-      at.y = Math.min(at.y, top);
+      at.y = Math.min(at.y, (f.high - shift) * d * tall + height - hh);
     });
-  }
-
-  /** how a stop is framed */
-  private framing(c: Cell): View {
-    const base = this.compact ? VIEW_COMPACT : VIEW;
-    const view = { ...base, ...c.scene?.view?.(this.compact) };
-    if (this.compact && c.entry.tech.length) view.top = Math.max(view.top, c.tall);
-    return view;
-  }
-
-  private get artScale() {
-    return this.compact ? 0.86 : 1;
   }
 
   // -------------------------------------------------------------------------
@@ -541,16 +570,12 @@ export class Stage {
 
   /** what to build next: here, then next door, then the rest while nothing is happening */
   private enqueue() {
-    const { row, picks } = this.drive;
-    const order = this.cells
+    const { at } = this.drive.row;
+    this.queue = this.cells
       .filter((c) => c.state === 'empty')
-      .map((c) => {
-        const d = Math.abs(c.stop - row.at);
-        const chosen = picks[c.stop].at === c.index;
-        return { c, cost: d * 2 + (chosen ? 0 : d === 0 ? 1 : 3) + (c.stop < row.at ? 0.5 : 0) };
-      })
-      .sort((a, b) => a.cost - b.cost);
-    this.queue = order.map((o) => o.c);
+      .map((c) => ({ c, cost: Math.abs(c.index - at) * 2 + (c.index < at ? 1 : 0) }))
+      .sort((a, b) => a.cost - b.cost)
+      .map((o) => o.c);
     this.pump();
   }
 
@@ -599,26 +624,24 @@ export class Stage {
       c.scene = scene;
       c.labels = labels;
       c.table.add(scene.art);
-      c.table.scale.setScalar(this.artScale);
+      c.table.scale.setScalar(scene.scale ?? 1);
+      if (c.entry.scene !== 'empty') {
+        c.dust = new Dust(scene.art, c.table);
+        c.root.add(c.dust.points);
+        this.grinding.push(c.dust);
+      }
       if (labels) {
         labels.origin.copy(scene.origin);
         restful(labels.group);
         this.engine.scene.add(labels.group);
       }
       this.fence(c);
-      Object.assign(c.view, this.framing(c));
       const wanted = c === this.current;
       c.state = 'ready';
-      if (wanted && !this.intro && c.root.visible) {
-        // the visitor is waiting for it: it gathers in front of them
-        c.made = 0;
-        scene.assemble(this.reduced ? 1 : 0);
-        if (this.reduced) c.made = 1;
-      } else {
-        c.made = 1;
-        scene.assemble(1);
-        if (!this.intro) this.warm(c);
-      }
+      // the visitor is waiting for it: it gathers in front of them
+      c.made = wanted && !this.intro && !this.reduced ? 0 : 1;
+      c.dress();
+      if (!wanted && !this.intro) this.warm(c);
       if (wanted) this.opts.onActions?.();
     } catch (e) {
       c.state = 'failed';
@@ -651,7 +674,10 @@ export class Stage {
 
   private warmSome() {
     const w = this.warming;
-    if (!w) return;
+    if (!w) {
+      if (this.grinding.length && !this.grinding[0].grind(GRIND_MS)) this.grinding.shift();
+      return;
+    }
     if ((!w.items.length && !w.maps.length) || w.cell.root.visible) {
       this.warming = null;
       this.pump();
@@ -675,41 +701,30 @@ export class Stage {
     this.warmScene.clear();
   }
 
-  /** the letters of the stop in view first, the other two cuts after them */
   private fetchLetters() {
-    const own = titleOf(this.current.entry.word).cut;
-    const load = (cut: Cut) =>
-      loadGlyphs(cut).then(async (g) => {
-        if (!this.alive || this.glyphs.has(cut)) return;
+    loadGlyphs()
+      .then(async (g) => {
+        if (!this.alive) return;
         const c = this.current;
-        if (titleOf(c.entry.word).cut === cut && !c.word) {
-          const word = new Word(c.entry.word, g, this.setting);
-          await this.engine.precompile([word.group]).catch(() => {});
-          if (!this.alive) return word.dispose();
-          this.spell(c, word);
-        }
-        this.glyphs.set(cut, g);
-        for (const o of this.cells) if (o.root.visible) this.spell(o);
-      });
-    load(own)
-      .catch(() => (this.glyphsFailed = true)) // the page's own heading still names the stop
-      .then(() => Promise.all((['narrow', 'mid', 'wide'] as const).filter((cut) => cut !== own).map(load)))
-      .catch(() => {});
+        const word = new Word(c.entry.word, g, this.setting);
+        await this.engine.precompile([word.group]).catch(() => {});
+        if (!this.alive) return word.dispose();
+        this.glyphs = g;
+        this.spell(c, word);
+      })
+      .catch(() => (this.glyphsFailed = true)); // the page's own heading still names the entry
   }
 
   private spell(c: Cell, word?: Word) {
-    if (c.word) return;
-    const glyphs = this.glyphs.get(titleOf(c.entry.word).cut);
-    if (!word && !glyphs) return;
+    if (c.word || (!word && !this.glyphs)) return;
     // one that was waiting may belong to a window of another size
     word?.place(this.setting);
-    c.word = word ?? new Word(c.entry.word, glyphs!, this.setting);
-    c.word.fence(c.limits.left, c.limits.right, c.limits.top);
+    c.word = word ?? new Word(c.entry.word, this.glyphs!, this.setting);
     c.word.onStray = (stray) => {
       if (c === this.current) this.opts.onStray?.(stray);
     };
     c.root.add(c.word.group);
-    if (this.intro) c.word.lieDown();
+    this.enclose(c);
   }
 
   private context(c: Cell): SceneContext {
@@ -746,24 +761,26 @@ export class Stage {
     const it = this.intro!;
     const c = this.current;
     // nothing begins before everything is there: a part that arrived late would jump into the picture
-    const ready = (c.word || this.glyphsFailed) && (c.state === 'ready' || c.state === 'failed');
+    it.ready ||= !!(c.word || this.glyphsFailed) && (c.state === 'ready' || c.state === 'failed');
     if (!it.begun) {
       it.held += real;
-      if (!ready && it.held < HOLD) return;
+      if (!it.ready && it.held < HOLD) return;
       it.begun = true;
       c.made = c.scene ? 1 : 0;
-      c.scene?.assemble(1);
-      c.word?.lieDown();
       this.enter(c, 'intro');
       return;
     }
     it.t += real;
     this.canvas.style.opacity = it.t < OPEN.light ? easeOut(it.t / OPEN.light).toFixed(3) : '';
-    if (!it.stood && it.t >= OPEN.letters) {
-      it.stood = true;
-      c.word?.standUp(OPEN.apart);
-    }
     if (it.t >= OPEN.done) this.endIntro();
+  }
+
+  /** how far the title still is from its place in front, during the opening (rad) */
+  private get coming() {
+    const it = this.intro;
+    if (!it) return 0;
+    const k = clamp01((it.t - OPEN.from) / OPEN.round);
+    return OPEN.angle * Math.pow(1 - k, 3.4);
   }
 
   /** the opening has run its course, or something ended it */
@@ -772,7 +789,6 @@ export class Stage {
     if (!it) return;
     this.intro = null;
     this.canvas.style.opacity = '';
-    if (!it.stood) for (const o of this.cells) o.word?.reset();
     if (!it.begun) this.enqueue();
     this.opts.onIntroDone?.();
   }
@@ -805,9 +821,9 @@ export class Stage {
   /** the picture makes room for a panel, at its own pace whatever the scenes' is */
   private moveOver() {
     const { share, engine, current } = this;
-    const k = paced(engine.wall, 7);
-    const to = share > 0 && share < 1 ? -share - this.frame.x : 0;
-    this.aside += (to - this.aside) * (this.reduced ? 1 : k);
+    const to = share > 0 && share < 1 && !this.compact ? 1 : 0;
+    this.aside += (to - this.aside) * (this.reduced ? 1 : paced(engine.wall, 7));
+    if (!to && this.aside < 1e-4) this.aside = 0;
     engine.timeScale += ((share ? 0 : 1) - engine.timeScale) * paced(engine.wall, 4);
     // behind a panel it comes to a stop, and is then not drawn at all
     if (!share || Math.abs(this.aside - to) > 5e-4 || engine.timeScale > 0.004) return;
@@ -817,52 +833,47 @@ export class Stage {
 
   /** dt: scene time (stops while paused); real: for whatever the visitor set moving */
   private update(dt: number, real: number) {
-    this.started++;
     this.lastFrame = performance.now();
-    const { drive } = this;
-    const { row } = drive;
+    const { row } = this.drive;
     if (this.reduced) this.updateFade(real);
     this.moveOver();
     if (this.intro) this.updateIntro(real);
     this.theme();
     this.aim(real);
-
-    const x = row.x;
-    const cam = this.engine.cam.camera;
-    this.room.move(-x * this.span);
     this.room.update(this.reduced ? 1 : real);
 
-    this.stops.forEach((cells, s) => {
-      const d = s - x;
-      const pick = drive.picks[s];
-      const near = Math.abs(d) < 0.999;
-      for (const c of cells) {
-        const lift = c.index - pick.x;
-        const seen = near && Math.abs(lift) < 0.999;
-        c.d = d;
-        c.lift = lift;
-        if (!seen) {
-          this.away(c, real);
-          continue;
-        }
-        this.spell(c);
-        c.root.visible = true;
-        const a = Math.max(-1, Math.min(1, d));
-        c.root.position.x = d * this.span;
-        c.root.position.z = -DEPTH * (1 - Math.cos((a * Math.PI) / 2));
-        c.root.rotation.y = d * ROLL;
-        c.root.position.y = -STOREY * lift;
-        c.root.updateWorldMatrix(false, false);
-        this.tick(c, dt, real);
+    // from one title to the next: closer together the faster they go by
+    const step = STEP + (TIGHT - STEP) * smooth(clamp01((Math.abs(row.v) - FAST[0]) / (FAST[1] - FAST[0])));
+    const moved = row.x - this.lastX;
+    this.lastX = row.x;
+    // (a cut to another entry turns nothing)
+    if (Math.abs(moved) < 0.9) this.turned -= moved * step;
+    this.plate.turned = this.turned + this.coming;
+
+    const { shadows, under } = this.plate;
+    shadows.begin();
+    under.begin();
+    for (const c of this.cells) {
+      c.d = c.index - row.x;
+      const angle = c.d * step + (c.d === 0 ? this.coming : 0);
+      // (what is further round than this has sunk into the plate, title and all)
+      if (c.far >= 0.999 && Math.abs(angle) > 2.6) {
+        this.away(c, real);
+        continue;
       }
-    });
+      this.spell(c);
+      c.root.visible = true;
+      this.tick(c, angle, dt, real);
+    }
+    shadows.end();
+    under.end();
     this.feel();
     this.pointer.frame();
     if (!this.busy) {
       this.warmSome();
       if (!this.loading && this.queue.length && !this.warming) this.pump();
     }
-    cam.updateMatrixWorld();
+    this.engine.cam.camera.updateMatrixWorld();
   }
 
   /**
@@ -904,74 +915,72 @@ export class Stage {
     this.last = { x: at.px, y: at.py };
   }
 
-  /** one platform that can be seen */
-  private tick(c: Cell, dt: number, real: number) {
-    const { row, picks } = this.drive;
-    const wanted = c.stop === row.at && c.index === picks[c.stop].at;
+  /** one entry of which something can be seen; `angle`: how far round the circle its title is */
+  private tick(c: Cell, angle: number, dt: number, real: number) {
+    const { row } = this.drive;
+    const wanted = c.index === row.at;
     // (behind an open panel nobody would see it: it waits until the panel goes)
-    if (wanted && c.far < 0.3 && c.scene && !c.here && !this.intro && !this.share) this.arrive(c);
+    if (wanted && c.far < 0.42 && c.scene && !c.here && !this.intro && !this.share) this.arrive(c);
     else if (c.here && (!wanted || c.far > 0.5)) this.depart(c);
     const { scene, word, labels, turn } = c;
 
-    // its acceleration, in its own frame
-    const ax = -row.a * this.span * 0.55;
-    const cos = Math.cos(c.root.rotation.y);
-    const sin = Math.sin(c.root.rotation.y);
-    const lx = THREE.MathUtils.clamp(cos * ax, -45, 45);
-    const lz = THREE.MathUtils.clamp(sin * ax, -45, 45);
+    word?.turn(angle);
+    word?.update(real, this.reduced ? 0 : THREE.MathUtils.clamp(-row.a * STEP * PLATE.ring * 0.16, -30, 30));
 
+    // the sculpture turns along and falls apart into its dots, or gathers
+    c.whole = this.reduced ? 1 : 1 - smooth(clamp01((c.far - WHOLE) / (GONE - WHOLE)));
+    if (c.made < 1 && scene && !this.intro) {
+      // (however slow everything else is: behind an open panel time stands still)
+      c.made = Math.min(1, c.made + this.engine.wall / GATHER);
+    }
+    c.dress();
     turn.update(real);
-    c.table.rotation.y = turn.yaw;
-    // what hangs from these follows when the frame is drawn
-    c.table.updateWorldMatrix(false, false);
+    const yaw = turn.yaw + c.d * STEP * ALONG;
+    c.table.rotation.y = yaw;
+    c.table.updateWorldMatrix(true, false);
     scene?.art.updateWorldMatrix(false, false);
-
-    if (scene) {
-      if (c.made < 1 && !this.intro) {
-        // (however slow everything else is: behind an open panel time stands still)
-        c.made = Math.min(1, c.made + this.engine.wall / GATHER);
-        scene.assemble(c.made);
-      }
+    // (one that is still ahead gathers from the right, one that is behind leaves to the left)
+    c.dust?.blow(1 - Math.min(c.made, c.whole), c.d > 0 ? SWIRL : -SWIRL, yaw, c.table.scale.x);
+    if (scene && c.table.visible) {
       const m = c.motion;
-      const cy = Math.cos(turn.yaw);
-      const sy = Math.sin(turn.yaw);
+      const cy = Math.cos(yaw);
+      const sy = Math.sin(yaw);
+      const push = this.reduced ? 0 : THREE.MathUtils.clamp(-row.a * 0.55, -24, 24);
       m.yaw = turn.yaw;
       m.yawV = turn.v;
       m.held = turn.held;
       m.tip = turn.tip;
-      m.ax = cy * lx - sy * lz;
-      m.az = sy * lx + cy * lz;
+      m.ax = cy * push;
+      m.az = sy * push;
       m.near = clamp01(1 - c.far * 2);
       scene.update(dt, this.engine.time, m);
     }
-
-    word?.update(real, this.reduced ? 0 : lx);
     // (they finish their way out even while a panel slides over them)
     labels?.update(this.engine.wall, dt, c.root.matrixWorld, this.engine.cam.camera, this.reduced ? 0 : 1);
 
     // contact shadows
-    const sh = c.platform.shadows;
-    sh.begin();
-    if (scene && c.made > 0.02) {
-      const k = this.artScale;
-      const cy = Math.cos(turn.yaw);
-      const sy = Math.sin(turn.yaw);
-      scene.shadows((px, pz, rx, rz, angle = 0, strength = 0.6, box = 0) =>
-        sh.add((px * cy + pz * sy) * k, (-px * sy + pz * cy) * k, rx * k, rz * k, angle + turn.yaw, strength * c.made, box),
+    const { shadows, under } = this.plate;
+    const there = Math.min(c.made, c.whole);
+    if (scene && there > 0.02) {
+      const k = c.table.scale.x;
+      const cy = Math.cos(yaw);
+      const sy = Math.sin(yaw);
+      scene.shadows((px, pz, rx, rz, turnedBy = 0, strength = 0.6, box = 0) =>
+        shadows.add((px * cy + pz * sy) * k, (-px * sy + pz * cy) * k, rx * k, rz * k, turnedBy + yaw, strength * there, box),
       );
     }
-    const under = c.platform.under;
-    under.begin();
-    if (word)
+    if (word?.group.visible) {
+      const cy = Math.cos(angle);
+      const sy = Math.sin(angle);
       for (const l of word.letters) {
+        if (l.sunk >= 1) continue;
         const p = word.footprint(l, PRINT);
         const soft = 1 + p.high * 1.6;
-        const pen = p.floor ? under : sh;
-        const deep = word.cap * (l.lie ? 0.16 + 0.42 * l.lie : 0.16);
-        pen.add(p.x, p.z, p.w * 1.1 * soft, deep * 1.5 * soft, p.yaw, (p.floor ? 0.5 : 0.7) / (1 + p.high * 5), 1);
+        const pen = p.floor ? under : shadows;
+        const deep = word.cap * 0.21;
+        pen.add(p.x * cy + p.z * sy, -p.x * sy + p.z * cy, p.w * 1.1 * soft, deep * 1.4 * soft, p.yaw + angle, ((p.floor ? 0.5 : 0.7) / (1 + p.high * 5)) * (1 - l.sunk), 1);
       }
-    sh.end();
-    under.end();
+    }
   }
 
   /** out of sight */
@@ -999,7 +1008,7 @@ export class Stage {
     c.scene?.enter(how);
     if (!c.labels) return;
     if (this.reduced) c.labels.settle(true, c.root.matrixWorld);
-    else c.labels.launch(0.05);
+    else c.labels.launch(0.04);
   }
 
   private depart(c: Cell) {
@@ -1026,30 +1035,24 @@ export class Stage {
     this.engine.renderer.setClearColor(d.a > 0.5 ? ENV.light.bg : ENV.dark.bg);
   }
 
-  /** the camera for this moment: between the views of the two stops it is between */
+  /** the camera for this moment */
   private aim(real: number) {
-    const { row, picks } = this.drive;
+    const { row } = this.drive;
     const cam = this.engine.cam;
-    const i = Math.max(0, Math.min(this.stops.length - 1, Math.floor(row.x)));
-    for (const s of [i, Math.min(this.stops.length - 1, i + 1)]) {
-      const c = this.stops[s][picks[s].at];
-      const want = this.framing(c);
-      const k = c.root.visible ? paced(real, 5) : 1;
-      blendViews(c.view, want, k, c.view);
-    }
-    const a = this.stops[i][picks[i].at];
-    const b = this.stops[Math.min(this.stops.length - 1, i + 1)];
-    blendViews(a.view, b[picks[b[0].stop].at].view, smooth(clamp01(row.x - i)), this.view);
     const c = this.current;
+    const base = this.compact ? VIEW_COMPACT : VIEW;
+    blendViews(this.view, { ...base, top: this.compact && c.entry.tech.length ? Math.max(base.top, c.tall) : base.top }, real ? paced(real, 5) : 1, this.view);
+    blendFrames(this.own, this.beside, this.aside, this.frame);
     cam.tip = c.turn.tip * Math.max(0, 1 - c.far * 2);
-    // it draws back a little at speed, and steps in again
-    cam.back += (1 + Math.min(0.1, Math.abs(row.v) * 0.017) - cam.back) * paced(real, 9);
-    cam.aside = this.aside;
-    const p = this.pointer.at;
-    const looks = this.pointer.inside || this.pointer.holding;
+    // it steps in a little while the plate turns, and out again
+    const f = Math.abs(row.x - Math.round(row.x)) * 2;
+    cam.back += (1 - 0.028 * smooth(f) - cam.back) * paced(real, 14);
+    const p = this.pointer?.at;
+    const looks = this.pointer && (this.pointer.inside || this.pointer.holding) && !this.share;
     cam.setPointer(looks ? p.x : 0, looks ? p.y : 0);
-    const size = this.compact ? COMPACT : WIDE;
-    cam.update(real, this.view, this.frame, size.radius, size.height);
+    cam.solve(this.view, this.own, PLATE.radius, PLATE.height, this.stand);
+    cam.update(real, this.view, this.frame, PLATE.radius, PLATE.height);
+    this.room.middle(this.frame.x, this.compact ? (this.own.high + this.own.low) / 2 : 0.18);
   }
 
   // -------------------------------------------------------------------------
@@ -1097,7 +1100,7 @@ export class Stage {
       if (part) return this.partTarget(c, part, hit.point.clone());
       return this.labelTarget(c, hit.object, hit.point.clone());
     }
-    return ray.intersectObjects([c.platform.mesh, c.hull], false).length ? { key: c, cursor: 'grab' } : null;
+    return ray.intersectObjects([this.plate.mesh, c.hull], false).length ? { key: c, cursor: 'grab' } : null;
   }
 
   /** a letter: it can be carried off, and nothing else happens to it (what it does under the pointer: feel) */
@@ -1111,6 +1114,7 @@ export class Stage {
       grab: () => {
         word.grab(l, at);
         this.carrying = l;
+        this.opts.onDid?.('letter');
         return {
           // (it follows in feel(), once a frame)
           move() {},
@@ -1131,6 +1135,7 @@ export class Stage {
       liftable: true,
       rest: () => labels.hover(body, at),
       hover: (on) => labels.hover(on ? body : null, at),
+      press: (on) => labels.press(body, on),
       grab: () => {
         const g = labels.grab(body, at);
         if (!g) return null;
@@ -1148,7 +1153,7 @@ export class Stage {
       hand.v.set(0, 0, 0);
       if (done) {
         this.throwSpeed(p, at, hand.v);
-        hand.v.transformDirection(INV.copy(c.table.matrixWorld).invert()).multiplyScalar((Math.hypot(p.vx, p.vy) / this.pixels(at)) || 0);
+        hand.v.transformDirection(INV.copy(c.table.matrixWorld).invert()).multiplyScalar(Math.hypot(p.vx, p.vy) / this.pixels(at) || 0);
       }
       return hand;
     };
@@ -1172,11 +1177,16 @@ export class Stage {
     const c = this.current;
     const { turn } = c;
     turn.hold();
-    // dragging across the platform is half a turn
-    const wide = this.pixels(A.set(0, 0.4, 0)) * c.platform.size.radius * 2;
-    const k = Math.PI / Math.max(120, wide);
+    // dragging across the plate is half a turn
+    const wide = this.pixels(A.set(0, 0.4, 0)) * PLATE.radius * 2;
+    const k = Math.PI / Math.max(120, wide * 0.75);
+    let way = 0;
     return {
-      move: (q) => turn.move(q.dx * k, q.touch ? 0 : q.dy * 0.13),
+      move: (q) => {
+        turn.move(q.dx * k, q.touch ? 0 : q.dy * 0.13);
+        way += Math.abs(q.dx);
+        if (way > 60) this.opts.onDid?.('turn');
+      },
       release: (q) => turn.release(q.vx * k, q.touch ? 0 : q.vy * 0.05),
     };
   }
@@ -1188,13 +1198,13 @@ export class Stage {
     this.canvas.style.opacity = '';
     for (const c of this.cells) {
       if (c.scene) release(c.scene);
+      c.dust?.dispose();
       c.labels?.dispose();
       c.word?.dispose();
-      c.platform.dispose();
       c.hull.geometry.dispose();
     }
     this.room.dispose();
-    disposePlatforms();
+    this.plate.dispose();
     this.engine.dispose();
   }
 }

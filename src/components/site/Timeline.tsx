@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { STOPS, type Entry, type Stop, type Theme } from '@/content/stops';
+import { ENTRIES, SECTIONS, type Located } from '@/content/stops';
 import { SOCIALS } from '@/content/site';
 
 const Arrow = ({ d }: { d: 'up' | 'down' }) => (
@@ -8,30 +8,35 @@ const Arrow = ({ d }: { d: 'up' | 'down' }) => (
   </svg>
 );
 
-/** where a stop's name leads: the entry last seen there */
-const entryOf = (stop: Stop, i: number, remembered: Map<number, number>) => stop.entries[remembered.get(i) ?? 0];
+/** where a section's name leads: to its first entry, or nowhere else for whoever is in it already */
+const wayTo = (s: number, at: Located) => (at.section === s ? at.entry.path : SECTIONS[s].entries[0].path);
 
 /**
- * Every stop by name along the bottom of the window. The mark on the line
- * moves with the visitor (sync.ts), and each name is a real link, so the
+ * Every section by name along the bottom of the window. Above the names runs a
+ * line with a mark for each entry (Earlier Work has three), and a dot on it
+ * travels with the visitor (sync.ts). Each name is a real link, so the
  * sequence also works as a plain list of pages.
  */
-export function Timeline({ current, remembered, paused, onPause }: { current: number; remembered: Map<number, number>; paused: boolean; onPause: () => void }) {
+export function Timeline({ at, paused, onPause }: { at: Located; paused: boolean; onPause: () => void }) {
   return (
     <nav className="timeline" aria-label="Sections">
       <span className="tl-line tone" aria-hidden="true">
+        <span className="tl-done" />
         <span className="tl-mark" />
       </span>
       <ol>
-        {STOPS.map((s, i) => (
-          <li key={s.id} className="tl-item tone" data-on={i === current ? '' : undefined}>
-            <a href={entryOf(s, i, remembered).path} aria-current={i === current ? 'page' : undefined}>
+        {SECTIONS.map((s, i) => (
+          <li key={s.id} className="tl-item tone" data-on={i === at.section ? '' : undefined}>
+            <span className="tl-ticks" aria-hidden="true">
+              {s.entries.map((e) => (
+                <i key={e.id} data-tick={ENTRIES.indexOf(e)} />
+              ))}
+            </span>
+            <a href={wayTo(i, at)} aria-current={i === at.section ? 'page' : undefined}>
               <span className="tl-n" aria-hidden="true">
                 {s.n}
               </span>
-              <span className="tl-name" data-name={s.label}>
-                {s.label}
-              </span>
+              <span className="tl-name">{s.label}</span>
             </a>
           </li>
         ))}
@@ -54,30 +59,18 @@ function PauseSwitch({ paused, onToggle }: { paused: boolean; onToggle: () => vo
 
 /**
  * The same sequence on a small screen: where you are, how far along, one step
- * back or on, and a sheet with every stop and the ways to reach John.
+ * back or on, and a sheet with every section and the ways to reach John.
  */
-export function Dock({
-  current,
-  entry,
-  remembered,
-  theme,
-  paused,
-  onPause,
-}: {
-  current: number;
-  entry: Entry;
-  remembered: Map<number, number>;
-  theme: Theme;
-  paused: boolean;
-  onPause: () => void;
-}) {
+export function Dock({ at, paused, onPause }: { at: Located; paused: boolean; onPause: () => void }) {
   const [open, setOpen] = useState(false);
   const sheet = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const prev = STOPS[current - 1];
-  const next = STOPS[current + 1];
+  const { entry } = at;
+  const section = SECTIONS[at.section];
+  const prev = ENTRIES[at.at - 1];
+  const next = ENTRIES[at.at + 1];
   /** where the visitor came in; from then on sync.ts moves the line */
-  const [first] = useState(current);
+  const [first] = useState(at.at);
 
   useEffect(() => {
     if (!open) return;
@@ -104,9 +97,9 @@ export function Dock({
 
   return (
     <nav className="dock" aria-label="Sections, compact">
-      <span className="dock-line tone" aria-hidden="true" style={{ '--k': first / (STOPS.length - 1) } as CSSProperties} />
+      <span className="dock-line tone" aria-hidden="true" style={{ '--k': first / (ENTRIES.length - 1) } as CSSProperties} />
       {prev ? (
-        <a className="dock-step tone" href={entryOf(prev, current - 1, remembered).path} aria-label={`Previous: ${prev.label}`}>
+        <a className="dock-step tone" href={prev.path} aria-label={`Previous: ${prev.name}`}>
           <Arrow d="up" />
         </a>
       ) : (
@@ -115,14 +108,14 @@ export function Dock({
         </span>
       )}
       <button ref={button} type="button" className="dock-name tone" aria-expanded={open} aria-controls="all-sections" onClick={() => setOpen(!open)}>
-        <strong>{STOPS[current].label}</strong>
+        <strong>{section.label}</strong>
         <span>
-          {current + 1} of {STOPS.length}
+          {at.section + 1} of {SECTIONS.length}
         </span>
         <span className="sr-only">. Show all sections</span>
       </button>
       {next ? (
-        <a className="dock-step tone" href={entryOf(next, current + 1, remembered).path} aria-label={`Next: ${next.label}`}>
+        <a className="dock-step tone" href={next.path} aria-label={`Next: ${next.name}`}>
           <Arrow d="down" />
         </a>
       ) : (
@@ -131,12 +124,12 @@ export function Dock({
         </span>
       )}
       <PauseSwitch paused={paused} onToggle={onPause} />
-      <div ref={sheet} id="all-sections" className="sheet" data-theme={theme} data-overlay="" data-open={open ? '' : undefined} inert={!open}>
+      <div ref={sheet} id="all-sections" className="sheet" data-theme={entry.theme} data-overlay="" data-open={open ? '' : undefined} inert={!open}>
         <button type="button" className="sheet-close" onClick={() => setOpen(false)}>
           Close
         </button>
         <ol>
-          {STOPS.map((s, i) => (
+          {SECTIONS.map((s) => (
             <li key={s.id}>
               {s.entries.length === 1 ? (
                 <a href={s.entries[0].path} aria-current={s.entries[0] === entry ? 'page' : undefined} onClick={() => setOpen(false)}>
@@ -145,15 +138,15 @@ export function Dock({
                 </a>
               ) : (
                 <>
-                  <a href={entryOf(s, i, remembered).path} onClick={() => setOpen(false)}>
+                  <p>
                     <span aria-hidden="true">{s.n}</span>
                     <strong>{s.label}</strong>
-                  </a>
+                  </p>
                   <ul>
                     {s.entries.map((e) => (
                       <li key={e.id}>
                         <a href={e.path} aria-current={e === entry ? 'page' : undefined} onClick={() => setOpen(false)}>
-                          {e.tab!.name}
+                          {e.name}
                         </a>
                       </li>
                     ))}

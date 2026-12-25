@@ -3,7 +3,7 @@
  * (assets-src/blender/stage/build_*.py write public/models/stage/<name>.glb).
  *
  *   npm run models               # every new export: <name>.glb becomes <name>.glb.gz
- *   npm run models -- letters    # the lettering again, after a stop's word or its setting (titles.ts) has changed
+ *   npm run models -- letters    # the lettering again, after an entry's word has changed
  *
  * Exact where the code depends on exact values. Every node and its transform
  * is left alone: the lettering reuses each glyph's geometry without its node,
@@ -21,10 +21,9 @@
  * hosts compress text on the way, not this type (it is not on Vercel's list).
  * src/lib/stage/assets.ts undoes both.
  *
- * The lettering comes in three cuts, and each has a file of the whole alphabet
- * beside the Blender scripts. Visitors get the letters that the stops' words
- * are made of, without the colours and texture coordinates that no letter's
- * material reads, with the outline each of them is spaced by
+ * The whole alphabet lies beside the Blender scripts. Visitors get the letters
+ * that the titles are made of, without the colours and texture coordinates
+ * that no letter's material reads, with the outline each of them is spaced by
  * (src/lib/stage/kern.ts) and the hull it collides with (sheet.ts).
  */
 import { NodeIO } from '@gltf-transform/core';
@@ -35,11 +34,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { ENTRIES } from '../src/content/stops.ts';
-import { titleOf } from '../src/lib/stage/titles.ts';
 
 const DIR = path.resolve('public/models/stage');
-const CUTS = ['narrow', 'mid', 'wide'];
-const alphabet = (cut) => path.resolve(`assets-src/blender/stage/letters-${cut}.glb.gz`);
+const ALPHABET = path.resolve('assets-src/blender/stage/letters.glb.gz');
 const GRID = 16384;
 
 await MeshoptDecoder.ready;
@@ -143,10 +140,10 @@ function hull(node, most = 8) {
   return h.flat().map((v) => Math.round(v * 1000) / 1000);
 }
 
-/** the letters the stops' words need, out of the whole alphabet */
-async function letters(cut) {
-  const doc = await io.readBinary(new Uint8Array(gunzipSync(fs.readFileSync(alphabet(cut)))));
-  const used = new Set(ENTRIES.filter((e) => titleOf(e.word).cut === cut).flatMap((e) => [...e.word.toUpperCase()]).filter((c) => c !== ' '));
+/** the letters the titles need, out of the whole alphabet */
+async function letters() {
+  const doc = await io.readBinary(new Uint8Array(gunzipSync(fs.readFileSync(ALPHABET))));
+  const used = new Set(ENTRIES.flatMap((e) => [...e.word.toUpperCase()]).filter((c) => c !== ' '));
   const have = new Set();
   for (const n of doc.getRoot().listNodes()) {
     const c = n.getExtras().char;
@@ -161,9 +158,9 @@ async function letters(cut) {
   }
   for (const c of used) if (!have.has(c)) throw new Error(`the alphabet has no "${c}" (add it to CHARS in build_letters.py)`);
   sweep(doc);
-  const out = path.join(DIR, `letters-${cut}.glb.gz`);
+  const out = path.join(DIR, 'letters.glb.gz');
   await write(doc, out);
-  console.log(`letters-${cut}: ${[...used].sort().join('')}, ${kb(out)}`);
+  console.log(`letters: ${[...used].sort().join('')}, ${kb(out)}`);
 }
 
 const wanted = process.argv.slice(2);
@@ -176,13 +173,13 @@ const fresh = fs
 for (const name of fresh) {
   const from = path.join(DIR, `${name}.glb`), before = kb(from);
   const doc = await io.read(from);
-  const cut = CUTS.find((c) => name === `letters-${c}`);
-  if (cut) for (const p of primitives(doc)) for (const k of ['COLOR_0', 'TEXCOORD_0']) p.setAttribute(k, null);
+  const type = name === 'letters';
+  if (type) for (const p of primitives(doc)) for (const k of ['COLOR_0', 'TEXCOORD_0']) p.setAttribute(k, null);
   await pack(doc);
-  const to = cut ? alphabet(cut) : path.join(DIR, `${name}.glb.gz`);
+  const to = type ? ALPHABET : path.join(DIR, `${name}.glb.gz`);
   await write(doc, to);
   fs.rmSync(from);
   console.log(`${name}: ${before} -> ${kb(to)}`);
 }
-for (const cut of CUTS) if (fresh.includes(`letters-${cut}`) || wanted.includes('letters')) await letters(cut);
+if (fresh.includes('letters') || wanted.includes('letters')) await letters();
 if (!fresh.length && !wanted.includes('letters')) console.log('nothing new to pack');

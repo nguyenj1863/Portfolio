@@ -1,20 +1,21 @@
 """
-Extruded, bevelled glyphs for the titles that stand on the platforms.
+Extruded, bevelled glyphs for the titles that stand on the plate.
 
   blender --background --factory-startup --python assets-src/blender/stage/build_letters.py -- \
       --out public/models/stage --renders <dir>
 
-Font: Archivo (SIL Open Font License, assets-src/fonts/Archivo-OFL.txt) in
-three static cuts of its variable font, weight 900 and width 66, 74 and 86.
-A long word gets narrower letters, not smaller ones (src/lib/stage/titles.ts
-says which word uses which). Only meshes are shipped, never the font files.
+Font: Barlow Condensed Black (SIL Open Font License,
+assets-src/fonts/BarlowCondensed-OFL.txt). One cut for every word: it is narrow
+enough for the longest of them, and how large and how far apart a word's
+letters stand is set word by word (src/lib/stage/titles.ts). Only meshes are
+shipped, never the font file.
 
-Writes letters-<cut>.glb for each cut. Every glyph is normalised so that the
-cap height of "H" is 1.0, stands upright with its front face toward the camera
-(-Y in Blender, +Z in glTF), has its origin at the left ink edge on the
-baseline and the middle of its depth, and stores its ink width in
-extras.advance. The bevel is taken out of the outline, not added round it, so
-the letters are as slim as they were drawn.
+Writes letters.glb. Every glyph is normalised so that the cap height of "H" is
+1.0, stands upright with its front face toward the camera (-Y in Blender, +Z in
+glTF), has its origin at the left ink edge on the baseline and the middle of
+its depth, and stores its ink width in extras.advance. The bevel is taken out
+of the outline, not added round it, so the letters are as slim as they were
+drawn.
 """
 
 import math
@@ -28,12 +29,11 @@ from mathutils import Matrix
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lib  # noqa: E402
 
-FONTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "fonts")
-CUTS = ("narrow", "mid", "wide")
+FONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "fonts", "BarlowCondensed-Black.ttf")
 CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-&'.!?"
 NAMES = {"-": "dash", "&": "amp", "'": "apos", ".": "dot", "!": "excl", "?": "quest"}
-DEPTH = 0.26      # in cap heights
-BEVEL = 0.021
+DEPTH = 0.34      # in cap heights
+BEVEL = 0.018
 
 
 def parse_args():
@@ -74,9 +74,9 @@ def glyph_mesh(font, ch, scale=1.0, plain=False):
     return me
 
 
-def build(cut, out, renders):
+def build(out, renders):
     lib.reset_scene()
-    font = bpy.data.fonts.load(os.path.abspath(os.path.join(FONTS, f"Archivo-{cut}.ttf")))
+    font = bpy.data.fonts.load(os.path.abspath(FONT))
     probe = glyph_mesh(font, "H", plain=True)
     k = 1.0 / max(v.co.y for v in probe.vertices)
     bpy.data.meshes.remove(probe)
@@ -100,14 +100,14 @@ def build(cut, out, renders):
         obj["char"] = ch
         obj.location = ((i % 10) * 1.3, 0, -(i // 10) * 1.6)
         objs.append(obj)
-    print("LETTERS", cut, "faces", sum(len(o.data.polygons) for o in objs))
+    print("LETTERS faces", sum(len(o.data.polygons) for o in objs))
 
     if renders:
         lib.preview_setup((1600, 420))
         x = 0.0
-        for ch in {"narrow": "KAL-POLYMERS", "mid": "JOHN NGUYEN", "wide": "KARBON"}[cut]:
+        for ch in "KARBON DIGITAL":
             if ch == " ":
-                x += 0.30
+                x += 0.26
                 continue
             src = bpy.data.objects["G_" + NAMES.get(ch, ch)]
             o = src.copy()
@@ -117,13 +117,12 @@ def build(cut, out, renders):
         for o in objs:
             o.hide_render = True
         cam = lib.preview_setup((1600, 420))
-        lib.render_turnaround(cam, renders, f"letters-{cut}", (x / 2, 0, 0.5), x * 1.06, yaws=(0, 28), elev=14, dist=20)
+        lib.render_turnaround(cam, renders, "letters", (x / 2, 0, 0.5), x * 1.06, yaws=(0, 28), elev=14, dist=20)
     for o in objs:
         o.location = (0, 0, 0)
     if out:
-        lib.export_glb(os.path.join(out, f"letters-{cut}.glb"), objs)
+        lib.export_glb(os.path.join(out, "letters.glb"), objs)
 
 
 args = parse_args()
-for c in CUTS:
-    build(c, args["out"], args["renders"])
+build(args["out"], args["renders"])

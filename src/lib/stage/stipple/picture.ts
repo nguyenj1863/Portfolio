@@ -153,7 +153,7 @@ export function createPrint(w: number, h: number, scale = 1): Print {
 /** the page's fonts, for canvases (resolved once they are loaded) */
 export async function printFonts() {
   const cs = getComputedStyle(document.documentElement);
-  const sans = cs.getPropertyValue('--font-archivo').trim() || 'Archivo, sans-serif';
+  const sans = cs.getPropertyValue('--font-text').trim() || 'sans-serif';
   const mono = cs.getPropertyValue('--font-plex-mono').trim() || 'monospace';
   try {
     await Promise.race([

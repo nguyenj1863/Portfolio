@@ -1,15 +1,23 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { INDEXES, studyOf, type Entry, type Stop, type Theme } from '@/content/stops';
+import { INDEXES, studyOf, type Entry, type Section } from '@/content/stops';
 import { SOCIALS } from '@/content/site';
 
-/** the name, two indexes (everything on the site, two clicks away) and the ways to reach John */
-export function TopBar({ entry, theme }: { entry: Entry; theme: Theme }) {
-  const [open, setOpen] = useState<keyof typeof INDEXES | null>(null);
+type Index = keyof typeof INDEXES;
+
+/**
+ * The name, two menus (everything on the site, two clicks away) and the ways
+ * to reach John. A menu has no box of its own: it is set where the right
+ * column stands, in the column's type, and the column makes way for it. So the
+ * sculpture is never covered.
+ */
+export function TopBar({ entry }: { entry: Entry }) {
+  const [open, setOpen] = useState<Index | null>(null);
   const ref = useRef<HTMLElement>(null);
 
   useEffect(() => setOpen(null), [entry]);
   useEffect(() => {
     if (!open) return;
+    document.documentElement.dataset.menu = open;
     const onDown = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node)) setOpen(null);
     };
@@ -26,6 +34,7 @@ export function TopBar({ entry, theme }: { entry: Entry; theme: Theme }) {
     window.addEventListener('keydown', onKey);
     window.addEventListener('wheel', onWheel, { passive: true });
     return () => {
+      delete document.documentElement.dataset.menu;
       window.removeEventListener('pointerdown', onDown);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('wheel', onWheel);
@@ -44,13 +53,16 @@ export function TopBar({ entry, theme }: { entry: Entry; theme: Theme }) {
             <button type="button" className="tone" aria-expanded={open === k} aria-controls={`ix-${k}`} onClick={() => setOpen(open === k ? null : k)}>
               {k === 'work' ? 'Work' : 'Projects'}
             </button>
-            <div id={`ix-${k}`} className="ix-panel" data-theme={theme} data-overlay="" data-open={open === k ? '' : undefined} inert={open !== k}>
-              <Index stops={INDEXES[k]} entry={entry} />
+            <div id={`ix-${k}`} className="ix-panel" data-theme={entry.theme} data-overlay="" data-open={open === k ? '' : undefined} inert={open !== k}>
+              <p className="head">{k === 'work' ? 'Work' : 'Projects'}</p>
+              {INDEXES[k].map((s) => (
+                <List key={s.id} section={s} entry={entry} />
+              ))}
             </div>
           </div>
         ))}
         {SOCIALS.map((s) => (
-          <a key={s.key} className="tone" href={s.href} {...(s.key === 'email' ? {} : { target: '_blank', rel: 'noopener noreferrer' })}>
+          <a key={s.key} className="tone" href={s.href} data-preview={s.key} {...(s.key === 'email' ? {} : { target: '_blank', rel: 'noopener noreferrer' })}>
             {s.label}
             {s.key !== 'email' && <span className="sr-only"> (opens in a new tab)</span>}
           </a>
@@ -60,37 +72,27 @@ export function TopBar({ entry, theme }: { entry: Entry; theme: Theme }) {
   );
 }
 
-function Index({ stops, entry }: { stops: Stop[]; entry: Entry }) {
+function List({ section: s, entry }: { section: Section; entry: Entry }) {
+  const rows = s.entries.map((e) => <Row key={e.id} e={e} here={e === entry} />);
+  if (rows.length === 1) return <ul>{rows}</ul>;
   return (
-    <ul className="ix-list">
-      {stops.map((s) =>
-        s.entries.length === 1 ? (
-          <Row key={s.id} e={s.entries[0]} name={s.label} here={s.entries[0] === entry} />
-        ) : (
-          <li key={s.id} className="ix-group">
-            <p>{s.label}</p>
-            <ul>
-              {s.entries.map((e) => (
-                <Row key={e.id} e={e} name={e.tab?.name ?? e.title} here={e === entry} />
-              ))}
-            </ul>
-          </li>
-        ),
-      )}
-    </ul>
+    <div className="ix-group">
+      <p>{s.label}</p>
+      <ul>{rows}</ul>
+    </div>
   );
 }
 
-const Row = memo(function Row({ e, name, here }: { e: Entry; name: string; here: boolean }) {
+const Row = memo(function Row({ e, here }: { e: Entry; here: boolean }) {
   return (
     <li className="ix-row">
       <a className="ix-main" href={e.path} aria-current={here ? 'page' : undefined}>
-        <strong>{name}</strong>
+        <strong>{e.name}</strong>
         <span>{e.brief[0]}</span>
       </a>
-      {e.study && (
+      {e.study && !e.study.at && (
         <a className="ix-study" href={studyOf(e)}>
-          Case study<span className="sr-only">: {name}</span>
+          Case study<span className="sr-only">: {e.name}</span>
         </a>
       )}
     </li>

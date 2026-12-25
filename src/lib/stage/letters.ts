@@ -8,7 +8,13 @@ import { Body, Shape, Sheet, overlap, surround } from './sheet.ts';
 import { Lean } from './lean.ts';
 
 /**
- * A title made of solid letters that stand along the front of the platform.
+ * A title made of solid letters that stand in a circle round the plate.
+ *
+ * The titles of all entries share that circle: as the visitor travels, the
+ * stage turns it (`turn`), one title goes round to the left while the next one
+ * comes round from the right. Out at the sides a letter sinks into the plate
+ * or rises out of it, by nothing but where on the circle it is, so a journey
+ * can be stopped or turned round at any moment.
  *
  * Every letter is an object of its own and does two things, which have nothing
  * to do with each other:
@@ -23,7 +29,7 @@ import { Lean } from './lean.ts';
  *   about.
  *
  * Letters that nobody touches do nothing at all. The title is whole again when
- * the visitor comes back to it, or asks for it (`tidy`).
+ * the visitor travels on (`gather`), or asks for it (`tidy`).
  */
 
 export interface GlyphSet {
@@ -51,6 +57,11 @@ export function glyphsFrom(root: THREE.Object3D): GlyphSet {
 // how a letter looks
 // ---------------------------------------------------------------------------
 
+/** depth of the letters (cap heights): build_letters.py */
+const DEPTH = 0.34;
+/** the floor of the room, seen from the top of the plate (room.ts) */
+export const FLOOR = -0.125;
+
 const VERT = /* glsl */ `
 varying vec3 vNv;
 varying vec3 vNo;
@@ -61,7 +72,7 @@ varying float vHigh;
 void main() {
   vNv = normalize(normalMatrix * normal);
   vNo = normal;
-  vDeep = clamp(position.z / 0.26 + 0.5, 0.0, 1.0);
+  vDeep = clamp(position.z / ${DEPTH} + 0.5, 0.0, 1.0);
   vec4 world = modelMatrix * vec4(position, 1.0);
   vHigh = world.y;
   vec4 mv = viewMatrix * world;
@@ -133,9 +144,9 @@ function createLetterMaterial() {
 
 /**
  * home: on its spot. held: in the visitor's hand. loose: let go, wherever it
- * is now. back: on its way to its spot. away: not there yet (the opening).
+ * is now. back: on its way to its spot.
  */
-type Mode = 'home' | 'held' | 'loose' | 'back' | 'away';
+type Mode = 'home' | 'held' | 'loose' | 'back';
 
 export interface Letter {
   i: number;
@@ -160,28 +171,32 @@ export interface Letter {
   tilt: Lean;
   /** where the middle of its foot was drawn last, in the sheet, and how it was turned */
   now: { s: number; y: number; a: number };
-  /** lying on its back: 1, standing: 0 (the opening) */
-  lie: number;
-  lieV: number;
-  delay: number;
+  /** how far it has sunk into the plate: 0 it stands on it, 1 nothing of it is left */
+  sunk: number;
   /** how far it is in front of the row (m), and where it is on its way to */
   front: number;
   frontV: number;
   /** a letter in the hand gives a little: turned and leaning by how it is moved (rad) */
   sway: number;
-  /** its way home: from where, and for how long it has been going (s) */
+  /** its way home: from where, for how long it has been going, and how long it takes (s) */
   from: { s: number; y: number; a: number; front: number };
   since: number;
+  time: number;
 }
 
 export interface WordLayout {
-  rail: Rail;
+  /** the radius of the circle the letters stand on, and of the plate (m) */
+  ring: number;
+  radius: number;
   /** letters are never taller than this share of what their title asks for (narrow screens) */
   scale: number;
 }
 
-/** depth of the letters (cap heights): build_letters.py */
-const DEPTH = 0.26;
+/** a title goes this far round to either side at most (rad): its last letters still face the viewer */
+const MOST = 0.85;
+/** and this far out a letter begins to sink into the plate, and is gone (rad) */
+const SINK = 1.02;
+const SUNK = 1.62;
 /** m: a letter in the hand passes in front of the others */
 const FRONT = 0.15;
 /** in the row, and in front of it */
@@ -190,9 +205,10 @@ const AHEAD = 2;
 /** a letter that is put down this close to its spot (m, rad) goes back into it */
 const NEAR = 0.07;
 const NEAR_TURN = 0.3;
-/** seconds a letter needs to go home, and how much later the next one starts */
+/** seconds a letter needs to go home, and how much later the next one starts; and when the visitor travels on */
 const HOME = 0.52;
 const AFTER = 0.03;
+const HURRY = 0.2;
 
 const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
@@ -207,6 +223,7 @@ const HITS: THREE.Intersection[] = [];
 const SPOT: Spot = { x: 0, z: 0, yaw: 0 };
 const TAU = Math.PI * 2;
 const ease = (k: number) => k * k * (3 - 2 * k);
+const clamp01 = (k: number) => Math.max(0, Math.min(1, k));
 
 export class Word {
   readonly group = new THREE.Group();
@@ -214,7 +231,9 @@ export class Word {
   readonly sheet = new Sheet();
   /** height of the letters in the current layout */
   cap = 0.3;
-  private rail: Rail;
+  /** how far round the circle the title is from its place in front (rad) */
+  angle = 0;
+  private rail!: Rail;
   private readonly material: THREE.ShaderMaterial;
   private bounds = { left: -2.6, right: 2.6, top: 1.9 };
   /** how high the ground is at a place along the row */
@@ -231,7 +250,6 @@ export class Word {
   ) {
     this.group.name = `word:${text}`;
     this.material = createLetterMaterial();
-    this.rail = layout.rail;
     for (const ch of [...text.toUpperCase()]) {
       const g = glyphs.geo.get(ch);
       if (!g) continue;
@@ -245,7 +263,7 @@ export class Word {
       const i = this.letters.length;
       this.letters.push({
         i, ch, group, mesh, spot, mode: 'home', s: 0, hw: 0.1, body: null!, ox: 0, oy: 0, foot: [0, 0], room: [0.1, 0.1],
-        tilt: new Lean(), now: { s: 0, y: 0, a: 0 }, lie: 0, lieV: 0, delay: 0, front: 0, frontV: 0, sway: 0, from: { s: 0, y: 0, a: 0, front: 0 }, since: 0,
+        tilt: new Lean(), now: { s: 0, y: 0, a: 0 }, sunk: 0, front: 0, frontV: 0, sway: 0, from: { s: 0, y: 0, a: 0, front: 0 }, since: 0, time: HOME,
       });
     }
     this.sheet.onKnock = (hit, _by, speed, x) => {
@@ -256,9 +274,8 @@ export class Word {
     this.place(layout);
   }
 
-  /** set the title for this platform; whatever was loose is home at once */
-  place({ rail, scale }: WordLayout) {
-    this.rail = rail;
+  /** set the title for this plate; whatever was loose is home at once */
+  place({ ring, radius, scale }: WordLayout) {
     const set = titleOf(this.text);
     const chars = [...this.text.toUpperCase()].filter((c) => c === ' ' || this.glyphs.geo.has(c));
     const space = set.space ?? 0.36;
@@ -271,8 +288,9 @@ export class Word {
     });
     let width = 0;
     chars.forEach((c, i) => (width += wide(c) + gaps[i]));
-    const cap = Math.min(set.cap * scale, rail.size.width / width);
+    const cap = Math.min(set.cap * scale, (2 * MOST * ring) / width);
     this.cap = cap;
+    this.rail = new Rail({ front: ring, bend: ring, width: width * cap }, radius);
     let at = -width / 2;
     let n = 0;
     chars.forEach((c, i) => {
@@ -317,7 +335,22 @@ export class Word {
     this.ground();
   }
 
-  /** the platform, the floor of the room beside it, and the limits of what the visitor can see */
+  /** how far the face of a letter in the hand is in front of the title's line (m) */
+  get reach() {
+    return FRONT + (DEPTH / 2) * this.cap;
+  }
+
+  /** a point of the title's line (m from its middle), in the plate's own frame while the title is in front */
+  spot(s: number, out?: Spot) {
+    return this.rail.at(s, out);
+  }
+
+  /** the place on that line for which `f` is 0; f rises along it */
+  find(f: (s: number) => number) {
+    return this.rail.find(f);
+  }
+
+  /** the plate, the floor of the room beside it, and the limits of what the visitor can see */
   private ground() {
     const { sheet } = this;
     const { fixed, within, at } = surround(this.bounds, this.rail.rim, FLOOR, 2 * Math.max(...this.letters.map((l) => l.body.shape.reach)));
@@ -340,7 +373,7 @@ export class Word {
   pick(ray: THREE.Ray, reach = 0): { letter: Letter; point: THREE.Vector3; distance: number } | null {
     RAY.ray.copy(ray);
     let best: { letter: Letter; point: THREE.Vector3; distance: number } | null = null;
-    const there = this.letters.filter((l) => l.mode !== 'away' && l.group.visible);
+    const there = this.letters.filter((l) => l.group.visible);
     for (const l of there) {
       HITS.length = 0;
       if (l.mode === 'home') l.spot.raycast(RAY, HITS);
@@ -372,7 +405,7 @@ export class Word {
   touch(l: Letter | null, at: THREE.Vector3 | null, way: number) {
     if (l && at && (l.mode === 'home' || l.mode === 'loose')) {
       V.copy(at);
-      l.group.parent!.worldToLocal(V);
+      this.group.worldToLocal(V);
       const spot = this.rail.at(l.mode === 'home' ? l.s : l.body.x, SPOT);
       const u = ((V.x - spot.x) * Math.cos(spot.yaw) - (V.z - spot.z) * Math.sin(spot.yaw)) / l.hw;
       l.tilt.touch(u, V.y / this.cap, way, l !== this.hovered);
@@ -382,7 +415,6 @@ export class Word {
 
   /** take a letter by a point of it (in the room); null: it can't be taken now */
   grab(l: Letter, at: THREE.Vector3) {
-    if (l.mode === 'away') return;
     const b = l.body;
     if (l.mode === 'home' || l.mode === 'back') {
       const { s, y, a } = l.now;
@@ -393,7 +425,6 @@ export class Word {
     b.free().still();
     b.layers = AHEAD;
     l.mode = 'held';
-    l.lie = l.lieV = 0;
     const p = this.flat(at, l);
     const c = Math.cos(-b.a);
     const d = Math.sin(-b.a);
@@ -410,9 +441,8 @@ export class Word {
     const { rail, bounds } = this;
     O.copy(ray.origin);
     V.copy(ray.direction);
-    const root = this.group.parent!;
-    root.worldToLocal(O);
-    V.transformDirection(Q_INV.copy(root.matrixWorld).invert());
+    this.group.worldToLocal(O);
+    V.transformDirection(Q_INV.copy(this.group.matrixWorld).invert());
     // the place on the rail that is behind the pointer: how far its line of sight passes to the right of it
     const side = (s: number) => {
       const p = rail.at(s, SPOT);
@@ -427,13 +457,18 @@ export class Word {
     const z = p.z + Math.cos(p.yaw) * l.front;
     const t = ((x - O.x) * V.x + (z - O.z) * V.z) / (V.x * V.x + V.z * V.z);
     const y = O.y + V.y * t;
-    hold.x = Math.max(bounds.left + 0.03, Math.min(bounds.right - 0.03, s));
-    // and up until its highest corner, the way it hangs from the hand, is at the top
-    const { a, y: mid, wy } = l.body;
-    let high = -Infinity;
+    // the way it hangs from the hand, all of it stays between the walls and under the top
+    const { a, x: cx, y: cy, wx, wy } = l.body;
+    const hx = cx + Math.cos(a) * hold.lx - Math.sin(a) * hold.ly;
+    const hy = cy + Math.sin(a) * hold.lx + Math.cos(a) * hold.ly;
+    let [lo, hi, high] = [Infinity, -Infinity, -Infinity];
+    for (const v of wx) {
+      lo = Math.min(lo, v);
+      hi = Math.max(hi, v);
+    }
     for (const v of wy) high = Math.max(high, v);
-    const above = high - (mid + Math.sin(a) * hold.lx + Math.cos(a) * hold.ly);
-    hold.y = Math.max(this.floor(s) + 0.02, Math.min(bounds.top - above, y));
+    hold.x = Math.max(bounds.left + hx - lo, Math.min(bounds.right - (hi - hx), s));
+    hold.y = Math.max(this.floor(hold.x) + 0.02, Math.min(bounds.top - (high - hy), y));
   }
 
   /** let go: it keeps the speed it has */
@@ -487,12 +522,23 @@ export class Word {
     this.tell();
   }
 
-  private goHome(l: Letter, delay: number) {
+  /** the visitor travels on: all of them hurry home, and take their part in the title's way round */
+  gather() {
+    for (const l of this.letters) if (l.mode !== 'home') this.goHome(l, 0, HURRY);
+    this.sheet.hold = null;
+    this.sheet.wake();
+    this.tell();
+  }
+
+  private goHome(l: Letter, delay: number, time = HOME) {
     const b = l.body;
+    // (one that is on its way already goes on from where it is)
+    if (l.mode === 'back') b.put(l.now.s + Math.cos(l.now.a) * l.ox - Math.sin(l.now.a) * l.oy, l.now.y + Math.sin(l.now.a) * l.ox + Math.cos(l.now.a) * l.oy, l.now.a);
     b.free(false).still();
     b.layers = 0;
     l.mode = 'back';
     l.since = -delay;
+    l.time = time;
     l.from = { s: b.x - Math.cos(b.a) * l.ox + Math.sin(b.a) * l.oy, y: b.y - Math.sin(b.a) * l.ox - Math.cos(b.a) * l.oy, a: b.a - Math.round(b.a / TAU) * TAU, front: l.front };
   }
 
@@ -509,39 +555,31 @@ export class Word {
   private home(l: Letter) {
     l.mode = 'home';
     l.tilt.still();
-    l.lie = l.lieV = l.delay = l.front = l.frontV = l.sway = l.since = 0;
+    l.front = l.frontV = l.sway = l.since = 0;
     l.body.free(false).still().put(l.s + l.ox, l.oy, 0);
     l.body.layers = ROW;
   }
 
-  /** the opening: they lie on their backs on the platform ... */
-  lieDown() {
-    for (const l of this.letters) {
-      this.home(l);
-      l.lie = 1;
-      l.delay = Infinity;
-    }
-    this.draw();
-  }
-
-  /** ... and stand up one after another, from the middle outward */
-  standUp(stagger: number) {
-    const mid = (this.letters.length - 1) / 2;
-    for (const l of this.letters) l.delay = Math.abs(l.i - mid) * stagger;
-  }
-
   // --- the frame -----------------------------------------------------------
 
-  /** `sway`: the platform's acceleration along the row (m/s²), which the letters hardly notice */
+  /** the circle has carried the title this far from its place in front (rad, to the right) */
+  turn(angle: number) {
+    this.angle = angle;
+    this.group.rotation.y = angle;
+    for (const l of this.letters) l.sunk = ease(clamp01((Math.abs(angle + l.s / this.rail.size.bend) - SINK) / (SUNK - SINK)));
+    this.group.visible = this.letters.some((l) => l.sunk < 1);
+    this.group.updateWorldMatrix(true, false);
+  }
+
+  /** `sway`: how hard the circle speeds up under the letters (m/s²), which they hardly notice */
   update(dt: number, sway: number) {
     if (dt <= 0) return;
     this.sheet.update(dt);
     for (const l of this.letters) {
       l.tilt.update(dt, l.mode === 'home' ? l.room : null, l.mode === 'home' ? sway : 0, l === this.hovered);
-      if (l.lie || l.delay) this.rise(l, dt);
       if (l.mode === 'back') {
         l.since += dt;
-        if (l.since >= HOME) this.home(l);
+        if (l.since >= l.time) this.home(l);
       }
       // out of the row while it is carried, and back into it when there is room
       const to = l.mode === 'held' || (l.mode === 'loose' && l.body.layers === AHEAD) ? FRONT : 0;
@@ -571,33 +609,13 @@ export class Word {
     this.draw();
   }
 
-  private rise(l: Letter, dt: number) {
-    if (l.delay > 0) {
-      l.delay = Math.max(0, l.delay - dt);
-      return;
-    }
-    const w = TAU * 1.55;
-    const z = 0.74;
-    for (let left = dt; left > 0; left -= 1 / 240) {
-      const h = Math.min(left, 1 / 240);
-      l.lieV += (-w * w * l.lie - 2 * z * w * l.lieV) * h;
-      l.lie += l.lieV * h;
-    }
-    // it comes down on its foot
-    if (l.lie < 0) {
-      l.lie = 0;
-      l.lieV *= -0.18;
-    }
-    if (l.lie < 1e-3 && Math.abs(l.lieV) < 0.02) l.lie = l.lieV = 0;
-  }
-
   /** put the meshes where their letters are */
   private draw() {
     const { rail, cap } = this;
     const hz = (DEPTH / 2) * cap;
     for (const l of this.letters) {
       const g = l.group;
-      g.visible = l.mode !== 'away';
+      g.visible = l.sunk < 1;
       if (!g.visible) continue;
       const { tilt } = l;
       let s = l.s;
@@ -605,7 +623,7 @@ export class Word {
       let a = 0;
       let front = l.front;
       if (l.mode === 'back') {
-        const k = ease(Math.max(0, Math.min(1, l.since / HOME)));
+        const k = ease(clamp01(l.since / l.time));
         s = l.from.s + (l.s - l.from.s) * k;
         // over whatever stands between
         y = l.from.y * (1 - k) + Math.sin(Math.PI * k) * Math.min(0.2, 0.05 + Math.abs(l.from.s - l.s) * 0.12);
@@ -621,13 +639,14 @@ export class Word {
       }
       Object.assign(l.now, { s, y, a });
       const p = rail.at(s, SPOT);
-      g.position.set(p.x + Math.sin(p.yaw) * front, y, p.z + Math.cos(p.yaw) * front);
+      // (what has sunk below the plate is hidden by it)
+      g.position.set(p.x + Math.sin(p.yaw) * front, y - l.sunk * cap * 1.06, p.z + Math.cos(p.yaw) * front);
       Q.setFromAxisAngle(Y, p.yaw + l.sway);
       if (l.mode === 'home') {
         // round the edge of its foot: to the side, then back or forward, then a little about itself
         const r = -tilt.a;
         const px = r > 0 ? l.foot[0] : l.foot[1];
-        const f = -tilt.f - (Math.PI / 2) * l.lie;
+        const f = -tilt.f;
         const pz = f < 0 ? -hz : hz;
         V.set(-px, 0, 0).applyAxisAngle(Z, r);
         V.x += px;
@@ -656,7 +675,7 @@ export class Word {
   /** a point of the room in the sheet, at a letter's depth */
   private flat(at: THREE.Vector3, l: Letter) {
     V.copy(at);
-    this.group.parent!.worldToLocal(V);
+    this.group.worldToLocal(V);
     const near = this.rail.at(l.body.x, SPOT);
     return { x: l.body.x + (V.x - near.x) * Math.cos(near.yaw) - (V.z - near.z) * Math.sin(near.yaw), y: V.y };
   }
@@ -665,10 +684,8 @@ export class Word {
   footprint(l: Letter, out: { x: number; z: number; yaw: number; w: number; high: number; floor: boolean }) {
     if (l.mode === 'home') {
       const p = this.rail.at(l.s, SPOT);
-      // one that lies on its back covers what is behind its foot
-      const back = l.lie * this.cap * 0.5;
-      out.x = p.x - Math.sin(p.yaw) * back;
-      out.z = p.z - Math.cos(p.yaw) * back;
+      out.x = p.x;
+      out.z = p.z;
       out.yaw = p.yaw;
       out.w = l.hw;
       out.high = 0;
@@ -692,6 +709,4 @@ export class Word {
   }
 }
 
-/** the floor of the room, seen from the top of the platform (room.ts) */
-export const FLOOR = -0.24;
 const Q_INV = new THREE.Matrix4();

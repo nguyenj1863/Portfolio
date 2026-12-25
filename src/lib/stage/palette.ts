@@ -2,7 +2,7 @@
  * The colour system. Everything is a neutral, from near black to a warm off
  * white, and one green marks what has just happened or where the visitor is: a
  * passage that was found, a right answer, a sent message. What has a colour of
- * its own keeps it (the matcha, the caramel, album covers, screenshots).
+ * its own keeps it (felt, painted wood, album covers, screenshots).
  *
  * Every value is sRGB hex. Shaders receive them converted to linear.
  */
@@ -17,9 +17,12 @@ export const PALETTE = {
   matcha: '#A9C981',
 } as const;
 
+/** a technology label in the visitor's hand, and on its way home: this green and no other, on dark and on light */
+export const TECH_ACTIVE = '#16794B';
+
 /**
  * What each environment is made of: `bg` the room's walls, `grid` its lines,
- * `ink` what is drawn on them (outlines, shadows, the turntable's rings).
+ * `ink` what is drawn on them (outlines, shadows, the marks on the plate).
  */
 export interface Env {
   bg: string;
@@ -34,20 +37,20 @@ export interface Env {
 export const ENV: Record<'dark' | 'light', Env> = {
   dark: {
     bg: PALETTE.nearBlack,
-    grid: '#232725',
+    grid: '#343a37',
     ink: PALETTE.white,
     letter: '#F7F7F3',
     letterSide: '#A6A8A3',
-    plinth: '#151716',
-    plinthEdge: '#303331',
+    plinth: '#1a1c1b',
+    plinthEdge: '#6b706d',
   },
   light: {
     bg: PALETTE.offWhite,
-    grid: '#E0E0DA',
+    grid: '#d3d3cc',
     ink: '#1B1D1B',
     letter: PALETTE.ink,
     letterSide: '#9C9E99',
-    plinth: '#E7E6E1',
-    plinthEdge: '#CFCFC9',
+    plinth: '#EFEEE9',
+    plinthEdge: '#F4F3EE',
   },
 };

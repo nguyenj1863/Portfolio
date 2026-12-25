@@ -1,14 +1,13 @@
 import type { Metadata, Viewport } from 'next';
-import { Archivo, IBM_Plex_Mono } from 'next/font/google';
+import { IBM_Plex_Mono, Instrument_Sans } from 'next/font/google';
 import '../styles/globals.css';
 import '../styles/study.css';
 import { GROUND, SITE } from '@/content/site';
-import { STOPS, studyOf } from '@/content/stops';
+import { ENTRIES, SECTIONS, studyOf } from '@/content/stops';
 
-const archivo = Archivo({
+const text = Instrument_Sans({
   subsets: ['latin'],
-  axes: ['wdth'],
-  variable: '--font-archivo',
+  variable: '--font-text',
   display: 'swap',
 });
 const plexMono = IBM_Plex_Mono({
@@ -34,15 +33,13 @@ export const viewport: Viewport = {
   colorScheme: 'dark light',
 };
 
-/** path -> theme, so the first paint already has the stop's colours */
+/** path -> theme, so the first paint already has the entry's colours */
 const THEMES: Record<string, string> = {};
-for (const s of STOPS) {
-  for (const e of s.entries) {
-    THEMES[e.path] = s.theme;
-    if (e.study) THEMES[studyOf(e)] = s.theme;
-  }
-  if (s.entries.length > 1) THEMES[`/${s.id}`] = s.theme;
+for (const e of ENTRIES) {
+  THEMES[e.path] = e.theme;
+  if (e.study) THEMES[studyOf(e)] = e.theme;
 }
+for (const s of SECTIONS) if (s.entries.length > 1) THEMES[`/${s.id}`] = s.entries[0].theme;
 
 /**
  * Runs before the first paint:
@@ -52,7 +49,7 @@ for (const s of STOPS) {
  *   "opened"), nor for a visitor who asked for less motion.
  * - data-paused: the visitor paused the scenes earlier in this tab (sessionStorage "paused",
  *   kept by Experience), so they stay still and the opening doesn't play.
- * - data-theme: the stop's colours.
+ * - data-theme: the entry's colours.
  * - __beats: when the browser called back for its first frames, while there is nothing to draw
  *   yet. They show its own pace: the display's rate, or a cap (a phone saving power runs at 30
  *   a second), which the stage must not take for slow drawing (lib/stage/pace.ts).
@@ -61,7 +58,7 @@ const PREPAINT = `try{var h=document.documentElement,q=location.search,c=navigat
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${archivo.variable} ${plexMono.variable}`} data-theme="dark" suppressHydrationWarning>
+    <html lang="en" className={`${text.variable} ${plexMono.variable}`} data-theme="dark" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: PREPAINT }} />
       </head>

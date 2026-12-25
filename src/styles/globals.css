@@ -9,8 +9,13 @@
 }
 
 /*
- * Near black, warm white, and one green for whatever is active. The stage
- * reads --top-h, --nav-h and --stage-share, so they stay plain numbers.
+ * Near black, warm white, and one green. The stage reads --top-h, --nav-h and
+ * --stage-share, so they stay plain numbers.
+ *
+ * The page is an exhibition with a caption on either side: the plate stands in
+ * the middle of the window, the words have a column at each edge, and the
+ * timeline runs along the bottom. Two voices: Instrument Sans says things,
+ * IBM Plex Mono labels them.
  */
 :root {
   --night: #0b0d0c;
@@ -19,19 +24,20 @@
   --graphite: #151715;
   --bright: #65d994;
   --matcha: #a9c981;
-  /* the stage's own green (#16834c), a shade darker: small print needs the contrast */
-  --deep: #147a46;
-  --pad: clamp(20px, 3.6vw, 72px);
-  --col: clamp(290px, 28.5vw, 500px);
-  /* what stands low enough in the column to meet the platform stops short of it */
-  --col-low: min(26vw, 460px);
-  --head: clamp(18px, 11.5vh, 128px);
-  --top-h: 64px;
+  /* the green of the nameplates while they are held (palette.ts: TECH_ACTIVE) */
+  --deep: #16794b;
+  --pad: clamp(20px, 1.95vw, 44px);
+  /* the two columns, and how far down they begin */
+  --col: clamp(214px, 23vw, 452px);
+  --head: clamp(66px, 19.4vh, 230px);
+  --top-h: 66px;
   --nav-h: 74px;
-  --stage-share: 0.47;
+  --stage-share: 0.5;
   --ease: cubic-bezier(0.2, 0.75, 0.15, 1);
-  --font-sans: var(--font-archivo), 'Archivo', system-ui, sans-serif;
+  --font-sans: var(--font-text), 'Instrument Sans', system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), 'IBM Plex Mono', ui-monospace, monospace;
+  /* the label size of the mono voice */
+  --label: 0.765rem;
   /* the ground's colour, 0 dark to 1 light */
   --tone: 0;
 }
@@ -47,10 +53,10 @@ html,
 [data-theme='dark'] {
   --bg: var(--night);
   --fg: var(--chalk);
-  --fg2: #bbc0bb;
-  --fg3: #939993;
-  --line: rgba(247, 247, 243, 0.16);
-  --line2: rgba(247, 247, 243, 0.36);
+  --fg2: #bdc2bd;
+  --fg3: #949a94;
+  --line: rgba(247, 247, 243, 0.17);
+  --line2: rgba(247, 247, 243, 0.38);
   --acc: var(--bright);
   --on-acc: var(--night);
   --surface: #131614;
@@ -58,10 +64,10 @@ html,
 [data-theme='light'] {
   --bg: var(--day);
   --fg: var(--graphite);
-  --fg2: #3f4441;
-  --fg3: #5d625e;
-  --line: rgba(21, 23, 21, 0.15);
-  --line2: rgba(21, 23, 21, 0.34);
+  --fg2: #3d423f;
+  --fg3: #5a605b;
+  --line: rgba(21, 23, 21, 0.16);
+  --line2: rgba(21, 23, 21, 0.36);
   --acc: var(--deep);
   --on-acc: var(--day);
   --surface: #fdfcf9;
@@ -120,7 +126,7 @@ body {
 .tone {
   --t: var(--tone);
   --ink: color-mix(in srgb, var(--graphite) calc(var(--t) * 100%), var(--chalk));
-  --ink2: color-mix(in srgb, #474c48 calc(var(--t) * 100%), #b4b9b4);
+  --ink2: color-mix(in srgb, #555b56 calc(var(--t) * 100%), #a3a9a3);
   --green: color-mix(in srgb, var(--deep) calc(var(--t) * 100%), var(--bright));
   color: var(--ink);
 }
@@ -166,12 +172,13 @@ html[data-grabbing] * {
 .still {
   display: none;
   position: absolute;
+  left: 0;
   right: 0;
   top: var(--top-h);
-  width: 72%;
-  height: calc(100% - var(--top-h) - var(--nav-h));
+  width: 100%;
+  height: calc(100% - var(--top-h) - var(--nav-h) - 8px);
   object-fit: contain;
-  object-position: 60% 50%;
+  object-position: 50% 100%;
 }
 html:not([data-gl='on']) .still,
 .site[data-still] .still {
@@ -199,10 +206,7 @@ html:not([data-gl='on']) .still,
 
 .panel {
   position: absolute;
-  left: var(--pad);
-  top: calc(var(--top-h) + var(--head));
-  bottom: calc(var(--nav-h) + 6px);
-  width: var(--col);
+  inset: 0;
   color: var(--fg);
   /* the browser leaves out what is in the ones that aren't up */
   visibility: hidden;
@@ -211,7 +215,7 @@ html:not([data-gl='on']) .still,
 .panel[data-current] {
   visibility: visible;
   content-visibility: visible;
-  /* back from a case study: the sculpture passes here on its way to its own side, and the words wait for it */
+  /* back from a case study: the exhibition passes here on its way to the middle, and the words wait for it */
   transition: opacity 0.22s 0.14s;
 }
 .site[data-study] .panel {
@@ -219,7 +223,26 @@ html:not([data-gl='on']) .still,
   transition: opacity 0.25s;
 }
 
-/* wider than the words, so that they aren't cut off while they slide */
+.col-left,
+.col-right {
+  position: absolute;
+  top: var(--head);
+  bottom: calc(var(--nav-h) + 16px);
+  width: var(--col);
+}
+.col-left {
+  left: var(--pad);
+}
+.col-right {
+  right: var(--pad);
+}
+
+/* each column scrolls by itself when it has to; the two together never do */
+.panel > .scroll,
+.panel > .scroll > div {
+  display: contents;
+}
+/* wider than the words, so that nothing is cut off at the sides while they scroll */
 .scroll {
   --out: 1.4rem;
   max-height: 100%;
@@ -265,157 +288,184 @@ html:not([data-gl='on']) .still,
 }
 
 /* each line follows the drive (sync.ts) */
-.r,
-.picker {
+.r {
   will-change: transform, opacity;
 }
 
+/* the home page says what John does; every other title is a name */
 .display {
-  display: block;
-  /* one word to a line, whichever font is there: no jump when the page's own arrives */
-  width: min-content;
-  font-size: clamp(2.5rem, 4.3vw, 4.9rem);
-  font-weight: 660;
-  font-stretch: 106%;
-  line-height: 0.96;
-  letter-spacing: -0.038em;
-  margin-left: -0.05em;
-  padding-bottom: 0.08em;
+  font-size: clamp(1.45rem, 2.08vw, 2.35rem);
+  font-weight: 560;
+  line-height: 1.13;
+  letter-spacing: -0.024em;
+  text-wrap: balance;
 }
 .title {
-  font-size: clamp(2rem, 3.1vw, 3.5rem);
-  font-weight: 670;
-  font-stretch: 104%;
-  line-height: 1;
-  letter-spacing: -0.032em;
-  margin-left: -0.04em;
+  font-size: clamp(1.6rem, 2.75vw, 3.05rem);
+  font-weight: 640;
+  line-height: 1.02;
+  letter-spacing: -0.034em;
+  margin-left: -0.03em;
+  padding-bottom: 0.06em;
   text-wrap: balance;
 }
+/* the mono voice: roles, dates, places, and what a list is about */
+.meta,
+.fact,
+.head {
+  font-family: var(--font-mono);
+  font-size: var(--label);
+  line-height: 1.55;
+}
 .meta {
-  margin-top: 0.9rem;
-  font-size: 0.92rem;
-  line-height: 1.5;
+  margin-top: 0.85rem;
   color: var(--fg2);
-  text-wrap: balance;
 }
 .role {
   color: var(--fg);
-  font-weight: 620;
+  font-weight: 500;
+}
+.col-left > * .fact.r {
+  margin-top: 0.95rem;
+  color: var(--fg2);
+}
+.head {
+  font-weight: 500;
 }
 .lead {
-  max-width: var(--col-low);
-  margin-top: 1.35rem;
-  font-size: clamp(1.03rem, 1.2vw, 1.3rem);
-  font-weight: 460;
-  line-height: 1.42;
-  letter-spacing: -0.008em;
-  text-wrap: balance;
+  margin-top: 1.25rem;
+  font-size: clamp(1rem, 1.2vw, 1.22rem);
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: -0.012em;
+  text-wrap: pretty;
 }
-.home .lead {
-  margin-top: 1.5rem;
-}
-.aside {
-  margin-top: 1rem;
-  font-size: 0.95rem;
+.display + .lead {
+  margin-top: 0.95rem;
+  font-size: clamp(0.94rem, 1.06vw, 1.1rem);
+  font-weight: 440;
+  line-height: 1.45;
   color: var(--fg2);
-  text-wrap: balance;
 }
 .nb {
   white-space: nowrap;
 }
-/* ways of looking at the artwork; without the stage there is nothing to look at */
-.choices {
-  display: flex;
-  width: fit-content;
-  margin-top: 1.3rem;
-  border: 1px solid var(--line2);
-  border-radius: 4px;
-  overflow: clip;
-}
-.choices button {
-  padding: 0.58rem clamp(0.6rem, 0.95vw, 0.95rem) 0.56rem;
-  font-size: 0.92rem;
-  font-weight: 560;
-  line-height: 1.2;
-  color: var(--fg2);
-  cursor: pointer;
-  transition: background-color 0.16s, color 0.16s;
-}
-.choices button + button {
-  border-left: 1px solid var(--line2);
-}
-.choices button:hover {
-  color: var(--fg);
-  background: color-mix(in srgb, var(--fg) 7%, transparent);
-}
-.choices button[aria-pressed='true'] {
-  color: var(--bg);
-  background: var(--fg);
-}
-.choices button:focus-visible {
-  outline-offset: -3px;
-}
-html:not([data-gl='on']) .choices,
-.site[data-still] .choices {
-  display: none;
+.award {
+  margin-bottom: 0.7rem;
+  color: var(--acc);
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.32;
+  text-wrap: balance;
 }
 
 .points {
-  max-width: var(--col-low);
-  margin-top: 1.15rem;
-  font-size: 0.96rem;
-  line-height: 1.45;
-  color: var(--fg2);
+  margin-top: 0.62rem;
+  font-size: clamp(0.9rem, 1.03vw, 1.06rem);
+  font-weight: 460;
+  line-height: 1.42;
+  letter-spacing: -0.006em;
 }
 .points li {
-  padding: 0.52rem 0;
-  border-top: 1px solid var(--line);
+  position: relative;
+  padding-left: 1.05rem;
   text-wrap: pretty;
 }
-.points li:last-child {
-  border-bottom: 1px solid var(--line);
+.points li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.7em;
+  width: 0.44rem;
+  height: 1px;
+  background: var(--fg3);
 }
-.award {
-  margin-bottom: 0.6rem;
-  color: var(--acc);
-  font-size: 1.02rem;
-  font-weight: 660;
-  line-height: 1.3;
+.points li + li {
+  margin-top: 0.62rem;
+}
+.points b,
+.best-of b,
+.lead b {
+  font-weight: 680;
+  font-variant-numeric: tabular-nums;
 }
 
-.cta {
+/* the homepage's right side */
+.best-of {
+  margin-top: 0.5rem;
+}
+.best-of a {
+  display: block;
+  padding: 0.62rem 0;
+  line-height: 1.38;
+}
+.best-of li + li a {
+  border-top: 1px solid var(--line);
+}
+.best-of strong {
+  display: block;
+  font-size: clamp(0.94rem, 1.06vw, 1.1rem);
+  font-weight: 620;
+  letter-spacing: -0.01em;
+}
+.best-of a > span {
+  font-size: 0.88rem;
+  color: var(--fg2);
+}
+.best-of b {
+  color: var(--fg);
+}
+.best-of a:hover strong,
+.together a:hover strong {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.26em;
+}
+
+.cta,
+.study {
   display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
-  margin-top: 1.7rem;
-  padding: 0.78rem 1.1rem 0.76rem;
-  border-radius: 4px;
+  gap: 0.55rem;
+  border-radius: 99px;
   background: var(--fg);
   color: var(--bg);
-  font-weight: 640;
-  font-size: 0.95rem;
+  font-weight: 600;
   line-height: 1.2;
+  letter-spacing: -0.006em;
   transition: background-color 0.16s, color 0.16s;
 }
-.cta span {
-  transition: transform 0.25s var(--ease);
+.cta {
+  margin-top: 1.25rem;
+  padding: 0.78rem 1.2rem 0.76rem;
+  font-size: 0.95rem;
+}
+.study {
+  padding: 0.6rem 1.02rem 0.58rem;
 }
 .cta:hover,
 .study:hover {
   background: color-mix(in srgb, var(--fg) 84%, var(--bg));
 }
+.cta span,
+.study span {
+  transition: transform 0.25s var(--ease);
+}
 .cta:hover span {
   transform: translateY(3px);
+}
+.study:hover span {
+  transform: translate(2px, -2px);
 }
 
 .links {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem 1.25rem;
-  margin-top: 1.4rem;
-  font-size: 0.92rem;
-  font-weight: 560;
+  gap: 0.55rem 1.1rem;
+  margin-top: 1.25rem;
+  font-size: 0.9rem;
+  font-weight: 540;
 }
 .links a:not(.study),
 .contact a {
@@ -430,22 +480,82 @@ html:not([data-gl='on']) .choices,
 .contact a:hover {
   text-decoration-color: currentColor;
 }
-.study {
-  display: inline-flex;
-  gap: 0.5rem;
-  padding: 0.68rem 1rem 0.66rem;
-  border-radius: 4px;
-  background: var(--fg);
-  color: var(--bg);
-  font-weight: 640;
+
+/* ways of looking at the artwork; without the stage there is nothing to look at */
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 1.2rem;
+}
+.choices button {
+  padding: 0.5rem 0.86rem 0.48rem;
+  border-radius: 99px;
+  box-shadow: inset 0 0 0 1px var(--line2);
+  font-size: 0.88rem;
+  font-weight: 540;
   line-height: 1.2;
-  transition: background-color 0.16s, color 0.16s;
+  color: var(--fg2);
+  cursor: pointer;
+  transition: background-color 0.16s, color 0.16s, box-shadow 0.16s;
 }
-.study span {
-  transition: transform 0.25s var(--ease);
+.choices button:hover {
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--fg);
 }
-.study:hover span {
-  transform: translate(2px, -2px);
+.choices button[aria-pressed='true'] {
+  color: var(--bg);
+  background: var(--fg);
+}
+html:not([data-gl='on']) .choices,
+.site[data-still] .choices {
+  display: none;
+}
+
+/* the entries that share a section: what they are and when */
+.together {
+  margin-top: 1.6rem;
+}
+.together ul {
+  margin-top: 0.3rem;
+}
+.together a {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.8rem;
+  padding: 0.46rem 0;
+  border-top: 1px solid var(--line);
+  font-size: 0.9rem;
+  line-height: 1.35;
+  color: var(--fg2);
+}
+.together strong {
+  font-weight: 540;
+}
+.together span {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+.together a[aria-current] {
+  color: var(--fg);
+}
+.together a[aria-current] strong {
+  font-weight: 640;
+}
+/* the one that is up has the timeline's mark beside it */
+.together a[aria-current]::before {
+  content: '';
+  position: absolute;
+  left: calc(-0.5 * var(--pad) - 3px);
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: var(--fg);
 }
 
 .contact {
@@ -454,7 +564,7 @@ html:not([data-gl='on']) .choices,
   flex-wrap: wrap;
   gap: 0.4rem 1.4rem;
   font-size: 0.98rem;
-  font-weight: 560;
+  font-weight: 540;
 }
 .contact li:first-child {
   flex-basis: 100%;
@@ -467,19 +577,19 @@ html:not([data-gl='on']) .choices,
   }
 }
 .contact-email {
-  font-size: clamp(1.12rem, 1.5vw, 1.45rem);
-  font-weight: 640;
-  letter-spacing: -0.012em;
+  font-size: clamp(1.02rem, 1.4vw, 1.4rem);
+  font-weight: 620;
+  letter-spacing: -0.016em;
 }
 
 /* the album that is out of the crate */
 .music {
-  margin-top: 1.9rem;
+  margin-top: 1.6rem;
 }
 .album strong {
   display: block;
-  font-size: clamp(1.25rem, 1.75vw, 1.7rem);
-  font-weight: 720;
+  font-size: clamp(1.15rem, 1.5vw, 1.55rem);
+  font-weight: 640;
   line-height: 1.15;
   letter-spacing: -0.02em;
   text-wrap: balance;
@@ -487,22 +597,23 @@ html:not([data-gl='on']) .choices,
 .album span {
   display: block;
   margin-top: 0.3rem;
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   color: var(--fg2);
 }
 .album-go {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  margin-top: 1.1rem;
-  font-size: 0.92rem;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 1.05rem;
+  font-size: 0.9rem;
 }
 .step {
   display: grid;
   place-items: center;
-  width: 2.55rem;
-  height: 2.55rem;
-  border-radius: 4px;
+  width: 2.45rem;
+  height: 2.45rem;
+  border-radius: 50%;
   box-shadow: inset 0 0 0 1px var(--line2);
   transition: box-shadow 0.16s;
 }
@@ -517,112 +628,6 @@ html:not([data-gl='on']) .choices,
 }
 .step:not(:first-of-type):hover svg {
   transform: translateX(2px);
-}
-/* the entries that share a stop: a short list of names, with what John did there and when. On a phone, names in a row */
-.picker {
-  pointer-events: auto;
-}
-.picker ul {
-  display: flex;
-  gap: clamp(0.6rem, 4.2vw, 1.5rem);
-  font-size: clamp(0.84rem, 3.9vw, 1rem);
-  white-space: nowrap;
-}
-.picker a {
-  position: relative;
-  display: block;
-  padding: 0.7rem 0;
-  color: var(--fg2);
-}
-.picker strong {
-  font-weight: 580;
-}
-.picker a span {
-  display: none;
-}
-.picker a::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0.42rem;
-  height: 2px;
-  background: var(--acc);
-  opacity: 0;
-}
-.picker a[aria-current] {
-  color: var(--fg);
-}
-.picker a[aria-current] strong {
-  font-weight: 680;
-}
-.picker a[aria-current]::after {
-  opacity: 1;
-}
-@media (min-width: 861px) and (min-aspect-ratio: 21/20) and (min-height: 481px) {
-  .picker {
-    top: auto;
-    bottom: calc(var(--nav-h) + 14px);
-    width: var(--col-low);
-    container-type: inline-size;
-  }
-  /* the words above it end where it begins */
-  .panel[data-grouped] {
-    --rows: 2;
-    bottom: calc(var(--nav-h) + 14px + var(--rows) * var(--row) + 16px);
-  }
-  .panel[data-grouped='3'] {
-    --rows: 3;
-  }
-  .picker ul {
-    display: block;
-    font-size: 0.94rem;
-    border-bottom: 1px solid var(--line);
-  }
-  .picker a {
-    display: flex;
-    align-items: center;
-    gap: 0.65rem;
-    height: var(--row);
-    padding: 0;
-    border-top: 1px solid var(--line);
-    transition: border-color 0.15s;
-  }
-  .picker strong {
-    color: var(--fg);
-    font-weight: 620;
-  }
-  .picker a span {
-    display: block;
-    font-size: 0.84rem;
-    color: var(--fg2);
-  }
-  .picker .picker-when {
-    margin-left: auto;
-    font-variant-numeric: tabular-nums;
-  }
-  .picker a:hover strong {
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 0.28em;
-  }
-  /* the one that is up has a mark beside it, like the one on the timeline */
-  .picker a::after {
-    left: -0.95rem;
-    right: auto;
-    top: 50%;
-    bottom: auto;
-    width: 6px;
-    height: 6px;
-    margin-top: -3px;
-    border-radius: 50%;
-  }
-  /* no room for all of it: the name and the years */
-  @container (max-width: 316px) {
-    .picker a .picker-what {
-      display: none;
-    }
-  }
 }
 
 /* the technologies: objects on the stage, a list for everyone else */
@@ -644,7 +649,7 @@ html:not([data-gl='on']) .tech-list,
   flex-wrap: wrap;
   gap: 0.5rem 1.2rem;
   font-size: 0.9rem;
-  font-weight: 560;
+  font-weight: 540;
 }
 .tech-badge {
   display: inline-flex;
@@ -667,7 +672,7 @@ html:not([data-gl='on']) .tech-list,
 }
 
 /* ------------------------------------------------------------------------ */
-/* the top bar and its indexes                                              */
+/* the top bar and its menus                                                */
 /* ------------------------------------------------------------------------ */
 
 .topbar {
@@ -680,23 +685,19 @@ html:not([data-gl='on']) .tech-list,
   justify-content: space-between;
   pointer-events: none;
   z-index: 9;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 500;
 }
 .topbar > * {
   pointer-events: auto;
 }
-.brand {
-  font-weight: 680;
-  font-size: 1rem;
-  letter-spacing: -0.012em;
-  padding: 0.6rem 0;
-}
 .quick {
   display: flex;
   align-items: center;
-  gap: clamp(1rem, 1.9vw, 2rem);
-  font-size: 0.9rem;
-  font-weight: 540;
+  gap: clamp(0.9rem, 1.45vw, 1.7rem);
 }
+.brand,
 .quick > a,
 .quick .ix > button {
   position: relative;
@@ -718,9 +719,6 @@ html:not([data-gl='on']) .tech-list,
   transform-origin: left;
   transition: transform 0.26s var(--ease);
 }
-.brand {
-  position: relative;
-}
 .quick > a:hover::after,
 .quick .ix > button:hover::after,
 .quick .ix > button[aria-expanded='true']::after,
@@ -728,80 +726,102 @@ html:not([data-gl='on']) .tech-list,
   transform: none;
 }
 
-.ix {
-  position: relative;
-}
+/* a menu takes the place of the right column, in its type and on the same ground: nothing covers the exhibition */
 .ix-panel {
   position: absolute;
-  top: calc(100% + 6px);
-  right: -18px;
-  width: min(380px, calc(100vw - 32px));
-  max-height: calc(100vh - var(--top-h) - 40px);
+  top: var(--head);
+  right: var(--pad);
+  width: var(--col);
+  max-height: calc(100vh - var(--head) - var(--nav-h) - 16px);
   overflow: hidden auto;
   overscroll-behavior: contain;
-  padding: 8px;
-  border-radius: 8px;
-  background: var(--surface);
+  scrollbar-width: none;
   color: var(--fg);
-  border: 1px solid var(--line);
-  box-shadow: 0 18px 50px -18px rgba(0, 0, 0, 0.45);
+  font-family: var(--font-sans);
   opacity: 0;
   visibility: hidden;
-  transform: translate3d(0, -8px, 0);
-  transition: opacity 0.16s, transform 0.26s var(--ease), visibility 0s 0.2s;
+  transition: opacity 0.14s, visibility 0s 0.14s;
 }
 .ix-panel[data-open] {
   opacity: 1;
   visibility: visible;
-  transform: none;
-  transition: opacity 0.16s, transform 0.26s var(--ease);
+  transition: opacity 0.2s 0.07s;
 }
-.ix-group > p {
-  margin: 8px 12px 2px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-  font-size: 0.8rem;
-  color: var(--fg3);
+.panel .col-right {
+  transition: opacity 0.2s 0.07s;
+}
+html:is([data-menu], [data-card]) .panel .col-right {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.14s, visibility 0s 0.14s;
+}
+.ix-panel > .head {
+  padding-bottom: 0.55rem;
 }
 .ix-row {
   display: flex;
   align-items: center;
-  border-radius: 5px;
-  transition: background-color 0.12s;
-}
-.ix-row:hover,
-.ix-row:focus-within {
-  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  gap: 0.6rem;
+  border-top: 1px solid var(--line);
 }
 .ix-main {
   flex: 1;
+  min-width: 0;
   display: block;
-  padding: 0.56rem 0.75rem;
-  line-height: 1.35;
+  padding: 0.62rem 0 0.64rem;
+  line-height: 1.34;
 }
 .ix-main strong {
   display: block;
-  font-weight: 640;
-  font-size: 0.95rem;
+  font-size: clamp(0.98rem, 1.14vw, 1.16rem);
+  font-weight: 600;
+  letter-spacing: -0.014em;
 }
 .ix-main span {
   font-size: 0.82rem;
   color: var(--fg2);
 }
+.ix-main:hover strong {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.24em;
+}
 .ix-main[aria-current] strong {
   color: var(--acc);
 }
+.ix-group > p {
+  padding: 0.62rem 0 0.4rem;
+  border-top: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--fg3);
+}
+.ix-group .ix-row {
+  margin-left: 0.9rem;
+}
+.ix-group .ix-row:first-child {
+  border-top: 0;
+}
+.ix-group .ix-main {
+  padding: 0.4rem 0 0.46rem;
+}
+.ix-group .ix-main strong {
+  font-size: 0.95rem;
+}
 .ix-study {
-  margin-right: 0.35rem;
-  padding: 0.45rem 0.6rem;
-  font-size: 0.8rem;
-  font-weight: 560;
+  padding: 0.5rem 0;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
   color: var(--fg2);
-  border-radius: 4px;
   white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-color: var(--line2);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.32em;
 }
 .ix-study:hover {
   color: var(--fg);
+  text-decoration-color: currentColor;
 }
 
 /* ------------------------------------------------------------------------ */
@@ -815,26 +835,34 @@ html:not([data-gl='on']) .tech-list,
   padding: 0 var(--pad);
   display: flex;
   align-items: flex-start;
-  gap: 1.4rem;
+  gap: 1.2rem;
   z-index: 5;
 }
 .tl-line {
   position: absolute;
   left: var(--pad);
   right: var(--pad);
-  top: 18px;
+  top: 5px;
   height: 1px;
-  background: color-mix(in srgb, var(--ink) 24%, transparent);
+  background: color-mix(in srgb, var(--ink) 26%, transparent);
   pointer-events: none;
+}
+/* as far as the visitor has come */
+.tl-done {
+  position: absolute;
+  inset: -0.5px 0;
+  background: var(--ink);
+  transform: scaleX(0);
+  transform-origin: left;
 }
 .tl-mark {
   position: absolute;
-  left: 0;
-  top: -4.5px;
-  width: 10px;
-  height: 10px;
+  left: -5.5px;
+  top: -5px;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
-  background: var(--green);
+  background: var(--ink);
 }
 /* until sync.ts has measured where the names are, the mark would be under the wrong one */
 .tl-line > span {
@@ -848,62 +876,62 @@ html:not([data-gl='on']) .tech-list,
   min-width: 0;
   display: flex;
   justify-content: space-between;
-  gap: 0.5rem;
 }
 .tl-item {
   --near: 0;
+  position: relative;
+  font-family: var(--font-mono);
+  font-size: 0.755rem;
+  line-height: 1.32;
+  text-align: center;
+  white-space: nowrap;
 }
 .tl-item[data-on] {
   --near: 1;
 }
 .tl-item a {
-  position: relative;
-  display: flex;
-  align-items: baseline;
-  gap: 0.42rem;
+  display: block;
   margin: 0 -9px;
-  padding: 31px 9px 18px;
-  font-size: 0.88rem;
-  line-height: 1.2;
-  white-space: nowrap;
+  padding: 19px 9px 14px;
   color: color-mix(in srgb, var(--ink) calc(var(--near) * 100%), var(--ink2));
-}
-.tl-item a::before {
-  /* its place on the line */
-  content: '';
-  position: absolute;
-  left: 13.5px;
-  top: 14px;
-  width: 1px;
-  height: 9px;
-  background: color-mix(in srgb, var(--ink) 50%, transparent);
 }
 .tl-item a:hover {
   color: var(--ink);
 }
-.tl-n {
-  font-family: var(--font-mono);
-  font-size: 0.74rem;
-}
+.tl-n,
 .tl-name {
-  font-weight: calc(500 + 200 * var(--near));
-}
-.tl-name::after {
-  /* keeps the width it has in bold, so nothing shifts while the weight changes */
-  content: attr(data-name);
   display: block;
-  height: 0;
-  overflow: hidden;
-  visibility: hidden;
-  font-weight: 700;
+}
+.tl-n {
+  font-size: 0.92em;
+}
+.tl-item[data-on] .tl-name {
+  font-weight: 500;
+}
+/* where the entries of a section are on the line: the mark stops at each */
+.tl-ticks {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 5px;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.tl-ticks i {
+  width: 1px;
+}
+.tl-ticks i:only-child {
+  margin: 0 auto;
 }
 .pause {
+  position: relative;
   flex: none;
   display: grid;
   place-items: center;
   width: 28px;
   height: 28px;
-  margin: 23px -7px 0 0;
+  margin: 19px -7px 0 0;
   border-radius: 4px;
   color: var(--ink2);
   cursor: pointer;
@@ -929,14 +957,147 @@ html:not([data-gl='on']) .tech-list,
 /* what belongs to the artwork                                              */
 /* ------------------------------------------------------------------------ */
 
+/* three notes for a first visit (Hints.tsx); each hangs from a point of the stage */
+.hints {
+  position: absolute;
+  inset: 0;
+  font-family: var(--font-mono);
+  font-size: var(--label);
+  line-height: 1.3;
+  color: var(--fg);
+}
+html:not([data-stage='on']) .hints,
+.hints:not([data-on]) {
+  visibility: hidden;
+}
+/* back on the homepage they wait until everything has arrived */
+.hints[data-on] {
+  transition: visibility 0s 1s;
+}
+.hint {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.hint p {
+  position: absolute;
+  display: flex;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+.hint[data-on] p {
+  opacity: 1;
+  transition: opacity 0.5s 0.12s;
+}
+.hint svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* the arrows are drawn as the note appears */
+.hint path {
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: 1;
+}
+.hint[data-on] path {
+  animation: draw 0.6s var(--ease) 0.2s forwards;
+}
+.hint[data-on] path + path {
+  animation-delay: 0.62s;
+  animation-duration: 0.3s;
+}
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.hint[data-hint='letter'] p {
+  left: 2px;
+  bottom: 14px;
+  gap: 8px;
+}
+.hint[data-hint='letter'] svg {
+  width: 50px;
+  height: 44px;
+  margin-top: 0.2em;
+}
+.hint[data-hint='turn'] p {
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  transform: translate(-50%, -50%);
+}
+.hint[data-hint='turn'] svg {
+  width: 54px;
+  height: 26px;
+}
+/* the way on stands under the plate, in the middle */
+.hint[data-hint='scroll'] {
+  left: 50%;
+  top: auto;
+  bottom: calc(var(--nav-h) + 4px);
+  transform: none !important;
+}
+.hint[data-hint='scroll'] p {
+  bottom: 0;
+  align-items: center;
+  gap: 11px;
+  transform: translateX(-50%);
+}
+.mouse {
+  position: relative;
+  width: 17px;
+  height: 27px;
+  border: 1.5px solid currentColor;
+  border-radius: 9px;
+}
+.mouse i {
+  position: absolute;
+  left: 50%;
+  top: 5px;
+  width: 2px;
+  height: 6px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: currentColor;
+}
+.hint[data-on] .mouse i {
+  animation: wheel 1.9s var(--ease) infinite;
+}
+html[data-paused] .mouse i {
+  animation: none;
+}
+@keyframes wheel {
+  0% {
+    transform: none;
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  62% {
+    transform: translateY(8px);
+    opacity: 1;
+  }
+  80%,
+  100% {
+    transform: translateY(9px);
+    opacity: 0;
+  }
+}
+
 /* it comes when letters lie about, and is gone when they are home */
 .tidy {
   position: absolute;
   right: var(--pad);
-  bottom: calc(var(--nav-h) + 10px);
-  padding: 0.55rem 0;
-  font-size: 0.82rem;
-  font-weight: 540;
+  bottom: calc(var(--nav-h) + 8px);
+  padding: 0.45rem 0;
+  font-family: var(--font-mono);
+  font-size: var(--label);
   color: var(--fg2);
   cursor: pointer;
   opacity: 0;
@@ -953,6 +1114,37 @@ html:not([data-gl='on']) .tech-list,
   color: var(--fg);
 }
 
+/* buttons for what the pointer does on the stage: seen when a keyboard gets to them */
+.controls {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--nav-h) + 12px);
+  width: max-content;
+  max-width: 56vw;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  opacity: 0;
+}
+.controls:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+.controls button {
+  padding: 0.5rem 0.85rem;
+  border-radius: 99px;
+  background: var(--fg);
+  color: var(--bg);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.controls button[aria-pressed='true'] {
+  background: var(--acc);
+  color: var(--on-acc);
+}
+
 /* ------------------------------------------------------------------------ */
 /* what is behind a link (components/site/Preview.tsx)                      */
 /* ------------------------------------------------------------------------ */
@@ -962,7 +1154,7 @@ html:not([data-gl='on']) .tech-list,
   left: 0;
   top: 0;
   z-index: 60;
-  width: 276px;
+  width: 286px;
   padding: 7px;
   border-radius: 10px;
   background: var(--bg);
@@ -973,7 +1165,7 @@ html:not([data-gl='on']) .tech-list,
   line-height: 1.4;
   cursor: pointer;
   will-change: transform;
-  animation: fade 0.16s linear;
+  animation: fade 0.14s linear;
   transition: opacity 0.14s;
 }
 .pv[data-out] {
@@ -1006,6 +1198,8 @@ html:not([data-gl='on']) .tech-list,
 }
 .pv-text > .pv-host {
   color: var(--fg3);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
 }
 .pv-text > span + .pv-host,
 .pv-repo + .pv-text > .pv-host {
@@ -1013,6 +1207,144 @@ html:not([data-gl='on']) .tech-list,
 }
 .pv[data-kind='repo'] .pv-text {
   padding: 8px 0 0;
+}
+
+/* the three that lead to John (Cards.tsx) */
+.pv:is([data-kind='linkedin'], [data-kind='github']) {
+  width: 300px;
+  padding: 16px 17px 13px;
+}
+.pv:is([data-kind='linkedin'], [data-kind='github']) .pv-text {
+  padding: 11px 0 0;
+}
+.card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.card-top strong {
+  font-size: 1.24rem;
+  font-weight: 640;
+  line-height: 1.15;
+  letter-spacing: -0.026em;
+}
+.card-in > p:not(.card-top) {
+  margin-top: 0.22rem;
+  color: var(--fg2);
+}
+.card-in ul,
+.card-gh ul {
+  margin-top: 0.85rem;
+}
+.card-in li,
+.card-gh li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.38rem 0;
+  border-top: 1px solid var(--line);
+}
+.card-in li strong,
+.card-gh li strong {
+  font-weight: 600;
+}
+.card-in li span,
+.card-gh li span,
+.card-who span {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--fg2);
+}
+.card-gh li {
+  justify-content: flex-start;
+  gap: 0.5rem;
+}
+.card-gh li svg {
+  align-self: center;
+  color: var(--fg3);
+}
+.card-gh li span {
+  margin-left: auto;
+}
+.card-who {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+.card-who img {
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--line2);
+}
+.card-who strong {
+  display: block;
+  font: 640 1.12rem / 1.25 var(--font-sans);
+  letter-spacing: -0.022em;
+  color: var(--fg);
+}
+/* an envelope, addressed */
+.pv[data-kind='email'] {
+  width: 316px;
+  height: 178px;
+  padding: 0;
+  border-radius: 5px;
+  background: linear-gradient(168deg, #fdfcf8, #f4f1e8);
+}
+.card-mail {
+  position: absolute;
+  inset: 0;
+  color: #23261f;
+}
+.card-mail > * {
+  position: absolute;
+}
+.mail-from {
+  left: 17px;
+  top: 14px;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  line-height: 1.5;
+  color: #6a6d64;
+}
+.mail-stamp {
+  right: 15px;
+  top: 14px;
+  width: 44px;
+  padding: 4px;
+  /* its perforated edge */
+  background: radial-gradient(circle at 50% 50%, transparent 1.5px, #fffefa 1.7px) -2.75px -2.75px / 5.5px 5.5px;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.22));
+}
+.mail-stamp svg {
+  display: block;
+  width: 100%;
+  background: #16794b;
+}
+.mail-mark {
+  right: 45px;
+  top: 21px;
+  width: 78px;
+  color: rgb(35 38 31 / 0.42);
+  transform: rotate(-7deg);
+}
+.mail-to {
+  left: 0;
+  right: 0;
+  top: 99px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.mail-to::after {
+  content: '';
+  display: block;
+  width: 62%;
+  height: 25px;
+  margin: 3px auto 0;
+  background: linear-gradient(rgb(35 38 31 / 0.22) 1px, transparent 1px) 0 0 / 100% 12px;
 }
 
 .pv-repo svg {
@@ -1098,35 +1430,6 @@ html:not([data-gl='on']) .tech-list,
   height: 9px;
   margin-right: 0.22rem;
   border-radius: 1.5px;
-}
-
-/* buttons for what the pointer does on the stage: seen when a keyboard gets to them */
-.controls {
-  position: absolute;
-  right: var(--pad);
-  bottom: calc(var(--nav-h) + 12px);
-  max-width: 56vw;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
-  opacity: 0;
-}
-.controls:focus-within {
-  opacity: 1;
-  pointer-events: auto;
-}
-.controls button {
-  padding: 0.5rem 0.75rem;
-  border-radius: 4px;
-  background: var(--fg);
-  color: var(--bg);
-  font-size: 0.82rem;
-  font-weight: 600;
-}
-.controls button[aria-pressed='true'] {
-  background: var(--acc);
-  color: var(--on-acc);
 }
 
 /* the way out of whatever lies over the page: a case study, the albums, the receipt */
@@ -1266,58 +1569,54 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
   display: none;
 }
 
-@media (max-width: 1240px) {
-  .tl-n {
-    display: none;
-  }
-}
-@media (max-width: 1100px) {
-  .tl-item a {
-    font-size: 0.8rem;
+/* the columns get narrower before anything in them does */
+@media (max-width: 1180px) {
+  :root {
+    --col: clamp(214px, 24.6vw, 452px);
   }
   .timeline {
-    gap: 0.8rem;
+    gap: 0.7rem;
+  }
+  .tl-item {
+    font-size: 0.7rem;
+  }
+}
+@media (max-width: 960px) {
+  .tl-item {
+    font-size: 0.64rem;
   }
 }
 
 /* beside the stage, the words close up with the height of the window: they fit into a laptop's browser without scrolling */
 @media (min-width: 861px) and (min-aspect-ratio: 21/20) and (min-height: 481px) {
-  :root {
-    --head: clamp(4px, calc(22.7vh - 121px), 128px);
-    --row: clamp(1.95rem, 4.45vh, 2.5rem);
+  .title {
+    font-size: clamp(1.6rem, min(2.75vw, 5.1vh), 3.05rem);
   }
   .display {
-    font-size: clamp(2.3rem, min(4.3vw, 7.7vh), 4.9rem);
-  }
-  .title {
-    font-size: clamp(1.85rem, min(3.1vw, 5.6vh), 3.5rem);
+    font-size: clamp(1.45rem, min(2.08vw, 3.75vh), 2.35rem);
   }
   .meta {
-    margin-top: clamp(0.45rem, 1.65vh, 0.9rem);
-    line-height: clamp(1.25rem, 2.6vh, 1.38rem);
+    margin-top: clamp(0.5rem, 1.5vh, 0.85rem);
   }
   .lead {
-    margin-top: clamp(0.7rem, 2.4vh, 1.35rem);
-    font-size: clamp(1.03rem, min(1.2vw, 2.15vh), 1.3rem);
+    margin-top: clamp(0.75rem, 2.2vh, 1.25rem);
   }
-  .home .lead {
-    margin-top: clamp(0.8rem, 2.7vh, 1.5rem);
-  }
+  .links,
   .choices {
-    margin-top: clamp(0.75rem, 2.3vh, 1.3rem);
+    margin-top: clamp(0.85rem, 2.2vh, 1.25rem);
   }
-  .points {
-    margin-top: clamp(0.6rem, 2.05vh, 1.15rem);
-    font-size: clamp(0.9rem, calc(0.62rem + 0.65vh), 0.96rem);
+  .points li + li {
+    margin-top: clamp(0.4rem, 1.05vh, 0.62rem);
   }
-  .points li {
-    padding: clamp(0.3rem, 0.95vh, 0.52rem) 0;
+  .together {
+    margin-top: clamp(0.9rem, 2.8vh, 1.6rem);
   }
-  .cta {
-    margin-top: clamp(1rem, 3vh, 1.7rem);
-  }
-  .links {
-    margin-top: clamp(0.7rem, 2.5vh, 1.4rem);
+}
+/* a low window */
+@media (min-width: 861px) and (min-aspect-ratio: 21/20) and (min-height: 481px) and (max-height: 700px) {
+  :root {
+    --head: clamp(58px, 13vh, 96px);
+    --top-h: 58px;
   }
 }
 
@@ -1325,7 +1624,7 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
   :root {
     --top-h: 56px;
     --nav-h: 66px;
-    --col-low: none;
+    --pad: clamp(20px, 4.6vw, 44px);
   }
   .timeline {
     display: none;
@@ -1333,6 +1632,24 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
   .quick > a:not(:first-of-type),
   .quick .ix {
     display: none;
+  }
+  /* the words are one column, which scrolls as a whole */
+  .panel > .scroll {
+    display: block;
+  }
+  .panel > .scroll > div {
+    display: flow-root;
+  }
+  .col-left,
+  .col-right {
+    position: static;
+    width: auto;
+  }
+  .panel .col-left > .scroll,
+  .panel .col-right > .scroll,
+  .panel .col-left > .scroll > div,
+  .panel .col-right > .scroll > div {
+    display: contents;
   }
   /* little room for the words: the list scrolls with them */
   .dock {
@@ -1350,17 +1667,27 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
     left: var(--pad);
     right: var(--pad);
     top: 4px;
-    height: 2px;
-    background: color-mix(in srgb, var(--ink) 18%, transparent);
+    height: 1px;
+    background: color-mix(in srgb, var(--ink) 26%, transparent);
   }
-  /* where the visitor is among the ten */
+  /* how far along the visitor is */
+  .dock-line::before {
+    content: '';
+    position: absolute;
+    inset: -0.5px 0;
+    background: var(--ink);
+    transform: scaleX(var(--k, 0));
+    transform-origin: left;
+  }
   .dock-line::after {
     content: '';
     position: absolute;
-    inset: 0 auto 0 0;
-    width: 10%;
-    background: var(--green);
-    transform: translateX(calc(900% * var(--k, 0)));
+    left: -5px;
+    right: 5px;
+    top: -4.5px;
+    height: 10px;
+    background: radial-gradient(circle, var(--ink) 4.6px, transparent 5.1px) 0 50% / 10px 10px no-repeat;
+    transform: translateX(calc(100% * var(--k, 0)));
   }
   .dock-step {
     display: grid;
@@ -1383,20 +1710,21 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
     display: flex;
     align-items: baseline;
     justify-content: center;
-    gap: 0.6rem;
+    gap: 0.7rem;
     line-height: 48px;
     white-space: nowrap;
     cursor: pointer;
   }
   .dock-name strong {
-    font-weight: 660;
+    font-weight: 620;
     font-size: 1rem;
     text-decoration: underline;
     text-decoration-color: color-mix(in srgb, var(--ink) 35%, transparent);
     text-underline-offset: 0.35em;
   }
   .dock-name span {
-    font-size: 0.84rem;
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
     color: var(--ink2);
   }
   .dock .pause {
@@ -1413,7 +1741,7 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
     overscroll-behavior: contain;
     touch-action: pan-y;
     padding: 12px var(--pad) calc(14px + env(safe-area-inset-bottom));
-    border-radius: 14px 14px 0 0;
+    border-radius: 18px 18px 0 0;
     background: var(--surface);
     color: var(--fg);
     border-top: 1px solid var(--line);
@@ -1440,34 +1768,37 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
   .sheet > ol {
     margin-right: 3.9rem;
   }
-  .sheet > ol > li > a {
+  .sheet > ol > li > :is(a, p) {
     display: flex;
     align-items: baseline;
     gap: 0.8rem;
-    padding: 0.58rem 0;
-    font-size: 1.08rem;
+    padding: 0.5rem 0;
+    font-size: 1.05rem;
   }
-  .sheet > ol > li > a span {
+  .sheet > ol > li > p {
+    padding-bottom: 0.1rem;
+    color: var(--fg2);
+  }
+  .sheet > ol > li > :is(a, p) > span {
     width: 1.5rem;
     font: 400 0.76rem var(--font-mono);
     color: var(--fg3);
   }
   .sheet strong {
-    font-weight: 620;
+    font-weight: 600;
   }
   .sheet [aria-current] {
     color: var(--acc);
     scroll-margin-block: 3.4rem;
   }
   .sheet ul {
-    margin: 0 0 0.3rem 2.3rem;
+    margin: 0 0 0.2rem 2.3rem;
     border-left: 1px solid var(--line);
   }
   .sheet ul a {
     display: block;
-    padding: 0.66rem 0 0.66rem 0.9rem;
-    font-size: 0.96rem;
-    color: var(--fg2);
+    padding: 0.5rem 0 0.5rem 0.9rem;
+    font-size: 0.98rem;
   }
   .sheet-contact {
     display: flex;
@@ -1490,78 +1821,68 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
   }
 }
 
-/* portrait: the picture above, the words below */
+/* portrait: the exhibition above, the words below */
 @media (max-aspect-ratio: 21/20) {
   .panel {
     top: calc(var(--stage-share) * 100svh + 10px);
+    left: var(--pad);
     right: var(--pad);
     bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 4px);
-    width: auto;
     max-width: 640px;
     margin: 0 auto;
-  }
-  .panel[data-grouped] {
-    top: calc(var(--stage-share) * 100svh + 56px);
-  }
-  .panel.picker {
-    top: calc(var(--stage-share) * 100svh + 2px);
-    bottom: auto;
   }
   .tidy {
     top: calc(var(--stage-share) * 100svh - 34px);
     bottom: auto;
   }
   .display {
-    font-size: clamp(2.2rem, 10.4vw, 4.4rem);
+    font-size: clamp(1.55rem, 6.7vw, 2.7rem);
   }
   .title {
-    font-size: clamp(1.8rem, 7.4vw, 3.4rem);
+    font-size: clamp(1.8rem, 8vw, 3.2rem);
+  }
+  .meta {
+    margin-top: 0.55rem;
+    font-size: 0.8rem;
   }
   .lead {
     margin-top: 0.9rem;
-    font-size: clamp(1rem, 4.2vw, 1.3rem);
+    font-size: clamp(1.02rem, 4.35vw, 1.35rem);
   }
-  .home .lead {
-    margin-top: 0.8rem;
+  .display + .lead {
+    margin-top: 0.65rem;
+    font-size: clamp(0.96rem, 4.05vw, 1.2rem);
+    line-height: 1.42;
   }
-  .aside {
-    margin-top: 0.7rem;
+  .col-left > * .fact.r {
+    margin-top: 0.6rem;
+    font-size: 0.8rem;
   }
   .cta {
-    margin-top: 1rem;
+    margin-top: 0.85rem;
   }
-  .choices,
-  .links {
-    margin-top: 1.1rem;
+  .col-right {
+    margin-top: 1.5rem;
   }
-  .points {
-    margin-top: 1rem;
-  }
-  /* links without a button have enough room of their own */
-  .links:not(:has(.study)) {
-    margin-top: 0.45rem;
-  }
-  .body:has(.links):not(:has(.study)) .points {
-    margin-top: 0.45rem;
-  }
-  /* what can be done comes straight after the first sentence, above the fold */
-  .body {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
+  .head {
+    font-size: 0.8rem;
   }
   .points {
-    order: 1;
-    align-self: stretch;
+    font-size: 1rem;
   }
-  .tech-list {
-    order: 2;
+  .best-of strong {
+    font-size: 1.02rem;
+  }
+  .best-of a > span {
+    font-size: 0.94rem;
+  }
+  .choices {
+    margin-top: 1rem;
   }
   /* the ways to write are rows for a thumb here: there is room for them */
   .contact {
     display: block;
-    align-self: stretch;
-    margin-top: 1.4rem;
+    margin-top: 1.2rem;
     border-top: 1px solid var(--line);
     font-size: 1.08rem;
   }
@@ -1582,125 +1903,109 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
     font-weight: 500;
     color: var(--fg3);
   }
+  .contact-email {
+    font-size: clamp(1.1rem, 4.9vw, 1.45rem);
+  }
   .still {
-    left: 0;
-    right: 0;
-    width: 100%;
     height: calc(var(--stage-share) * 100svh - var(--top-h));
-    object-position: 50% 50%;
+    object-fit: cover;
+    object-position: 50% 80%;
   }
   .controls {
     top: calc(var(--top-h) + 6px);
     bottom: auto;
     max-width: calc(100vw - 2 * var(--pad));
   }
+  /* the dock already shows the way on; the other two notes have the gap between the plate and the words */
+  .hint[data-hint='scroll'] {
+    display: none;
+  }
+  .hint:is([data-hint='letter'], [data-hint='turn']) {
+    left: 50%;
+    top: calc(var(--stage-share) * 100svh - 21px);
+    transform: none !important;
+  }
+  .hint:is([data-hint='letter'], [data-hint='turn']) p {
+    left: 0;
+    bottom: auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 9px;
+    transform: translateX(-50%);
+  }
+  .hint[data-hint='letter'] svg {
+    width: 19px;
+    height: 17px;
+    margin: 0;
+    transform: rotate(150deg);
+    stroke-width: 3;
+  }
+  .hint[data-hint='turn'] svg {
+    width: 34px;
+    height: 16px;
+    stroke-width: 2.4;
+  }
 }
 
-/* a phone held sideways: hardly any height, so what can be done comes straight after the first sentence here too */
+/* a phone held sideways: the words on the left, the exhibition beside them */
 @media (max-width: 860px) and (min-aspect-ratio: 21/20), (max-height: 480px) and (min-aspect-ratio: 21/20) {
   :root {
-    --head: 4px;
     --top-h: 46px;
     --nav-h: 54px;
+    --col: min(43vw, 400px);
+  }
+  .panel {
+    top: calc(var(--top-h) + 4px);
+    left: var(--pad);
+    right: auto;
+    bottom: calc(var(--nav-h) + 4px);
+    width: var(--col);
   }
   .display {
-    width: auto;
-    font-size: 1.9rem;
+    font-size: 1.36rem;
   }
   .title {
     font-size: 1.6rem;
   }
   .award {
-    margin-bottom: 0.55rem;
-  }
-  .meta {
-    margin-top: 0.5rem;
-    font-size: 0.81rem;
-    line-height: 1.42;
-  }
-  .lead,
-  .home .lead {
-    margin-top: 0.7rem;
-    font-size: 0.96rem;
-    line-height: 1.38;
-  }
-  .aside {
-    margin-top: 0.55rem;
+    margin-bottom: 0.45rem;
     font-size: 0.86rem;
   }
-  .cta,
-  .links {
+  .meta {
+    margin-top: 0.45rem;
+    font-size: 0.74rem;
+  }
+  .lead,
+  .display + .lead {
+    margin-top: 0.6rem;
+    font-size: 0.94rem;
+    line-height: 1.38;
+  }
+  .cta {
     margin-top: 0.8rem;
   }
-  .links {
-    column-gap: 0.75rem;
+  .col-right {
+    margin-top: 1.15rem;
   }
-  .study {
-    padding-inline: 0.8rem;
-  }
-  .body {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  .points {
-    order: 1;
-    align-self: stretch;
-    margin-top: 0.85rem;
-    font-size: 0.9rem;
-  }
-  .points li {
-    padding: 0.42rem 0;
-  }
-  .tech-list {
-    order: 2;
-  }
-  /* the entries of a group stand beside the name instead of crowding under it */
-  .panel[data-grouped] {
-    top: calc(var(--top-h) + var(--head));
-  }
-  .panel.picker {
-    top: 1px;
-    bottom: auto;
-    left: calc(var(--pad) + 8.2rem);
+  .still {
+    left: calc(var(--pad) + var(--col));
     width: auto;
+    height: calc(100% - var(--top-h) - var(--nav-h));
   }
-  .picker ul {
-    gap: 1.2rem;
-    font-size: 0.9rem;
+  .controls {
+    left: auto;
+    right: var(--pad);
+    max-width: 48vw;
+    transform: none;
   }
-}
-
-/* where a case study and three links don't fit on one line (a phone, or beside the platform on a laptop), the button gets a line to itself */
-@media (max-width: 480px), (max-width: 1420px) and (min-aspect-ratio: 21/20) and (min-height: 481px), (max-width: 1520px) and (min-aspect-ratio: 5/3) and (min-height: 481px) {
-  .links:has(a:nth-child(4)) {
-    display: block;
-  }
-  .links:has(a:nth-child(4)) .study {
-    display: flex;
-    width: fit-content;
-    margin-bottom: 0.35rem;
-  }
-  .links:has(a:nth-child(4)) a:not(.study) {
-    display: inline-block;
-    margin: 0.2rem 1.25rem 0 0;
-  }
-}
-/* a case study and two links just fit beside a small platform, closer together */
-@media (max-width: 1080px) and (min-aspect-ratio: 21/20) and (min-height: 481px) {
-  .links {
-    column-gap: 0.7rem;
-  }
-  .study {
-    padding-inline: 0.85rem;
+  .hint[data-hint='scroll'],
+  .hint[data-hint='letter'] {
+    display: none;
   }
 }
 
 /* a finger needs 44 px, whatever the word in it needs */
 @media (pointer: coarse) {
-  :root {
-    --row: 44px;
-  }
   .cta,
   .study,
   .choices button {
@@ -1712,11 +2017,9 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
     height: 44px;
   }
   .links a:not(.study),
+  .together a,
   .sheet-close {
     padding-block: 0.7rem;
-  }
-  .links:has(a:nth-child(4)) .study {
-    margin-bottom: 0;
   }
   .brand::before,
   .quick > a::before,
@@ -1725,9 +2028,6 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
     content: '';
     position: absolute;
     inset: -3px -8px;
-  }
-  .timeline .pause {
-    position: relative;
   }
   .timeline .pause::before {
     inset: -8px;
@@ -1742,6 +2042,9 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
     animation-delay: 0s !important;
     transition-duration: 0.01ms !important;
     transition-delay: 0s !important;
+  }
+  .hint[data-on] .mouse i {
+    animation: none;
   }
   /* a change of page is a fade, on the stage and for the words */
   .panel[data-current] .r {

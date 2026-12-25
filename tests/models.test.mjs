@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { MODELS, lettersOf, modelUrl } from '../src/lib/stage/models.ts';
+import { LETTERS, MODELS, modelUrl } from '../src/lib/stage/models.ts';
 import config from '../next.config.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -31,7 +31,7 @@ test('the list of models says what each scene really loads', () => {
 
 test('every model is packed, and small', () => {
   const dir = path.join(ROOT, 'public/models/stage');
-  const names = new Set([...['narrow', 'mid', 'wide'].map(lettersOf), ...Object.values(MODELS).flat()]);
+  const names = new Set([LETTERS, ...Object.values(MODELS).flat()]);
   assert.deepEqual(fs.readdirSync(dir).sort(), [...names].map((n) => `${n}.glb.gz`).sort(), 'npm run models packs what Blender exports');
   let sum = 0;
   for (const n of names) {

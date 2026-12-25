@@ -4,11 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ENTRIES } from '../src/content/stops.ts';
 import { PREVIEWS, previewOf } from '../src/content/previews.ts';
+import { SOCIALS } from '../src/content/site.ts';
 
 const file = (src) => path.join('public', src);
 
-test('every link that leaves the site for a project shows what is there first', () => {
-  const used = new Set();
+test('every link that leaves the site shows what is there first', () => {
+  const used = new Set(SOCIALS.map((s) => s.key));
   for (const e of ENTRIES) {
     for (const l of e.links ?? []) {
       assert.ok(l.preview, `${e.id}: ${l.label} has no preview`);
@@ -21,10 +22,11 @@ test('every link that leaves the site for a project shows what is there first', 
 
 test('every preview has something to show, and its picture exists', () => {
   for (const [key, p] of Object.entries(PREVIEWS)) {
-    assert.ok(p.repo || p.shot, key);
-    if (!p.shot) continue;
-    assert.ok(fs.existsSync(file(p.shot.src)), `${key}: ${p.shot.src} is missing`);
-    assert.ok(fs.statSync(file(p.shot.src)).size < 90_000, `${key}: ${p.shot.src} is heavy`);
+    assert.ok(p.repo || p.shot || p.card, key);
+    const src = p.shot?.src ?? p.picture;
+    if (!src) continue;
+    assert.ok(fs.existsSync(file(src)), `${key}: ${src} is missing`);
+    assert.ok(fs.statSync(file(src)).size < 90_000, `${key}: ${src} is heavy`);
   }
 });
 

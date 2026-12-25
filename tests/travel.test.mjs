@@ -13,9 +13,9 @@ function settle(tr, dt = 1 / 60, max = 6) {
   return xs;
 }
 
-test('one stop takes 550 to 750 ms, a distant one 850 to 1,150', () => {
-  assert.ok(journeyTime(1) >= 0.55 && journeyTime(1) <= 0.75);
-  for (let d = 2; d <= 9; d++) assert.ok(journeyTime(d) >= 0.85 && journeyTime(d) <= 1.15, `${d} stops: ${journeyTime(d)}`);
+test('one step takes about 800 ms, a distant one 850 to 1,150', () => {
+  assert.ok(journeyTime(1) >= 0.7 && journeyTime(1) <= 0.85);
+  for (let d = 2; d <= 12; d++) assert.ok(journeyTime(d) >= 0.85 && journeyTime(d) <= 1.15, `${d} stops: ${journeyTime(d)}`);
 });
 
 test('a journey ends exactly on its stop, at rest, without passing it', () => {

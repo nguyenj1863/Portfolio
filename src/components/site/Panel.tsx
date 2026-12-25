@@ -1,21 +1,21 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { memo, useEffect, useRef, useState } from 'react';
-import { STOPS, studyOf, type Entry, type Stop } from '@/content/stops';
+import { ENTRIES, SECTIONS, SECTION_OF, studyOf, type Entry } from '@/content/stops';
 import { SOCIALS } from '@/content/site';
 import { TechList } from '@/content/tech';
 import { Music } from './Music';
 
 /**
- * The words. Every entry has its article, and the drive slides the right one
- * in with its platform (sync.ts). The server renders the entry that was asked
- * for; the others join once the page is running.
+ * The words. Every entry has its article: on the left what it was, on the
+ * right what John did, and the exhibition between them. On a narrow screen
+ * they follow one another under the picture. The drive brings the right one in
+ * (sync.ts). The server renders the entry that was asked for; the others join
+ * once the page is running.
  */
-export function Panels({ current, all, ...choice }: { current: Entry; all: boolean } & Choice) {
+export function Panels({ current, all, ...choice }: { current: number; all: boolean } & Choice) {
   return (
     <>
-      {STOPS.map((stop, s) => (
-        <Column key={stop.id} stop={stop} s={s} current={stop.entries.includes(current) ? current : null} all={all} {...(stop.entries.some((e) => e.choices) ? choice : {})} />
-      ))}
+      {ENTRIES.map((e, i) => (all || i === current ? <Words key={e.id} entry={e} i={i} here={i === current} {...(e.choices ? choice : {})} /> : null))}
     </>
   );
 }
@@ -26,70 +26,39 @@ interface Choice {
   choose?: (id: string) => void;
 }
 
-/** `current`: the entry that is up, if it is one of this stop's (a step changes two stops, not all of them) */
-const Column = memo(function Column({ stop, s, current, all, ...choice }: { stop: Stop; s: number; current: Entry | null; all: boolean } & Choice) {
-  const here = !!current;
-  if (!all && !here) return null;
+const Words = memo(function Words({ entry: e, i, here, ...choice }: { entry: Entry; i: number; here: boolean } & Choice) {
   return (
-    <>
-      {stop.entries.length > 1 && (
-        <nav className="panel picker" data-stop={s} data-entry={-1} data-theme={stop.theme} data-current={here ? '' : undefined} inert={!here} aria-label={stop.label}>
-          <ul>
-            {stop.entries.map((e) => (
-              <li key={e.id}>
-                <a href={e.path} aria-current={e === current ? 'page' : undefined}>
-                  <strong>{e.tab!.name}</strong>
-                  <span className="picker-what">{e.tab!.what}</span>
-                  <span className="picker-when">{e.tab!.when}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      )}
-      {stop.entries.map((e, k) =>
-        all || e === current ? (
-          <article
-            key={e.id}
-            className="panel"
-            data-stop={s}
-            data-entry={k}
-            data-theme={stop.theme}
-            data-id={e.id}
-            data-grouped={stop.entries.length > 1 ? stop.entries.length : undefined}
-            data-current={e === current ? '' : undefined}
-            inert={e !== current}
-            aria-labelledby={`t-${e.id}`}
-          >
-            <Scroll>
-              <Words entry={e} {...(e.choices ? choice : {})} />
-            </Scroll>
-          </article>
-        ) : null,
-      )}
-    </>
+    <article className="panel" data-at={i} data-id={e.id} data-theme={e.theme} data-current={here ? '' : undefined} inert={!here} aria-labelledby={`t-${e.id}`}>
+      <Scroll>
+        <div className="col-left">
+          <Scroll>
+            <Left entry={e} {...choice} />
+          </Scroll>
+        </div>
+        <div className="col-right">
+          <Scroll>
+            <Right entry={e} />
+          </Scroll>
+        </div>
+      </Scroll>
+    </article>
   );
 });
 
-const Words = memo(function Words({ entry, ...choice }: { entry: Entry } & Choice) {
-  return entry.path === '/' ? <Home entry={entry} /> : <Body entry={entry} {...choice} />;
-});
-
 /**
- * The words scroll when they don't fit (a phone, a short window). While they
- * overflow the area is a tab stop of its own, so a keyboard can reach it and
- * scroll it with the arrow keys, which then turn the page once the words run out.
- * Words that fit need no box: they slide with their platform and nothing cuts
- * them off at the edge of the column.
+ * Words scroll when they don't fit: each column by itself in a low window, all
+ * of them together on a phone. While they overflow, the area is a tab stop of
+ * its own, so a keyboard can reach it and scroll it with the arrow keys, which
+ * then turn the page once the words run out.
  */
-function Scroll({ children }: { children: React.ReactNode }) {
+function Scroll({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [fits, setFits] = useState<boolean | null>(null);
   useEffect(() => {
     const words = ref.current?.firstElementChild as HTMLElement | undefined;
     const room = ref.current?.parentElement;
     if (!words || !room) return;
-    // their own height: what the browser would scroll also counts how far the lines are away while they slide
+    // their own height: what the browser would scroll also counts how far the lines are away while they move
     const check = () => setFits(words.offsetHeight <= room.clientHeight + 1);
     const ro = new ResizeObserver(check);
     ro.observe(words);
@@ -99,7 +68,7 @@ function Scroll({ children }: { children: React.ReactNode }) {
   }, []);
   return (
     <div ref={ref} className="scroll" data-scroll data-fits={fits ? '' : undefined} data-overflows={fits === false ? '' : undefined} tabIndex={fits === false ? 0 : undefined}>
-      {children}
+      <div>{children}</div>
     </div>
   );
 }
@@ -107,99 +76,128 @@ function Scroll({ children }: { children: React.ReactNode }) {
 /** the order a line comes in */
 const at = (i: number) => ({ '--i': i }) as CSSProperties;
 
-/** a line never ends in the middle of a word with a hyphen */
-const whole = (text: string) =>
-  text.split(/(\w+(?:-\w+)+)/).map((part, i) =>
-    i % 2 ? (
-      <span key={i} className="nb">
-        {part}
-      </span>
-    ) : (
-      part
-    ),
-  );
-
-function Home({ entry }: { entry: Entry }) {
-  return (
-    <div className="body home">
-      <h1 id={`t-${entry.id}`}>
-        <span className="sr-only">{entry.title}. </span>
-        <span className="display r" style={at(0)}>
-          {entry.role}
+/** *what stands between stars* is what matters most; and a line never ends in the middle of a word with a hyphen */
+const set = (text: string) =>
+  text.split(/\*([^*]+)\*/).map((part, i) => {
+    const words = part.split(/(\w+(?:-\w+)+)/).map((w, k) =>
+      k % 2 ? (
+        <span key={k} className="nb">
+          {w}
         </span>
-      </h1>
-      <p className="lead r" style={at(1)}>
-        {whole(entry.lead!)}
-      </p>
-      {entry.points?.map((p) => (
-        <p key={p} className="aside r" style={at(2)}>
-          {p}
-        </p>
-      ))}
-      <p className="r" style={at(3)}>
-        <a className="cta" href={STOPS[1].entries[0].path}>
-          Explore my work <span aria-hidden="true">↓</span>
-        </a>
-      </p>
-      <p className="sr-only">Artwork: {entry.art}</p>
-    </div>
-  );
-}
+      ) : (
+        w
+      ),
+    );
+    return i % 2 ? <b key={i}>{words}</b> : words;
+  });
 
-function Body({ entry, chosen, choose }: { entry: Entry } & Choice) {
+function Left({ entry: e, chosen, choose }: { entry: Entry } & Choice) {
+  const home = e.path === '/';
   let i = 0;
-  const meta = [entry.context, entry.period].filter(Boolean) as string[];
   return (
-    <div className="body">
-      {entry.award && (
+    <>
+      {e.award && (
         <p className="award r" style={at(i++)}>
-          {entry.award}
+          {e.award}
         </p>
       )}
-      <h1 id={`t-${entry.id}`} className="title r" style={at(i++)}>
-        {entry.title}
+      <h1 id={`t-${e.id}`} className={home ? 'display r' : 'title r'} style={at(i++)}>
+        {home && <span className="sr-only">{e.name}. </span>}
+        {e.title}
       </h1>
-      {(entry.role || meta.length > 0) && (
+      {(e.role || e.period) && (
         <div className="meta r" style={at(i++)}>
-          {entry.role && <p className="role">{entry.role}</p>}
-          {meta.map((m) => (
-            <p key={m}>{m}</p>
+          {e.role && <p className="role">{e.role}</p>}
+          {e.period && <p className="fact">{e.period}</p>}
+          {e.place?.map((p) => (
+            <p key={p} className="fact">
+              {p}
+            </p>
           ))}
         </div>
       )}
-      {entry.lead && (
+      {e.lead && (
         <p className="lead r" style={at(i++)}>
-          {whole(entry.lead)}
+          {set(e.lead)}
         </p>
       )}
-      {entry.choices && (
-        <div className="choices r" role="group" aria-label="What the model shows" style={at(i++)}>
-          {entry.choices.map((c) => (
-            <button key={c.id} type="button" aria-pressed={c.id === (chosen ?? entry.choices![0].id)} onClick={() => choose?.(c.id)}>
+      {home && (
+        <>
+          <p className="fact r" style={at(i++)}>
+            {e.place![0]}
+          </p>
+          <p className="r" style={at(i++)}>
+            <a className="cta" href={ENTRIES[1].path}>
+              Explore my work <span aria-hidden="true">↓</span>
+            </a>
+          </p>
+        </>
+      )}
+      {e.choices && (
+        <div className="choices r" role="group" aria-label={e.choices.label} style={at(i++)}>
+          {e.choices.of.map((c) => (
+            <button key={c.id} type="button" aria-pressed={c.id === (chosen ?? e.choices!.of[0].id)} onClick={() => choose?.(c.id)}>
               {c.name}
             </button>
           ))}
         </div>
       )}
-      {entry.points && (
-        <ul className="points">
-          {entry.points.map((p) => (
-            <li key={p} className="r" style={at(i++)}>
-              {whole(p)}
-            </li>
-          ))}
-        </ul>
+      {e.id === 'off-the-clock' && <Music i={i++} />}
+      {e.id === 'contact' && <Contact i={i++} />}
+      <Together entry={e} i={i++} />
+      <p className="sr-only">Artwork: {e.art}</p>
+    </>
+  );
+}
+
+/** the entries that share a section, for whoever is at one of them */
+function Together({ entry, i }: { entry: Entry; i: number }) {
+  const { label, entries } = SECTIONS[SECTION_OF[ENTRIES.indexOf(entry)]];
+  if (entries.length < 2) return null;
+  return (
+    <nav className="together r" aria-label={label} style={at(i)}>
+      <p className="head">{label}</p>
+      <ul>
+        {entries.map((e) => (
+          <li key={e.id}>
+            <a href={e.path} aria-current={e === entry ? 'page' : undefined}>
+              <strong>{e.name}</strong>
+              <span>{e.period}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+function Right({ entry: e }: { entry: Entry }) {
+  let i = 2;
+  return (
+    <>
+      {e.path === '/' && <Best i={i++} />}
+      {e.built && (
+        <section aria-label={e.built.head}>
+          <h2 className="head r" style={at(i++)}>
+            {e.built.head}
+          </h2>
+          <ul className="points">
+            {e.built.points.map((p) => (
+              <li key={p} className="r" style={at(i++)}>
+                {set(p)}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
-      {entry.id === 'music' && <Music i={i++} />}
-      {entry.id === 'contact' && <Contact i={i++} />}
-      {((entry.study && !entry.study.at) || entry.links) && (
+      {((e.study && !e.study.at) || e.links) && (
         <p className="links r" style={at(i++)}>
-          {entry.study && (
-            <a className="study" href={studyOf(entry)}>
+          {e.study && (
+            <a className="study" href={studyOf(e)}>
               View case study <span aria-hidden="true">↗</span>
             </a>
           )}
-          {entry.links?.map((l) => (
+          {e.links?.map((l) => (
             <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" data-preview={l.preview}>
               {l.label}
               <span className="sr-only"> (opens in a new tab)</span>
@@ -207,26 +205,49 @@ function Body({ entry, chosen, choose }: { entry: Entry } & Choice) {
           ))}
         </p>
       )}
-      {entry.tech && <TechList ids={entry.tech} className="tech-list r" />}
-      <p className="sr-only">Artwork: {entry.art}</p>
-    </div>
+      {e.tech && <TechList ids={e.tech} className="tech-list r" />}
+    </>
+  );
+}
+
+/** the homepage's right side: the strongest things there are to say, each with the way to it */
+const BEST: [id: string, what: string][] = [
+  ['karbon', 'AI answers from *60% to 85%* correct'],
+  ['kal', 'Live dashboards for *200+* factory workers'],
+  ['chromaticity', '*3rd place* at DandyHacks 2025'],
+];
+
+function Best({ i }: { i: number }) {
+  return (
+    <section aria-label="Highlights">
+      <h2 className="head r" style={at(i)}>
+        Highlights
+      </h2>
+      <ul className="best-of">
+        {BEST.map(([id, what], k) => {
+          const e = ENTRIES.find((o) => o.id === id)!;
+          return (
+            <li key={id} className="r" style={at(i + 1 + k)}>
+              <a href={e.path}>
+                <strong>{e.name}</strong>
+                <span>{set(what)}</span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
 function Contact({ i }: { i: number }) {
-  const email = SOCIALS.find((s) => s.key === 'email')!;
   return (
     <ul className="contact r" style={at(i)}>
-      <li>
-        <a className="contact-email" href={email.href}>
-          {email.href.replace('mailto:', '')}
-        </a>
-      </li>
-      {SOCIALS.filter((s) => s.key !== 'email').map((s) => (
+      {SOCIALS.map((s) => (
         <li key={s.key}>
-          <a href={s.href} target="_blank" rel="noopener noreferrer">
-            {s.label}
-            <span className="sr-only"> (opens in a new tab)</span>
+          <a href={s.href} className={s.key === 'email' ? 'contact-email' : undefined} data-preview={s.key} {...(s.key === 'email' ? {} : { target: '_blank', rel: 'noopener noreferrer' })}>
+            {s.key === 'email' ? s.href.replace('mailto:', '') : s.label}
+            {s.key !== 'email' && <span className="sr-only"> (opens in a new tab)</span>}
           </a>
         </li>
       ))}

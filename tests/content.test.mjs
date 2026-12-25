@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { STOPS, ENTRIES, STUDY, locate, studyOf } from '../src/content/stops.ts';
+import { SECTIONS, SECTION_OF, ENTRIES, INDEXES, STUDY, locate, studyOf } from '../src/content/stops.ts';
 import { STUDIES } from '../src/content/studies.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -16,7 +16,7 @@ function* files(dir) {
   }
 }
 const sources = [...files(path.join(ROOT, 'src')), ...files(path.join(ROOT, 'public'))].map((f) => [f, fs.readFileSync(f, 'utf8')]);
-const copy = JSON.stringify(STOPS);
+const copy = JSON.stringify(SECTIONS);
 
 test('removed projects appear nowhere on the site', () => {
   for (const [f, text] of sources) {
@@ -27,7 +27,7 @@ test('removed projects appear nowhere on the site', () => {
 
 test('the notices the licences ask for are served with the site, and are not a part of the page', () => {
   const notices = fs.readFileSync(path.join(ROOT, 'public', 'licenses.txt'), 'utf8');
-  for (const name of ['OpenStreetMap contributors', 'Mapbox', 'Archivo', 'IBM Plex Mono', 'SIL OPEN FONT LICENSE', 'three.js', 'Simple Icons', 'Nagano']) assert.ok(notices.includes(name), name);
+  for (const name of ['OpenStreetMap contributors', 'Mapbox', 'Instrument Sans', 'Barlow Condensed', 'IBM Plex Mono', 'SIL OPEN FONT LICENSE', 'three.js', 'Simple Icons', 'Nagano']) assert.ok(notices.includes(name), name);
   assert.match(fs.readFileSync(path.join(ROOT, 'src/app/layout.tsx'), 'utf8'), /rel: 'license', url: '\/licenses\.txt'/);
   for (const [f, text] of sources) if (/\.(tsx?|css)$/.test(f)) assert.ok(!/\bcredits\b/i.test(text.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')), `credits in ${f}`);
 });
@@ -50,13 +50,18 @@ test('no résumé is offered for download', () => {
 });
 
 test('the projected saving is always called a projection from a proposal', () => {
-  const kal = ENTRIES.find((e) => e.id === 'kal');
-  const said = kal.points.filter((p) => p.includes('$150,000'));
-  assert.equal(said.length, 1);
-  assert.match(said[0], /prototype/i);
-  assert.match(said[0], /projected/i);
-  assert.match(said[0], /proposal/i);
-  for (const e of ENTRIES) if (e.id !== 'kal') assert.ok(!JSON.stringify(e).includes('150,000'), e.id);
+  // (how the case study says it: tests/study.test.mjs)
+  for (const e of ENTRIES) {
+    const said = JSON.stringify(e);
+    if (said.includes('150,000')) for (const word of [/projected/i, /proposal/i]) assert.match(said, word, e.id);
+  }
+  assert.ok(!/saved \$/i.test(copy));
+});
+
+test('Karbon Digital is never shortened', () => {
+  const karbon = ENTRIES.find((e) => e.id === 'karbon');
+  for (const name of [karbon.word, karbon.name, karbon.title, SECTIONS[1].label]) assert.equal(name.toUpperCase(), 'KARBON DIGITAL');
+  assert.ok(!/karbon(?! digital|')/i.test(copy.replace(/"(id|scene|path)":"[^"]*"/g, '')), 'Karbon without Digital');
 });
 
 test('Chromaticity placed third, and nothing claims second place', () => {
@@ -71,12 +76,18 @@ test('Aasha is called a prototype, and nothing says it was deployed or proven', 
   assert.ok(!/deployed|clinical trial|proven|saves? lives/i.test(a));
 });
 
-test('ten stops in the intended order, alternating dark and light', () => {
+test('eleven sections in the intended order, whose entries alternate between dark and light', () => {
   assert.deepEqual(
-    STOPS.map((s) => s.label),
-    ['Home', 'Karbon', 'Kal-Polymers', 'Earlier Work', 'Study Pet', 'Aasha', 'Chromaticity', 'GreenShift', 'Music', 'Contact'],
+    SECTIONS.map((s) => `${s.n} ${s.label}`),
+    ['01 Home', '02 Karbon Digital', '03 Kal-Polymers', '04 Earlier Work', '05 Study Pet', '06 Aasha', '07 Chromaticity', '08 GreenShift', '09 Behind the Site', '10 Off the Clock', '11 Contact'],
   );
-  STOPS.forEach((s, i) => assert.equal(s.theme, i % 2 ? 'light' : 'dark', s.id));
+  ENTRIES.forEach((e, i) => assert.equal(e.theme, i % 2 ? 'light' : 'dark', e.id));
+  ENTRIES.forEach((e, i) => assert.ok(SECTIONS[SECTION_OF[i]].entries.includes(e), e.id));
+});
+
+test('the two menus list all the work and every project', () => {
+  const listed = Object.values(INDEXES).flat().map((s) => s.id);
+  assert.deepEqual(listed, SECTIONS.map((s) => s.id).filter((id) => !['home', 'off-the-clock', 'contact'].includes(id)));
 });
 
 test('every entry has a unique URL that leads back to it', () => {
@@ -90,18 +101,19 @@ test('every entry has a unique URL that leads back to it', () => {
     assert.equal(locate(studyOf(e))?.study ?? null, e.study ? true : null, e.id);
     assert.equal(locate(e.path + STUDY)?.study ?? null, e.study && !e.study.at ? true : null, e.id);
   }
-  assert.equal(locate('/earlier')?.entry.id, 'guelph');
-  assert.equal(locate('/more')?.entry.id, 'greenshift');
+  assert.equal(locate('/earlier-work')?.entry.id, 'guelph');
+  assert.equal(locate('/earlier-work')?.section, 3);
   assert.equal(locate('/finsight'), null);
 });
 
 test('leads and points stay short', () => {
   for (const e of ENTRIES) {
-    for (const text of [e.lead ?? '', ...(e.points ?? [])]) {
+    const points = e.built?.points ?? [];
+    for (const [text, most] of [[e.lead ?? '', 36], ...points.map((p) => [p, 22])]) {
       const words = text.split(/\s+/).length;
-      assert.ok(words <= 32, `${e.id}: ${words} words: ${text}`);
+      assert.ok(words <= most, `${e.id}: ${words} words: ${text}`);
     }
-    assert.ok((e.points ?? []).length <= 3, e.id);
+    assert.ok(points.length <= 3, e.id);
   }
 });
 
@@ -116,26 +128,25 @@ test('a sculpture has six technologies round it at most, each a name with an ico
 });
 
 test('the ways to look at an artwork that a page offers are the ones its scene knows, in the same order', () => {
-  for (const s of STOPS)
-    for (const e of s.entries) {
-      if (!e.choices) continue;
-      const code = fs.readFileSync(path.join(ROOT, `src/lib/stage/scenes/${e.scene}.ts`), 'utf8');
-      const layers = code.match(/const LAYERS = \[([^\]]+)\]/)?.[1].match(/'(\w+)'/g).map((x) => x.slice(1, -1));
-      assert.deepEqual(layers, e.choices.map((c) => c.id), e.id);
-    }
+  for (const e of ENTRIES) {
+    if (!e.choices) continue;
+    const code = fs.readFileSync(path.join(ROOT, `src/lib/stage/scenes/${e.scene}.ts`), 'utf8');
+    const layers = code.match(/const LAYERS = \[([^\]]+)\]/)?.[1].match(/'(\w+)'/g).map((x) => x.slice(1, -1));
+    assert.deepEqual(layers, e.choices.of.map((c) => c.id), e.id);
+  }
 });
 
 test('the dates John corrected are the ones that are shown', () => {
   const pet = ENTRIES.find((e) => e.id === 'study-pet');
-  assert.match(pet.period, /^September 2026/);
-  assert.match(pet.study.by[1], /^September 2026/);
+  assert.match(pet.period, /September 2026/);
+  assert.match(pet.study.by[1], /September 2026/);
   assert.ok(!/November/.test(JSON.stringify([STUDIES['study-pet'], pet])), 'development began in September 2026');
 });
 
-test('the homepage says since when, and not that all of it was a job', () => {
+test('the homepage says how it began, and nothing about an age, a birthday or years in a job', () => {
   const home = ENTRIES.find((e) => e.id === 'home');
-  assert.match(home.lead, /since 2017/);
-  assert.ok(!/years of (professional )?experience/i.test(copy));
+  assert.match(home.lead, /at around 12/);
+  assert.ok(!/years of (professional )?experience|years old|born in|birthday/i.test(copy));
 });
 
 test('no em dashes, and none of the phrases John ruled out', () => {

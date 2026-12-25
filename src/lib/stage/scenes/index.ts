@@ -7,7 +7,7 @@ import type { SceneContext, StageScene } from './types';
  * not wait for the models of the stops after it.
  */
 export const SCENE_LOADERS: Record<SceneKey, (ctx: SceneContext) => Promise<StageScene>> = {
-  dessert: (ctx) => import('./dessert').then((m) => m.createDessert(ctx)),
+  home: (ctx) => import('./dessert').then((m) => m.createDessert(ctx)),
   karbon: (ctx) => import('./karbon').then((m) => m.createKarbon(ctx)),
   kal: (ctx) => import('./kal').then((m) => m.createKal(ctx)),
   guelph: (ctx) => import('./guelph').then((m) => m.createGuelph(ctx)),
@@ -17,8 +17,8 @@ export const SCENE_LOADERS: Record<SceneKey, (ctx: SceneContext) => Promise<Stag
   aasha: (ctx) => import('./aasha').then((m) => m.createAasha(ctx)),
   chromaticity: (ctx) => import('./chromaticity').then((m) => m.createChromaticity(ctx)),
   greenshift: (ctx) => import('./greenshift').then((m) => m.createGreenShift(ctx)),
-  website: (ctx) => import('./website').then((m) => m.createWebsite(ctx)),
-  music: (ctx) => import('./music').then((m) => m.createMusic(ctx)),
+  process: (ctx) => import('./website').then((m) => m.createWebsite(ctx)),
+  shelf: (ctx) => import('./music').then((m) => m.createMusic(ctx)),
   contact: (ctx) => import('./contact').then((m) => m.createContact(ctx)),
 };
 

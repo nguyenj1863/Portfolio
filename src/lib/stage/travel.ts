@@ -19,8 +19,8 @@
 /** seconds a journey over `d` stops takes: one stop is brisk, the length of the site is still a glimpse of each */
 export function journeyTime(d: number) {
   const a = Math.abs(d);
-  if (a <= 1) return 0.5 + 0.18 * a;
-  return 0.68 + 0.47 * (1 - Math.exp(-(a - 1) / 2.1));
+  if (a <= 1) return 0.56 + 0.24 * a;
+  return 0.8 + 0.34 * (1 - Math.exp(-(a - 1) / 2.1));
 }
 
 /** how hard a journey pushes off from rest (stops/s²): it answers in the first frame rather than easing in, and goes further the harder */

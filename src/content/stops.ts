@@ -2,9 +2,10 @@ import type { TechId } from './tech';
 import type { LabelSpot } from '@/lib/stage/labels';
 
 /**
- * The site is a row of stops, one platform each. A stop holds one entry, or a
- * few (Earlier Work, GreenShift) that the visitor picks between; scrolling
- * always moves to the next stop.
+ * The site is one line of entries, each with its own sculpture on the plate,
+ * its own title round the plate's rim and its own address. The timeline and
+ * the menus group them into sections: Earlier Work holds three, every other
+ * section one.
  *
  * Every figure here comes from John's résumé, his brief or the project's own
  * repository. Prototypes are called prototypes, projections are called
@@ -16,7 +17,7 @@ export type Theme = 'dark' | 'light';
 
 /** which 3D scene draws an entry */
 export type SceneKey =
-  | 'dessert'
+  | 'home'
   | 'karbon'
   | 'kal'
   | 'guelph'
@@ -26,8 +27,8 @@ export type SceneKey =
   | 'aasha'
   | 'chromaticity'
   | 'greenshift'
-  | 'website'
-  | 'music'
+  | 'process'
+  | 'shelf'
   | 'contact';
 
 export interface Link {
@@ -55,153 +56,170 @@ export interface Entry {
   id: string;
   /** URL path */
   path: string;
-  /** the letters on the platform */
+  theme: Theme;
+  /** the letters on the plate */
   word: string;
   scene: SceneKey;
+  /** its full name, wherever the site lists it */
+  name: string;
+
+  // the column on the left: what it was
   title: string;
   role?: string;
-  /** where or in what setting */
-  context?: string;
   /** dates as written on the page */
   period?: string;
+  /** where or in what setting, a line each */
+  place?: string[];
   /** recognition, shown first */
   award?: string;
-  /** one strong sentence */
+  /** one or two sentences */
   lead?: string;
   /** ways of looking at the artwork: it changes with the one that is chosen (the first, to begin with) */
-  choices?: { id: string; name: string }[];
-  /** two or three short lines */
-  points?: string[];
-  /** the technologies that float round the sculpture (icon and name, nothing else), and where */
-  tech?: TechId[];
-  spots?: LabelSpot[];
+  choices?: { label: string; of: { id: string; name: string }[] };
+
+  // the column on the right: what John did
+  built?: { head: string; points: string[] };
   links?: Link[];
   /** something opens over it: a case study at <path>/case-study (its pages: content/studies), or the album gallery */
   study?: Study;
+
+  /** the technologies that float round the sculpture (icon and name, nothing else), and where */
+  tech?: TechId[];
+  spots?: LabelSpot[];
   /** two short lines for the navigation: what and when, and what it was about */
   brief: [string, string];
-  /** in the selector of a stop with several entries: its name, what John was or it is, and when */
-  tab?: { name: string; what: string; when: string };
   /** one line describing the artwork, for people who can't see it */
   art: string;
 }
 
-export interface Stop {
+export interface Section {
   n: string;
   id: string;
   /** its name in the navigation */
   label: string;
-  theme: Theme;
   entries: Entry[];
 }
 
-export const STOPS: Stop[] = [
+export const SECTIONS: Section[] = [
   {
     n: '01',
     id: 'home',
     label: 'Home',
-    theme: 'dark',
     entries: [
       {
         id: 'home',
         path: '/',
+        theme: 'dark',
         word: 'JOHN NGUYEN',
-        scene: 'dessert',
-        title: 'John Nguyen',
-        role: 'Software Engineer.',
-        lead: 'Building software since 2017, from Roblox games to AI document processing and production systems used by 200+ workers.',
-        points: ['Computer Science at the University of Guelph.'],
-        brief: ['Software Engineer', 'Computer Science at the University of Guelph'],
-        art: 'A crème brûlée with a tiny whipped-cream seal lying on the caramel. A strawberry leans beside it, with a spoon and a small iced matcha behind the ramekin.',
+        scene: 'home',
+        name: 'John Nguyen',
+        title: 'Software engineer and Computer Science student.',
+        lead: 'I started building games on Roblox at around 12. Since then, I’ve built AI systems and factory dashboards used by 200+ workers.',
+        place: ['University of Guelph.'],
+        brief: ['Software engineer', 'Computer Science at the University of Guelph'],
+        art: 'A small felt seal in a headset. A cable runs from the headset to a robot arm, which holds a strawberry over a crème brûlée.',
       },
     ],
   },
   {
     n: '02',
-    id: 'karbon',
-    label: 'Karbon',
-    theme: 'light',
+    id: 'karbon-digital',
+    label: 'Karbon Digital',
     entries: [
       {
         id: 'karbon',
-        path: '/karbon',
-        word: 'KARBON',
+        path: '/karbon-digital',
+        theme: 'light',
+        word: 'KARBON DIGITAL',
         scene: 'karbon',
+        name: 'Karbon Digital',
         title: 'Karbon Digital',
         role: 'AI Engineer',
-        context: 'AI document processing, Toronto',
-        period: 'May to August 2026',
-        lead: 'Raised AI answer accuracy from 60% to 85% by fixing how the system read tables and figures in scanned documents.',
-        points: [
-          'Built retrieval across 10,000+ scanned pages.',
-          'Added automated checks that catch unreliable answers.',
-          'Built eight AI code review agents that cut review time by 20%.',
-        ],
+        period: 'May–Aug. 2026',
+        place: ['Toronto, Ontario'],
+        lead: 'Built document-processing software that helps businesses find answers across thousands of scanned pages.',
+        built: {
+          head: 'What I built',
+          points: [
+            'Improved AI answer accuracy from 60% to 85% by replacing the OCR pipeline.',
+            'Built retrieval across 10,000+ scanned pages.',
+            'Developed eight AI code review agents that reduced review time by 20%.',
+          ],
+        },
         tech: ['textract', 'python', 'flask', 'react', 'typescript', 'docker'],
-        spots: [{ at: [1.3, 1.56, 0] }, { at: [-1.16, 1.42, 0.1] }, { at: [1.5, 1.14, 0] }, { at: [-1.0, 1.02, 0.1] }, { at: [0.76, 1.5, -0.1] }, { at: [-1.42, 0.78, 0] }],
+        spots: [{ at: [1.18, 1.4, 0] }, { at: [-1.12, 1.36, 0.1] }, { at: [1.36, 1.02, 0] }, { at: [-1.3, 0.98, 0.1] }, { at: [1.1, 0.62, 0.1] }, { at: [-1.1, 0.6, 0] }],
         study: {
-          by: ['AI Engineer', 'May to August 2026', 'Toronto'],
-          lead: 'I worked on a platform that reads scanned documents and answers questions about them.',
+          by: ['AI Engineer', 'May to August 2026', 'Toronto, Ontario'],
+          lead: 'Karbon Digital’s platform reads scanned documents and answers questions about them. I worked on how it reads, finds and checks.',
           best: { from: '60%', value: '85%', says: 'of questions answered correctly' },
         },
         brief: ['AI Engineer, 2026', 'Document intelligence and retrieval'],
-        art: 'A large scanned document under an oversized magnifying glass. The lens clears the page beneath it, and an answer slip shows what it found and where.',
+        art: 'A small typesetting machine with an invoice on its bed. Pulling the lever moves the number tiles into their rows, and a stamp confirms the total.',
       },
     ],
   },
   {
     n: '03',
-    id: 'kal',
+    id: 'kal-polymers',
     label: 'Kal-Polymers',
-    theme: 'dark',
     entries: [
       {
         id: 'kal',
         path: '/kal-polymers',
+        theme: 'dark',
         word: 'KAL-POLYMERS',
         scene: 'kal',
+        name: 'Kal-Polymers',
         title: 'Kal-Polymers',
         role: 'Software Engineer',
-        context: 'Plastics recycling, Mississauga',
-        period: 'September to December 2025',
-        lead: 'Built real-time dashboards that helped 200+ workers monitor nine production lines across 20 factory-floor displays.',
-        points: [
-          'Automated 12+ production reports, saving an estimated 10 hours of work a week.',
-          'Prototyped a classifier that recognized contaminated plastic with 78% accuracy, for a proposal projected to save $150,000 a year.',
-        ],
-        tech: ['python', 'pytorch', 'postgresql', 'react', 'flask', 'raspberrypi'],
-        spots: [{ at: [-1.08, 1.5, 0] }, { at: [-1.3, 1.16, 0] }, { at: [1.16, 1.54, 0] }, { at: [1.4, 1.24, 0] }, { at: [1.12, 0.94, 0] }, { at: [-0.98, 0.84, -0.2] }],
-        study: {
-          by: ['Software Engineer', 'September to December 2025', 'Mississauga'],
-          lead: 'I built the dashboards that show a plastics recycling plant what its production lines are doing, and the pipeline behind the numbers.',
-          best: { value: '200+', says: 'workers monitoring nine production lines on 20 factory-floor displays' },
+        period: 'Sept.–Dec. 2025',
+        place: ['Mississauga, Ontario'],
+        lead: 'Built live production monitoring software for a plastics recycling factory.',
+        built: {
+          head: 'What I built',
+          points: [
+            'Connected nine production lines to 20 factory displays.',
+            'Delivered dashboards used by 200+ workers.',
+            'Automated 12+ reports, saving an estimated 10 hours each week.',
+          ],
         },
-        brief: ['Software Engineer, 2025', 'Live dashboards for a recycling plant'],
-        art: 'A compact conveyor with an inspection camera. The camera looks at each piece, a dashboard names it, and it goes to one of two bins: plastic or contaminant.',
+        tech: ['python', 'postgresql', 'react', 'flask', 'raspberrypi', 'pytorch'],
+        spots: [{ at: [-1.12, 1.4, 0] }, { at: [1.14, 1.42, 0] }, { at: [-1.34, 1.04, 0] }, { at: [1.34, 1.06, 0] }, { at: [-1.16, 0.64, 0.1] }, { at: [1.18, 0.66, 0.1] }],
+        study: {
+          by: ['Software Engineer', 'September to December 2025', 'Mississauga, Ontario'],
+          lead: 'I built the dashboards that show a plastics recycling factory what its production lines are doing, and the pipeline behind the numbers.',
+          best: { value: '200+', says: 'workers following nine production lines on 20 factory displays' },
+        },
+        brief: ['Software Engineer, 2025', 'Live monitoring for a recycling factory'],
+        art: 'A cutaway model of a small recycling factory. A power switch starts its nine production lines, one after another, and the dashboard in the control room fills in.',
       },
     ],
   },
   {
     n: '04',
-    id: 'earlier',
+    id: 'earlier-work',
     label: 'Earlier Work',
-    theme: 'light',
     entries: [
       {
         id: 'guelph',
-        path: '/earlier/guelph',
-        tab: { name: 'University of Guelph', what: 'IT Help Desk Analyst', when: '2025' },
+        path: '/guelph',
+        theme: 'light',
         word: 'GUELPH',
         scene: 'guelph',
+        name: 'University of Guelph',
         title: 'University of Guelph',
         role: 'IT Help Desk Analyst',
-        context: 'Guelph, Ontario',
-        period: 'May to August 2025',
-        lead: 'Resolved 50+ support requests a day with a 4.8/5 satisfaction rating.',
-        points: [
-          'Restored locked accounts and multi-factor sign-in at a university of 29,000+ students.',
-          'Fixed Excel and other Microsoft Office problems, and explained what went wrong.',
-        ],
+        period: 'May–Aug. 2025',
+        place: ['Guelph, Ontario'],
+        lead: 'First stop for IT problems at a university of 29,000+ students.',
+        built: {
+          head: 'What I did',
+          points: [
+            'Resolved 50+ requests a day while keeping a 4.8/5 satisfaction rating.',
+            'Restored locked accounts and multi-factor sign-in.',
+            'Fixed Excel and other Microsoft Office problems, and explained what went wrong.',
+          ],
+        },
         tech: ['excel', 'office', 'mfa'],
         spots: [{ at: [1.04, 1.32, 0] }, { at: [-1.1, 1.24, 0] }, { at: [1.3, 0.92, 0] }],
         brief: ['IT Help Desk Analyst, 2025', '50+ support requests a day'],
@@ -209,37 +227,48 @@ export const STOPS: Stop[] = [
       },
       {
         id: 'code-ninjas',
-        path: '/earlier/code-ninjas',
-        tab: { name: 'Code Ninjas', what: 'Assistant Center Director', when: '2023 to 2024' },
+        path: '/code-ninjas',
+        theme: 'dark',
         word: 'CODE NINJAS',
         scene: 'codeninjas',
+        name: 'Code Ninjas',
         title: 'Code Ninjas',
-        role: 'Assistant Center Director and Coding Instructor',
-        context: 'Brampton, Ontario',
-        period: 'April 2023 to June 2024',
-        lead: 'Taught 100+ students to program, then was promoted to coordinate the other instructors.',
-        points: ['Taught Python, JavaScript, Java and C.', 'Adapted each lesson to how the student in front of me learned best.'],
+        role: 'Assistant Center Director',
+        period: 'Apr. 2023–June 2024',
+        place: ['Brampton, Ontario'],
+        lead: 'Taught programming to 100+ students and earned a promotion to coordinate instructors.',
+        built: {
+          head: 'What I did',
+          points: ['Taught Python, JavaScript, Java and C.', 'Adapted each lesson to how the student in front of me learned best.', 'Coordinated the other instructors after my promotion.'],
+        },
         tech: ['python', 'javascript', 'java', 'c'],
-        spots: [{ at: [-1.0, 1.3, 0] }, { at: [1.16, 1.42, -0.1] }, { at: [-0.62, 1.06, 0] }, { at: [1.34, 0.98, 0] }],
-        brief: ['Coding Instructor, 2023 to 2024', 'Taught 100+ students'],
-        art: 'A small classroom workstation. Blocks of code in front of the computer build an obstacle course on its screen, one line at a time.',
+        spots: [{ at: [-1.1, 1.34, 0] }, { at: [1.16, 1.36, -0.1] }, { at: [-1.3, 0.94, 0] }, { at: [1.34, 0.96, 0] }],
+        brief: ['Assistant Center Director, 2023 to 2024', 'Taught 100+ students'],
+        art: 'A miniature classroom with a chalkboard and three desks. When the chalk writes a line of code, a toy car, a rocket and a little robot all move.',
       },
       {
         id: 'roblox',
-        path: '/earlier/roblox',
-        tab: { name: 'Roblox', what: 'Independent Game Developer', when: '2017 to 2019' },
+        path: '/roblox',
+        theme: 'light',
         word: 'ROBLOX',
         scene: 'roblox',
+        name: 'Roblox',
         title: 'Roblox',
         role: 'Independent Game Developer',
-        period: 'January 2017 to December 2019',
-        // a word joiner after the hyphen: the word stays on one line
-        lead: 'Built obbys, published a solo RPG with 4,500+ visits and co-developed three multiplayer games.',
-        points: ['The RPG is inspired by the band Gorillaz.', 'Scripted the gameplay in Lua and modelled my own 3D assets.'],
+        period: '2017–2019',
+        lead: 'I started programming before I was a teenager, building obstacle courses and role-playing games on Roblox, including a world inspired by Gorillaz.',
+        built: {
+          head: 'What I built',
+          points: [
+            'Scripted multiplayer gameplay in Lua.',
+            'Created environments and assets using Blender and Roblox Studio.',
+            'Published a solo game and co-developed three multiplayer games.',
+          ],
+        },
         tech: ['lua', 'robloxstudio', 'blender'],
-        spots: [{ at: [0.16, 1.62, 0] }, { at: [-1.08, 1.5, 0] }, { at: [1.52, 0.72, 0] }],
-        links: [{ label: 'Play Gorillaz on Roblox', href: 'https://www.roblox.com/games/832108181/Gorillaz', preview: 'roblox-game' }],
-        brief: ['Game Developer, 2017 to 2019', '4,500+ visits on a solo RPG'],
+        spots: [{ at: [-1.16, 1.36, 0] }, { at: [1.2, 1.34, 0] }, { at: [1.34, 0.6, 0] }],
+        links: [{ label: 'Play it on Roblox', href: 'https://www.roblox.com/games/832108181/Gorillaz', preview: 'roblox-game' }],
+        brief: ['Game Developer, 2017 to 2019', 'A solo RPG inspired by Gorillaz'],
         art: 'A small floating obstacle course made of blocks. A blocky figure jumps, misses, and starts again at the last checkpoint.',
       },
     ],
@@ -248,25 +277,30 @@ export const STOPS: Stop[] = [
     n: '05',
     id: 'study-pet',
     label: 'Study Pet',
-    theme: 'dark',
     entries: [
       {
         id: 'study-pet',
         path: '/study-pet',
+        theme: 'dark',
         word: 'STUDY PET',
         scene: 'studypet',
-        title: 'Chiikawa Desktop Study Pet',
-        context: 'Personal project, in beta testing',
-        period: 'September 2026 to present',
-        lead: 'A desktop companion that asks questions about your own study material at random moments while you work.',
-        points: [
-          'The questions come from an AI model that runs on your own computer.',
-          'Released a test build to 15 users who studied for exams with it.',
-        ],
+        name: 'Desktop Study Pet',
+        title: 'Desktop Study Pet',
+        role: 'Personal project, in beta',
+        period: 'Since September 2026',
+        lead: 'A desktop companion that turns your study material into personalized questions and quizzes you when you least expect it.',
+        built: {
+          head: 'What I built',
+          points: [
+            'A local AI model that writes the questions from your own notes, on your own computer.',
+            'A review schedule that brings back what you missed sooner than what you know.',
+            'A native app in C++20 and Qt 6 with 200+ automated tests, tried by 15 users.',
+          ],
+        },
         tech: ['cpp20', 'qt', 'ollama', 'cmake'],
-        spots: [{ at: [-0.3, 1.62, -0.1] }, { at: [-1.28, 1.24, 0] }, { at: [1.42, 0.62, 0] }, { at: [-1.36, 0.66, 0] }],
+        spots: [{ at: [-1.1, 1.42, -0.1] }, { at: [1.18, 1.4, 0] }, { at: [-1.32, 0.96, 0] }, { at: [1.36, 0.62, 0] }],
         study: {
-          by: ['Personal project', 'September 2026 to present', 'Windows and macOS'],
+          by: ['Personal project', 'Since September 2026, in beta', 'Windows and macOS'],
           lead: 'A desktop pet that reads your study material and quizzes you on it at random moments while you work.',
           best: { value: '15', says: 'people studied for their exams with the test build' },
         },
@@ -279,24 +313,29 @@ export const STOPS: Stop[] = [
     n: '06',
     id: 'aasha',
     label: 'Aasha',
-    theme: 'light',
     entries: [
       {
         id: 'aasha',
         path: '/aasha',
+        theme: 'light',
         word: 'AASHA',
         scene: 'aasha',
+        name: 'Aasha',
         title: 'Aasha',
-        role: 'Team lead, team of four',
-        context: 'GenAI Genesis 2026, Toronto',
+        role: 'Team Lead',
         period: 'March 2026',
-        lead: 'A hackathon prototype that checks in on expecting mothers by text message, so any phone can reach a healthcare team.',
-        points: [
-          'Led the team that built the SMS check-ins and the health workers’ dashboard.',
-          'Used retrieval to ground risk scores in WHO maternal health guidelines and patient history.',
-        ],
+        place: ['GenAI Genesis 2026', 'Toronto, Ontario'],
+        lead: 'In rural communities, getting medical assistance during pregnancy can mean travelling long distances. We built an SMS-based prototype that lets expectant mothers check in with healthcare workers using a basic phone.',
+        built: {
+          head: 'What I built',
+          points: [
+            'Led a four-person development team.',
+            'Built an SMS check-in system and health worker dashboard.',
+            'Grounded AI risk assessments in WHO maternal health guidelines and patient history using retrieval-augmented generation.',
+          ],
+        },
         tech: ['twilio', 'fastapi', 'claude', 'postgresql', 'react'],
-        spots: [{ at: [-1.24, 1.62, 0] }, { at: [-1.36, 1.02, 0] }, { at: [1.12, 1.68, 0] }, { at: [1.42, 1.26, 0] }, { at: [1.5, 0.5, 0] }],
+        spots: [{ at: [-1.18, 1.42, 0] }, { at: [1.2, 1.42, 0] }, { at: [-1.4, 0.98, 0] }, { at: [1.4, 1.02, 0] }, { at: [1.3, 0.56, 0] }],
         links: [
           { label: 'Devpost', href: 'https://devpost.com/software/aasha-ez5c4u', preview: 'aasha-devpost' },
           { label: 'GitHub', href: 'https://github.com/arjunmenon17/Aasha', preview: 'repo-aasha' },
@@ -304,10 +343,10 @@ export const STOPS: Stop[] = [
         ],
         study: {
           by: ['Team lead, team of four', '13 to 15 March 2026', 'GenAI Genesis, Toronto'],
-          lead: 'A hackathon prototype that checks in on expecting mothers by text message and tells a health worker when something looks wrong.',
+          lead: 'A hackathon prototype that checks in on expectant mothers by text message and tells a health worker when something looks wrong.',
           best: { value: 'One weekend', says: 'from an empty repository to a working prototype, leading a team of four' },
         },
-        brief: ['Team lead, 2026', 'Maternal health check-ins over SMS'],
+        brief: ['Team Lead, 2026', 'Maternal health check-ins over SMS'],
         art: 'A large mobile phone with real buttons beside a small clinical dashboard. A message sent from the phone updates a row on the dashboard.',
       },
     ],
@@ -316,33 +355,34 @@ export const STOPS: Stop[] = [
     n: '07',
     id: 'chromaticity',
     label: 'Chromaticity',
-    theme: 'dark',
     entries: [
       {
         id: 'chromaticity',
         path: '/chromaticity',
+        theme: 'dark',
         word: 'CHROMATICITY',
         scene: 'chromaticity',
+        name: 'Chromaticity',
+        award: '3rd Place, Interactive & Entertainment Game Design',
         title: 'Chromaticity',
-        award: '3rd Place, DandyHacks 2025',
-        context: 'University of Rochester, New York. Team of two',
+        role: 'Game developer, team of two',
         period: 'November 2025',
+        place: ['DandyHacks 2025', 'Rochester, New York'],
         lead: 'A fitness game that turns running and jumping into in-game movement, with a physical controller for aiming and shooting.',
-        points: [
-          'Designed as a fun way to stay physically active.',
-          'I built the browser game and the webcam tracking that detects a jump.',
-          'My teammate built the ESP32 controller for running and shooting.',
-        ],
+        built: {
+          head: 'What I built',
+          points: ['The browser game, in Three.js and TypeScript.', 'The computer vision that turns a real jump into a jump in the game.', 'My teammate built the ESP32 controller that tracks running and aim.'],
+        },
         tech: ['threejs', 'tensorflow', 'nextjs', 'typescript', 'espressif'],
-        spots: [{ at: [0.74, 1.6, -0.1] }, { at: [-1.36, 1.34, 0] }, { at: [1.5, 1.3, 0] }, { at: [-0.02, 1.44, -0.1] }, { at: [0.72, 0.42, 0.1] }],
+        spots: [{ at: [1.12, 1.44, -0.1] }, { at: [-1.24, 1.38, 0] }, { at: [1.4, 1.04, 0] }, { at: [-1.4, 0.98, 0] }, { at: [1.28, 0.56, 0.1] }],
         links: [
           { label: 'Devpost', href: 'https://devpost.com/software/chromaticity-zh8tyc', preview: 'chromaticity-devpost' },
           { label: 'GitHub', href: 'https://github.com/nguyenj1863/Chromaticity', preview: 'repo-chromaticity' },
         ],
         study: {
-          by: ['Game developer, team of two', '14 to 16 November 2025', 'University of Rochester, New York'],
+          by: ['Game developer, team of two', '14 to 16 November 2025', 'DandyHacks, Rochester, New York'],
           lead: 'A browser game you play by running on the spot, jumping and aiming with a controller in your hand.',
-          best: { value: '3rd place', says: 'at DandyHacks 2025' },
+          best: { value: '3rd place', says: 'in Interactive & Entertainment Game Design at DandyHacks 2025' },
         },
         brief: ['3rd Place, DandyHacks 2025', 'A game you play by moving'],
         art: 'A handheld controller pointed at a screen. Behind the screen is a cave from the real game, with a runner, a gap to jump and a crystal to shoot. A small bronze cup stands on top.',
@@ -351,31 +391,35 @@ export const STOPS: Stop[] = [
   },
   {
     n: '08',
-    id: 'more',
+    id: 'greenshift',
     label: 'GreenShift',
-    theme: 'light',
     entries: [
       {
         id: 'greenshift',
-        path: '/more/greenshift',
-        tab: { name: 'GreenShift', what: 'Neighbourhood map', when: '2025' },
+        path: '/greenshift',
+        theme: 'light',
         word: 'GREENSHIFT',
         scene: 'greenshift',
+        name: 'GreenShift',
         title: 'GreenShift',
-        context: 'Hack the 6ix 2025, Toronto. Team of four',
+        role: 'Developer, team of four',
         period: 'July 2025',
+        place: ['Hack the 6ix 2025', 'Toronto, Ontario'],
         lead: 'A prototype map of where new parks, rising rents and development could push Toronto residents out.',
-        choices: [
-          { id: 'green', name: 'Green space' },
-          { id: 'rent', name: 'Rent' },
-          { id: 'new', name: 'Development' },
-        ],
-        points: [
-          'Wrote the Flask server that reads the city’s open data on parks, permits and housing.',
-          'The first hackathon for all four of us.',
-        ],
+        choices: {
+          label: 'What the model shows',
+          of: [
+            { id: 'green', name: 'Green space' },
+            { id: 'rent', name: 'Rent' },
+            { id: 'new', name: 'Development' },
+          ],
+        },
+        built: {
+          head: 'What I built',
+          points: ['The Flask server that reads the city’s open data on parks, permits and housing.', 'The first hackathon for all four of us.'],
+        },
         tech: ['mapbox', 'flask', 'react', 'python', 'gemini'],
-        spots: [{ at: [1.4, 1.52, 0] }, { at: [-1.4, 1.42, 0] }, { at: [1.24, 1.1, 0.1] }, { at: [-0.98, 1.04, 0.1] }, { at: [0.86, 1.38, -0.1] }],
+        spots: [{ at: [1.2, 1.44, 0] }, { at: [-1.24, 1.42, 0] }, { at: [1.42, 1.02, 0.1] }, { at: [-1.42, 1.0, 0.1] }, { at: [1.36, 0.6, 0.1] }],
         links: [
           { label: 'Devpost', href: 'https://devpost.com/software/greenshift-kxpn9v', preview: 'greenshift-devpost' },
           { label: 'GitHub', href: 'https://github.com/ZainNizami/GreenShift', preview: 'repo-greenshift' },
@@ -383,54 +427,67 @@ export const STOPS: Stop[] = [
         brief: ['Hack the 6ix, 2025', 'Comparing Toronto’s neighbourhoods'],
         art: 'A small model of downtown Toronto on the lake, with the CN Tower, a domed stadium and a train that circles the city. It changes with the category: green space, rent or development.',
       },
+    ],
+  },
+  {
+    n: '09',
+    id: 'behind-the-site',
+    label: 'Behind the Site',
+    entries: [
       {
-        id: 'this-website',
-        path: '/more/this-website',
-        tab: { name: 'This Website', what: 'Personal project', when: '2026' },
-        word: 'THIS SITE',
-        scene: 'website',
-        title: 'This Website',
-        context: 'Personal project',
+        id: 'process',
+        path: '/behind-the-site',
+        theme: 'dark',
+        word: 'PROCESS',
+        scene: 'process',
+        name: 'Behind the Site',
+        title: 'Behind the Site',
+        role: 'Design and engineering',
         period: '2026',
-        lead: 'Models scripted in Python and Blender, drawn in the browser as ink illustrations by custom shaders.',
-        points: ['The letters run on a small physics engine made for them.', 'Every section has its own page and stays readable without 3D.'],
+        lead: 'I wanted a portfolio that someone could skim in a minute or spend ten minutes playing with.',
+        built: {
+          head: 'How it works',
+          points: ['Every letter is a physical object you can pick up and move.', 'Each sculpture is modelled by a Blender script and drawn by custom shaders.', 'Every section has its own page and stays readable without 3D.'],
+        },
         tech: ['threejs', 'blender', 'nextjs', 'typescript'],
-        spots: [{ at: [1.42, 1.36, 0] }, { at: [-1.42, 1.3, 0] }, { at: [1.28, 0.78, 0.1] }, { at: [-1.08, 0.7, 0.1] }],
+        spots: [{ at: [1.2, 1.4, 0] }, { at: [-1.2, 1.4, 0] }, { at: [1.4, 0.9, 0.1] }, { at: [-1.4, 0.9, 0.1] }],
         links: [{ label: 'GitHub', href: 'https://github.com/nguyenj1863/john-website', preview: 'repo-website' }],
-        brief: ['Personal project, 2026', 'How its sculptures are drawn'],
+        brief: ['Design and engineering, 2026', 'Why the site is built the way it is'],
         art: 'The dessert from the homepage with a gate across it. On one side is the bare 3D model, on the other the finished drawing.',
       },
     ],
   },
   {
-    n: '09',
-    id: 'music',
-    label: 'Music',
-    theme: 'dark',
+    n: '10',
+    id: 'off-the-clock',
+    label: 'Off the Clock',
     entries: [
       {
-        id: 'music',
-        path: '/music',
-        word: 'MUSIC',
-        scene: 'music',
-        title: 'On repeat.',
+        id: 'off-the-clock',
+        path: '/off-the-clock',
+        theme: 'light',
+        word: 'OFF THE CLOCK',
+        scene: 'shelf',
+        name: 'Off the Clock',
+        title: 'Off the Clock',
         study: { title: 'All albums', lead: 'Each cover opens the album on Spotify.', at: '/albums' },
-        brief: ['On repeat', 'Albums, on Spotify'],
+        brief: ['Music, food and modelling', 'What I do for fun'],
         art: 'A wooden crate of records with their covers in full colour. One stands in front with its record half out of the sleeve.',
       },
     ],
   },
   {
-    n: '10',
+    n: '11',
     id: 'contact',
     label: 'Contact',
-    theme: 'light',
     entries: [
       {
         id: 'contact',
         path: '/contact',
+        theme: 'dark',
         word: 'CONTACT',
         scene: 'contact',
+        name: 'Contact',
         title: 'Let’s talk.',
         brief: ['Get in touch', 'Email, LinkedIn and GitHub'],
         art: 'A receipt printer with my contact details on the receipt, beside an almost finished iced matcha and an almost empty ramekin. The small cream seal rests beside the printer.',
@@ -439,44 +496,46 @@ export const STOPS: Stop[] = [
   },
 ];
 
-export const ENTRIES: Entry[] = STOPS.flatMap((s) => s.entries);
+/** everything in order: where an entry is in this list is where it is on the drive (lib/stage/drive.ts) */
+export const ENTRIES: Entry[] = SECTIONS.flatMap((s) => s.entries);
+
+/** the section each entry belongs to, by the entry's place in the line */
+export const SECTION_OF: number[] = SECTIONS.flatMap((s, i) => s.entries.map(() => i));
 
 export const STUDY = '/case-study';
 
 /** the address of what opens over an entry */
 export const studyOf = (e: Entry) => e.path + (e.study?.at ?? STUDY);
 /** its headline, and what a tab or a search result calls it */
-export const headOf = (e: Entry) => e.study?.title ?? e.title;
-export const nameOf = (e: Entry) => e.study?.title ?? `${e.title} case study`;
+export const headOf = (e: Entry) => e.study?.title ?? e.name;
+export const nameOf = (e: Entry) => e.study?.title ?? `${e.name} case study`;
 
 /** the entries that have a case study, in order */
 export const STUDIED = ENTRIES.filter((e) => e.study && !e.study.at);
 
 export interface Located {
-  stop: Stop;
-  stopIndex: number;
   entry: Entry;
-  entryIndex: number;
+  /** its place in the line, and its section's */
+  at: number;
+  section: number;
   /** its case study (or the gallery) is open */
   study: boolean;
 }
 
-/** find the stop and entry for a URL path ('/' included); null when the path is not one */
+/** find the entry for a URL path ('/' included); null when the path is not one */
 export function locate(path: string): Located | null {
   const p = path.replace(/\/+$/, '') || '/';
-  for (const [stopIndex, stop] of STOPS.entries()) {
-    for (const [entryIndex, entry] of stop.entries.entries()) {
-      const study = !!entry.study && p === studyOf(entry);
-      if (study || p === entry.path) return { stop, stopIndex, entry, entryIndex, study };
-    }
-    // a group's own path (e.g. /earlier) opens its first entry
-    if (stop.entries.length > 1 && p === `/${stop.id}`) return { stop, stopIndex, entry: stop.entries[0], entryIndex: 0, study: false };
+  for (const [at, entry] of ENTRIES.entries()) {
+    const study = !!entry.study && p === studyOf(entry);
+    if (study || p === entry.path) return { entry, at, section: SECTION_OF[at], study };
   }
-  return null;
+  // a group's own address opens its first entry
+  const s = SECTIONS.findIndex((o) => o.entries.length > 1 && p === `/${o.id}`);
+  return s < 0 ? null : { entry: SECTIONS[s].entries[0], at: SECTION_OF.indexOf(s), section: s, study: false };
 }
 
-/** the two indexes at the top of the page: which entries they list, group by group */
+/** the two menus at the top of the page: which sections they list */
 export const INDEXES = {
-  work: ['karbon', 'kal', 'earlier'].map((id) => STOPS.find((s) => s.id === id)!),
-  projects: ['study-pet', 'aasha', 'chromaticity', 'more'].map((id) => STOPS.find((s) => s.id === id)!),
+  work: ['karbon-digital', 'kal-polymers', 'earlier-work'].map((id) => SECTIONS.find((s) => s.id === id)!),
+  projects: ['study-pet', 'aasha', 'chromaticity', 'greenshift', 'behind-the-site'].map((id) => SECTIONS.find((s) => s.id === id)!),
 };

@@ -3,20 +3,16 @@ import { Travel } from './travel.ts';
 /**
  * Where everything on the page and on the stage stands at this moment.
  *
- * One number says where the visitor is along the row of stops, one per stop
- * says which of its entries is up, and from those follow the colours: each
- * stop has its own theme, and between two stops a halftone front crosses the
- * window from right to left (or back). The page's words, the bars at its
- * edges and the 3D stage all read the same drive, with or without WebGL.
+ * One number says where the visitor is along the line of entries, and from it
+ * follow the colours: each entry has its own theme, and between two of them a
+ * halftone front crosses the window from right to left (or back). The page's
+ * words, the bars at its edges and the 3D stage all read the same drive, with
+ * or without WebGL.
  *
  * Pure and framework-free (tested in tests/drive.test.mjs).
  */
 
-export interface DriveStop {
-  theme: 'dark' | 'light';
-  /** how many entries the stop has */
-  entries: number;
-}
+export type Tone = 'dark' | 'light';
 
 /**
  * How much of the way between two stops the front needs. It starts after the
@@ -51,10 +47,8 @@ export function wordsAt(d: number) {
 }
 
 export class Drive {
-  /** along the stops */
+  /** along the line */
   readonly row: Travel;
-  /** through each stop's entries */
-  readonly picks: Travel[];
   /** the theme on either side of the front (0 dark, 1 light), and how far the front has come */
   a: number;
   b: number;
@@ -67,31 +61,25 @@ export class Drive {
   private readonly tone: number[];
   private readonly want: number[];
 
-  constructor(stops: DriveStop[], stop = 0, entry = 0) {
-    this.row = new Travel(stops.length - 1, stop);
-    this.picks = stops.map((s, i) => new Travel(s.entries - 1, i === stop ? entry : 0));
-    this.real = stops.map((s) => (s.theme === 'light' ? 1 : 0));
+  constructor(themes: readonly Tone[], at = 0) {
+    this.row = new Travel(themes.length - 1, at);
+    this.real = themes.map((t) => (t === 'light' ? 1 : 0));
     this.tone = [...this.real];
     this.want = [...this.real];
-    this.a = this.b = this.real[stop];
+    this.a = this.b = this.real[at];
   }
 
   /** go there from wherever this is */
-  go(stop: number, entry: number) {
-    const pick = this.picks[stop];
-    // a stop that is out of sight has its entry ready before it comes into view
-    if (Math.abs(stop - this.row.x) > 0.98) pick.jump(entry);
-    else pick.to(entry);
+  go(to: number) {
     this.left = [this.row.at, this.left].find((s) => this.words(s) > 0) ?? -1;
-    this.row.to(stop);
+    this.row.to(to);
     this.plan();
   }
 
   /** be there now */
-  cut(stop: number, entry: number) {
+  cut(to: number) {
     this.cuts++;
-    this.row.jump(stop);
-    this.picks[stop].jump(entry);
+    this.row.jump(to);
     for (let i = 0; i < this.real.length; i++) this.tone[i] = this.want[i] = this.real[i];
     this.front();
   }
@@ -108,7 +96,7 @@ export class Drive {
 
   /** nothing moves */
   get still() {
-    return this.row.still && this.picks.every((p) => p.still);
+    return this.row.still;
   }
 
   /** the colours of the stops along the way */
@@ -134,7 +122,6 @@ export class Drive {
   update(dt: number) {
     const was = this.row.travelling;
     this.row.update(dt);
-    for (const p of this.picks) p.update(dt);
     if (was && !this.row.travelling) this.want.splice(0, this.want.length, ...this.real);
     for (let i = 0; i < this.tone.length; i++) {
       if (this.tone[i] === this.want[i]) continue;

@@ -6,7 +6,7 @@ import { Stage } from '@/lib/stage/stage';
 import { onTick } from '@/lib/motion/ticker';
 
 /**
- * A bare platform with a title on it: the stage, the letters, their materials
+ * The bare plate with a title on it: the stage, the letters, their materials
  * and their physics exactly as the site has them, and nothing else that could
  * hide a fault or be mistaken for one. ?word=KARBON&theme=light shows another.
  */
@@ -18,10 +18,10 @@ export function Lab() {
     const q = new URLSearchParams(location.search);
     const theme = q.get('theme') === 'light' ? 'light' : 'dark';
     document.documentElement.dataset.theme = theme;
-    const drive = new Drive([{ theme, entries: 1 }]);
+    const drive = new Drive([theme]);
     const s = new Stage(canvas.current!, {
       drive,
-      stops: [{ theme, entries: [{ id: 'lab', scene: 'empty', word: q.get('word') ?? 'JOHN NGUYEN', tech: [] }] }],
+      entries: [{ id: 'lab', scene: 'empty', word: q.get('word') ?? 'JOHN NGUYEN', tech: [] }],
       reduced: false,
       intro: false,
       page: { start() {}, move() {}, end() {} },

@@ -41,7 +41,7 @@ export function CaseStudies({ at, close, go }: { at: Located; close: () => void;
   const entry = open ? at.entry : null;
   /** what leads here: it has the focus again afterwards */
   const link = studyOf(at.entry);
-  const { theme } = at.stop;
+  const { theme } = at.entry;
   const [list, setList] = useState<View[]>(() => (entry ? [{ key: 0, entry, theme, how: 'first' }] : []));
 
   useEffect(() => {

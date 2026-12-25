@@ -1,15 +1,15 @@
 import type * as THREE from 'three';
-import type { View } from '../camera';
 import type { Grab, PointerState } from '../pointer';
 
 /**
- * What every scene on the stage provides. A scene stands on a platform: its
- * `art` is on the turntable, which the visitor can turn all the way round.
- * Heights are metres above the platform, x is to the right and z toward the
- * viewer.
+ * What every scene on the stage provides. A scene stands in the middle of the
+ * plate: its `art` is on the turntable, which the visitor can turn all the way
+ * round, so it needs a back as well. Heights are metres above the plate, x is
+ * to the right and z toward the viewer. There is room for it up to 1.5 m high
+ * and about 1 m from the middle.
  *
  * A scene is built once and looks finished from its first frame, because
- * visitors travelling to another stop see it go by. It comes to life when
+ * visitors travelling to another entry see it go by. It comes to life when
  * they arrive.
  */
 
@@ -22,7 +22,7 @@ import type { Grab, PointerState } from '../pointer';
  */
 export type EnterMode = 'intro' | 'first' | 'again' | 'still';
 
-/** how the platform is moving */
+/** how the plate is moving */
 export interface Motion {
   /** how far the turntable is turned (rad) and how fast (rad/s) */
   yaw: number;
@@ -30,10 +30,10 @@ export interface Motion {
   /** the visitor has hold of it, and how far they have tipped the view (degrees) */
   held: boolean;
   tip: number;
-  /** its acceleration sideways and forward (m/s²), in the turntable's own frame: loose and liquid things lean */
+  /** what its turning does to loose and hanging things: an acceleration sideways and forward (m/s²), in the turntable's own frame */
   ax: number;
   az: number;
-  /** 0..1: how near the visitor is to this stop */
+  /** 0..1: how near the visitor is to this entry */
   near: number;
 }
 
@@ -97,8 +97,8 @@ export interface StageScene {
   readonly parts: Part[];
   /** where the technology labels come out of (turntable frame) */
   readonly origin: THREE.Vector3;
-  /** how it is framed, where that differs from the usual view */
-  view?(compact: boolean): Partial<View>;
+  /** how much larger it stands on the plate than it was made (nothing: as large) */
+  readonly scale?: number;
   readonly actions?: Action[];
   /** the way it is looked at now, where the page offers several (an entry's `choices`), and another one */
   readonly chosen?: string;

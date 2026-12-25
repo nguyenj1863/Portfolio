@@ -44,6 +44,8 @@ export interface Target {
   /** it would rather be lifted than let a finger turn the page past it */
   liftable?: boolean;
   click?(): void;
+  /** a button or a finger goes down on it, and comes up again (whatever became of the press) */
+  press?(on: boolean): void;
   /** take the drag; null leaves it to the turntable */
   grab?(p: PointerState): Grab | null;
   hover?(on: boolean): void;
@@ -145,6 +147,7 @@ export class Pointer {
     this.read(e);
     this.inside = true;
     this.press = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, target: this.host.find(this.at), grab: null, paging: false, lx: e.clientX, ly: e.clientY };
+    this.press.target?.press?.(true);
     try {
       this.canvas.setPointerCapture(e.pointerId);
     } catch {
@@ -190,6 +193,7 @@ export class Pointer {
   }
 
   private finish() {
+    this.press?.target?.press?.(false);
     this.press = null;
     this.stirred = true;
     this.canvas.style.cursor = '';

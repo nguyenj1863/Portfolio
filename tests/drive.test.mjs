@@ -2,9 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Drive, wordsAt } from '../src/lib/stage/drive.ts';
 
-const THEMES = ['dark', 'light', 'dark', 'light', 'dark', 'light', 'dark', 'light', 'dark', 'light'];
-const ENTRIES = [1, 1, 1, 3, 1, 1, 1, 2, 1, 1];
-const stops = () => THEMES.map((theme, i) => ({ theme, entries: ENTRIES[i] }));
+const THEMES = Array.from({ length: 13 }, (_, i) => (i % 2 ? 'light' : 'dark'));
+const LAST = THEMES.length - 1;
 const DT = 1 / 120;
 const W = 1440;
 const H = 900;
@@ -20,10 +19,10 @@ function run(d, see) {
   return t;
 }
 
-test('it arrives with the stop’s own colours, whatever it passed', () => {
-  for (const [from, to] of [[0, 1], [1, 0], [0, 9], [9, 0], [2, 7], [3, 5]]) {
-    const d = new Drive(stops(), from);
-    d.go(to, 0);
+test('it arrives with the entry’s own colours, whatever it passed', () => {
+  for (const [from, to] of [[0, 1], [1, 0], [0, LAST], [LAST, 0], [2, 7], [3, 5]]) {
+    const d = new Drive(THEMES, from);
+    d.go(to);
     run(d);
     assert.equal(d.row.x, to);
     const want = THEMES[to] === 'light' ? 1 : 0;
@@ -33,11 +32,11 @@ test('it arrives with the stop’s own colours, whatever it passed', () => {
 
 test('no journey flips the window more than six times a second', () => {
   // six changes are three flashes, the most WCAG 2.3.1 allows within any second
-  for (let from = 0; from < 10; from++)
-    for (let to = 0; to < 10; to++) {
+  for (let from = 0; from <= LAST; from++)
+    for (let to = 0; to <= LAST; to++) {
       if (from === to) continue;
-      const d = new Drive(stops(), from);
-      d.go(to, 0);
+      const d = new Drive(THEMES, from);
+      d.go(to);
       let was = d.toneAt(W * 0.6, H / 2, W, H) > 0.5;
       const flips = [];
       run(d, (t) => {
@@ -51,25 +50,25 @@ test('no journey flips the window more than six times a second', () => {
 });
 
 test('a long journey from rest never passes through grey', () => {
-  for (const [from, to] of [[0, 9], [9, 0], [1, 8], [2, 7], [8, 1]]) {
-    const d = new Drive(stops(), from);
-    d.go(to, 0);
+  for (const [from, to] of [[0, LAST], [LAST, 0], [1, 8], [2, 7], [8, 1]]) {
+    const d = new Drive(THEMES, from);
+    d.go(to);
     run(d, () => {
       for (const c of [d.a, d.b]) assert.ok(c === 0 || c === 1, `${from} to ${to}: ${c} at ${d.row.x.toFixed(2)}`);
     });
   }
 });
 
-test('words are only seen on their own stop’s colours', () => {
-  for (const [from, to] of [[0, 1], [1, 0], [4, 5], [5, 4], [2, 4], [0, 9]]) {
-    const d = new Drive(stops(), from);
-    d.go(to, 0);
+test('words are only seen on their own entry’s colours', () => {
+  for (const [from, to] of [[0, 1], [1, 0], [4, 5], [5, 4], [2, 4], [0, LAST]]) {
+    const d = new Drive(THEMES, from);
+    d.go(to);
     run(d, () => {
       for (const s of [from, to]) {
         if (wordsAt(s - d.row.x) <= 0.02) continue;
         const own = THEMES[s] === 'light' ? 1 : 0;
-        // the column of words ends at 42% of the window
-        for (const x of [40, W * 0.2, W * 0.42]) assert.equal(d.toneAt(x, H / 2, W, H), own, `${from} to ${to}, stop ${s}, x ${x}, at ${d.row.x.toFixed(2)}`);
+        // both columns of words
+        for (const x of [30, W * 0.25, W * 0.75, W - 30]) assert.equal(d.toneAt(x, H / 2, W, H), own, `${from} to ${to}, stop ${s}, x ${x}, at ${d.row.x.toFixed(2)}`);
       }
     });
   }
@@ -77,22 +76,22 @@ test('words are only seen on their own stop’s colours', () => {
 
 test('on a journey only the words of its two ends are seen, whatever it passes', () => {
   for (const [from, to] of [[0, 8], [8, 0], [3, 5], [6, 7]]) {
-    const d = new Drive(stops(), from);
+    const d = new Drive(THEMES, from);
     const seen = new Set();
     const look = () => THEMES.forEach((_, s) => d.words(s) > 0.02 && seen.add(s));
     look();
-    d.go(to, 0);
+    d.go(to);
     run(d, look);
     assert.deepEqual([...seen].sort(), [from, to].sort(), `${from} to ${to}`);
     assert.equal(d.words(to), 1);
   }
   // somebody who changes their mind on the way, wherever they are then: what can be read never jumps
   for (let when = 1; when < 140; when += 3) {
-    const d = new Drive(stops(), 0);
-    d.go(8, 0);
+    const d = new Drive(THEMES, 0);
+    d.go(8);
     for (let i = 0; i < when; i++) d.update(DT);
     const was = THEMES.map((_, s) => d.words(s));
-    d.go(2, 0);
+    d.go(2);
     THEMES.forEach((_, s) => assert.ok(Math.abs(d.words(s) - was[s]) < 1e-9 || s === 2, `${s} after ${when} frames`));
     const seen = new Set();
     run(d, () => THEMES.forEach((_, s) => d.words(s) > 0.02 && seen.add(s)));
@@ -101,8 +100,8 @@ test('on a journey only the words of its two ends are seen, whatever it passes',
   }
 });
 
-test('a lean shows the next stop’s colours at the edge, and takes them back', () => {
-  const d = new Drive(stops(), 0);
+test('a lean shows the next entry’s colours at the edge, and takes them back', () => {
+  const d = new Drive(THEMES, 0);
   d.row.lean(1);
   for (let i = 0; i < 40; i++) d.update(DT);
   assert.ok(d.row.x > 0.1);
@@ -115,8 +114,8 @@ test('a lean shows the next stop’s colours at the edge, and takes them back', 
 });
 
 test('turning round in the middle of a long journey never jumps', () => {
-  const d = new Drive(stops(), 0);
-  d.go(9, 0);
+  const d = new Drive(THEMES, 0);
+  d.go(LAST);
   const seen = [];
   let t = 0;
   let turned = false;
@@ -124,7 +123,7 @@ test('turning round in the middle of a long journey never jumps', () => {
   while ((!d.still || !turned) && t < 6) {
     if (!turned && d.row.x > 4.4) {
       turned = true;
-      d.go(3, 1);
+      d.go(3);
     }
     d.update(DT);
     t += DT;
@@ -133,18 +132,18 @@ test('turning round in the middle of a long journey never jumps', () => {
     was = { x: d.row.x, v: now };
   }
   assert.equal(d.row.x, 3);
-  assert.equal(d.picks[3].x, 1);
   assert.equal(d.toneAt(W / 2, H / 2, W, H), 1);
   assert.ok(t < 4);
 });
 
-test('an entry of a stop out of sight is ready before it comes into view', () => {
-  const d = new Drive(stops(), 0);
-  d.go(3, 2);
-  assert.equal(d.picks[3].x, 2);
-  run(d);
-  d.go(3, 0);
-  assert.ok(d.picks[3].travelling);
-  run(d);
-  assert.equal(d.picks[3].x, 0);
+test('a cut is there at once, and says so', () => {
+  const d = new Drive(THEMES, 0);
+  d.go(5);
+  for (let i = 0; i < 20; i++) d.update(DT);
+  const { cuts } = d;
+  d.cut(3);
+  assert.equal(d.cuts, cuts + 1);
+  assert.ok(d.still);
+  assert.equal(d.row.x, 3);
+  assert.equal(d.toneAt(W / 2, H / 2, W, H), 1);
 });
