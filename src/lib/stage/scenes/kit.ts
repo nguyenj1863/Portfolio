@@ -68,6 +68,7 @@ export const LOOKS: Record<string, Look> = {
   body: { as: 'ink', ...INK.shell },
   grey: { as: 'ink', ...INK.mid },
   metal: { as: 'ink', ...INK.steel, metal: 0.92, gloss: 0.5, soft: 0.3, from: 0.8, to: 0.02 },
+  face: { as: 'ink', ...INK.china, soft: 0.3, from: 0.42, edge: 0.3 },
   coal: { as: 'ink', ...INK.coal, night: true, from: 1.2, to: 0.78, soft: 0.36, edge: 0.3, gloss: 0.35 },
   bead: { as: 'ink', light: ['#4B463F', '#4B463F'], dark: ['#15120F', '#15120F'], night: true, from: 0.98, to: 0.6, soft: 0, gloss: 0.95, edge: 0 },
   hair: { as: 'ink', light: ['#5F574B', '#5F574B'], dark: ['#4A433A', '#4A433A'], edge: 0 },

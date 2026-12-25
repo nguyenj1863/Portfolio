@@ -225,6 +225,7 @@ export const STOPS: Stop[] = [
         lead: 'Built obbys, published a solo RPG with 4,500+ visits and co-\u2060developed three multiplayer games.',
         points: ['The RPG is inspired by the band Gorillaz.', 'Scripted the gameplay in Lua and modelled my own 3D assets.'],
         tech: ['lua', 'robloxstudio', 'blender'],
+        spots: [{ at: [0.16, 1.62, 0] }, { at: [-1.08, 1.5, 0] }, { at: [1.52, 0.72, 0] }],
         links: [{ label: 'Play Gorillaz on Roblox', href: 'https://www.roblox.com/games/832108181/Gorillaz', preview: 'roblox-game' }],
         brief: ['Game Developer, 2017 to 2019', '4,500+ visits on a solo RPG'],
         art: 'A small floating obstacle course made of blocks. A blocky figure jumps, misses, and starts again at the last checkpoint.',
