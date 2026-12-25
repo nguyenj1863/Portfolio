@@ -112,7 +112,7 @@ interface Dot {
 const POOL = 18;
 const SPEED = 250;
 
-export function LineFlow() {
+export default function LineFlow() {
   const [box, narrow] = useNarrow<HTMLDivElement>(620);
   const [fig, inView] = useInView<HTMLElement>();
   const [stopped, setStopped] = useState(false);
@@ -189,7 +189,9 @@ export function LineFlow() {
 
     const place = (k: number, x: number, y: number) => tokens[k].setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
     const step = (dt: number) => {
-      if (dt > 0) {
+      // stopped by the visitor: only a reading they send still moves
+      const stands = !running.current;
+      if (dt > 0 && !stands) {
         next -= dt;
         if (next <= 0) {
           next = 0.42 + Math.random() * 0.5;
@@ -197,7 +199,7 @@ export function LineFlow() {
         }
       }
       dots.forEach((d, k) => {
-        if (!d) return;
+        if (!d || (stands && !d.bad)) return;
         if (d.leg === 'drop') {
           // it falls out of the checks into the tray, and hops once
           d.s += dt;
@@ -265,10 +267,7 @@ export function LineFlow() {
     step(0);
     if (!inView) return;
     return onTick((dt) => {
-      if (still()) return;
-      // stopped by the visitor: only a reading they send still moves
-      if (!running.current && !dots.some((d) => d?.bad)) return;
-      step(dt);
+      if (!still()) step(dt);
     }, 10);
   }, [geo, inView]);
 
@@ -298,7 +297,7 @@ export function LineFlow() {
   );
 
   return (
-    <figure ref={fig} className="fig wide flow" data-theme="light">
+    <figure ref={fig} className="fig flow" data-theme="light">
       <div ref={box}>
         <svg ref={svg} viewBox={`0 0 ${geo.w} ${geo.h}`} data-tall={geo.tall ? '' : undefined} aria-hidden="true">
           <defs>
@@ -404,9 +403,8 @@ export function LineFlow() {
             {stopped ? 'Resume' : 'Pause'}
           </button>
         </div>
-        <p aria-live="polite">{held ? held.why : 'Every good reading ends up on all 20 displays. See what happens to a bad one.'}</p>
+        <p aria-live="polite">{held ? held.why : 'Sample readings. Every good one ends up on all 20 displays.'}</p>
       </div>
-      <figcaption>Sample readings.</figcaption>
     </figure>
   );
 }

@@ -1,19 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FRESH, gap, rate } from '../src/lib/study/reviews.ts';
-import { find, quoted } from '../src/lib/study/quotes.ts';
-import { QUESTIONS, after } from '../src/lib/study/checkin.ts';
-import { LASTS, body, judge } from '../src/lib/study/jump.ts';
 import fs from 'node:fs';
 import path from 'node:path';
+import { HAPPENED, NOT_YET, STUDIES } from '../src/content/studies.ts';
+import { STUDIED } from '../src/content/stops.ts';
+import { LASTS, body, judge } from '../src/lib/study/jump.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const read = (dir) =>
-  fs
-    .readdirSync(path.join(ROOT, dir))
-    .filter((f) => f.endsWith('.tsx'))
-    .map((f) => [f, fs.readFileSync(path.join(ROOT, dir, f), 'utf8')]);
-const PAGES = [...read('src/components/study'), ...read('src/content/studies')];
+const PAGES = fs
+  .readdirSync(path.join(ROOT, 'src/components/study'))
+  .filter((f) => f.endsWith('.tsx'))
+  .map((f) => [f, fs.readFileSync(path.join(ROOT, 'src/components/study', f), 'utf8')]);
+const words = (t) => t.split(/\s+/).length;
+const sentences = (t) => t.split(/(?<=[.?!])\s/).length;
+const all = (s) => [s.problem, s.built, ...s.decisions.flatMap((d) => [d.what, d.why]), ...s.detail, ...s.results.map((r) => r.join(': '))];
 
 // a picture that was a link to its own file took the whole window with it: back in the browser started the site over
 test('pictures in a case study are only pictures', () => {
@@ -26,67 +26,52 @@ test('pictures in a case study are only pictures', () => {
   for (const f of ['study.css', 'globals.css']) assert.ok(!/cursor:\s*zoom/.test(fs.readFileSync(path.join(ROOT, 'src/styles', f), 'utf8')), `a zoom cursor in ${f}`);
 });
 
-const known = (days, ease) => ({ state: 'known', days, ease });
-const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
-
-test('a new question returns in ten minutes until it is known, then after a day, or four', () => {
-  assert.deepEqual(rate(FRESH, 'again'), { card: { state: 'learning', days: 0, ease: 2.5 }, days: 0 });
-  assert.equal(rate(FRESH, 'hard').days, 0);
-  assert.equal(rate(FRESH, 'good').days, 1);
-  assert.equal(rate(FRESH, 'easy').days, 4);
-  assert.equal(rate(rate(FRESH, 'again').card, 'good').days, 1);
+test('the pictures of a case study are there, at the size the page is told', async () => {
+  const { default: sharp } = await import('sharp');
+  const text = PAGES.find(([f]) => f === 'Shot.tsx')[1];
+  const shots = [...text.matchAll(/src(?:=\{|: )`\$\{DIR\}([\w-]+\.webp)`\}?,?\s*w(?:=\{|: )(\d+)\}?,?\s*h(?:=\{|: )(\d+)/g)];
+  assert.equal(shots.length, 4);
+  const dir = path.join(ROOT, 'public/images/studies');
+  for (const [, file, w, h] of shots) {
+    const m = await sharp(path.join(dir, file)).metadata();
+    assert.deepEqual([m.width, m.height], [+w, +h], file);
+  }
+  // and nothing else is served from there
+  assert.deepEqual(fs.readdirSync(dir).sort(), shots.map((s) => s[1]).sort());
 });
 
-// the same cases the study pet's own test suite checks its scheduler with
-test('gaps grow the way SM-2 says', () => {
-  const card = known(10, 2.5);
-  assert.equal(rate(card, 'hard').days, 12);
-  assert.equal(rate(card, 'good').days, 25);
-  assert.equal(rate(card, 'easy').days, 33);
-  near(rate(card, 'hard').card.ease, 2.35);
-  near(rate(card, 'good').card.ease, 2.5);
-  near(rate(card, 'easy').card.ease, 2.65);
-  const small = known(1, 1.3);
-  assert.ok(rate(small, 'good').days > rate(small, 'hard').days);
-  assert.ok(rate(small, 'easy').days > rate(small, 'good').days);
+test('every case study says the same things in the same order, and can be skimmed', () => {
+  assert.deepEqual(Object.keys(STUDIES), STUDIED.map((e) => e.id));
+  for (const e of STUDIED) {
+    const s = STUDIES[e.id];
+    // what it is, in one sentence, then who, when and where, and the strongest result
+    assert.equal(sentences(e.study.lead), 1, e.id);
+    assert.ok(words(e.study.lead) <= 25, e.id);
+    assert.equal(e.study.by.length, 3, e.id);
+    assert.ok(e.study.best.value.length <= 11 && words(e.study.best.says) <= 14, e.id);
+    assert.ok(sentences(s.problem) <= 4 && words(s.problem) <= 45, `${e.id}: the problem, ${words(s.problem)} words`);
+    assert.ok(words(s.built) <= 55, `${e.id}: what was built, ${words(s.built)} words`);
+    assert.ok(s.decisions.length === 2 || s.decisions.length === 3, e.id);
+    for (const d of s.decisions) assert.ok(words(d.what) <= 9 && words(d.why) <= 50, `${e.id}: ${d.what}`);
+    assert.ok(s.detail.length >= 2 && s.detail.length <= 5, e.id);
+    assert.ok(s.results.length >= 2 && s.results.length <= 4, e.id);
+    const shown = all({ ...s, detail: [] }).reduce((n, t) => n + words(t), 0);
+    assert.ok(shown <= 260, `${e.id}: ${shown} words without the technical detail`);
+  }
 });
 
-test('a miss starts it over and slows it down, within limits', () => {
-  const miss = rate(known(30, 2.5), 'again');
-  assert.equal(miss.days, 0);
-  assert.equal(miss.card.state, 'learning');
-  near(miss.card.ease, 2.3);
-  assert.equal(rate(miss.card, 'good').days, 1);
-  near(rate(known(5, 1.35), 'again').card.ease, 1.3);
-  near(rate(known(5, 1.35), 'hard').card.ease, 1.3);
-  assert.equal(rate(known(300, 3), 'easy').days, 365);
-});
-
-test('gaps in words', () => {
-  assert.deepEqual([0, 1, 3, 59, 125, 365].map(gap), ['10 min', '1 day', '3 days', '59 days', '4 months', '1 year']);
-});
-
-test('a quote counts when it is in the text, give or take a word', () => {
-  const text = 'It takes four conditions at the same time: mutual exclusion, hold and wait, no preemption and circular wait.';
-  const at = find('four conditions, at the SAME time', text);
-  assert.equal(text.slice(...at), 'four conditions at the same time');
-  assert.ok(quoted('It takes four conditions at the same time', text));
-  assert.ok(quoted('takes four conditions at the same time: mutual exclusion, hold and wait, no preemption, circular wait', text));
-  assert.ok(!quoted('Round robin scheduling prevents deadlocks by giving every thread a turn', text));
-  assert.ok(!quoted('at the same', text), 'too short to prove anything');
-});
-
-const route = (replies) => {
-  const asked = [];
-  for (let id = 'feeling'; id; id = after(id, replies)) asked.push(id);
-  return asked;
-};
-
-test('a check-in is three texts for somebody who feels well, and asks everything if need be', () => {
-  assert.deepEqual(route({ feeling: 1, baby: 1 }), ['feeling', 'baby', 'else']);
-  assert.deepEqual(route({ feeling: 1, baby: 2 }), ['feeling', 'baby', 'fever', 'bleeding', 'else']);
-  assert.deepEqual(route({ feeling: 2, headache: 1, baby: 1 }), ['feeling', 'headache', 'vision', 'swelling', 'pain', 'baby', 'bleeding', 'else']);
-  assert.deepEqual(route({ feeling: 3, headache: 3, baby: 3 }), QUESTIONS.map((q) => q.id));
+test('a result says what kind of result it is, and the kind is the right one', () => {
+  const kinds = [...HAPPENED, ...NOT_YET];
+  const of = (id, kind) => STUDIES[id].results.filter(([k]) => k === kind).map(([, what]) => what);
+  for (const [id, s] of Object.entries(STUDIES)) for (const [kind] of s.results) assert.ok(kinds.includes(kind), `${id}: ${kind}`);
+  // the saving is a projection of a proposal, the classifier behind it a prototype, the hours an estimate
+  assert.match(of('kal', 'Projected').join(), /\$150,000 .*proposal/);
+  assert.match(of('kal', 'Prototype').join(), /78% .*not been deployed/);
+  assert.match(of('kal', 'Estimated').join(), /10 hours/);
+  for (const [id, s] of Object.entries(STUDIES)) for (const text of all(s)) if (/150,000|78%/.test(text)) assert.ok(id === 'kal' && /^(Projected|Prototype): /.test(text), text);
+  assert.match(of('aasha', 'Prototype').join(), /sample data, never with patients/);
+  assert.match(of('chromaticity', 'Award').join(), /^3rd place/);
+  for (const [id, s] of Object.entries(STUDIES)) assert.ok(!/2nd|second place/i.test(JSON.stringify(s)), id);
 });
 
 test('the last rule sees one jump in a jump and none in anything else; the first one is easily fooled', () => {

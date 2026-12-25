@@ -1,37 +1,27 @@
 'use client';
 
-import type { ComponentType } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { ENTRIES, locate, studyOf, type Entry, type Located, type Theme } from '@/content/stops';
+import { Part } from '@/components/study/Part';
+import { STUDIED, headOf, locate, studyOf, type Entry, type Located, type Theme } from '@/content/stops';
 import { TechList } from '@/content/tech';
 
 /**
  * A case study opens over the stage in a panel from the right. The scene stays
  * where it was, moved over, dimmed and slowed down (Stage.makeRoom), and is
  * exactly there again when the panel goes. Each study has its own address and
- * is rendered on the server, so a direct link reads without JavaScript; its
- * words and figures (content/studies) load when they are about to be needed.
+ * is rendered on the server, so a direct link reads without JavaScript. What
+ * it says first and its links are here; the rest (study/Study.tsx) loads when
+ * it is about to be needed. The album gallery is a panel like these.
  */
-const PAGES: Record<string, ComponentType> = {
-  karbon: dynamic(() => import('@/content/studies/karbon')),
-  kal: dynamic(() => import('@/content/studies/kal')),
-  'study-pet': dynamic(() => import('@/content/studies/study-pet')),
-  aasha: dynamic(() => import('@/content/studies/aasha')),
-  chromaticity: dynamic(() => import('@/content/studies/chromaticity')),
-  music: dynamic(() => import('./Albums')),
-};
-const FETCH: Record<string, () => Promise<unknown>> = {
-  karbon: () => import('@/content/studies/karbon'),
-  kal: () => import('@/content/studies/kal'),
-  'study-pet': () => import('@/content/studies/study-pet'),
-  aasha: () => import('@/content/studies/aasha'),
-  chromaticity: () => import('@/content/studies/chromaticity'),
-  music: () => import('./Albums'),
-};
+const Study = dynamic(() => import('@/components/study/Study'));
+const Albums = dynamic(() => import('./Albums'));
 
-/** have a study ready before it is asked for */
-const fetchStudy = (id: string) => void FETCH[id]?.().catch(() => {});
+/** have one ready before it is asked for */
+const fetchStudy = (e: Entry) => {
+  const all = e.study?.at ? import('./Albums') : import('@/components/study/Study').then((m) => m.fetchFigure(e.id));
+  all.catch(() => {});
+};
 
 type How = 'first' | 'in' | 'next' | 'out';
 interface View {
@@ -73,14 +63,14 @@ export function CaseStudies({ at, close, go }: { at: Located; close: () => void;
   const { entry: here } = at;
   useEffect(() => {
     if (!here.study) return;
-    const t = setTimeout(() => fetchStudy(here.id), 1800);
+    const t = setTimeout(() => fetchStudy(here), 1800);
     return () => clearTimeout(t);
   }, [here]);
   useEffect(() => {
     const near = (e: Event) => {
       const to = (e.target as Element).closest?.('a[href^="/"]')?.getAttribute('href');
       const there = to ? locate(to) : null;
-      if (there?.study) fetchStudy(there.entry.id);
+      if (there?.study) fetchStudy(there.entry);
     };
     document.addEventListener('pointerover', near, { passive: true });
     document.addEventListener('focusin', near);
@@ -131,13 +121,11 @@ function keepInside(e: KeyboardEvent) {
   all[e.shiftKey ? all.length - 1 : 0].focus();
 }
 
-const STUDIES = ENTRIES.filter((e) => e.study && !e.study.at);
-
 function Panel({ view, close, go }: { view: View; close: () => void; go: (path: string) => void }) {
   const { entry, theme, how } = view;
+  const { lead, by, best, at } = entry.study!;
   const ref = useRef<HTMLDivElement>(null);
-  const Page = PAGES[entry.id];
-  const next = STUDIES[(STUDIES.indexOf(entry) + 1) % STUDIES.length];
+  const next = STUDIED[(STUDIED.indexOf(entry) + 1) % STUDIED.length];
 
   // the panel has the focus while it is open: arrow keys and Space scroll it
   useEffect(() => {
@@ -175,7 +163,8 @@ function Panel({ view, close, go }: { view: View; close: () => void; go: (path: 
     >
       <div ref={ref} className="study-panel" tabIndex={-1}>
         <div className="study-bar">
-          <p>{entry.title}</p>
+          {/* the name comes up here once the headline has gone by */}
+          <p aria-hidden="true">{headOf(entry)}</p>
           <a className="close" href={entry.path} aria-label="Close">
             Close
             <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -185,37 +174,61 @@ function Panel({ view, close, go }: { view: View; close: () => void; go: (path: 
         </div>
         <article className="study-page">
           <header className="study-head">
-            <h1 id={`study-${entry.id}`}>{entry.study!.title}</h1>
-            <p>{entry.study!.lead}</p>
-          </header>
-          {Page && <Page />}
-          {!entry.study!.at && <footer className="study-foot">
-            {entry.tech && (
-              <section>
-                <h2>What I used</h2>
-                <TechList ids={entry.tech} className="study-tech" />
-              </section>
-            )}
-            {entry.links && (
-              <p className="study-links">
-                {entry.links.map((l) => (
-                  <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" data-preview={l.preview}>
-                    {l.label}
-                    <span className="sr-only"> (opens in a new tab)</span>
-                  </a>
+            <h1 id={`study-${entry.id}`}>{headOf(entry)}</h1>
+            {by && (
+              <ul className="by">
+                {by.map((fact) => (
+                  <li key={fact}>{fact}</li>
                 ))}
+              </ul>
+            )}
+            <p className="study-lead">{lead}</p>
+            {best && (
+              <p className="best">
+                <b>
+                  {best.from && (
+                    <>
+                      <span className="sr-only">From </span>
+                      <i>{best.from}</i>
+                      <span className="sr-only"> to </span>
+                      <svg viewBox="0 0 40 24" aria-hidden="true">
+                        <path d="M2 12h34M27 3l9 9-9 9" />
+                      </svg>
+                    </>
+                  )}
+                  {best.value}
+                </b>{' '}
+                <span>{best.says}</span>
               </p>
             )}
-            <a className="study-next" href={studyOf(next)}>
-              <span>Next: {next.title}</span>
-              <strong>
-                {next.study!.title}
+          </header>
+          {at ? (
+            <Albums />
+          ) : (
+            <>
+              <Study id={entry.id} />
+              <Part title={entry.links ? 'Technologies and links' : 'Technologies'}>
+                <TechList ids={entry.tech!} className="study-tech" />
+                {entry.links && (
+                  <p className="study-links">
+                    {entry.links.map((l) => (
+                      <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" data-preview={l.preview}>
+                        {l.label}
+                        <span className="sr-only"> (opens in a new tab)</span>
+                      </a>
+                    ))}
+                  </p>
+                )}
+              </Part>
+              <a className="study-next" href={studyOf(next)}>
+                <span>Next case study</span>
+                <strong>{next.title}</strong>
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M4 12h15M13 5.5l6.5 6.5-6.5 6.5" />
                 </svg>
-              </strong>
-            </a>
-          </footer>}
+              </a>
+            </>
+          )}
         </article>
       </div>
     </div>

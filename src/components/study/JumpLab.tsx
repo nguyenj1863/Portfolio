@@ -19,7 +19,7 @@ const WIDE = { w: 780, s: 150, paper: 548, x: 664, top: 2.16, row: 46 };
 const TALL = { w: 350, s: 100, paper: 228, x: 288, top: 2.16, row: 46 };
 type Geo = typeof WIDE;
 
-export function JumpLab() {
+export default function JumpLab() {
   const [box, narrow] = useNarrow<HTMLDivElement>(560);
   const [seen, inView] = useSeen<HTMLElement>(0.5);
   const [move, setMove] = useState<Move>('jump');
@@ -64,7 +64,7 @@ export function JumpLab() {
   const says = MOVES.find((m) => m.id === move)!.says;
 
   return (
-    <figure ref={seen} className="fig wide jump" data-theme="light">
+    <figure ref={seen} className="fig jump" data-theme="light">
       <div className="jl-top">
         <div className="jl-moves" role="group" aria-label="What the player does">
           {MOVES.map((m) => (
@@ -80,13 +80,13 @@ export function JumpLab() {
           {/* the paper the hips write on */}
           <path className="jl-stand" d={`M0 ${y(HIPS)}H${g.paper}`} />
           <path className="jl-bar" d={`M0 ${y(HIPS + RISE)}H${g.paper}`} />
-          <text x="0" y={y(HIPS + RISE) - 7}>
+          <path className="jl-trace" d={trace} />
+          <text className="jl-mark" x="0" y={y(HIPS + RISE) - 7}>
             6% higher
           </text>
-          <text x="0" y={y(HIPS) + 16}>
+          <text className="jl-mark" x="0" y={y(HIPS) + 17}>
             Standing
           </text>
-          <path className="jl-trace" d={trace} />
           <path className="jl-pen" d={`M${g.paper} ${y(HIPS + now.hips)}H${g.x}`} />
           <path className="jl-floor" d={`M0 ${floor}H${g.w}`} />
           <Player b={now} g={g} floor={floor} />

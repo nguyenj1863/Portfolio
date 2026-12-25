@@ -19,7 +19,7 @@ const spot = (face: 'ask' | 'done', x: number, y: number, w: number, h: number):
   return { left: `${(x / W) * 100}%`, top: `${(y / H) * 100}%`, width: `${(w / W) * 100}%`, height: `${(h / H) * 100}%` };
 };
 
-export function PetDesk() {
+export default function PetDesk() {
   const [pick, setPick] = useState<number | null>(null);
   const [checked, setChecked] = useState(false);
   const face = checked ? 'done' : 'ask';
@@ -29,7 +29,7 @@ export function PetDesk() {
     for (const s of pick === null ? ['dead-sel0', 'dead-sel1', 'dead-sel2'] : [`dead-${pick}`]) new Image().src = `${IMG}${s}.webp`;
   }, [pick]);
   return (
-    <figure className="fig wide desk">
+    <figure className="fig desk" data-theme="light">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className="desk-library" src={`${IMG}library.webp`} width={576} height={558} alt="The study library: a set called Data structures with two PDFs in it, both ready." />
       <div className="desk-ask" role="group" aria-label="The question window of the app: Two threads each wait for a lock the other holds. What is this called?">
@@ -66,7 +66,7 @@ export function PetDesk() {
         </p>
       </div>
       <PetSprite cue={checked ? (pick === RIGHT ? 'skip' : 'twirl') : undefined} />
-      <figcaption>The app’s own windows, with sample notes in them. Go on, answer it.</figcaption>
+      <figcaption>The app’s own windows, with sample notes in them. Pick an answer.</figcaption>
     </figure>
   );
 }

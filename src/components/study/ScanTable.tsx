@@ -41,7 +41,7 @@ const crooked = (l: number, w: number): CSSProperties => {
   return { transform: `translate(${(k * 5).toFixed(1)}px, ${(k * 4).toFixed(1)}px) rotate(${(k * 2.2).toFixed(2)}deg)` };
 };
 
-export function ScanTable() {
+export default function ScanTable() {
   const [ref, seen] = useSeen<HTMLElement>(0.4);
   /** how many lines have been read as rows */
   const [y, setY] = useState(0);
@@ -93,7 +93,7 @@ export function ScanTable() {
 
   const right = y >= PASSED;
   return (
-    <figure ref={ref} className="fig wide scan" data-theme="dark" data-easing={easing ? '' : undefined} data-right={right ? '' : undefined} style={{ '--y': y } as CSSProperties}>
+    <figure ref={ref} className="fig scan" data-theme="dark" data-easing={easing ? '' : undefined} data-right={right ? '' : undefined} style={{ '--y': y } as CSSProperties}>
       <div className="scan-in">
         <div className="scan-sheet">
           <p className="scan-top">

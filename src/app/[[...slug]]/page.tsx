@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
-import { ENTRIES, STOPS, locate, studyOf } from '@/content/stops';
+import { ENTRIES, STOPS, locate, nameOf, studyOf } from '@/content/stops';
 import { GROUND, SITE } from '@/content/site';
 import { Experience } from '@/components/site/Experience';
 
@@ -27,7 +27,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const e = loc.entry;
   const home = e.path === '/';
   const study = loc.study ? e.study : undefined;
-  const title = study?.title ?? e.title;
+  const title = study ? nameOf(e) : e.title;
   const description = home ? SITE.description : (study?.lead ?? [e.lead, e.award].filter(Boolean).join(' '));
   const url = study ? studyOf(e) : e.path;
   return {

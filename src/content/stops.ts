@@ -37,10 +37,16 @@ export interface Link {
   preview?: string;
 }
 
-/** what opens over an entry: its headline, and the sentence that says what it is about */
+/** what opens over an entry, as far as its first few lines: a case study (the rest of it: studies.ts), or the album gallery */
 export interface Study {
-  title: string;
+  /** its headline; nothing: the title of its entry */
+  title?: string;
+  /** one sentence that says what it is */
   lead: string;
+  /** who, when and where (or on what) */
+  by?: [who: string, when: string, where: string];
+  /** the strongest thing that is known to be true: a figure (and what it was before), and what it counts */
+  best?: { from?: string; value: string; says: string };
   /** its address, after the entry's own; nothing: it is a case study (STUDY) */
   at?: string;
 }
@@ -134,8 +140,9 @@ export const STOPS: Stop[] = [
         tech: ['textract', 'python', 'flask', 'react', 'typescript', 'docker'],
         spots: [{ at: [1.3, 1.56, 0] }, { at: [-1.16, 1.42, 0.1] }, { at: [1.5, 1.14, 0] }, { at: [-1.0, 1.02, 0.1] }, { at: [0.76, 1.5, -0.1] }, { at: [-1.42, 0.78, 0] }],
         study: {
-          title: 'Making scanned documents answer questions',
-          lead: 'Karbon Digital’s platform answers questions about scanned documents. Four answers in ten were wrong, and most of the errors began before the AI model saw the page.',
+          by: ['AI Engineer', 'May to August 2026', 'Toronto'],
+          lead: 'I worked on a platform that reads scanned documents and answers questions about them.',
+          best: { from: '60%', value: '85%', says: 'of questions answered correctly' },
         },
         brief: ['AI Engineer, 2026', 'Document intelligence and retrieval'],
         art: 'A large scanned document under an oversized magnifying glass. The lens clears the page beneath it, and an answer slip shows what it found and where.',
@@ -165,8 +172,9 @@ export const STOPS: Stop[] = [
         tech: ['python', 'pytorch', 'postgresql', 'react', 'flask', 'raspberrypi'],
         spots: [{ at: [-1.08, 1.5, 0] }, { at: [-1.3, 1.16, 0] }, { at: [1.16, 1.54, 0] }, { at: [1.4, 1.24, 0] }, { at: [1.12, 0.94, 0] }, { at: [-0.98, 0.84, -0.2] }],
         study: {
-          title: 'One view of nine production lines',
-          lead: 'Kal-Polymers recycles plastic on nine production lines. I built the screens that show 200+ workers what those lines are doing, and the pipeline behind the numbers.',
+          by: ['Software Engineer', 'September to December 2025', 'Mississauga'],
+          lead: 'I built the dashboards that show a plastics recycling plant what its production lines are doing, and the pipeline behind the numbers.',
+          best: { value: '200+', says: 'workers monitoring nine production lines on 20 factory-floor displays' },
         },
         brief: ['Software Engineer, 2025', 'Live dashboards for a recycling plant'],
         art: 'A compact conveyor with an inspection camera. The camera looks at each piece, a dashboard names it, and it goes to one of two bins: plastic or contaminant.',
@@ -258,8 +266,9 @@ export const STOPS: Stop[] = [
         tech: ['cpp20', 'qt', 'ollama', 'cmake'],
         spots: [{ at: [-0.3, 1.62, -0.1] }, { at: [-1.28, 1.24, 0] }, { at: [1.42, 0.62, 0] }, { at: [-1.36, 0.66, 0] }],
         study: {
-          title: 'Turning notes into questions',
-          lead: 'The Study Pet lives on your desktop, reads the material you give it and quizzes you on it at random moments. Everything runs on your own computer.',
+          by: ['Personal project', 'September 2026 to present', 'Windows and macOS'],
+          lead: 'A desktop pet that reads your study material and quizzes you on it at random moments while you work.',
+          best: { value: '15', says: 'people studied for their exams with the test build' },
         },
         brief: ['Personal project, 2026', 'A desktop pet that quizzes you'],
         art: 'A laptop with study notes and a small desktop pet on its screen. A question card comes out of the app with three answers to choose from.',
@@ -283,7 +292,7 @@ export const STOPS: Stop[] = [
         period: 'March 2026',
         lead: 'A hackathon prototype that checks in on expecting mothers by text message, so any phone can reach a healthcare team.',
         points: [
-          'Led the team and built the SMS check-ins and the health workers’ dashboard.',
+          'Led the team that built the SMS check-ins and the health workers’ dashboard.',
           'Used retrieval to ground risk scores in WHO maternal health guidelines and patient history.',
         ],
         tech: ['twilio', 'fastapi', 'claude', 'postgresql', 'react'],
@@ -294,8 +303,9 @@ export const STOPS: Stop[] = [
           { label: 'Demo video', href: 'https://www.youtube.com/watch?v=6VcOOIesIVM', preview: 'aasha-video' },
         ],
         study: {
-          title: 'A check-in that works on any phone',
-          lead: 'Aasha checks in on expecting mothers by text message. No smartphone, app or internet connection is needed on their side.',
+          by: ['Team lead, team of four', '13 to 15 March 2026', 'GenAI Genesis, Toronto'],
+          lead: 'A hackathon prototype that checks in on expecting mothers by text message and tells a health worker when something looks wrong.',
+          best: { value: 'One weekend', says: 'from an empty repository to a working prototype, leading a team of four' },
         },
         brief: ['Team lead, 2026', 'Maternal health check-ins over SMS'],
         art: 'A large mobile phone with real buttons beside a small clinical dashboard. A message sent from the phone updates a row on the dashboard.',
@@ -330,8 +340,9 @@ export const STOPS: Stop[] = [
           { label: 'GitHub', href: 'https://github.com/nguyenj1863/Chromaticity', preview: 'repo-chromaticity' },
         ],
         study: {
-          title: 'Detecting a jump with a webcam',
-          lead: 'Chromaticity is a fitness game you play by running, jumping and shooting. Two of us built it in a weekend and placed third at DandyHacks 2025.',
+          by: ['Game developer, team of two', '14 to 16 November 2025', 'University of Rochester, New York'],
+          lead: 'A browser game you play by running on the spot, jumping and aiming with a controller in your hand.',
+          best: { value: '3rd place', says: 'at DandyHacks 2025' },
         },
         brief: ['3rd Place, DandyHacks 2025', 'A game you play by moving'],
         art: 'A handheld controller pointed at a screen. Behind the screen is a cave from the real game, with a runner, a gap to jump and a crystal to shoot. A small bronze cup stands on top.',
@@ -434,6 +445,12 @@ export const STUDY = '/case-study';
 
 /** the address of what opens over an entry */
 export const studyOf = (e: Entry) => e.path + (e.study?.at ?? STUDY);
+/** its headline, and what a tab or a search result calls it */
+export const headOf = (e: Entry) => e.study?.title ?? e.title;
+export const nameOf = (e: Entry) => e.study?.title ?? `${e.title} case study`;
+
+/** the entries that have a case study, in order */
+export const STUDIED = ENTRIES.filter((e) => e.study && !e.study.at);
 
 export interface Located {
   stop: Stop;

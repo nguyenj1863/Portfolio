@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { STOPS, ENTRIES, STUDY, locate, studyOf } from '../src/content/stops.ts';
+import { STUDIES } from '../src/content/studies.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -120,8 +121,8 @@ test('the ways to look at an artwork that a page offers are the ones its scene k
 test('the dates John corrected are the ones that are shown', () => {
   const pet = ENTRIES.find((e) => e.id === 'study-pet');
   assert.match(pet.period, /^September 2026/);
-  const study = fs.readFileSync(path.join(ROOT, 'src/content/studies/study-pet.tsx'), 'utf8');
-  assert.ok(!/November/.test(study + JSON.stringify(pet)), 'development began in September 2026');
+  assert.match(pet.study.by[1], /^September 2026/);
+  assert.ok(!/November/.test(JSON.stringify([STUDIES['study-pet'], pet])), 'development began in September 2026');
 });
 
 test('the homepage says since when, and not that all of it was a job', () => {

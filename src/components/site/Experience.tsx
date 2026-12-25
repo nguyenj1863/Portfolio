@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { STOPS, locate, studyOf, type Entry } from '@/content/stops';
+import { STOPS, locate, nameOf, studyOf, type Entry } from '@/content/stops';
 import { GROUND, SITE } from '@/content/site';
 import { Drive } from '@/lib/stage/drive.ts';
 import { WheelGesture, swipeStep, touchKind, wheelPixels, wordsScroll } from '@/lib/stage/gesture';
@@ -118,7 +118,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
       } else drive.go(next.stopIndex, next.entryIndex);
       stage?.went();
     }
-    document.title = next.entry.path === '/' ? SITE.title : `${next.study ? next.entry.study!.title : next.entry.title} · ${SITE.name}`;
+    document.title = next.entry.path === '/' ? SITE.title : `${next.study ? nameOf(next.entry) : next.entry.title} · ${SITE.name}`;
   }, []);
 
   /** the opening plays: it is short, and nothing else happens meanwhile */
