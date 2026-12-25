@@ -5,6 +5,8 @@ const nextConfig = {
   distDir: process.env.NEXT_DIST_DIR || '.next',
   // no badge over the corner of the page while developing
   devIndicators: false,
+  // pages called *.dev.tsx (the letters' test page, app/lab) are there while developing and in no build
+  pageExtensions: process.env.NODE_ENV === 'development' ? ['dev.tsx', 'tsx', 'ts'] : ['tsx', 'ts'],
   // The site serves its images as they are and never uses next/image, so its
   // resizing endpoint (/_next/image, public by default) stays off.
   images: { unoptimized: true },

@@ -48,7 +48,7 @@ export class Sync {
   /** parts that this window doesn't show */
   private readonly absent = new Set<HTMLElement>();
   private names: Name[] = [];
-  private line: { done: HTMLElement; mark: HTMLElement; w: number } | null = null;
+  private line: { mark: HTMLElement } | null = null;
   private lineX = -1;
   private dock: HTMLElement | null = null;
   private dockAt = -1;
@@ -85,7 +85,7 @@ export class Sync {
     this.tones = [...this.root.querySelectorAll<HTMLElement>('.tone')].flatMap((el) => this.toned(el, seen.get(el)));
     const line = this.root.querySelector<HTMLElement>('.tl-line');
     const box = line?.getBoundingClientRect();
-    this.line = line && box?.width ? { done: line.querySelector<HTMLElement>('.tl-done')!, mark: line.querySelector<HTMLElement>('.tl-mark')!, w: box.width } : null;
+    this.line = line && box?.width ? { mark: line.querySelector<HTMLElement>('.tl-mark')! } : null;
     this.names = this.line ? [...this.root.querySelectorAll<HTMLElement>('.tl-item')].map((el) => ({ el, x: el.getBoundingClientRect().x - box!.x, near: -1 })) : [];
     const dock = this.root.querySelector<HTMLElement>('.dock-line');
     this.dock = dock?.getClientRects().length ? dock : null;
@@ -157,7 +157,6 @@ export class Sync {
       const at = a + (b - a) * (x - i);
       if (Math.abs(at - this.lineX) > 0.05) {
         this.lineX = at;
-        this.line.done.style.transform = `scaleX(${((at + 4) / this.line.w).toFixed(5)})`;
         this.line.mark.style.transform = `translate3d(${at.toFixed(1)}px, 0, 0)`;
         this.line.mark.parentElement!.dataset.placed = '';
       }

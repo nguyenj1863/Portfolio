@@ -1,7 +1,8 @@
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { glyphsFrom, type GlyphSet } from './letters';
-import { LETTERS, modelFile } from './models';
+import { lettersOf, modelFile } from './models';
+import type { Cut } from './titles.ts';
 
 /**
  * Model loading for the stage. Each file is fetched once and shared: scenes
@@ -39,10 +40,14 @@ export function loadGLB(name: string): Promise<GLTF> {
   return p;
 }
 
-let glyphs: Promise<GlyphSet> | null = null;
+const glyphs = new Map<Cut, Promise<GlyphSet>>();
 
-export function loadGlyphs(): Promise<GlyphSet> {
-  glyphs ??= loadGLB(LETTERS).then((g) => glyphsFrom(g.scene));
-  glyphs.catch(() => (glyphs = null));
-  return glyphs;
+export function loadGlyphs(cut: Cut): Promise<GlyphSet> {
+  let p = glyphs.get(cut);
+  if (!p) {
+    p = loadGLB(lettersOf(cut)).then((g) => glyphsFrom(g.scene));
+    p.catch(() => glyphs.delete(cut));
+    glyphs.set(cut, p);
+  }
+  return p;
 }

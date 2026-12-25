@@ -33,7 +33,7 @@ export function TopBar({ entry, theme }: { entry: Entry; theme: Theme }) {
   }, [open]);
 
   return (
-    <header ref={ref} className="topbar settle">
+    <header ref={ref} className="topbar">
       <a className="brand tone" href="/">
         John Nguyen
       </a>
@@ -43,7 +43,7 @@ export function TopBar({ entry, theme }: { entry: Entry; theme: Theme }) {
             <button type="button" className="tone" aria-expanded={open === k} aria-controls={`ix-${k}`} onClick={() => setOpen(open === k ? null : k)}>
               {k === 'work' ? 'Work' : 'Projects'}
             </button>
-            <div id={`ix-${k}`} className="ix-panel" data-theme={theme} data-overlay="" data-beside="" data-open={open === k ? '' : undefined} inert={open !== k}>
+            <div id={`ix-${k}`} className="ix-panel" data-theme={theme} data-overlay="" data-open={open === k ? '' : undefined} inert={open !== k}>
               <Index stops={INDEXES[k]} entry={entry} />
             </div>
           </div>
@@ -70,7 +70,7 @@ function Index({ stops, entry }: { stops: Stop[]; entry: Entry }) {
             <p>{s.label}</p>
             <ul>
               {s.entries.map((e) => (
-                <Row key={e.id} e={e} name={e.tab ?? e.title} here={e === entry} />
+                <Row key={e.id} e={e} name={e.tab?.name ?? e.title} here={e === entry} />
               ))}
             </ul>
           </li>
@@ -83,7 +83,7 @@ function Index({ stops, entry }: { stops: Stop[]; entry: Entry }) {
 const Row = memo(function Row({ e, name, here }: { e: Entry; name: string; here: boolean }) {
   return (
     <li className="ix-row">
-      <a className="ix-main" href={e.path} aria-current={here ? 'page' : undefined} data-preview={`entry:${e.id}`}>
+      <a className="ix-main" href={e.path} aria-current={here ? 'page' : undefined}>
         <strong>{name}</strong>
         <span>{e.brief[0]}</span>
       </a>

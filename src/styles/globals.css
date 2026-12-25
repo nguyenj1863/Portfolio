@@ -14,10 +14,13 @@
  */
 :root {
   --night: #0b0d0c;
-  --day: #f5f4ef;
-  --bright: #26d980;
-  --matcha: #91c96a;
-  --deep: #176b45;
+  --day: #f4f3ef;
+  --chalk: #f7f7f3;
+  --graphite: #151715;
+  --bright: #65d994;
+  --matcha: #a9c981;
+  /* the stage's own green (#16834c), a shade darker: small print needs the contrast */
+  --deep: #147a46;
   --pad: clamp(20px, 3.6vw, 72px);
   --col: clamp(290px, 28.5vw, 500px);
   /* what stands low enough in the column to meet the platform stops short of it */
@@ -43,22 +46,22 @@ html:not([data-gl]):has(.panel[data-current][data-theme='light']) {
 html,
 [data-theme='dark'] {
   --bg: var(--night);
-  --fg: var(--day);
-  --fg2: #abb0ac;
-  --fg3: #858b87;
-  --line: rgba(245, 244, 239, 0.15);
-  --line2: rgba(245, 244, 239, 0.34);
+  --fg: var(--chalk);
+  --fg2: #bbc0bb;
+  --fg3: #939993;
+  --line: rgba(247, 247, 243, 0.16);
+  --line2: rgba(247, 247, 243, 0.36);
   --acc: var(--bright);
   --on-acc: var(--night);
   --surface: #131614;
 }
 [data-theme='light'] {
   --bg: var(--day);
-  --fg: var(--night);
-  --fg2: #474c49;
-  --fg3: #616662;
-  --line: rgba(11, 13, 12, 0.14);
-  --line2: rgba(11, 13, 12, 0.32);
+  --fg: var(--graphite);
+  --fg2: #3f4441;
+  --fg3: #5d625e;
+  --line: rgba(21, 23, 21, 0.15);
+  --line2: rgba(21, 23, 21, 0.34);
   --acc: var(--deep);
   --on-acc: var(--day);
   --surface: #fdfcf9;
@@ -116,8 +119,8 @@ body {
 /* what stands on the stage's own ground takes its colour from the ground under it (--t, sync.ts) */
 .tone {
   --t: var(--tone);
-  --ink: color-mix(in srgb, var(--night) calc(var(--t) * 100%), var(--day));
-  --ink2: color-mix(in srgb, #4c514e calc(var(--t) * 100%), #a6aba7);
+  --ink: color-mix(in srgb, var(--graphite) calc(var(--t) * 100%), var(--chalk));
+  --ink2: color-mix(in srgb, #474c48 calc(var(--t) * 100%), #b4b9b4);
   --green: color-mix(in srgb, var(--deep) calc(var(--t) * 100%), var(--bright));
   color: var(--ink);
 }
@@ -184,42 +187,6 @@ html:not([data-gl='on']) .still,
 }
 
 /* ------------------------------------------------------------------------ */
-/* the opening: words and bars wait for it, then settle                      */
-/* ------------------------------------------------------------------------ */
-
-html[data-intro] .r,
-html[data-intro] .settle {
-  opacity: 0;
-}
-/* the 3D isn't here yet: the words don't wait any longer (Experience listens for this to start) */
-html[data-intro='pending'] .r,
-html[data-intro='pending'] .settle {
-  animation: show 0.4s linear 0.9s forwards;
-}
-@keyframes show {
-  to {
-    opacity: 1;
-  }
-}
-html[data-settling] .panel[data-current] .r {
-  animation: settle 0.62s var(--ease) calc(var(--i, 0) * 60ms) backwards;
-}
-html[data-settling] .settle {
-  animation: settle-bar 0.6s var(--ease) 0.12s backwards;
-}
-@keyframes settle {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 26px, 0);
-  }
-}
-@keyframes settle-bar {
-  from {
-    opacity: 0;
-  }
-}
-
-/* ------------------------------------------------------------------------ */
 /* the words                                                                */
 /* ------------------------------------------------------------------------ */
 
@@ -244,9 +211,6 @@ html[data-settling] .settle {
 .panel[data-current] {
   visibility: visible;
   content-visibility: visible;
-}
-.panel[data-grouped] {
-  top: calc(var(--top-h) + var(--head) + 26px);
 }
 .site[data-study] .panel {
   opacity: 0;
@@ -327,7 +291,7 @@ html[data-settling] .settle {
 }
 .meta {
   margin-top: 0.9rem;
-  font-size: 0.875rem;
+  font-size: 0.92rem;
   line-height: 1.5;
   color: var(--fg2);
   text-wrap: balance;
@@ -355,7 +319,7 @@ html[data-settling] .settle {
 .points {
   max-width: var(--col-low);
   margin-top: 1.15rem;
-  font-size: 0.94rem;
+  font-size: 0.96rem;
   line-height: 1.45;
   color: var(--fg2);
 }
@@ -368,15 +332,11 @@ html[data-settling] .settle {
   border-bottom: 1px solid var(--line);
 }
 .award {
-  display: inline-block;
-  margin-bottom: 1rem;
-  padding: 0.42rem 0.7rem 0.4rem;
-  border-radius: 3px;
-  background: var(--acc);
-  color: var(--on-acc);
-  font-size: 0.86rem;
-  font-weight: 700;
-  line-height: 1.2;
+  margin-bottom: 0.6rem;
+  color: var(--acc);
+  font-size: 1.02rem;
+  font-weight: 660;
+  line-height: 1.3;
 }
 
 .cta {
@@ -396,9 +356,9 @@ html[data-settling] .settle {
 .cta span {
   transition: transform 0.25s var(--ease);
 }
-.cta:hover {
-  background: var(--acc);
-  color: var(--on-acc);
+.cta:hover,
+.study:hover {
+  background: color-mix(in srgb, var(--fg) 84%, var(--bg));
 }
 .cta:hover span {
   transform: translateY(3px);
@@ -420,11 +380,10 @@ html[data-settling] .settle {
   text-decoration-color: var(--line2);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.32em;
-  transition: color 0.15s, text-decoration-color 0.15s;
+  transition: text-decoration-color 0.15s;
 }
 .links a:not(.study):hover,
 .contact a:hover {
-  color: var(--acc);
   text-decoration-color: currentColor;
 }
 .study {
@@ -440,10 +399,6 @@ html[data-settling] .settle {
 }
 .study span {
   transition: transform 0.25s var(--ease);
-}
-.study:hover {
-  background: var(--acc);
-  color: var(--on-acc);
 }
 .study:hover span {
   transform: translate(2px, -2px);
@@ -498,15 +453,13 @@ html[data-settling] .settle {
   height: 2.55rem;
   border-radius: 4px;
   box-shadow: inset 0 0 0 1px var(--line2);
-  transition: background-color 0.16s, color 0.16s, box-shadow 0.16s;
+  transition: box-shadow 0.16s;
 }
 .step svg {
   transition: transform 0.25s var(--ease);
 }
 .step:hover {
-  background: var(--acc);
-  color: var(--on-acc);
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1.5px var(--fg);
 }
 .step:first-of-type:hover svg {
   transform: translateX(-2px);
@@ -530,7 +483,7 @@ html[data-settling] .settle {
   text-decoration-color: var(--line2);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.32em;
-  transition: color 0.15s, text-decoration-color 0.15s;
+  transition: text-decoration-color 0.15s;
 }
 .fold summary::-webkit-details-marker {
   display: none;
@@ -544,18 +497,16 @@ html[data-settling] .settle {
   content: '\2212';
 }
 .fold summary:hover {
-  color: var(--acc);
   text-decoration-color: currentColor;
 }
 .fold > :not(summary) {
   margin-top: 0.5rem;
   border-top: 1px solid var(--line);
 }
-.fold a {
-  transition: color 0.12s;
-}
 .fold a:hover {
-  color: var(--acc);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
 }
 /* forty lines: beside the platform they scroll in a box of their own, as tall as the room below them */
 .all-albums ul {
@@ -581,47 +532,112 @@ html[data-settling] .settle {
   margin-left: 0.35rem;
   color: var(--fg2);
 }
-/* the entries that share a stop */
+/* the entries that share a stop: a short list of names, with what John did there and when. On a phone, names in a row */
 .picker {
-  bottom: auto;
-  top: calc(var(--top-h) + var(--head) - 26px);
   pointer-events: auto;
 }
 .picker ul {
   display: flex;
-  gap: 1.15rem;
-  font-size: 0.875rem;
-  font-weight: 560;
+  gap: clamp(0.6rem, 4.2vw, 1.5rem);
+  font-size: clamp(0.84rem, 3.9vw, 1rem);
   white-space: nowrap;
 }
 .picker a {
   position: relative;
   display: block;
-  padding: 0.35rem 0;
+  padding: 0.7rem 0;
   color: var(--fg2);
-  transition: color 0.15s;
+}
+.picker strong {
+  font-weight: 580;
+}
+.picker a span {
+  display: none;
 }
 .picker a::after {
   content: '';
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: 0.42rem;
   height: 2px;
   background: var(--acc);
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 0.34s var(--ease);
-}
-.picker a:hover {
-  color: var(--fg);
+  opacity: 0;
 }
 .picker a[aria-current] {
   color: var(--fg);
-  font-weight: 660;
+}
+.picker a[aria-current] strong {
+  font-weight: 680;
 }
 .picker a[aria-current]::after {
-  transform: none;
+  opacity: 1;
+}
+@media (min-width: 861px) and (min-aspect-ratio: 21/20) and (min-height: 481px) {
+  .picker {
+    --row: 2.5rem;
+    top: auto;
+    bottom: calc(var(--nav-h) + 14px);
+    width: var(--col-low);
+    container-type: inline-size;
+  }
+  /* the words above it end where it begins */
+  .panel[data-grouped] {
+    --rows: 2;
+    bottom: calc(var(--nav-h) + 14px + var(--rows) * 2.5rem + 20px);
+  }
+  .panel[data-grouped='3'] {
+    --rows: 3;
+  }
+  .picker ul {
+    display: block;
+    font-size: 0.94rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .picker a {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    height: var(--row);
+    padding: 0;
+    border-top: 1px solid var(--line);
+    transition: border-color 0.15s;
+  }
+  .picker strong {
+    color: var(--fg);
+    font-weight: 620;
+  }
+  .picker a span {
+    display: block;
+    font-size: 0.84rem;
+    color: var(--fg2);
+  }
+  .picker .picker-when {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+  }
+  .picker a:hover strong {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.28em;
+  }
+  /* the one that is up has a mark beside it, like the one on the timeline */
+  .picker a::after {
+    left: -0.95rem;
+    right: auto;
+    top: 50%;
+    bottom: auto;
+    width: 6px;
+    height: 6px;
+    margin-top: -3px;
+    border-radius: 50%;
+  }
+  /* no room for all of it: the name and the years */
+  @container (max-width: 316px) {
+    .picker a .picker-what {
+      display: none;
+    }
+  }
 }
 
 /* the technologies: objects on the stage, a list for everyone else */
@@ -639,15 +655,11 @@ html:not([data-gl='on']) .tech-list,
   height: auto;
   clip-path: none;
   margin-top: 1.4rem;
-  display: grid;
-  gap: 0.5rem;
-  font-size: 0.86rem;
-}
-.tech-list dt {
-  font-weight: 640;
-}
-.tech-list dd {
-  color: var(--fg2);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.2rem;
+  font-size: 0.9rem;
+  font-weight: 560;
 }
 .tech-badge {
   display: inline-flex;
@@ -715,8 +727,8 @@ html:not([data-gl='on']) .tech-list,
   left: 0;
   right: 0;
   bottom: 0.42rem;
-  height: 1.5px;
-  background: var(--green);
+  height: 1px;
+  background: currentColor;
   transform: scaleX(0);
   transform-origin: left;
   transition: transform 0.26s var(--ease);
@@ -804,7 +816,7 @@ html:not([data-gl='on']) .tech-list,
   white-space: nowrap;
 }
 .ix-study:hover {
-  color: var(--acc);
+  color: var(--fg);
 }
 
 /* ------------------------------------------------------------------------ */
@@ -827,18 +839,8 @@ html:not([data-gl='on']) .tech-list,
   right: var(--pad);
   top: 18px;
   height: 1px;
-  background: color-mix(in srgb, var(--ink) 20%, transparent);
+  background: color-mix(in srgb, var(--ink) 24%, transparent);
   pointer-events: none;
-}
-.tl-done {
-  position: absolute;
-  left: 0;
-  top: -0.5px;
-  height: 2px;
-  width: 100%;
-  background: var(--green);
-  transform: scaleX(0);
-  transform-origin: left;
 }
 .tl-mark {
   position: absolute;
@@ -874,8 +876,9 @@ html:not([data-gl='on']) .tech-list,
   display: flex;
   align-items: baseline;
   gap: 0.42rem;
-  padding: 30px 0 14px;
-  font-size: 0.82rem;
+  margin: 0 -9px;
+  padding: 31px 9px 18px;
+  font-size: 0.88rem;
   line-height: 1.2;
   white-space: nowrap;
   color: color-mix(in srgb, var(--ink) calc(var(--near) * 100%), var(--ink2));
@@ -884,22 +887,21 @@ html:not([data-gl='on']) .tech-list,
   /* its place on the line */
   content: '';
   position: absolute;
-  left: 4.5px;
+  left: 13.5px;
   top: 14px;
   width: 1px;
   height: 9px;
-  background: color-mix(in srgb, var(--ink) 45%, transparent);
+  background: color-mix(in srgb, var(--ink) 50%, transparent);
 }
 .tl-item a:hover {
   color: var(--ink);
 }
 .tl-n {
   font-family: var(--font-mono);
-  font-size: 0.7rem;
-  opacity: 0.84;
+  font-size: 0.74rem;
 }
 .tl-name {
-  font-weight: calc(480 + 220 * var(--near));
+  font-weight: calc(500 + 200 * var(--near));
 }
 .tl-name::after {
   /* keeps the width it has in bold, so nothing shifts while the weight changes */
@@ -935,73 +937,35 @@ html:not([data-gl='on']) .tech-list,
   stroke-linejoin: round;
 }
 .pause[aria-pressed='true'] {
-  color: var(--green);
+  color: var(--ink);
 }
 
 /* ------------------------------------------------------------------------ */
 /* what belongs to the artwork                                              */
 /* ------------------------------------------------------------------------ */
 
-.hint {
-  position: fixed;
-  left: 0;
-  top: 0;
-  z-index: 8;
-  pointer-events: none;
-}
-.hint span {
+/* it comes when letters lie about, and is gone when they are home */
+.tidy {
   position: absolute;
-  left: 15px;
-  top: 17px;
-  padding: 0.32rem 0.55rem 0.3rem;
-  border-radius: 3px;
-  background: var(--fg);
-  color: var(--bg);
-  font-size: 0.78rem;
-  font-weight: 600;
-  line-height: 1.2;
-  white-space: nowrap;
+  right: var(--pad);
+  bottom: calc(var(--nav-h) + 10px);
+  padding: 0.55rem 0;
+  font-size: 0.82rem;
+  font-weight: 540;
+  color: var(--fg2);
+  cursor: pointer;
   opacity: 0;
-  transform: translate3d(-4px, -4px, 0) scale(0.94);
-  transform-origin: 0 0;
-  transition: opacity 0.12s, transform 0.2s var(--ease);
+  visibility: hidden;
+  transition: opacity 0.3s, visibility 0s 0.3s, color 0.15s;
 }
-.hint[data-flip] span {
-  left: auto;
-  right: 12px;
-  transform-origin: 100% 0;
-}
-.hint[data-on] span {
+.tidy[data-on] {
   opacity: 1;
-  transform: none;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 0.3s 0.25s, color 0.15s;
 }
-
-.tech-card {
-  position: fixed;
-  left: 0;
-  top: 0;
-  z-index: 7;
-  max-width: 264px;
-  pointer-events: none;
-}
-.tech-card > div {
-  padding: 0.7rem 0.85rem 0.75rem;
-  border-radius: 6px;
-  background: var(--fg);
-  color: var(--bg);
-  font-size: 0.88rem;
-  line-height: 1.4;
-  box-shadow: 0 14px 34px -14px rgba(0, 0, 0, 0.5);
-  animation: peek 0.26s var(--ease);
-}
-.tech-card strong {
-  font-weight: 680;
-}
-@keyframes peek {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 10px, 0) scale(0.985);
-  }
+.tidy:hover {
+  color: var(--fg);
 }
 
 /* ------------------------------------------------------------------------ */
@@ -1024,49 +988,22 @@ html:not([data-gl='on']) .tech-list,
   line-height: 1.4;
   cursor: pointer;
   will-change: transform;
-  animation: fade 0.12s linear;
+  animation: fade 0.16s linear;
   transition: opacity 0.14s;
 }
 .pv[data-out] {
   opacity: 0;
   pointer-events: none;
 }
-.pv[data-kind='several'] {
-  width: min(500px, calc(100vw - 24px));
-}
 .pv[data-kind='repo'] {
   width: 308px;
   padding: 13px 14px 12px;
 }
-/* an album is its sleeve */
-.pv[data-kind='cover'] {
-  width: 232px;
-  padding: 0;
-  border: 0;
-  border-radius: 3px;
-  overflow: hidden;
-}
-.pv-shots {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  gap: 7px;
-}
-.pv-shot img,
-.pv-shot video {
+.pv > img {
   display: block;
   width: 100%;
   height: auto;
   border-radius: 5px;
-}
-.pv[data-kind='cover'] img {
-  border-radius: 0;
-}
-.pv-shot > span {
-  display: block;
-  padding: 6px 4px 3px;
-  font-weight: 600;
-  text-align: center;
 }
 .pv-text {
   display: flex;
@@ -1323,7 +1260,7 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
 }
 @media (max-width: 1100px) {
   .tl-item a {
-    font-size: 0.765rem;
+    font-size: 0.8rem;
   }
   .timeline {
     gap: 0.8rem;
@@ -1392,13 +1329,14 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
     height: 2px;
     background: color-mix(in srgb, var(--ink) 18%, transparent);
   }
+  /* where the visitor is among the ten */
   .dock-line::after {
     content: '';
     position: absolute;
-    inset: 0;
+    inset: 0 auto 0 0;
+    width: 10%;
     background: var(--green);
-    transform: scaleX(calc(0.02 + 0.98 * var(--k, 0)));
-    transform-origin: left;
+    transform: translateX(calc(900% * var(--k, 0)));
   }
   .dock-step {
     display: grid;
@@ -1530,8 +1468,7 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
 
 /* portrait: the picture above, the words below */
 @media (max-aspect-ratio: 21/20) {
-  .panel,
-  .panel[data-grouped] {
+  .panel {
     top: calc(var(--stage-share) * 100svh + 10px);
     right: var(--pad);
     bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 4px);
@@ -1540,15 +1477,15 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
     margin: 0 auto;
   }
   .panel[data-grouped] {
-    top: calc(var(--stage-share) * 100svh + 48px);
+    top: calc(var(--stage-share) * 100svh + 56px);
   }
-  .picker,
   .panel.picker {
     top: calc(var(--stage-share) * 100svh + 2px);
     bottom: auto;
   }
-  .picker a {
-    padding: 0.6rem 0;
+  .tidy {
+    top: calc(var(--stage-share) * 100svh - 34px);
+    bottom: auto;
   }
   .display {
     font-size: clamp(2.2rem, 10.4vw, 4.4rem);
@@ -1650,10 +1587,13 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
   }
   .panel.picker {
     top: 1px;
+    bottom: auto;
     left: calc(var(--pad) + 8.2rem);
+    width: auto;
   }
-  .picker a {
-    padding: 0.62rem 0;
+  .picker ul {
+    gap: 1.2rem;
+    font-size: 0.9rem;
   }
 }
 

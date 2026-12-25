@@ -5,27 +5,27 @@ import { SHARED } from './shared';
 import { ENV } from './palette';
 import { PIVOT, VIEW, VIEW_COMPACT, blendViews, type Frame, type View } from './camera';
 import { COMPACT, Platform, WIDE, disposePlatforms, type PlatformSize } from './platform';
-import { Word, type Basin, type GlyphSet, type Letter } from './letters';
-import { Labels, type LabelKind, type LabelSpot } from './labels';
+import { Word, type GlyphSet, type Letter } from './letters';
+import { titleOf, type Cut } from './titles.ts';
+import { Rail } from './rail.ts';
+import { Labels, type LabelSpot } from './labels';
 import { Turn } from './turn';
 import { Pointer, rayAt, shown, type Grab, type PointerState, type Target } from './pointer';
-import { createWorld, type Post, type World } from './physics';
 import { FRONT_X, FRONT_Y, type Drive } from './drive.ts';
 import { loadGlyphs } from './assets';
 import { start as startWorkers } from './stipple/pool';
-import { SCENE_LOADERS } from './scenes';
-import type { Handoffs, Side } from './handoffs';
+import { SCENE_LOADERS, emptyScene } from './scenes';
 import type { Action, EnterMode, Hand, Motion, Part, SceneContext, StageScene } from './scenes/types';
-import { backOut, clamp01, easeOut, smooth, win } from './scenes/motion';
+import { clamp01, easeOut, smooth } from './scenes/motion';
 import { onTick } from '../motion/ticker';
 import type { SceneKey, Theme } from '@/content/stops';
-import type { TechId, TechUse } from '@/content/tech';
+import type { TechId } from '@/content/tech';
 
 /**
  * The stage: one canvas for the whole site, holding a row of platforms the
- * visitor travels along. Each platform (a cell) carries an artwork on its
- * turntable, a title of loose letters along its front, and a handful of
- * technologies floating round it.
+ * visitor travels along. Each platform (a cell) carries a sculpture on its
+ * turntable, a title of solid letters along its front, and a few nameplates
+ * of technologies that float round it.
  *
  * Where the visitor is comes from the drive (drive.ts), which the page moves.
  * Everything here follows it frame by frame: the platforms come in from the
@@ -40,11 +40,11 @@ import type { TechId, TechUse } from '@/content/tech';
 
 export interface StageEntry {
   id: string;
-  scene: SceneKey;
+  /** 'empty': a bare platform with its title, for the letters' test page (app/lab) */
+  scene: SceneKey | 'empty';
   word: string;
-  tech: readonly TechUse[];
-  labels: LabelKind;
-  spots?: LabelSpot[];
+  tech: readonly TechId[];
+  spots?: readonly LabelSpot[];
 }
 
 export interface StageStop {
@@ -60,8 +60,6 @@ export interface StageOptions {
   intro: boolean;
   /** when the browser called back (ms) while there was nothing to draw: its own pace, which no resolution beats (pace.ts) */
   beats?: readonly number[];
-  /** the opening's words may appear now */
-  onReveal?: () => void;
   /** the opening is over; navigation may begin */
   onIntroDone?: () => void;
   /** it can't draw on this device after all; the page has to do without */
@@ -70,10 +68,8 @@ export interface StageOptions {
   onSceneError?: (entry: string) => void;
   /** a finger or a sideways wheel wants to turn the page */
   page: { start(): void; move(dy: number): void; end(dy: number, v: number): void };
-  /** a word or two for the tag beside the pointer (null: none), and where the pointer is */
-  onHint?: (text: string | null, x: number, y: number) => void;
-  /** a technology was picked (null: put away) */
-  onTech?: (entry: string, id: TechId | null) => void;
+  /** letters lie about where the visitor has left them, or all of them are home again */
+  onStray?: (stray: boolean) => void;
   /** something happened that a visitor who can't see the stage should hear */
   onSay?: (text: string) => void;
   /** what can be done with the current artwork changed */
@@ -82,22 +78,23 @@ export interface StageOptions {
 
 const DEG = Math.PI / 180;
 /** how far a platform turns on the way to the next stop, and how far back its curve goes */
-const ROLL = 1.15;
+const ROLL = 0.95;
 const DEPTH = 1.15;
 /** from one entry's platform to the next one under it, where they share a stop (m) */
 const STOREY = 2.45;
 /** a narrow screen: from the artwork to the labels above it (what stands further back looks higher up), and how high they reach until they are there to be measured (m) */
-const LABELS_GAP = 0.16;
-const LABELS_TOP = 1.76;
+const LABELS_GAP = 0.13;
+const LABELS_TOP = 1.7;
 /** seconds a scene takes to gather when it arrives after the visitor did */
 const GATHER = 0.7;
-/** the opening, in seconds */
-const OPEN = { room: 0.55, rise: 0.26, risen: 0.74, letters: 0.46, make: 0.8, words: 1.08, done: 1.6 };
-/** how long the opening's clock may wait for the letters and for the homepage's artwork (s) */
-const HOLD_LETTERS = 0.9;
-const HOLD_ART = 0.7;
-/** the words come after this long at the latest, whatever is still missing (s) */
-const WORDS_BY = 1.6;
+/**
+ * The opening (s): the stage fades up, the scene plays its own part, the title
+ * stands up and everything is at rest. Nothing slides and the camera holds
+ * still: a picture that moves as a whole looks like a page that scrolls.
+ */
+const OPEN = { light: 0.35, letters: 1.5, apart: 0.024, done: 2.4 };
+/** it waits this long for what it is made of (s), and then begins without */
+const HOLD = 3.5;
 /** reduced motion: seconds to fade out and in (the words' fades in globals.css match), and to wait in between */
 const FADE_OUT = 0.14;
 const FADE_IN = 0.22;
@@ -109,11 +106,8 @@ const WARM_MS = 2;
 
 /** this many frames in a row that could not be drawn, and the stage gives up */
 const BROKEN = 30;
-/** s an untouched sculpture waits before it turns a little by itself */
-const INVITE = 3.4;
-const INVITE_HOME = 9;
-/** a sculpture's small keyboard gets what the visitor types for this long after a press on it or the last key (ms) */
-const TYPING = 9000;
+/** px of the pointer's way between two looks at what lies under it: no letter is narrower */
+const STRIDE = 7;
 
 /** a drag that takes hold of nothing */
 const STILL: Grab = { move() {}, release() {} };
@@ -125,9 +119,7 @@ const PLANE = new THREE.Plane();
 const LOCAL = new THREE.Ray();
 const INV = new THREE.Matrix4();
 const UNSEEN = new THREE.MeshBasicMaterial({ visible: false });
-/** the stops on either side of the visitor, for what is handed from one to the other */
-const LEFT: Side = { id: '', scene: null, table: new THREE.Object3D() };
-const RIGHT: Side = { ...LEFT };
+const PRINT = { x: 0, z: 0, yaw: 0, w: 0, high: 0, floor: false };
 
 const paced = (dt: number, rate: number) => 1 - Math.exp(-dt * rate);
 
@@ -149,7 +141,6 @@ class Cell {
   readonly table = new THREE.Group();
   readonly platform: Platform;
   readonly turn = new Turn();
-  readonly world: World = createWorld();
   /** stands in for the sculpture under the pointer */
   readonly hull: THREE.Mesh;
   word: Word | null = null;
@@ -163,6 +154,8 @@ class Cell {
   visits = 0;
   /** it was entered as a still because the visitor had paused */
   owed = false;
+  /** how far letters may be taken along their rail, and up (m) */
+  readonly limits = { left: -2.6, right: 2.6, top: 1.6 };
   /** how far away it is: along the row, and up or down among its stop's entries */
   d = 99;
   lift = 99;
@@ -221,8 +214,9 @@ export class Stage {
   private readonly stops: Cell[][] = [];
   private readonly drive: Drive;
   private readonly pointer: Pointer;
-  private glyphs: GlyphSet | null = null;
+  private readonly glyphs = new Map<Cut, GlyphSet>();
   private glyphsFailed = false;
+  private rail!: Rail;
   private compact = false;
   private reduced: boolean;
   private frame: Frame = { low: -0.8, high: 0.8, x: 0.2, reach: 0.72, centre: 0 };
@@ -234,28 +228,20 @@ export class Stage {
   private warming: { cell: Cell; items: { geo: THREE.BufferGeometry; mat: THREE.Material; points: boolean; bytes: number }[]; maps: THREE.Texture[] } | null = null;
   private readonly warmScene = new THREE.Scene();
   private readonly lag = new THREE.Vector3();
-  private intro: { t: number; whole: number; heldLetters: number; heldArt: number; letters: boolean; made: boolean; words: boolean; free: boolean } | null = null;
+  private intro: { t: number; held: number; begun: boolean; stood: boolean } | null = null;
   private fade: { phase: 'out' | 'wait' | 'in'; alpha: number; waited: number; limit: number; then: (() => void) | null } | null = null;
-  private tech: TechId | null = null;
-  /** the sculpture the visitor touched last: Space and Escape go to it first */
-  private playing: Cell | null = null;
-  /** until when what they type goes to its small keyboard, and whether the pointer rests on that */
-  private typing = 0;
-  private overKeys = false;
-  /** how often a sculpture may still turn by itself, the last one that did, and how long nobody has touched this one (s) */
-  private invites = matchMedia('(pointer: coarse)').matches ? 2 : 1;
-  private invited: Cell | null = null;
-  private alone = 0;
+  /** the letter in the visitor's hand */
+  private carrying: Letter | null = null;
+  /** where the pointer was when it was last asked what it touches (CSS px) */
+  private last: { x: number; y: number } | null = null;
   /** the share of the window a panel covers from the right, and how far the picture has moved over for it (NDC) */
   private share = 0;
   private aside = 0;
   private veilReady: Promise<unknown> | null = null;
-  /** what goes along from one stop to the next; made once the scenes are there */
-  private handoffs: Handoffs | null = null;
-  private handing = false;
   private disposers: (() => void)[] = [];
   private alive = true;
   private started = 0;
+  private lastFrame = 0;
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -268,6 +254,7 @@ export class Stage {
     this.engine.cam.parallax = opts.reduced ? 0 : 1;
     this.compact = this.isCompact();
     const size = this.compact ? COMPACT : WIDE;
+    this.rail = new Rail(size.letters, size.radius);
     opts.stops.forEach((s, i) => {
       const cells = s.entries.map((e, k) => new Cell(i, k, e, size));
       this.stops.push(cells);
@@ -280,12 +267,10 @@ export class Stage {
       find: (p) => (this.intro ? null : this.find(p)),
       turn: () => (this.intro ? STILL : this.turning()),
       page: opts.page,
-      over: (t, p) => this.hint(t, p),
-      miss: () => this.showTech(null),
     });
     if (opts.intro && !opts.reduced) {
-      this.intro = { t: 0, whole: 0, heldLetters: 0, heldArt: 0, letters: false, made: false, words: false, free: false };
-      this.room.reveal.value = 0;
+      this.intro = { t: 0, held: 0, begun: false, stood: false };
+      canvas.style.opacity = '0';
     } else if (opts.reduced) this.fade = { phase: 'wait', alpha: 0, waited: 0, limit: FADE_WAIT_FIRST, then: null };
     startWorkers();
     // the platform is up before its shaders are needed, and so are the first letters
@@ -293,20 +278,7 @@ export class Stage {
       .precompile([this.current.root])
       .then((built) => built || !this.alive || this.opts.onBroken?.())
       .catch(() => {});
-    loadGlyphs()
-      .then(async (g) => {
-        if (!this.alive) return;
-        const c = this.current;
-        const word = new Word(c.entry.word, g, c.platform.size.letters);
-        await this.engine.precompile([word.group]).catch(() => {});
-        if (!this.alive) return word.dispose();
-        this.glyphs = g;
-        this.spell(c, word);
-        // the platform is already in view: they arrive on it, as in the opening
-        if (!this.intro && !this.reduced && !this.engine.paused && c === this.current && c.root.visible && this.drive.still) c.word?.drop(0, 0.028);
-        for (const o of this.cells) if (o.root.visible) this.spell(o);
-      })
-      .catch(() => (this.glyphsFailed = true)); // the page's own heading still names the stop
+    this.fetchLetters();
     this.engine.add({ order: 0, update: (dt, _t, real) => this.update(dt, real) });
     let bad = 0;
     this.disposers.push(
@@ -324,14 +296,6 @@ export class Stage {
     const onResize = () => this.layout();
     window.addEventListener('resize', onResize);
     this.disposers.push(() => window.removeEventListener('resize', onResize));
-    // a press on the page itself: the keys belong to the page again
-    const onPage = (e: PointerEvent) => {
-      if (e.target === this.canvas) return;
-      this.playing = null;
-      this.typing = 0;
-    };
-    window.addEventListener('pointerdown', onPage);
-    this.disposers.push(() => window.removeEventListener('pointerdown', onPage));
     this.enqueue();
   }
 
@@ -349,25 +313,22 @@ export class Stage {
   went() {
     this.engine.resting = false;
     if (this.intro) this.endIntro();
-    this.showTech(null);
-    this.playing = null;
-    this.typing = 0;
     this.pointer.cancel();
     this.enqueue();
+    this.opts.onStray?.(false);
     this.opts.onActions?.();
   }
 
   /** reduced motion: fade out, let the page put everything where it belongs, fade in */
   cutTo(then: () => void) {
     this.engine.resting = false;
-    this.showTech(null);
     this.fade = { phase: 'out', alpha: this.fade?.alpha ?? 1, waited: 0, limit: FADE_WAIT, then };
   }
 
   /**
    * A panel covers this share of the window, from the right: the picture moves
-   * to the middle of what is left and slows down. Once a panel covers all of it
-   * the stage finishes what it is loading and rests.
+   * to the middle of what is left, slows down and stops. Then the stage
+   * finishes what it is loading and rests.
    */
   makeRoom(share: number) {
     this.engine.resting = false;
@@ -375,11 +336,11 @@ export class Stage {
     this.share = share;
     this.pointer.cancel();
     this.pointer.enabled = !share;
-    if (share) this.showTech(null);
   }
 
+  /** the opening is under way (and not stuck: a stage that has stopped drawing must not hold the page) */
   get introPlaying() {
-    return !!this.intro;
+    return !!this.intro?.begun && performance.now() - this.lastFrame < 400;
   }
 
   /** what can be done with the artwork in front, as plain controls */
@@ -387,44 +348,14 @@ export class Stage {
     return this.current.scene?.actions ?? [];
   }
 
-  /** a key pressed while the visitor is busy with this sculpture; true: it was taken */
-  key(k: string) {
-    const c = this.current;
-    if (!c.here || this.intro || !c.scene) return false;
-    // somebody who points at a small keyboard and starts typing means that one. A space alone
-    // turns the page, so that is only a space once they have begun; Escape is the end of it
-    const now = performance.now();
-    if ((now < this.typing || (this.overKeys && k.length === 1 && k !== ' ')) && c.scene.type?.(k)) {
-      this.typing = k === 'Escape' ? 0 : now + TYPING;
-      return true;
-    }
-    return this.playing === c && !!c.scene.key?.(k);
-  }
-
   /** turn the sculpture without a pointer: a push, in rad/s */
   spin(v: number) {
     this.current.turn.push(v);
   }
 
-  /** show what a technology was used for (null: put it away) */
-  showTech(id: TechId | null) {
-    if (id === this.tech) return;
-    this.tech = id;
-    this.current.labels?.show(id);
-    this.current.scene?.tech?.(id);
-    this.opts.onTech?.(this.current.entry.id, id);
-  }
-
-  /** where the picked technology is on the window (px), and its half width there */
-  techAt(): { x: number; y: number; hw: number; hh: number } | null {
-    const c = this.current;
-    if (!this.tech || !c.labels) return null;
-    const half = c.labels.anchor(this.tech, A);
-    if (!half) return null;
-    const px = this.pixels(A);
-    const { w, h } = this.engine.size;
-    A.project(this.engine.cam.camera);
-    return { x: ((A.x + 1) / 2) * w, y: ((1 - A.y) / 2) * h, hw: half.hw * px, hh: half.hh * px };
+  /** put the letters that lie about back in their places */
+  tidy() {
+    this.current.word?.tidy();
   }
 
   setReduced(r: boolean) {
@@ -461,6 +392,8 @@ export class Stage {
     const compact = this.isCompact();
     const changed = compact !== this.compact || !this.started;
     this.compact = compact;
+    const size = compact ? COMPACT : WIDE;
+    if (changed) this.rail = new Rail(size.letters, size.radius);
     this.engine.resize();
     const { w, h } = this.engine.size;
     const cs = getComputedStyle(document.documentElement);
@@ -475,7 +408,6 @@ export class Stage {
       const x = THREE.MathUtils.clamp(0.31 - (w / h - 1.3) * 0.11, 0.21, 0.3);
       this.frame = { high: 1 - (2 * (top + 4)) / h, low: -1 + (2 * (nav + 8)) / h, x, reach: 1 - x - 0.035, centre: 0 };
     }
-    const size = compact ? COMPACT : WIDE;
     const base = compact ? VIEW_COMPACT : VIEW;
     this.room.ceiling = compact ? ROOM.high : ROOM.ceil;
     const words = document.querySelector<HTMLElement>('.panel:not(.picker)');
@@ -487,24 +419,51 @@ export class Stage {
     for (const c of this.cells) {
       if (changed) {
         c.platform.resize(size);
-        c.word?.place(size.letters);
+        c.word?.place(this.setting);
         c.table.scale.setScalar(this.artScale);
       }
       this.fence(c);
       Object.assign(c.view, this.framing(c));
-      const { left, right } = { left: half * (1 + this.frame.x), right: half * (1 - this.frame.x) };
-      Object.assign(c.world, {
-        radius: size.radius,
-        thick: size.height,
-        floor: ROOM.floor,
-        left: -Math.min(3.2, left * 0.86),
-        right: Math.min(3.2, right * 0.86),
-        front: size.radius + 0.55,
-        back: -2.2,
-      });
-      c.hull.scale.set(size.table, c.view.top, size.table);
-      c.hull.position.y = c.view.top / 2;
+      this.enclose(c);
+      c.hull.scale.set(size.table * 0.9, c.view.top * 0.92, size.table * 0.9);
+      c.hull.position.y = (c.view.top * 0.92) / 2;
     }
+  }
+
+  private get setting() {
+    return { rail: this.rail, scale: this.compact ? COMPACT.letters.scale : 1 };
+  }
+
+  /** where on the window (NDC) a point of the row's own room is while its stop is in view: x, and y */
+  private project(v: View, at: { x: number; y: number; z: number }) {
+    const { w, h } = this.engine.size;
+    const f = this.frame;
+    const size = this.compact ? COMPACT : WIDE;
+    const { distance, shift } = this.engine.cam.solve(v, f, size.radius, size.height);
+    const tall = Math.tan((v.fov * DEG) / 2);
+    const s = Math.sin(v.el * DEG);
+    const k = Math.cos(v.el * DEG);
+    const d = distance - (at.y - PIVOT) * s - at.z * k;
+    return { x: at.x / (d * tall * (w / h)) + f.x, y: ((at.y - PIVOT) * k - at.z * s) / (d * tall) + shift, d };
+  }
+
+  /** letters can be carried as far as the words on one side, the window's edge on the other and the bar at the top */
+  private enclose(c: Cell) {
+    const { w, h } = this.engine.size;
+    const v = this.framing(c);
+    const words = document.querySelector<HTMLElement>('.panel:not(.picker)');
+    const from = this.compact || !words ? 10 : words.offsetLeft + words.offsetWidth + 14;
+    const left = (from / w) * 2 - 1;
+    const right = 1 - 20 / w;
+    const at = (s: number) => this.project(v, { ...this.rail.at(s), y: 0.15 }).x;
+    c.limits.left = this.rail.find((s) => at(s) - left);
+    c.limits.right = this.rail.find((s) => at(s) - right);
+    // up to where a letter would pass under the bar
+    const bar = this.frame.high - 8 / h;
+    let top = 0.4;
+    while (top < 3 && this.project(v, { x: 0, y: top + 0.05, z: this.rail.size.front }).y < bar) top += 0.05;
+    c.limits.top = top;
+    c.word?.fence(c.limits.left, c.limits.right, c.limits.top);
   }
 
   /**
@@ -533,13 +492,14 @@ export class Stage {
     const wide = tall * (w / h);
     const s = Math.sin(v.el * DEG);
     const k = Math.cos(v.el * DEG);
-    const words = document.querySelector<HTMLElement>('.panel');
-    const left = ((words ? words.offsetLeft + words.offsetWidth : w * 0.32) / w) * 2 - 1 + 16 / w;
-    const right = 1 - 40 / w;
-    c.labels.fence((at, x0, x1, hh) => {
+    const words = document.querySelector<HTMLElement>('.panel:not(.picker)');
+    const left = ((words ? words.offsetLeft + words.offsetWidth : w * 0.32) / w) * 2 - 1 + 40 / w;
+    const right = 1 - 48 / w;
+    const px = (2 * tall * (distance - 0.3 * s)) / h;
+    c.labels.fence(px, h, (at, hw, hh) => {
       const d = distance - (at.y - PIVOT) * s - at.z * k;
-      const lo = (left - f.x) * d * wide - x0;
-      const hi = (right - f.x) * d * wide - x1;
+      const lo = (left - f.x) * d * wide + hw;
+      const hi = (right - f.x) * d * wide - hw;
       at.x = lo > hi ? (lo + hi) / 2 : THREE.MathUtils.clamp(at.x, lo, hi);
       const top = ((f.high - shift) * d * tall + at.z * s) / k + PIVOT - hh;
       at.y = Math.min(at.y, top);
@@ -595,8 +555,8 @@ export class Stage {
     c.state = 'loading';
     try {
       const [scene, labels] = await Promise.all([
-        SCENE_LOADERS[c.entry.scene](this.context(c)),
-        c.entry.tech.length ? Labels.create(c.entry.labels, c.entry.tech, c.entry.spots) : null,
+        c.entry.scene === 'empty' ? emptyScene() : SCENE_LOADERS[c.entry.scene](this.context(c)),
+        c.entry.tech.length ? Labels.create(c.entry.tech, c.entry.spots) : null,
       ]);
       if (!this.alive) {
         release(scene);
@@ -633,7 +593,7 @@ export class Stage {
       Object.assign(c.view, this.framing(c));
       const wanted = c === this.current;
       c.state = 'ready';
-      if (wanted && (c.root.visible || this.intro)) {
+      if (wanted && !this.intro && c.root.visible) {
         // the visitor is waiting for it: it gathers in front of them
         c.made = 0;
         scene.assemble(this.reduced ? 1 : 0);
@@ -641,7 +601,7 @@ export class Stage {
       } else {
         c.made = 1;
         scene.assemble(1);
-        this.warm(c);
+        if (!this.intro) this.warm(c);
       }
       if (wanted) this.opts.onActions?.();
     } catch (e) {
@@ -699,18 +659,44 @@ export class Stage {
     this.warmScene.clear();
   }
 
+  /** the letters of the stop in view first, the other two cuts after them */
+  private fetchLetters() {
+    const own = titleOf(this.current.entry.word).cut;
+    const load = (cut: Cut) =>
+      loadGlyphs(cut).then(async (g) => {
+        if (!this.alive || this.glyphs.has(cut)) return;
+        const c = this.current;
+        if (titleOf(c.entry.word).cut === cut && !c.word) {
+          const word = new Word(c.entry.word, g, this.setting);
+          await this.engine.precompile([word.group]).catch(() => {});
+          if (!this.alive) return word.dispose();
+          this.spell(c, word);
+        }
+        this.glyphs.set(cut, g);
+        for (const o of this.cells) if (o.root.visible) this.spell(o);
+      });
+    load(own)
+      .catch(() => (this.glyphsFailed = true)) // the page's own heading still names the stop
+      .then(() => Promise.all((['narrow', 'mid', 'wide'] as const).filter((cut) => cut !== own).map(load)))
+      .catch(() => {});
+  }
+
   private spell(c: Cell, word?: Word) {
-    if (c.word || !this.glyphs) return;
+    if (c.word) return;
+    const glyphs = this.glyphs.get(titleOf(c.entry.word).cut);
+    if (!word && !glyphs) return;
     // one that was waiting may belong to a window of another size
-    word?.place(c.platform.size.letters);
-    c.word = word ?? new Word(c.entry.word, this.glyphs, c.platform.size.letters);
-    c.word.onDomino = () => this.engine.cam.kick(0.5);
+    word?.place(this.setting);
+    c.word = word ?? new Word(c.entry.word, glyphs!, this.setting);
+    c.word.fence(c.limits.left, c.limits.right, c.limits.top);
+    c.word.onStray = (stray) => {
+      if (c === this.current) this.opts.onStray?.(stray);
+    };
     c.root.add(c.word.group);
-    if (this.intro) c.word.hide();
+    if (this.intro) c.word.lieDown();
   }
 
   private context(c: Cell): SceneContext {
-    const inRoot = (at: THREE.Vector3) => c.root.worldToLocal(c.table.localToWorld(A.copy(at)));
     return {
       spacing: 0.0046 * this.engine.tier.spacing,
       reduced: () => this.reduced,
@@ -718,19 +704,6 @@ export class Stage {
       prepare: (o) => void this.engine.precompile([o]).catch(() => {}),
       camera: this.engine.cam.camera,
       pointer: () => (c === this.current && !this.pointer.at.touch && (this.pointer.inside || this.pointer.holding) ? this.pointer.at : null),
-      poke: (at, k = 1) => this.poke(c.table.localToWorld(B.copy(at)), k),
-      kick: (k) => {
-        if (c === this.current && !this.reduced) this.engine.cam.kick(k);
-      },
-      splash: (at, reach, k) => {
-        const p = inRoot(at);
-        c.word?.splash(p.x, p.z, reach, this.reduced ? k * 0.4 : k);
-      },
-      push: (at, reach, k) => {
-        const p = inRoot(at);
-        c.word?.splash(p.x, p.z, reach, this.reduced ? k * 0.4 : k, false);
-      },
-      topple: (from) => c.word?.topple(from),
       light: (az, k) => {
         if (c === this.current) this.engine.light(az, k);
       },
@@ -744,13 +717,18 @@ export class Stage {
         veil.k = k;
         veil.front = front;
       },
-      xray: (mesh, box) => c.word?.xray(mesh, box),
       say: (text) => {
         if (c === this.current) this.opts.onSay?.(text);
       },
       changed: () => {
         if (c === this.current) this.opts.onActions?.();
       },
+      poke() {},
+      kick() {},
+      splash() {},
+      push() {},
+      topple() {},
+      xray() {},
     };
   }
 
@@ -761,49 +739,36 @@ export class Stage {
   private updateIntro(real: number) {
     const it = this.intro!;
     const c = this.current;
-    // the clock waits a moment for what comes next rather than showing it late and out of order
-    if (it.t >= OPEN.rise && !c.word && !this.glyphsFailed && it.heldLetters < HOLD_LETTERS) it.heldLetters += real;
-    else if (it.t >= OPEN.make && !it.made && c.state !== 'ready' && c.state !== 'failed' && it.heldArt < HOLD_ART) it.heldArt += real;
-    else it.t += real;
-    it.whole += real;
-    const t = it.t;
-    this.room.reveal.value = easeOut(win(t, 0, OPEN.room));
-    const up = win(t, OPEN.rise, OPEN.risen);
-    c.root.position.y = -0.62 * (1 - backOut(up, 1.2));
-    c.root.visible = up > 0;
-    if (!it.letters && t >= OPEN.letters && c.word) {
-      it.letters = true;
-      c.word.drop(0, 0.028);
-    }
-    if (!it.made && t >= OPEN.make && c.scene) {
-      it.made = true;
-      c.made = 1;
-      c.scene.assemble(1); // the scene brings its own pieces in
+    // nothing begins before everything is there: a part that arrived late would jump into the picture
+    const ready = (c.word || this.glyphsFailed) && (c.state === 'ready' || c.state === 'failed');
+    if (!it.begun) {
+      it.held += real;
+      if (!ready && it.held < HOLD) return;
+      it.begun = true;
+      c.made = c.scene ? 1 : 0;
+      c.scene?.assemble(1);
+      c.word?.lieDown();
       this.enter(c, 'intro');
+      return;
     }
-    if (!it.words && (t >= OPEN.words || it.whole >= WORDS_BY)) {
-      it.words = true;
-      this.opts.onReveal?.();
+    it.t += real;
+    this.canvas.style.opacity = it.t < OPEN.light ? easeOut(it.t / OPEN.light).toFixed(3) : '';
+    if (!it.stood && it.t >= OPEN.letters) {
+      it.stood = true;
+      c.word?.standUp(OPEN.apart);
     }
-    if (!it.free && it.whole >= OPEN.done) {
-      it.free = true;
-      this.opts.onIntroDone?.();
-    }
-    this.engine.cam.back = 1 + 0.07 * (1 - easeOut(win(t, 0, 1.7)));
-    if (t >= OPEN.done) this.endIntro();
+    if (it.t >= OPEN.done) this.endIntro();
   }
 
-  /** the opening has run its course, or the visitor didn't wait for it */
+  /** the opening has run its course, or something ended it */
   private endIntro() {
     const it = this.intro;
     if (!it) return;
     this.intro = null;
-    this.room.reveal.value = 1;
-    const c = this.current;
-    c.root.position.y = 0;
-    for (const o of this.cells) if (o.word && !it.letters) o.word.reset();
-    if (!it.words) this.opts.onReveal?.();
-    if (!it.free) this.opts.onIntroDone?.();
+    this.canvas.style.opacity = '';
+    if (!it.stood) for (const o of this.cells) o.word?.reset();
+    if (!it.begun) this.enqueue();
+    this.opts.onIntroDone?.();
   }
 
   // -------------------------------------------------------------------------
@@ -837,14 +802,17 @@ export class Stage {
     const k = paced(engine.wall, 7);
     const to = share > 0 && share < 1 ? -share - this.frame.x : 0;
     this.aside += (to - this.aside) * (this.reduced ? 1 : k);
-    engine.timeScale += ((share ? 0.28 : 1) - engine.timeScale) * k;
-    if (share < 1 || !this.drive.still || this.loading || this.queue.length || this.warming || this.fade) return;
+    engine.timeScale += ((share ? 0 : 1) - engine.timeScale) * paced(engine.wall, 4);
+    // behind a panel it comes to a stop, and is then not drawn at all
+    if (!share || Math.abs(this.aside - to) > 5e-4 || engine.timeScale > 0.004) return;
+    if (!this.drive.still || this.loading || this.queue.length || this.warming || this.fade) return;
     engine.resting = current.state === 'ready' || current.state === 'failed';
   }
 
   /** dt: scene time (stops while paused); real: for whatever the visitor set moving */
   private update(dt: number, real: number) {
     this.started++;
+    this.lastFrame = performance.now();
     const { drive } = this;
     const { row } = drive;
     if (this.reduced) this.updateFade(real);
@@ -860,10 +828,6 @@ export class Stage {
     A.set(THREE.MathUtils.clamp(-row.v * this.span * 0.1, -1.1, 1.1), 0, 0);
     this.lag.lerp(A, paced(real, 16));
     SHARED.uLag.value.copy(this.reduced ? A.set(0, 0, 0) : this.lag);
-    if (SHARED.uPoke.value.w >= 0) {
-      SHARED.uPoke.value.w += real;
-      if (SHARED.uPoke.value.w > 1.6) SHARED.uPoke.value.w = -1;
-    }
     this.room.move(-x * this.span);
     this.room.update(this.reduced ? 1 : real);
 
@@ -873,7 +837,7 @@ export class Stage {
       const near = Math.abs(d) < 0.999;
       for (const c of cells) {
         const lift = c.index - pick.x;
-        const seen = near && Math.abs(lift) < 0.999 && (!this.intro || c.root.visible);
+        const seen = near && Math.abs(lift) < 0.999;
         c.d = d;
         c.lift = lift;
         if (!seen) {
@@ -886,13 +850,12 @@ export class Stage {
         c.root.position.x = d * this.span;
         c.root.position.z = -DEPTH * (1 - Math.cos((a * Math.PI) / 2));
         c.root.rotation.y = d * ROLL;
-        if (!this.intro) c.root.position.y = -STOREY * lift;
+        c.root.position.y = -STOREY * lift;
         c.root.updateWorldMatrix(false, false);
         this.tick(c, dt, real, speed);
       }
     });
-    this.hand(real);
-    this.invite(real);
+    this.feel();
     this.pointer.frame();
     if (!this.busy) {
       this.warmSome();
@@ -902,58 +865,42 @@ export class Stage {
   }
 
   /**
-   * Nothing on the page says that a sculpture can be turned, and a finger has
-   * no cursor that would show it. So one that nobody touches does it by itself:
-   * a little way and back, once, and on a touch screen once more at another
-   * stop. Whoever has taken hold of anything needs no invitation.
+   * The letters under the pointer: every one it has passed since the last
+   * frame, however fast it was, and nothing that it only came near to. A
+   * nameplate or a part of the sculpture in front of a letter covers it.
    */
-  private invite(real: number) {
-    if (!this.invites) return;
-    if (this.pointer.touched) {
-      this.invites = 0;
-      return;
-    }
+  private feel() {
     const c = this.current;
-    if (!c.here || !c.scene || c === this.invited || this.reduced || this.intro || this.engine.paused || this.share || this.tech || !this.drive.still) {
-      this.alone = 0;
+    const { word } = c;
+    const { pointer } = this;
+    const { at } = pointer;
+    if (!word) return;
+    if (this.carrying) {
+      word.carry(this.carrying, rayAt(at.x, at.y, this.engine.cam.camera).ray);
+      this.last = null;
       return;
     }
-    this.alone += real;
-    // (at the first stop the drink is being made)
-    if (this.alone < (c.stop ? INVITE : INVITE_HOME)) return;
-    this.invites--;
-    this.invited = c;
-    c.turn.nudge(0.7);
-  }
-
-  /** something goes along with a visitor on the way to the next stop */
-  private hand(real: number) {
-    const { row, picks } = this.drive;
-    if (!this.handoffs) {
-      // nobody waits for it: it is made when everything else is
-      if (this.handing || this.reduced || this.busy || this.loading || this.queue.length || this.warming) return;
-      this.handing = true;
-      import('./handoffs')
-        .then(({ Handoffs }) => Handoffs.create())
-        .then(async (h) => {
-          if (this.alive) await this.engine.precompile([h.group]);
-          if (!this.alive) return h.dispose();
-          this.handoffs = h;
-          this.engine.scene.add(h.group);
-        })
-        .catch(() => {});
+    if (!pointer.inside || pointer.holding || at.touch || !c.here || c.far > 0.06 || this.intro || pointer.covered) {
+      if (this.last) word.touch(null, null, 0);
+      this.last = null;
       return;
     }
-    const i = Math.min(this.stops.length - 2, Math.max(0, Math.floor(row.x)));
-    if (this.reduced || this.intro) return this.handoffs.hide();
-    const side = (s: number, out: Side) => {
-      const c = this.stops[s][picks[s].at];
-      out.id = c.entry.id;
-      out.scene = c.scene;
-      out.table = c.table;
-      return out;
-    };
-    this.handoffs.update(row.x - i, side(i, LEFT), side(i + 1, RIGHT), Math.abs(row.at - row.from) < 1.001, row.at !== row.from, real, this.engine.cam.camera);
+    const from = this.last ?? { x: at.px, y: at.py };
+    const dx = at.px - from.x;
+    const dy = at.py - from.y;
+    const steps = Math.min(48, Math.max(1, Math.ceil(Math.hypot(dx, dy) / STRIDE)));
+    const { w, h } = this.engine.size;
+    let on: Letter | null = null;
+    let where: THREE.Vector3 | null = null;
+    for (let i = 1; i <= steps; i++) {
+      const x = from.x + (dx * i) / steps;
+      const y = from.y + (dy * i) / steps;
+      const hit = word.pick(rayAt((x / w) * 2 - 1, 1 - (y / h) * 2, this.engine.cam.camera).ray);
+      on = hit?.letter ?? null;
+      where = hit?.point ?? null;
+      word.touch(on, where, dx / steps);
+    }
+    this.last = { x: at.px, y: at.py };
   }
 
   /** one platform that can be seen */
@@ -973,7 +920,6 @@ export class Stage {
 
     turn.update(real);
     c.table.rotation.y = turn.yaw;
-    c.platform.turn(turn.yaw, Math.max(turn.touch, Math.min(1, Math.abs(turn.v) * 0.5)));
     // what hangs from these follows when the frame is drawn
     c.table.updateWorldMatrix(false, false);
     scene?.art.updateWorldMatrix(false, false);
@@ -997,31 +943,8 @@ export class Stage {
       scene.update(dt, this.engine.time, m);
     }
 
-    if (word) {
-      const k = this.artScale;
-      const cy = Math.cos(turn.yaw);
-      const sy = Math.sin(turn.yaw);
-      const round = <T extends { x: number; z: number; r: number }>(list: readonly T[] | undefined, out: T[]) => {
-        out.length = 0;
-        for (const p of list ?? []) out.push({ ...p, x: (p.x * cy + p.z * sy) * k, z: (-p.x * sy + p.z * cy) * k, r: p.r * k });
-      };
-      if (word.busy || this.pointer.holding) {
-        round<Post>(scene?.posts, c.world.posts);
-        round<Basin>(scene?.basins, word.basins);
-      }
-      c.world.gx = -lx * 0.5;
-      c.world.gz = -lz * 0.5;
-      let ray: THREE.Ray | null = null;
-      if (this.pointer.inside && !this.pointer.holding && c.here && !this.reduced && !this.tech) {
-        INV.copy(c.root.matrixWorld).invert();
-        ray = LOCAL.copy(rayAt(this.pointer.at.x, this.pointer.at.y, this.engine.cam.camera).ray).applyMatrix4(INV);
-      }
-      word.update(real, { world: c.world, swayX: this.reduced ? 0 : lx, swayZ: this.reduced ? 0 : lz, ray });
-      if (word.thud > 1.6 && !this.reduced) this.engine.cam.kick(word.thud * 0.12);
-      word.thud = 0;
-    }
-
-    labels?.update(real, dt, c.root.matrixWorld, this.engine.cam.camera, this.compact, this.reduced ? 0 : 1, turn.v);
+    word?.update(real, this.reduced ? 0 : lx);
+    labels?.update(real, dt, c.root.matrixWorld, this.engine.cam.camera, this.reduced ? 0 : 1);
 
     // contact shadows
     const sh = c.platform.shadows;
@@ -1034,19 +957,18 @@ export class Stage {
         sh.add((px * cy + pz * sy) * k, (-px * sy + pz * cy) * k, rx * k, rz * k, angle + turn.yaw, strength * c.made, box),
       );
     }
+    const under = c.platform.under;
+    under.begin();
     if (word)
       for (const l of word.letters) {
-        if (!l.group.visible || l.body.py < -0.05) continue;
-        const up = Math.max(0, l.body.py - l.hy);
-        const R = l.body.R;
-        // the footprint of the box as it lies now
-        const ex = Math.abs(R[0]) * l.hx + Math.abs(R[1]) * l.hy + Math.abs(R[2]) * l.hz;
-        const ez = Math.abs(R[6]) * l.hx + Math.abs(R[7]) * l.hy + Math.abs(R[8]) * l.hz;
-        const soft = 1 + up * 0.5;
-        if (l.mode === 'home') sh.add(l.x, l.z, l.hx * 1.25, l.hz * 2.1, l.yaw, 0.62, 1);
-        else sh.add(l.body.px, l.body.pz, (ex + 0.05) * soft, (ez + 0.05) * soft, 0, 0.62 / (1 + up * 2.6), 0.4);
+        const p = word.footprint(l, PRINT);
+        const soft = 1 + p.high * 1.6;
+        const pen = p.floor ? under : sh;
+        const deep = word.cap * (l.lie ? 0.16 + 0.42 * l.lie : 0.16);
+        pen.add(p.x, p.z, p.w * 1.1 * soft, deep * 1.5 * soft, p.yaw, (p.floor ? 0.5 : 0.7) / (1 + p.high * 5), 1);
       }
     sh.end();
+    under.end();
   }
 
   /** out of sight */
@@ -1057,7 +979,7 @@ export class Stage {
     if (c.word?.busy) c.word.reset();
     if (!c.turn.resting) c.turn.snap();
     // its labels may still be on their way in
-    if (c.labels?.group.visible) c.labels.update(real, 0, c.root.matrixWorld, this.engine.cam.camera, this.compact, 0, 0);
+    if (c.labels?.group.visible) c.labels.update(real, 0, c.root.matrixWorld, this.engine.cam.camera, 0);
   }
 
   private arrive(c: Cell) {
@@ -1073,8 +995,8 @@ export class Stage {
     c.visits++;
     c.scene?.enter(how);
     if (!c.labels) return;
-    if (this.reduced) c.labels.settle(true, c.root.matrixWorld, this.compact);
-    else c.labels.launch(mode === 'intro' ? 0.7 : 0.03);
+    if (this.reduced) c.labels.settle(true, c.root.matrixWorld);
+    else c.labels.launch(0.05);
   }
 
   private depart(c: Cell) {
@@ -1084,9 +1006,8 @@ export class Stage {
     this.engine.veil.k = 0;
     this.engine.veil.front = false;
     this.room.tint(null);
-    if (this.reduced) c.labels?.settle(false, c.root.matrixWorld, this.compact);
+    if (this.reduced) c.labels?.settle(false, c.root.matrixWorld);
     else c.labels?.tuck();
-    c.word?.recall();
     c.turn.recall();
   }
 
@@ -1120,7 +1041,7 @@ export class Stage {
     const c = this.current;
     cam.tip = c.turn.tip * Math.max(0, 1 - c.far * 2);
     // it draws back a little at speed, and steps in again
-    if (!this.intro) cam.back += (1 + Math.min(0.13, Math.abs(row.v) * 0.022) - cam.back) * paced(real, 9);
+    cam.back += (1 + Math.min(0.1, Math.abs(row.v) * 0.017) - cam.back) * paced(real, 9);
     cam.aside = this.aside;
     const p = this.pointer.at;
     const looks = this.pointer.inside || this.pointer.holding;
@@ -1138,18 +1059,6 @@ export class Stage {
     const cam = this.engine.cam.camera;
     const depth = Math.max(0.1, -B.copy(at).applyMatrix4(cam.matrixWorldInverse).z);
     return this.engine.size.h / (2 * Math.tan((cam.fov * DEG) / 2) * depth);
-  }
-
-  private hint(t: Target | null, p: PointerState) {
-    this.overKeys = !!t?.keys;
-    this.opts.onHint?.(p.touch || this.pointer.dragging ? null : t?.hint || null, p.px, p.py);
-  }
-
-  /** a ring over the sculpture's surface, from a point of the room */
-  private poke(at: THREE.Vector3, k = 1) {
-    if (this.reduced) return;
-    SHARED.uPoke.value.set(at.x, at.y, at.z, 0);
-    SHARED.uPokeK.value = k;
   }
 
   /** where the pointer is on a plane through `at` that faces the viewer, `closer` metres toward them */
@@ -1177,82 +1086,60 @@ export class Stage {
     const ray = rayAt(p.x, p.y, this.engine.cam.camera);
     const owner = new Map<THREE.Object3D, Part>();
     for (const part of scene?.parts ?? []) for (const m of part.meshes) owner.set(m, part);
-    const list = [...(word?.meshes ?? []), ...(labels?.group.visible ? labels.bodies : []), ...owner.keys()];
+    const list = [...(labels?.group.visible ? labels.bodies : []), ...owner.keys()];
     const hit = ray.intersectObjects(list, false).find((h) => shown(h.object));
+    const l = word?.pick(ray.ray);
+    if (l && (!hit || l.distance <= hit.distance)) return this.letterTarget(c, l.letter, l.point);
     if (hit) {
-      const l = word?.letterOf(hit.object);
-      if (l) return this.letterTarget(c, l, hit.point.clone());
-      const id = labels?.idOf(hit.object);
-      if (id) return this.labelTarget(c, id, hit.object, hit.point.clone());
       const part = owner.get(hit.object);
       if (part) return this.partTarget(c, part, hit.point.clone());
+      return this.labelTarget(c, hit.object, hit.point.clone());
     }
-    const body = ray.intersectObjects([c.platform.mesh, c.hull], false)[0];
-    if (!body) return null;
-    return {
-      key: c,
-      cursor: 'grab',
-      click: () => {
-        this.showTech(null);
-        // where on the sculpture? (its own surface, only asked for on a click)
-        const on = rayAt(p.x, p.y, this.engine.cam.camera).intersectObjects(scene?.dots.map((d) => d.mesh) ?? [], false).find((h) => shown(h.object));
-        if (on) this.poke(on.point);
-      },
-    };
+    return ray.intersectObjects([c.platform.mesh, c.hull], false).length ? { key: c, cursor: 'grab' } : null;
   }
 
+  /** a letter: it can be carried off, and nothing else happens to it (what it does under the pointer: feel) */
   private letterTarget(c: Cell, l: Letter, at: THREE.Vector3): Target {
     const word = c.word!;
     return {
       key: l,
       cursor: 'grab',
+      letter: true,
       liftable: true,
-      click: () => {
-        this.showTech(null);
-        word.jump(l, this.reduced ? 0.45 : 1);
-      },
       grab: () => {
-        const to = new THREE.Vector3();
-        let closer = 0;
-        word.grab(l, c.root.worldToLocal(to.copy(at)));
-        const follow = (p: PointerState) => {
-          closer = Math.min(0.42, closer + 0.03);
-          l.aim.copy(c.root.worldToLocal(this.reach(p, at, closer, to)));
-        };
+        word.grab(l, at);
+        this.carrying = l;
         return {
-          move: follow,
-          release: (p) => {
-            this.throwSpeed(p, at, to);
-            word.release(l, to.applyQuaternion(c.root.quaternion.clone().invert()));
+          // (it follows in feel(), once a frame)
+          move() {},
+          release: () => {
+            this.carrying = null;
+            word.release(l);
           },
         };
       },
     };
   }
 
-  private labelTarget(c: Cell, id: TechId, body: THREE.Object3D, at: THREE.Vector3): Target {
+  private labelTarget(c: Cell, body: THREE.Object3D, at: THREE.Vector3): Target {
     const labels = c.labels!;
     return {
       key: body,
-      cursor: 'pointer',
+      cursor: 'grab',
       liftable: true,
-      hover: (on) => labels.hover(on ? body : null),
-      click: () => this.showTech(this.tech === id ? null : id),
+      rest: () => labels.hover(body, at),
+      hover: (on) => labels.hover(on ? body : null, at),
       grab: () => {
         const g = labels.grab(body, at);
         if (!g) return null;
         const to = new THREE.Vector3();
-        return {
-          move: (p) => g.move(this.reach(p, at, 0.2, to)),
-          release: (p) => g.release(this.throwSpeed(p, at, to)),
-        };
+        return { move: (p) => g.move(this.reach(p, at, 0, to)), release: () => g.release() };
       },
     };
   }
 
   private partTarget(c: Cell, part: Part, at: THREE.Vector3): Target {
     const local = c.table.worldToLocal(at.clone());
-    const hint = typeof part.hint === 'function' ? part.hint() : part.hint;
     const hand: Hand = { at: new THREE.Vector3(), v: new THREE.Vector3() };
     const read = (p: PointerState, done = false) => {
       c.table.worldToLocal(this.reach(p, at, 0, hand.at));
@@ -1266,20 +1153,10 @@ export class Stage {
     return {
       key: part,
       cursor: part.cursor ?? 'pointer',
-      hint,
-      keys: part.keys,
       liftable: part.liftable,
       hover: (on) => part.hover?.(on),
-      press: () => {
-        this.playing = c;
-        this.typing = part.keys ? performance.now() + TYPING : 0;
-        part.press?.(local);
-      },
-      click: () => {
-        this.showTech(null);
-        if (part.click) part.click(local);
-        else this.poke(at);
-      },
+      press: () => part.press?.(local),
+      click: () => part.click?.(local),
       grab: part.grab
         ? (p) => {
             const g = part.grab!(read(p), p);
@@ -1293,7 +1170,6 @@ export class Stage {
   private turning(): Grab {
     const c = this.current;
     const { turn } = c;
-    this.showTech(null);
     turn.hold();
     // dragging across the platform is half a turn
     const wide = this.pixels(A.set(0, 0.4, 0)) * c.platform.size.radius * 2;
@@ -1316,10 +1192,8 @@ export class Stage {
       c.platform.dispose();
       c.hull.geometry.dispose();
     }
-    this.handoffs?.dispose();
     this.room.dispose();
     disposePlatforms();
-    SHARED.uPoke.value.w = -1;
     SHARED.uLag.value.set(0, 0, 0);
     this.engine.dispose();
   }

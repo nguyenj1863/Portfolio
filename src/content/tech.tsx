@@ -28,8 +28,8 @@ import { FaFileExcel, FaKey, FaMicrosoft } from 'react-icons/fa6';
  * Every technology an entry shows, with its icon. Add a line here when an
  * entry needs a new one (the whole table ships to the browser, so it holds
  * nothing else). Local images are the original site's assets; the rest are
- * Simple Icons or Lucide, rendered inline so nothing depends on a third-party
- * CDN. Brand colours are kept where they help recognition; near-black brands
+ * Simple Icons and Font Awesome, rendered inline so nothing depends on a
+ * third-party CDN. Brand colours are kept where they help recognition; near-black brands
  * use the page's ink so they stay legible.
  *
  * `tone` marks white one-colour art, which would disappear on the light pages:
@@ -81,12 +81,6 @@ export const TECH = {
 
 export type TechId = keyof typeof TECH;
 
-/** a technology in an entry, and what John did with it there (one short sentence) */
-export interface TechUse {
-  id: TechId;
-  how: string;
-}
-
 function TechBadge({ id }: { id: TechId }) {
   const t = TECH[id];
   const icon = t.icon;
@@ -109,18 +103,15 @@ function TechBadge({ id }: { id: TechId }) {
   );
 }
 
-/** the technologies of an entry with what each was used for; the stage shows the same ones as objects */
-export function TechList({ uses, className = 'tech-list' }: { uses: readonly TechUse[]; className?: string }) {
+/** the technologies of an entry; the stage shows the same ones as nameplates */
+export function TechList({ ids, className = 'tech-list' }: { ids: readonly TechId[]; className?: string }) {
   return (
-    <dl className={className}>
-      {uses.map((u) => (
-        <div key={u.id}>
-          <dt>
-            <TechBadge id={u.id} />
-          </dt>
-          <dd>{u.how}</dd>
-        </div>
+    <ul className={className} aria-label="Technologies">
+      {ids.map((id) => (
+        <li key={id}>
+          <TechBadge id={id} />
+        </li>
       ))}
-    </dl>
+    </ul>
   );
 }

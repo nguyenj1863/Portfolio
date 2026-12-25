@@ -3,7 +3,7 @@
  * (assets-src/blender/stage/build_*.py write public/models/stage/<name>.glb).
  *
  *   npm run models               # every new export: <name>.glb becomes <name>.glb.gz
- *   npm run models -- letters    # the lettering again, after a stop's word has changed
+ *   npm run models -- letters    # the lettering again, after a stop's word or its setting (titles.ts) has changed
  *
  * Exact where the code depends on exact values. Every node and its transform
  * is left alone: the lettering reuses each glyph's geometry without its node,
@@ -21,10 +21,11 @@
  * hosts compress text on the way, not this type (it is not on Vercel's list).
  * src/lib/stage/assets.ts undoes both.
  *
- * The lettering has a file of the whole alphabet beside the Blender scripts.
- * Visitors get the letters that the stops' words are made of, without the
- * colours and texture coordinates that no letter's material reads, and with
- * the outline each of them is spaced by (src/lib/stage/kern.ts).
+ * The lettering comes in three cuts, and each has a file of the whole alphabet
+ * beside the Blender scripts. Visitors get the letters that the stops' words
+ * are made of, without the colours and texture coordinates that no letter's
+ * material reads, with the outline each of them is spaced by
+ * (src/lib/stage/kern.ts) and the hull it collides with (sheet.ts).
  */
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
@@ -34,9 +35,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { ENTRIES } from '../src/content/stops.ts';
+import { titleOf } from '../src/lib/stage/titles.ts';
 
 const DIR = path.resolve('public/models/stage');
-const ALPHABET = path.resolve('assets-src/blender/stage/letters.glb.gz');
+const CUTS = ['narrow', 'mid', 'wide'];
+const alphabet = (cut) => path.resolve(`assets-src/blender/stage/letters-${cut}.glb.gz`);
 const GRID = 16384;
 
 await MeshoptDecoder.ready;
@@ -110,16 +113,46 @@ function outline(node, bands = 16, nothing = 0.12) {
   return { left: lo.map((x) => (x === Infinity ? nothing : round(x))), right: hi.map((x) => (x === -Infinity ? nothing : round(advance - x))) };
 }
 
+/** the convex outline of a glyph seen from the front, counter-clockwise, in no more than `most` corners */
+function hull(node, most = 8) {
+  const pts = [];
+  for (const p of node.getMesh().listPrimitives()) {
+    const at = p.getAttribute('POSITION').getArray();
+    for (let i = 0; i < at.length; i += 3) pts.push([at[i], at[i + 1]]);
+  }
+  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const turn = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list) => {
+    const out = [];
+    for (const p of list) {
+      while (out.length > 1 && turn(out[out.length - 2], out[out.length - 1], p) <= 1e-9) out.pop();
+      out.push(p);
+    }
+    return out.slice(0, -1);
+  };
+  const h = [...half(pts), ...half([...pts].reverse())];
+  // the corner whose going changes the shape least goes first
+  while (h.length > most) {
+    let least = Infinity, at = 0;
+    h.forEach((p, i) => {
+      const a = turn(h[(i + h.length - 1) % h.length], p, h[(i + 1) % h.length]);
+      if (a < least) [least, at] = [a, i];
+    });
+    h.splice(at, 1);
+  }
+  return h.flat().map((v) => Math.round(v * 1000) / 1000);
+}
+
 /** the letters the stops' words need, out of the whole alphabet */
-async function letters() {
-  const doc = await io.readBinary(new Uint8Array(gunzipSync(fs.readFileSync(ALPHABET))));
-  const used = new Set(ENTRIES.flatMap((e) => [...e.word.toUpperCase()]).filter((c) => c !== ' '));
+async function letters(cut) {
+  const doc = await io.readBinary(new Uint8Array(gunzipSync(fs.readFileSync(alphabet(cut)))));
+  const used = new Set(ENTRIES.filter((e) => titleOf(e.word).cut === cut).flatMap((e) => [...e.word.toUpperCase()]).filter((c) => c !== ' '));
   const have = new Set();
   for (const n of doc.getRoot().listNodes()) {
     const c = n.getExtras().char;
     if (used.has(c)) {
       have.add(c);
-      n.setExtras({ ...n.getExtras(), ...outline(n) });
+      n.setExtras({ ...n.getExtras(), ...outline(n), hull: hull(n) });
       continue;
     }
     for (const p of n.getMesh().listPrimitives()) p.dispose();
@@ -128,9 +161,9 @@ async function letters() {
   }
   for (const c of used) if (!have.has(c)) throw new Error(`the alphabet has no "${c}" (add it to CHARS in build_letters.py)`);
   sweep(doc);
-  const out = path.join(DIR, 'letters.glb.gz');
+  const out = path.join(DIR, `letters-${cut}.glb.gz`);
   await write(doc, out);
-  console.log(`letters: ${[...used].sort().join('')}, ${kb(out)}`);
+  console.log(`letters-${cut}: ${[...used].sort().join('')}, ${kb(out)}`);
 }
 
 const wanted = process.argv.slice(2);
@@ -143,12 +176,13 @@ const fresh = fs
 for (const name of fresh) {
   const from = path.join(DIR, `${name}.glb`), before = kb(from);
   const doc = await io.read(from);
-  if (name === 'letters') for (const p of primitives(doc)) for (const k of ['COLOR_0', 'TEXCOORD_0']) p.setAttribute(k, null);
+  const cut = CUTS.find((c) => name === `letters-${c}`);
+  if (cut) for (const p of primitives(doc)) for (const k of ['COLOR_0', 'TEXCOORD_0']) p.setAttribute(k, null);
   await pack(doc);
-  const to = name === 'letters' ? ALPHABET : path.join(DIR, `${name}.glb.gz`);
+  const to = cut ? alphabet(cut) : path.join(DIR, `${name}.glb.gz`);
   await write(doc, to);
   fs.rmSync(from);
   console.log(`${name}: ${before} -> ${kb(to)}`);
 }
-if (fresh.includes('letters') || wanted.includes('letters')) await letters();
+for (const cut of CUTS) if (fresh.includes(`letters-${cut}`) || wanted.includes('letters')) await letters(cut);
 if (!fresh.length && !wanted.includes('letters')) console.log('nothing new to pack');

@@ -36,8 +36,8 @@ export const TONE = {
   graphite: ['#454B47', '#3B403D'],
   steel: ['#A2A8A4', '#B4B9B5'],
   white: ['#E2E4DF', '#FBFBF8'],
-  green: [PALETTE.emeraldBright, '#12A364'],
-  matcha: [PALETTE.matcha, '#7DB356'],
+  green: [PALETTE.green, PALETTE.greenDeep],
+  matcha: [PALETTE.matcha, '#8DB05F'],
 } satisfies Record<string, Pair>;
 
 /** what details can be painted with on a mesh of another tone (the same order as in kit.py) */

@@ -1,49 +1,50 @@
 import * as THREE from 'three';
 import { SHARED, ENV_GLSL, envUniforms } from './shared';
 import { ENV } from './palette';
-import { Rigid, Steps, STEP, fall, haul, knock, sane, type World } from './physics';
-import { boxEdges, createWire, edgesOf, type Wire } from './stipple/wire';
-import { tuck, type Outline } from './kern';
+import { clearance, tuck, type Outline } from './kern.ts';
+import { titleOf } from './titles.ts';
+import { Rail, type RailSize, type Spot } from './rail.ts';
+import { Body, Shape, Sheet, overlap } from './sheet.ts';
+import { Lean } from './lean.ts';
 
 /**
- * A title made of loose letters: heavy extruded glyphs (Archivo Black, built
- * by assets-src/blender/stage/build_letters.py) that stand along the front of
- * the platform and can be played with one by one.
+ * A title made of solid letters that stand along the front of the platform.
  *
- * Each letter is always in one of these modes:
- * - home: on its spot, hinged at its foot and held upright by a spring. The
- *   pointer makes it lean away, a quick sweep sends a wave along the word, and
- *   a letter that leans too far falls against its neighbour, like a domino;
- * - held: hanging from the visitor's pointer by the point they took it by;
- * - loose: a rigid body (physics.ts), thrown, dropped or knocked over;
- * - back: after a moment's rest, on its way home on a spring;
- * - drop: the opening, falling onto its spot.
+ * Every letter is an object of its own and does two things, which have nothing
+ * to do with each other:
  *
- * Whatever happens, every letter ends up home and the word readable.
+ * - The pointer is on it: it tilts where it stands, on the edge of its foot,
+ *   the way the pointer pushes it. Only the letter whose own shape is under
+ *   the pointer does this, and it comes upright again once the pointer has
+ *   gone. It never leaves its spot.
+ * - The visitor presses and drags it: it comes along, hanging from the point
+ *   it was taken by. Let go, it falls, lands and stays where it lands
+ *   (sheet.ts), next to or on top of the others. Any number of them may lie
+ *   about.
+ *
+ * Letters that nobody touches do nothing at all. The title is whole again when
+ * the visitor comes back to it, or asks for it (`tidy`).
  */
 
 export interface GlyphSet {
   geo: Map<string, THREE.BufferGeometry>;
   advance: Map<string, number>;
   outline: Map<string, Outline>;
+  hull: Map<string, number[]>;
 }
 
-const NAMES: Record<string, string> = { '-': 'dash', '&': 'amp', "'": 'apos', '.': 'dot', '!': 'excl', '?': 'quest' };
-
 export function glyphsFrom(root: THREE.Object3D): GlyphSet {
-  const geo = new Map<string, THREE.BufferGeometry>();
-  const advance = new Map<string, number>();
-  const outline = new Map<string, Outline>();
+  const set: GlyphSet = { geo: new Map(), advance: new Map(), outline: new Map(), hull: new Map() };
   root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh || !m.name.startsWith('G_')) return;
-    const key = m.name.slice(2);
-    const ch = (m.userData.char as string) ?? Object.keys(NAMES).find((k) => NAMES[k] === key) ?? key;
-    geo.set(ch, m.geometry);
-    advance.set(ch, (m.userData.advance as number) ?? 0.7);
-    if (m.userData.left && m.userData.right) outline.set(ch, m.userData as unknown as Outline);
+    const { char, advance, hull } = m.userData as { char: string; advance: number; hull: number[] };
+    set.geo.set(char, m.geometry);
+    set.advance.set(char, advance);
+    set.outline.set(char, m.userData as unknown as Outline);
+    set.hull.set(char, hull);
   });
-  return { geo, advance, outline };
+  return set;
 }
 
 // ---------------------------------------------------------------------------
@@ -53,13 +54,17 @@ export function glyphsFrom(root: THREE.Object3D): GlyphSet {
 const VERT = /* glsl */ `
 varying vec3 vNv;
 varying vec3 vNo;
-varying vec3 vPo;
 varying vec3 vPv;
+/** along its depth (0 back, 1 front), and how high above the platform (m) */
+varying float vDeep;
+varying float vHigh;
 void main() {
   vNv = normalize(normalMatrix * normal);
   vNo = normal;
-  vPo = position;
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vDeep = clamp(position.z / 0.26 + 0.5, 0.0, 1.0);
+  vec4 world = modelMatrix * vec4(position, 1.0);
+  vHigh = world.y;
+  vec4 mv = viewMatrix * world;
   vPv = mv.xyz;
   gl_Position = projectionMatrix * mv;
 }
@@ -73,63 +78,38 @@ uniform vec3 uSideD;
 uniform vec3 uSideL;
 uniform vec3 uKeyV;
 uniform vec3 uFillV;
-uniform vec3 uMatcha;
-uniform vec3 uAccentD;
-uniform vec3 uAccentL;
-uniform float uHeld;
-/** splashes: x, y on the face, size, how wet (1 = just landed, 0 = gone) */
-uniform vec4 uStain[3];
 varying vec3 vNv;
 varying vec3 vNo;
-varying vec3 vPo;
 varying vec3 vPv;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-}
+varying float vDeep;
+varying float vHigh;
 void main() {
   float th = envAt(gl_FragCoord.xy);
   vec3 n = normalize(vNv);
   vec3 v = normalize(-vPv);
-  // front and back are the face, the rest is the side
-  float facing = smoothstep(0.55, 0.92, abs(vNo.z));
-  vec3 face = mix(uFaceD, uFaceL, th);
-  vec3 side = mix(uSideD, uSideL, th);
-  vec3 base = mix(side, face, facing);
-  // a letter in the hand shows it on its sides
-  base = mix(base, mix(uAccentD, uAccentL, th), uHeld * (1.0 - facing) * 0.85);
-  float wet = 0.0;
-  for (int i = 0; i < 3; i++) {
-    vec4 s = uStain[i];
-    if (s.w <= 0.0) continue;
-    vec2 d = vPo.xy - s.xy;
-    float edge = noise(vPo.xy * 9.0 + s.xy * 7.0) * 0.5 + noise(vPo.xy * 23.0) * 0.22;
-    // it runs down a little as it dries
-    d.y += max(0.0, -d.y) * -0.35;
-    float k = smoothstep(s.z, s.z * 0.82, length(d) + (edge - 0.36) * s.z);
-    // drops around it
-    vec2 g = vPo.xy * 7.0 + s.xy * 3.0;
-    vec2 c = floor(g) + 0.5 + (vec2(hash(floor(g)), hash(floor(g) + 9.0)) - 0.5) * 0.6;
-    float r = hash(floor(g) + 3.0) * 0.3 * smoothstep(s.z * 2.4, s.z, length(d));
-    k = max(k, smoothstep(r, r * 0.7, length(g - c)));
-    wet = max(wet, k * smoothstep(0.0, 0.35, s.w));
-  }
-  base = mix(base, uMatcha, wet);
-  float k = max(dot(n, uKeyV), 0.0);
-  float f = max(dot(n, uFillV), 0.0);
-  float light = 0.66 + 0.38 * k + 0.12 * f;
+  float key = max(dot(n, uKeyV), 0.0);
+  float fill = max(dot(n, uFillV), 0.0);
+  // the face is lit evenly and keeps its colour; the light models the sides: the tops
+  // and the left ones are bright, the right ones stand in their own shade
+  float front = smoothstep(0.86, 0.985, abs(vNo.z));
+  vec3 face = mix(uFaceD, uFaceL, th) * (0.97 + 0.04 * key);
+  float shape = 0.15 + 1.05 * key + 0.12 * fill;
+  // darker toward the back, and where they stand on the platform
+  shape *= mix(0.55, 1.0, vDeep);
+  shape *= 1.0 - 0.42 * exp(-max(vHigh, 0.0) / 0.045);
+  vec3 side = mix(uSideD, uSideL, th) * shape;
+  // the rounded edge of the face catches the light (the one at the back is never seen for itself)
+  float edge = smoothstep(0.16, 0.45, vNo.z) * (1.0 - front);
   vec3 h = normalize(uKeyV + v);
-  float spec = pow(max(dot(n, h), 0.0), 42.0) * mix(0.06, 0.3, wet);
-  gl_FragColor = vec4(base * light + spec, 1.0);
+  float glint = pow(max(dot(n, h), 0.0), 22.0);
+  vec3 col = mix(side, face, front);
+  col += edge * glint * mix(0.08, 0.3, th);
+  gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
 }
 `;
 
-type LetterMaterial = THREE.ShaderMaterial & { uniforms: { uHeld: { value: number }; uStain: { value: THREE.Vector4[] } } };
-
-function createLetterMaterial(): LetterMaterial {
+export function createLetterMaterial() {
   const c = (hex: string) => ({ value: new THREE.Color(hex) });
   return new THREE.ShaderMaterial({
     name: 'stage:letter',
@@ -141,683 +121,547 @@ function createLetterMaterial(): LetterMaterial {
       uSideL: c(ENV.light.letterSide),
       uKeyV: SHARED.uKeyV,
       uFillV: SHARED.uFillV,
-      uMatcha: c('#7FB857'),
-      uAccentD: c(ENV.dark.accent),
-      uAccentL: c(ENV.light.accent),
-      uHeld: { value: 0 },
-      uStain: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
     },
     vertexShader: VERT,
     fragmentShader: FRAG,
-  }) as unknown as LetterMaterial;
+  });
 }
 
 // ---------------------------------------------------------------------------
-// the word
+// the title
 // ---------------------------------------------------------------------------
 
-type Mode = 'home' | 'held' | 'loose' | 'back' | 'drop' | 'away';
+/**
+ * home: on its spot. held: in the visitor's hand. loose: let go, wherever it
+ * is now. back: on its way to its spot. away: not there yet (the opening).
+ */
+type Mode = 'home' | 'held' | 'loose' | 'back' | 'away';
 
 export interface Letter {
   i: number;
   ch: string;
   group: THREE.Group;
   mesh: THREE.Mesh;
-  mat: LetterMaterial;
-  body: Rigid;
+  /** the letter upright on its spot, for the pointer: a letter that tilts away from it is still under it */
+  spot: THREE.Mesh;
   mode: Mode;
-  /** its spot: the middle of its foot, and which way it faces */
-  x: number;
-  z: number;
-  yaw: number;
-  /** half of its width, height and depth */
-  hx: number;
-  hy: number;
-  hz: number;
-  /** room to the next letter, as the angle at which it would touch it */
-  gap: number;
-  /** leaning sideways (positive to the right) and forward, a hop, a twist; and their speeds */
+  /** its spot along the rail (the middle of its ink), and half of its width */
   s: number;
-  sv: number;
-  f: number;
-  fv: number;
-  hop: number;
-  hopV: number;
-  tw: number;
-  twV: number;
-  /** where the pointer would have it lean */
-  sT: number;
-  fT: number;
-  /** a push from a passing pointer (rad/s) that reaches it in `due` seconds */
-  push: number;
-  due: number;
-  /** seconds since it was let go or knocked over */
-  since: number;
+  hw: number;
+  /** its body in the sheet, and where the middle of that is in the letter (from the middle of the ink, from the foot) */
+  body: Body;
+  ox: number;
+  oy: number;
+  /** the edges of its foot, from the middle of the ink */
+  foot: [number, number];
+  /** as far as it may tilt to the left and to the right before it would touch its neighbour (rad) */
+  room: [number, number];
+  /** the tilt */
+  tilt: Lean;
+  /** where the middle of its foot was drawn last, in the sheet, and how it was turned */
+  now: { s: number; y: number; a: number };
+  /** lying on its back: 1, standing: 0 (the opening) */
+  lie: number;
+  lieV: number;
   delay: number;
-  /** where the pointer has it: the point of the letter, and where that point should be */
-  grip: THREE.Vector3;
-  aim: THREE.Vector3;
-  held: number;
-  wasAbove: boolean;
+  /** how far it is in front of the row (m), and where it is on its way to */
+  front: number;
+  frontV: number;
+  /** a letter in the hand gives a little: turned and leaning by how it is moved (rad) */
+  sway: number;
+  /** its way home: from where, and for how long it has been going (s) */
+  from: { s: number; y: number; a: number; front: number };
+  since: number;
 }
-
-/** what the word needs to know each frame, in the platform's own frame */
-export interface WordEnv {
-  world: World;
-  /** the platform's acceleration (x, z) */
-  swayX: number;
-  swayZ: number;
-  /** the pointer's ray, when it is somewhere near */
-  ray: THREE.Ray | null;
-}
-
-/** openings a letter can fall into (the matcha glass): a circle at a height */
-export interface Basin {
-  x: number;
-  z: number;
-  r: number;
-  y: number;
-  dip(l: Letter, speed: number): void;
-}
-
-/** between two letters whose sides are straight, and between two words (cap heights) */
-const TRACK = 0.062;
-const SPACE = 0.34;
-/** the hinge: Hz and damping ratio as rates */
-const K_LEAN = (2 * Math.PI * 2.25) ** 2;
-const C_LEAN = 2 * 0.2 * 2 * Math.PI * 2.25;
-/** how far (m) the pointer is felt */
-const REACH = 0.36;
-/** what a passing pointer gives a letter: rad/s for each metre it moves right beside it, and at most */
-const SWEEP = 26;
-const SHOVE = 12.5;
-/** m/s: a wave runs along the word no faster than this, however quick the hand was */
-const WAVE = 9;
-/** how much of a pointer's way is felt between here and there: the area under the bell curve, near enough */
-const felt = (u: number) => REACH * 0.886 * Math.tanh((1.2 * u) / REACH);
-/** rad: a letter pushed over this far comes off its hinge */
-const TOPPLE = 0.95;
-
-const V = new THREE.Vector3();
-const N = new THREE.Vector3();
-const Q = new THREE.Quaternion();
-const Q2 = new THREE.Quaternion();
-const E = new THREE.Euler();
 
 export interface WordLayout {
-  /** the arc the letters stand on, how much of it they may use (rad) and how tall they may be */
-  radius: number;
-  arc: number;
-  cap: number;
+  rail: Rail;
+  /** letters are never taller than this share of what their title asks for (narrow screens) */
+  scale: number;
 }
+
+/** depth of the letters (cap heights): build_letters.py */
+const DEPTH = 0.26;
+/** m: a letter in the hand passes in front of the others */
+const FRONT = 0.15;
+/** in the row, and in front of it */
+const ROW = 1;
+const AHEAD = 2;
+/** a letter that is put down this close to its spot (m, rad) goes back into it */
+const NEAR = 0.07;
+const NEAR_TURN = 0.3;
+/** seconds a letter needs to go home, and how much later the next one starts */
+const HOME = 0.52;
+const AFTER = 0.03;
+
+const X = new THREE.Vector3(1, 0, 0);
+const Y = new THREE.Vector3(0, 1, 0);
+const Z = new THREE.Vector3(0, 0, 1);
+const V = new THREE.Vector3();
+const O = new THREE.Vector3();
+const Q = new THREE.Quaternion();
+const Q2 = new THREE.Quaternion();
+const RAY = new THREE.Raycaster();
+const HITS: THREE.Intersection[] = [];
+const SPOT: Spot = { x: 0, z: 0, yaw: 0 };
+const TAU = Math.PI * 2;
+const ease = (k: number) => k * k * (3 - 2 * k);
 
 export class Word {
   readonly group = new THREE.Group();
   readonly letters: Letter[] = [];
-  readonly meshes: THREE.Mesh[] = [];
-  readonly basins: Basin[] = [];
+  readonly sheet = new Sheet();
   /** height of the letters in the current layout */
   cap = 0.3;
-  private readonly glyphs: GlyphSet;
-  private readonly steps = new Steps();
-  /** the lines of xray(), made the first time they are asked for */
-  private lines: { mesh: Wire[]; box: Wire[] } | null = null;
-  /** where the pointer was in each letter's plane in the last frame */
-  private last: ({ u: number; v: number } | null)[] = [];
-  /** seconds until the wave has caught up with the pointer */
-  private wave = 0;
-  /** how hard letters have been landing (read and reset by the stage, for a shake) */
-  thud = 0;
-  /** a sweep that knocked at least this many over in a row is a domino run */
-  onDomino: (() => void) | null = null;
+  private rail: Rail;
+  private readonly material: THREE.ShaderMaterial;
+  private bounds = { left: -2.6, right: 2.6, top: 1.9 };
+  private hovered: Letter | null = null;
+  /** a letter has been carried off, or brought back */
+  onStray: ((stray: boolean) => void) | null = null;
+  private stray = false;
 
   constructor(
     readonly text: string,
-    glyphs: GlyphSet,
+    private readonly glyphs: GlyphSet,
     layout: WordLayout,
   ) {
-    this.glyphs = glyphs;
     this.group.name = `word:${text}`;
+    this.material = createLetterMaterial();
+    this.rail = layout.rail;
     for (const ch of [...text.toUpperCase()]) {
       const g = glyphs.geo.get(ch);
       if (!g) continue;
-      const mat = createLetterMaterial();
-      const mesh = new THREE.Mesh(g, mat);
+      const mesh = new THREE.Mesh(g, this.material);
       mesh.name = `letter:${ch}`;
       const group = new THREE.Group();
       group.add(mesh);
       this.group.add(group);
-      this.meshes.push(mesh);
+      const spot = new THREE.Mesh(g, this.material);
+      spot.matrixAutoUpdate = spot.matrixWorldAutoUpdate = false;
+      const i = this.letters.length;
       this.letters.push({
-        i: this.letters.length, ch, group, mesh, mat, body: new Rigid(0.1, 0.1, 0.05), mode: 'home',
-        x: 0, z: 0, yaw: 0, hx: 0.1, hy: 0.15, hz: 0.05, gap: 1,
-        s: 0, sv: 0, f: 0, fv: 0, hop: 0, hopV: 0, tw: 0, twV: 0, sT: 0, fT: 0, push: 0, due: 0,
-        since: 0, delay: 0, grip: new THREE.Vector3(), aim: new THREE.Vector3(), held: 0, wasAbove: true,
+        i, ch, group, mesh, spot, mode: 'home', s: 0, hw: 0.1, body: null!, ox: 0, oy: 0, foot: [0, 0], room: [0.1, 0.1],
+        tilt: new Lean(), now: { s: 0, y: 0, a: 0 }, lie: 0, lieV: 0, delay: 0, front: 0, frontV: 0, sway: 0, from: { s: 0, y: 0, a: 0, front: 0 }, since: 0,
       });
     }
+    this.sheet.onKnock = (hit, _by, speed, x) => {
+      // a letter that stands in the row feels it when another one lands on it, and stays
+      const l = hit.owner as Letter | null;
+      if (l?.mode === 'home') l.tilt.v += Math.max(-1, Math.min(1, (l.s - x) / l.hw)) * Math.min(1.1, speed * 0.4);
+    };
     this.place(layout);
   }
 
-  /** set out the letters for this platform; whatever was loose is home at once */
-  place(o: WordLayout) {
+  /** set the title for this platform; whatever was loose is home at once */
+  place({ rail, scale }: WordLayout) {
+    this.rail = rail;
+    const set = titleOf(this.text);
     const chars = [...this.text.toUpperCase()].filter((c) => c === ' ' || this.glyphs.geo.has(c));
-    const adv = (c: string) => (c === ' ' ? SPACE : (this.glyphs.advance.get(c) ?? 0.7));
+    const space = set.space ?? 0.36;
+    const wide = (c: string) => (c === ' ' ? space : this.glyphs.advance.get(c)!);
+    const out = (c: string) => this.glyphs.outline.get(c)!;
     // open shapes stand closer to their neighbour (kern.ts)
-    const inWord = chars.map((c, i) => i < chars.length - 1 && c !== ' ' && chars[i + 1] !== ' ');
-    const kern = chars.map((c, i) => (inWord[i] ? tuck(this.glyphs.outline.get(c), this.glyphs.outline.get(chars[i + 1])) : 0));
+    const gaps = chars.map((c, i) => {
+      const next = chars[i + 1];
+      return next === undefined || c === ' ' || next === ' ' ? 0 : set.track - tuck(out(c), out(next));
+    });
     let width = 0;
-    chars.forEach((c, i) => (width += adv(c) + (inWord[i] ? TRACK - kern[i] : 0)));
-    const cap = Math.min(o.cap, (o.arc * o.radius) / width);
+    chars.forEach((c, i) => (width += wide(c) + gaps[i]));
+    const cap = Math.min(set.cap * scale, rail.size.width / width);
     this.cap = cap;
-    this.forget();
     let at = -width / 2;
     let n = 0;
     chars.forEach((c, i) => {
-      const w = adv(c);
+      const w = wide(c);
       if (c !== ' ') {
-        const l = this.letters[n++];
-        const angle = ((at + w / 2) * cap) / o.radius;
-        l.x = Math.sin(angle) * o.radius;
-        l.z = Math.cos(angle) * o.radius;
-        l.yaw = angle;
-        l.hx = (w / 2) * cap;
-        l.hy = cap / 2;
-        l.hz = 0.18 * cap;
-        // the boxes they knock into each other with stand as far apart as those of straight letters
-        l.body = new Rigid(l.hx - (Math.max(kern[i], kern[i - 1] ?? 0) * cap) / 2, l.hy, l.hz);
+        const l = this.letters[n];
+        const hull = this.glyphs.hull.get(c)!;
+        const shape = new Shape(hull, cap);
+        l.hw = (w / 2) * cap;
+        l.s = (at + w / 2) * cap;
+        l.ox = shape.cx - l.hw;
+        l.oy = shape.cy;
+        // what it stands on (a hyphen stands on nothing: its ends will do)
+        const low = hull.some((v, k) => k % 2 === 1 && v < 0.03) ? 0.03 : Infinity;
+        const feet = hull.filter((_, k) => k % 2 === 0 && hull[k + 1] < low).map((x) => (x - w / 2) * cap);
+        l.foot = [Math.min(...feet), Math.max(...feet)];
+        l.body = new Body(shape, l);
+        // a narrow letter tips further than a wide one
+        l.tilt.most = 0.1 + 0.05 * Math.max(0, Math.min(1, (0.62 - w) / 0.33));
         l.mesh.scale.setScalar(cap);
-        l.mesh.position.set(-l.hx, -l.hy, -l.hz);
-        l.gap = i === chars.length - 1 ? 9 : Math.asin((inWord[i] ? TRACK : SPACE) / 0.8);
-        this.settle(l);
+        l.mesh.position.set(-l.hw, 0, 0);
+        const prev = i ? chars[i - 1] : ' ';
+        const next = chars[i + 1] ?? ' ';
+        l.room = [
+          prev === ' ' ? 0.2 : clearance(out(prev).right, out(c).left, gaps[i - 1], w, l.foot[0] / cap),
+          next === ' ' ? 0.2 : clearance(out(next).left, out(c).right, gaps[i], w, -l.foot[1] / cap),
+        ];
+        n++;
       }
-      at += w + (inWord[i] ? TRACK - kern[i] : 0);
+      at += w + gaps[i];
     });
-    this.pose();
+    const { sheet } = this;
+    sheet.bodies.length = 0;
+    for (const l of this.letters) sheet.bodies.push(l.body);
+    this.ground();
+    this.reset();
   }
 
-  private settle(l: Letter) {
-    l.mode = 'home';
-    l.s = l.sv = l.f = l.fv = l.hop = l.hopV = l.tw = l.twV = l.push = l.due = l.since = l.delay = 0;
+  /** how far letters may be taken: along the row to either side, and up (m) */
+  fence(left: number, right: number, top: number) {
+    this.bounds = { left, right, top };
+    this.ground();
   }
 
-  letterOf(o: THREE.Object3D) {
-    const i = this.meshes.indexOf(o as THREE.Mesh);
-    return i < 0 ? null : this.letters[i];
+  /** the platform, the floor of the room beside it, and the limits of what the visitor can see */
+  private ground() {
+    const { left, right } = this.bounds;
+    const { rim } = this.rail;
+    const box = (x0: number, y0: number, x1: number, y1: number) => {
+      const b = new Body(Shape.box(x0, y0, x1, y1));
+      b.layers = ROW | AHEAD;
+      return b.put(b.shape.cx, b.shape.cy);
+    };
+    const { fixed } = this.sheet;
+    fixed.length = 0;
+    fixed.push(box(-rim, -1, rim, 0), box(-8, -3, 8, FLOOR), box(left - 3, -4, left, 40), box(right, -4, right + 3, 40));
+    this.sheet.wake();
   }
+
+  // --- the pointer ---------------------------------------------------------
+
+  /** the letter a ray meets first, and where; the ray is in the room */
+  pick(ray: THREE.Ray): { letter: Letter; point: THREE.Vector3; distance: number } | null {
+    RAY.ray.copy(ray);
+    let best: { letter: Letter; point: THREE.Vector3; distance: number } | null = null;
+    for (const l of this.letters) {
+      if (l.mode === 'away' || !l.group.visible) continue;
+      HITS.length = 0;
+      if (l.mode === 'home') l.spot.raycast(RAY, HITS);
+      l.mesh.raycast(RAY, HITS);
+      for (const h of HITS) if (!best || h.distance < best.distance) best = { letter: l, point: h.point.clone(), distance: h.distance };
+    }
+    return best;
+  }
+
+  /**
+   * The pointer passes over a letter (or over none). `way` is how far it has
+   * moved sideways since it was last asked (CSS px), so a letter knows which
+   * way it is pushed; `at` is where it touches it.
+   */
+  touch(l: Letter | null, at: THREE.Vector3 | null, way: number) {
+    if (l && at && (l.mode === 'home' || l.mode === 'loose')) {
+      V.copy(at);
+      l.group.parent!.worldToLocal(V);
+      const spot = this.rail.at(l.mode === 'home' ? l.s : l.body.x, SPOT);
+      const u = ((V.x - spot.x) * Math.cos(spot.yaw) - (V.z - spot.z) * Math.sin(spot.yaw)) / l.hw;
+      l.tilt.touch(u, V.y / this.cap, way, l !== this.hovered);
+    }
+    this.hovered = l;
+  }
+
+  /** take a letter by a point of it (in the room); null: it can't be taken now */
+  grab(l: Letter, at: THREE.Vector3) {
+    if (l.mode === 'away') return;
+    const b = l.body;
+    if (l.mode === 'home' || l.mode === 'back') {
+      const { s, y, a } = l.now;
+      const c = Math.cos(a);
+      const d = Math.sin(a);
+      b.put(s + c * l.ox - d * l.oy, y + d * l.ox + c * l.oy, a);
+    }
+    b.free().still();
+    b.layers = AHEAD;
+    l.mode = 'held';
+    l.lie = l.lieV = 0;
+    const p = this.flat(at, l);
+    const c = Math.cos(-b.a);
+    const d = Math.sin(-b.a);
+    const dx = p.x - b.x;
+    const dy = p.y - b.y;
+    this.sheet.hold = { body: b, lx: c * dx - d * dy, ly: d * dx + c * dy, x: p.x, y: p.y };
+    this.sheet.wake();
+  }
+
+  /** the hand is here now: a ray from the eye through it (in the room) */
+  carry(l: Letter, ray: THREE.Ray) {
+    const { hold } = this.sheet;
+    if (hold?.body !== l.body) return;
+    const { rail, bounds } = this;
+    O.copy(ray.origin);
+    V.copy(ray.direction);
+    const root = this.group.parent!;
+    root.worldToLocal(O);
+    V.transformDirection(Q_INV.copy(root.matrixWorld).invert());
+    // the place on the rail that is behind the pointer: how far its line of sight passes to the right of it
+    const side = (s: number) => {
+      const p = rail.at(s, SPOT);
+      const x = p.x + Math.sin(p.yaw) * l.front;
+      const z = p.z + Math.cos(p.yaw) * l.front;
+      return (x - O.x) * V.z - (z - O.z) * V.x;
+    };
+    // (seen from in front, V.z is negative: the sign turns round)
+    const s = rail.find((u) => -side(u));
+    const p = rail.at(s, SPOT);
+    const x = p.x + Math.sin(p.yaw) * l.front;
+    const z = p.z + Math.cos(p.yaw) * l.front;
+    const t = ((x - O.x) * V.x + (z - O.z) * V.z) / (V.x * V.x + V.z * V.z);
+    const y = O.y + V.y * t;
+    const floor = Math.abs(s) < rail.rim ? 0 : FLOOR;
+    hold.x = Math.max(bounds.left + 0.03, Math.min(bounds.right - 0.03, s));
+    hold.y = Math.max(floor + 0.02, Math.min(bounds.top, y));
+  }
+
+  /** let go: it keeps the speed it has */
+  release(l: Letter) {
+    if (l.mode !== 'held') return;
+    this.sheet.hold = null;
+    const b = l.body;
+    // put down on its own spot it stands there again
+    const a = b.a - Math.round(b.a / TAU) * TAU;
+    if (Math.abs(b.x - l.ox - l.s) < NEAR && Math.abs(b.y - l.oy) < NEAR && Math.abs(a) < NEAR_TURN && Math.hypot(b.vx, b.vy) < 0.8) {
+      this.goHome(l, 0);
+      return;
+    }
+    l.mode = 'loose';
+    // a hand moves faster than anything here should fly
+    const k = Math.min(1, 3.4 / Math.max(1e-6, Math.hypot(b.vx, b.vy)));
+    b.vx *= k;
+    b.vy *= k;
+    b.w = Math.max(-9, Math.min(9, b.w));
+    this.settleIn(l);
+    this.sheet.wake();
+    this.tell();
+  }
+
+  /** a loose letter belongs to the row again as soon as nothing of the row is behind it */
+  private settleIn(l: Letter) {
+    const clear = this.letters.every((o) => o === l || o.mode === 'held' || o.mode === 'back' || !(o.body.layers & ROW) || overlap(l.body, o.body) < 0.002);
+    l.body.layers = clear ? ROW : AHEAD;
+  }
+
+  // --- the whole title -----------------------------------------------------
 
   /** is anything off its spot? */
   get busy() {
     return this.letters.some((l) => l.mode !== 'home');
   }
 
-  // --- what a visitor does -------------------------------------------------
-
-  /** a click: it jumps, turns a little and lands where it may; its neighbours feel it leave */
-  jump(l: Letter, strength = 1) {
-    if (l.mode !== 'home') {
-      if (l.mode === 'held') return;
-      l.body.vy = Math.max(l.body.vy, 2.1 * strength);
-      l.body.wy += (Math.random() - 0.5) * 9;
-      l.mode = 'loose';
-      l.since = 0;
-      return;
-    }
-    this.loosen(l);
-    const r = () => Math.random() * 2 - 1;
-    l.body.vy = (2.0 + Math.random() * 0.4) * strength;
-    l.body.vx += r() * 0.16;
-    l.body.vz += r() * 0.1;
-    l.body.wx += r() * 1.5;
-    l.body.wy += r() * 6;
-    l.body.wz += r() * 2.2;
-    this.shock(l, 0.55 * strength, false);
+  private tell() {
+    const stray = this.letters.some((l) => l.mode === 'loose');
+    if (stray === this.stray) return;
+    this.stray = stray;
+    this.onStray?.(stray);
   }
 
-  /** a push through its foot: neighbours lean away, and hop when something has landed */
-  private shock(from: Letter, k: number, hop: boolean) {
-    for (const o of this.letters) {
-      if (o === from || o.mode !== 'home') continue;
-      const d = Math.hypot(o.x - from.body.px, o.z - from.body.pz);
-      const near = Math.max(0, 1 - d / 0.95);
-      if (near <= 0) continue;
-      const side = Math.sign((o.x - from.body.px) * Math.cos(o.yaw) - (o.z - from.body.pz) * Math.sin(o.yaw)) || 1;
-      o.sv += side * 3.2 * k * near * near;
-      if (hop) o.hopV = Math.max(o.hopV, 1.0 * k * near);
-    }
+  /** everybody back to their spots */
+  tidy() {
+    let n = 0;
+    for (const l of this.letters) if (l.mode === 'loose' || l.mode === 'held') this.goHome(l, n++ * AFTER);
+    this.sheet.hold = null;
+    this.sheet.wake();
+    this.tell();
   }
 
-  /** take a letter by a point of it (platform frame) */
-  grab(l: Letter, at: THREE.Vector3) {
-    if (l.mode === 'home') this.loosen(l);
-    else if (l.mode === 'drop') this.letters.forEach((o) => o.mode === 'drop' && this.settle(o));
-    l.mode = 'held';
-    Q.set(l.body.qx, l.body.qy, l.body.qz, l.body.qw).invert();
-    l.grip.set(at.x - l.body.px, at.y - l.body.py, at.z - l.body.pz).applyQuaternion(Q);
-    l.grip.set(THREE.MathUtils.clamp(l.grip.x, -l.hx, l.hx), THREE.MathUtils.clamp(l.grip.y, -l.hy, l.hy), THREE.MathUtils.clamp(l.grip.z, -l.hz, l.hz));
-    l.aim.copy(at);
-    l.wasAbove = true;
-  }
-
-  /** let go: it keeps the speed the hand gave it (m/s, platform frame) */
-  release(l: Letter, v: THREE.Vector3) {
-    if (l.mode !== 'held') return;
-    l.mode = 'loose';
-    l.since = 0;
-    const s = Math.min(1, 9 / Math.max(1e-6, v.length()));
+  private goHome(l: Letter, delay: number) {
     const b = l.body;
-    // it swings about the hand, so its middle has nearly the hand's speed; the rest is spin
-    b.vx = b.vx * 0.35 + v.x * s * 0.65;
-    b.vy = b.vy * 0.35 + v.y * s * 0.65;
-    b.vz = b.vz * 0.35 + v.z * s * 0.65;
-    b.quiet = 0;
+    b.free(false).still();
+    b.layers = 0;
+    l.mode = 'back';
+    l.since = -delay;
+    l.from = { s: b.x - Math.cos(b.a) * l.ox + Math.sin(b.a) * l.oy, y: b.y - Math.sin(b.a) * l.ox - Math.cos(b.a) * l.oy, a: b.a - Math.round(b.a / TAU) * TAU, front: l.front };
   }
 
-  /** something splashed at (x, z): letters within reach are pushed away, and stained if it was wet */
-  splash(x: number, z: number, reach: number, strength: number, wet = true) {
-    for (const l of this.letters) {
-      const dx = l.x - x;
-      const dz = l.z - z;
-      const d = Math.hypot(dx, dz);
-      const near = Math.max(0, 1 - d / reach);
-      if (near <= 0) continue;
-      if (wet) this.stain(l, 0.16 + 0.3 * near * strength);
-      if (l.mode !== 'home') continue;
-      const c = Math.cos(l.yaw);
-      const s = Math.sin(l.yaw);
-      const side = (dx * c - dz * s) / (d || 1);
-      const out = (dx * s + dz * c) / (d || 1);
-      l.sv += side * 5 * near * strength;
-      l.fv += out * 4 * near * strength;
-    }
-  }
-
-  /** a push at one end of the word that runs to the other */
-  topple(from: 'left' | 'right') {
-    const l = from === 'left' ? this.letters[0] : this.letters[this.letters.length - 1];
-    if (l?.mode === 'home') l.sv += from === 'left' ? 13 : -13;
-  }
-
-  /** put everything away: loose letters go home now (the visitor is leaving) */
-  recall() {
-    for (const l of this.letters) if (l.mode === 'held' || l.mode === 'loose') this.goBack(l);
-  }
-
-  /** everything is home, at once (reduced motion, a stop that comes into view) */
+  /** everything is on its spot, at once */
   reset() {
-    for (const l of this.letters) this.settle(l);
-    this.pose();
+    this.sheet.hold = null;
+    this.hovered = null;
+    for (const l of this.letters) this.home(l);
+    this.sheet.wake();
+    this.draw();
+    this.tell();
   }
 
-  /** the opening: they fall onto the platform one after another, turning */
-  drop(delay: number, stagger: number) {
-    const mid = (this.letters.length - 1) / 2;
-    this.letters.forEach((l, i) => {
-      l.mode = 'drop';
-      l.delay = delay + Math.abs(i - mid) * stagger + ((i * 37) % 11) * 0.004;
-      const side = i % 2 ? 1 : -1;
-      Q.setFromEuler(E.set(-1.1 + 0.5 * ((i * 7) % 3), l.yaw + side * 1.5, side * 1.2, 'YXZ'));
-      l.body.setPose(l.x * 1.02, 1.75 + ((i * 5) % 4) * 0.09, l.z * 1.02, Q.x, Q.y, Q.z, Q.w);
-      l.body.setVelocity(0, -1.6, 0);
-    });
-    this.pose();
+  private home(l: Letter) {
+    l.mode = 'home';
+    l.tilt.still();
+    l.lie = l.lieV = l.delay = l.front = l.frontV = l.sway = l.since = 0;
+    l.body.free(false).still().put(l.s + l.ox, l.oy, 0);
+    l.body.layers = ROW;
   }
 
-  /** out of sight until the opening drops them */
-  hide() {
-    for (const l of this.letters) l.mode = 'away';
-    this.pose();
-  }
-
-  /** a splash of matcha on a letter: it dries off again in a while */
-  stain(l: Letter, size = 0.3) {
-    const u = l.mat.uniforms.uStain.value;
-    const s = u.reduce((a, b) => (b.w < a.w ? b : a));
-    s.set((0.2 + Math.random() * 0.6) * (l.hx * 2) / this.cap, 0.25 + Math.random() * 0.5, size, 1);
-  }
-
-  /** what the letters are made of: their mesh as lines, and the box each is to the physics and the pointer (0..1) */
-  xray(mesh: number, box: number) {
-    if (!this.lines) {
-      if (mesh <= 0 && box <= 0) return;
-      const lines = { mesh: [] as Wire[], box: [] as Wire[] };
-      for (const l of this.letters) {
-        // on the letter's own colour, so the other way round from the page
-        const mesh = createWire(edgesOf(l.mesh.geometry, 'faces'), { width: 1.15, color: [ENV.light.accent, ENV.dark.accent] });
-        const around = createWire(boxEdges(l.hx * 1.04, l.hy * 1.02, l.hz * 1.12), { as: 'all', width: 1.3, color: [ENV.dark.accent, ENV.light.accent], near: 0.012 });
-        l.mesh.add(mesh);
-        l.group.add(around);
-        lines.mesh.push(mesh);
-        lines.box.push(around);
-      }
-      this.lines = lines;
+  /** the opening: they lie on their backs on the platform ... */
+  lieDown() {
+    for (const l of this.letters) {
+      this.home(l);
+      l.lie = 1;
+      l.delay = Infinity;
     }
-    for (const [list, k] of [[this.lines.mesh, mesh], [this.lines.box, box]] as const)
-      for (const w of list) {
-        w.visible = k > 0.001;
-        w.material.uniforms.uAppear.value = k;
-      }
+    this.draw();
+  }
+
+  /** ... and stand up one after another, from the middle outward */
+  standUp(stagger: number) {
+    const mid = (this.letters.length - 1) / 2;
+    for (const l of this.letters) l.delay = Math.abs(l.i - mid) * stagger;
   }
 
   // --- the frame -----------------------------------------------------------
 
-  private loosen(l: Letter) {
-    this.pose(l);
-    const c = Math.cos(l.yaw);
-    const s = Math.sin(l.yaw);
-    // leaning turns it about its own depth and width; the middle moves with it
-    const wx = c * l.fv - s * l.sv;
-    const wz = -s * l.fv - c * l.sv;
-    const b = l.body;
-    b.setVelocity(l.sv * l.hy * c + l.fv * l.hy * s, l.hopV, -l.sv * l.hy * s + l.fv * l.hy * c, wx, l.twV, wz);
-    b.impact = 0;
-    l.mode = 'loose';
-    l.since = 0;
-    l.s = l.sv = l.f = l.fv = l.hop = l.hopV = l.tw = l.twV = 0;
-  }
-
-  private goBack(l: Letter) {
-    l.mode = 'back';
-    const b = l.body;
-    const far = Math.hypot(l.x - b.px, l.hy - b.py, l.z - b.pz);
-    // over whatever stands between
-    b.vy += Math.min(2.6, 0.7 + far * 1.1);
-    b.quiet = 0;
-  }
-
-  update(dt: number, env: WordEnv) {
+  /** `sway`: the platform's acceleration along the row (m/s²), which the letters hardly notice */
+  update(dt: number, sway: number) {
     if (dt <= 0) return;
-    const { ray } = env;
-    // where the pointer passes each letter, in the plane it stands in
-    let way = 0;
-    this.wave = Math.max(0, this.wave - dt);
+    this.sheet.update(dt);
     for (const l of this.letters) {
-      l.held += ((l.mode === 'held' ? 1 : 0) - l.held) * Math.min(1, dt * 12);
-      l.mat.uniforms.uHeld.value = l.held;
-      for (const s of l.mat.uniforms.uStain.value) if (s.w > 0) s.w = Math.max(0, s.w - dt / 14);
-      if (l.mode !== 'home') {
-        this.last[l.i] = null;
-        l.push = l.due = 0;
-        continue;
-      }
-      let sT = 0;
-      let fT = 0;
-      const c = Math.cos(l.yaw);
-      const s = Math.sin(l.yaw);
-      let now: { u: number; v: number } | null = null;
-      if (ray) {
-        N.set(s, 0, c);
-        const dn = ray.direction.dot(N);
-        if (Math.abs(dn) > 0.05) {
-          const t = (l.x * s + l.z * c - ray.origin.dot(N)) / dn;
-          if (t > 0) {
-            ray.at(t, V);
-            const u = (V.x - l.x) * c - (V.z - l.z) * s;
-            const v = V.y - l.hy;
-            now = { u, v };
-            const level = (v: number) => Math.exp(-(Math.max(0, Math.abs(v) - l.hy * 0.6) ** 2) / 0.018);
-            const near = Math.exp(-(u * u) / (REACH * REACH)) * level(v);
-            if (near > 0.01) {
-              // it leans away from the pointer, and a little back when the pointer is right on it
-              sT = -0.32 * Math.tanh(u / 0.07) * near;
-              fT = -0.17 * near;
-            }
-            const was = this.last[l.i];
-            if (was && u !== was.u) {
-              // A passing pointer pushes it along: slowly it only leans, quickly it swings. A quick hand
-              // clears several letters between two frames, so it is the way that counts, not where it ended.
-              const k = THREE.MathUtils.clamp(-was.u / (u - was.u), 0, 1);
-              const push = SWEEP * (felt(u) - felt(was.u)) * level(was.v + (v - was.v) * k);
-              if (Math.abs(push) > 0.01) {
-                if (!l.push) l.due = this.wave + (k * Math.abs(u - was.u)) / WAVE;
-                l.push = THREE.MathUtils.clamp(l.push + push, -SHOVE, SHOVE);
-              }
-              way = Math.max(way, Math.abs(u - was.u));
-            }
-          }
-        }
-      }
-      this.last[l.i] = now;
-      if (l.push && (l.due -= dt) <= 0) {
-        l.sv += l.push;
-        l.push = 0;
-      }
-      // carried by the platform: it lags, then swings
-      const ax = env.swayX * c - env.swayZ * s;
-      const az = env.swayX * s + env.swayZ * c;
-      l.sv -= THREE.MathUtils.clamp(ax, -60, 60) * 1.15 * dt;
-      l.fv -= THREE.MathUtils.clamp(az, -60, 60) * 1.15 * dt;
-      l.sT = sT;
-      l.fT = fT;
-    }
-    // (somebody who scrubs back and forth shouldn't have to wait for it)
-    this.wave = Math.min(0.2, this.wave + way / WAVE);
-
-    const n = this.steps.take(dt);
-    let run = 0;
-    for (let k = 0; k < n; k++) {
-      for (const l of this.letters) this.step(l, env);
-      run += this.dominoes();
-      this.collide();
-    }
-    if (run > this.letters.length * 0.6) this.onDomino?.();
-
-    for (const l of this.letters) {
-      if (l.mode === 'loose') {
+      l.tilt.update(dt, l.mode === 'home' ? l.room : null, l.mode === 'home' ? sway : 0, l === this.hovered);
+      if (l.lie || l.delay) this.rise(l, dt);
+      if (l.mode === 'back') {
         l.since += dt;
-        if (!sane(l.body)) {
-          l.body.setPose(l.x, l.hy + 1, l.z, 0, Math.sin(l.yaw / 2), 0, Math.cos(l.yaw / 2));
-          l.body.setVelocity(0, 0, 0);
-          this.goBack(l);
-        } else if ((l.body.quiet > 0.35 && l.since > 0.7) || l.since > 3.6) this.goBack(l);
+        if (l.since >= HOME) this.home(l);
       }
-      if ((l.mode === 'loose' || l.mode === 'held') && this.basins.length) {
-        for (const b of this.basins) {
-          const above = l.body.py - l.hy * 0.4 > b.y;
-          if (Math.hypot(l.body.px - b.x, l.body.pz - b.z) < b.r) {
-            if (l.wasAbove && !above) b.dip(l, Math.max(0.6, -l.body.vy));
-          }
-          l.wasAbove = above;
+      // out of the row while it is carried, and back into it when there is room
+      const to = l.mode === 'held' || (l.mode === 'loose' && l.body.layers === AHEAD) ? FRONT : 0;
+      if (l.mode !== 'back' && (l.front !== to || l.frontV)) {
+        const w = TAU * 2.6;
+        const e = Math.exp(-w * dt);
+        const x = l.front - to;
+        const c = l.frontV + w * x;
+        l.front = to + (x + c * dt) * e;
+        l.frontV = (l.frontV - w * c * dt) * e;
+        if (Math.abs(l.front - to) < 2e-4 && Math.abs(l.frontV) < 1e-3) {
+          l.front = to;
+          l.frontV = 0;
         }
       }
+      const carried = l.mode === 'held' ? Math.max(-0.26, Math.min(0.26, l.body.vx * 0.11)) : 0;
+      l.sway += (carried - l.sway) * (1 - Math.exp(-dt * 9));
+      if (l.mode === 'loose' && l.body.layers === AHEAD && l.body.quiet > 0.1) this.settleIn(l);
     }
-    this.pose();
+    this.draw();
   }
 
-  private step(l: Letter, env: WordEnv) {
-    const b = l.body;
-    switch (l.mode) {
-      case 'home': {
-        l.sv += (K_LEAN * (l.sT - l.s) - C_LEAN * l.sv) * STEP;
-        l.fv += (K_LEAN * (l.fT - l.f) - C_LEAN * l.fv) * STEP;
-        l.s += l.sv * STEP;
-        l.f += l.fv * STEP;
-        l.twV += (-170 * l.tw - 5 * l.twV) * STEP;
-        l.tw += l.twV * STEP;
-        if (l.hop > 0 || l.hopV > 0) {
-          l.hopV += env.world.gy * STEP;
-          l.hop += l.hopV * STEP;
-          if (l.hop <= 0) {
-            l.hop = 0;
-            l.hopV = l.hopV < -0.35 ? -l.hopV * 0.35 : 0;
-          }
-        }
-        break;
-      }
-      case 'held':
-        haul(b, l.grip.x, l.grip.y, l.grip.z, l.aim.x, l.aim.y, l.aim.z);
-        fall(b, env.world);
-        break;
-      case 'loose': {
-        fall(b, env.world);
-        if (b.impact > 1.15 && b.touching) {
-          this.shock(l, Math.min(1, b.impact / 4.5), true);
-          this.thud = Math.max(this.thud, b.impact);
-        }
-        b.impact = 0;
-        break;
-      }
-      case 'back': {
-        this.spring(l, 1.45, 0.66, 1.75, 0.72);
-        const near = Math.hypot(b.px - l.x, b.py - l.hy, b.pz - l.z);
-        if (near < 0.006 && b.speed < 0.12) {
-          this.settle(l);
-          l.sv = (Math.random() - 0.5) * 0.7;
-        }
-        break;
-      }
-      case 'drop': {
-        if (l.delay > 0) {
-          l.delay -= STEP;
-          break;
-        }
-        b.vy -= 17 * STEP;
-        b.px = l.x;
-        b.pz = l.z;
-        b.py += b.vy * STEP;
-        this.turnHome(l, 1.9, 0.82);
-        if (b.py < l.hy) {
-          b.py = l.hy;
-          if (b.vy < -0.9) {
-            this.shock(l, 0.4, true);
-            this.thud = Math.max(this.thud, -b.vy * 0.4);
-            b.vy *= -0.3;
-          } else {
-            this.settle(l);
-            l.sv = (l.i % 2 ? 1 : -1) * 1.2;
-          }
-        }
-        break;
-      }
+  private rise(l: Letter, dt: number) {
+    if (l.delay > 0) {
+      l.delay = Math.max(0, l.delay - dt);
+      return;
     }
+    const w = TAU * 1.55;
+    const z = 0.74;
+    for (let left = dt; left > 0; left -= 1 / 240) {
+      const h = Math.min(left, 1 / 240);
+      l.lieV += (-w * w * l.lie - 2 * z * w * l.lieV) * h;
+      l.lie += l.lieV * h;
+    }
+    // it comes down on its foot
+    if (l.lie < 0) {
+      l.lie = 0;
+      l.lieV *= -0.18;
+    }
+    if (l.lie < 1e-3 && Math.abs(l.lieV) < 0.02) l.lie = l.lieV = 0;
   }
 
-  /** draw a body toward its spot: position and turning each on a damped spring (Hz, ratio) */
-  private spring(l: Letter, f: number, z: number, fr: number, zr: number) {
-    const b = l.body;
-    const w = 2 * Math.PI * f;
-    b.vx += (w * w * (l.x - b.px) - 2 * z * w * b.vx) * STEP;
-    b.vy += (w * w * (l.hy - b.py) - 2 * z * w * b.vy) * STEP;
-    b.vz += (w * w * (l.z - b.pz) - 2 * z * w * b.vz) * STEP;
-    b.px += b.vx * STEP;
-    b.py += b.vy * STEP;
-    b.pz += b.vz * STEP;
-    // it lands on its spot rather than sinking through it
-    if (b.py < l.hy && Math.hypot(b.px - l.x, b.pz - l.z) < 0.2) {
-      b.py = l.hy;
-      if (b.vy < 0) b.vy *= -0.3;
-    }
-    this.turnHome(l, fr, zr);
-  }
-
-  private turnHome(l: Letter, f: number, z: number) {
-    const b = l.body;
-    Q.set(b.qx, b.qy, b.qz, b.qw);
-    Q2.set(0, Math.sin(l.yaw / 2), 0, Math.cos(l.yaw / 2)).multiply(Q.invert());
-    if (Q2.w < 0) Q2.set(-Q2.x, -Q2.y, -Q2.z, -Q2.w);
-    const half = Math.acos(Math.min(1, Q2.w));
-    const k = half < 1e-5 ? 2 : (2 * half) / Math.sin(half);
-    const w = 2 * Math.PI * f;
-    b.wx += (w * w * Q2.x * k - 2 * z * w * b.wx) * STEP;
-    b.wy += (w * w * Q2.y * k - 2 * z * w * b.wy) * STEP;
-    b.wz += (w * w * Q2.z * k - 2 * z * w * b.wz) * STEP;
-    const { wx, wy, wz, qx, qy, qz, qw } = b;
-    b.qx += 0.5 * STEP * (wx * qw + wy * qz - wz * qy);
-    b.qy += 0.5 * STEP * (wy * qw + wz * qx - wx * qz);
-    b.qz += 0.5 * STEP * (wz * qw + wx * qy - wy * qx);
-    b.qw += 0.5 * STEP * (-wx * qx - wy * qy - wz * qz);
-    b.turned();
-  }
-
-  /** letters at home that lean into each other pass the push on; returns how many knocks there were */
-  private dominoes() {
-    let hits = 0;
-    for (let i = 0; i < this.letters.length - 1; i++) {
-      const a = this.letters[i];
-      const b = this.letters[i + 1];
-      if (a.mode !== 'home' || b.mode !== 'home') continue;
-      const over = a.s - b.s - a.gap;
-      if (over <= 0) continue;
-      const rel = a.sv - b.sv;
-      if (rel > 0) {
-        const j = rel * 0.5 * 1.25;
-        a.sv -= j;
-        b.sv += j;
-        if (rel > 4) hits++;
-      }
-      a.s -= over * 0.5;
-      b.s += over * 0.5;
-    }
+  /** put the meshes where their letters are */
+  private draw() {
+    const { rail, cap } = this;
+    const hz = (DEPTH / 2) * cap;
     for (const l of this.letters) {
-      if (l.mode !== 'home') continue;
-      if (Math.abs(l.s) > TOPPLE || Math.abs(l.f) > TOPPLE) {
-        l.s = THREE.MathUtils.clamp(l.s, -TOPPLE, TOPPLE);
-        l.f = THREE.MathUtils.clamp(l.f, -TOPPLE, TOPPLE);
-        l.sv *= -0.2;
-        l.fv *= -0.2;
+      const g = l.group;
+      g.visible = l.mode !== 'away';
+      if (!g.visible) continue;
+      const { tilt } = l;
+      let s = l.s;
+      let y = 0;
+      let a = 0;
+      let front = l.front;
+      if (l.mode === 'back') {
+        const k = ease(Math.max(0, Math.min(1, l.since / HOME)));
+        s = l.from.s + (l.s - l.from.s) * k;
+        // over whatever stands between
+        y = l.from.y * (1 - k) + Math.sin(Math.PI * k) * Math.min(0.2, 0.05 + Math.abs(l.from.s - l.s) * 0.12);
+        a = l.from.a * (1 - k);
+        front = l.from.front * (1 - k) + Math.sin(Math.PI * k) * 0.05;
+      } else if (l.mode !== 'home') {
+        const b = l.body;
+        const c = Math.cos(b.a);
+        const d = Math.sin(b.a);
+        s = b.x - c * l.ox + d * l.oy;
+        y = b.y - d * l.ox - c * l.oy;
+        a = b.a;
       }
-    }
-    return hits;
-  }
-
-  /** letters that are loose or held against all the others */
-  private collide() {
-    for (const a of this.letters) {
-      if (a.mode !== 'loose' && a.mode !== 'held') continue;
-      for (const b of this.letters) {
-        if (a === b) continue;
-        if (b.mode === 'loose' || b.mode === 'held') {
-          if (b.i > a.i) knock(a.body, b.body);
-          continue;
-        }
-        if (b.mode !== 'home') continue;
-        const reach = a.body.bound + b.body.bound;
-        if (Math.abs(a.body.px - b.x) > reach || Math.abs(a.body.pz - b.z) > reach || a.body.py > b.hy * 2 + a.body.bound) continue;
-        // a letter standing on its spot answers as if it were loose, then decides whether it still stands
-        this.pose(b);
-        b.body.setVelocity(0, 0, 0);
-        const hard = knock(a.body, b.body);
-        if (!hard) continue;
-        const c = Math.cos(b.yaw);
-        const s = Math.sin(b.yaw);
-        const vx = b.body.vx * c - b.body.vz * s;
-        const vz = b.body.vx * s + b.body.vz * c;
-        b.sv += (vx / b.hy) * 0.75;
-        b.fv += (vz / b.hy) * 0.75;
-        b.twV += b.body.wy * 0.6;
-        if (hard > 1.7 || Math.abs(b.s) > 0.62 || Math.abs(b.f) > 0.5) this.loosen(b);
-      }
-    }
-  }
-
-  /** place the meshes (one letter's body, or all of them) */
-  private pose(only?: Letter) {
-    for (const l of only ? [only] : this.letters) {
-      const b = l.body;
-      l.group.visible = l.mode !== 'away' && !(l.mode === 'drop' && l.delay > 0);
+      Object.assign(l.now, { s, y, a });
+      const p = rail.at(s, SPOT);
+      g.position.set(p.x + Math.sin(p.yaw) * front, y, p.z + Math.cos(p.yaw) * front);
+      Q.setFromAxisAngle(Y, p.yaw + l.sway);
       if (l.mode === 'home') {
-        Q.setFromEuler(E.set(l.f, l.yaw + l.tw, -l.s, 'YXZ'));
-        V.set(0, l.hy, 0).applyQuaternion(Q);
-        // it rocks on the edge of its foot
-        const lift = l.hx * Math.abs(Math.sin(l.s)) + l.hz * Math.abs(Math.sin(l.f)) + l.hop;
-        b.setPose(l.x + V.x, V.y + lift, l.z + V.z, Q.x, Q.y, Q.z, Q.w);
+        // round the edge of its foot: to the side, then back or forward, then a little about itself
+        const r = -tilt.a;
+        const px = r > 0 ? l.foot[0] : l.foot[1];
+        const f = -tilt.f - (Math.PI / 2) * l.lie;
+        const pz = f < 0 ? -hz : hz;
+        V.set(-px, 0, 0).applyAxisAngle(Z, r);
+        V.x += px;
+        Object.assign(l.now, { s: l.s + V.x, y: V.y, a: r });
+        V.z -= pz;
+        V.applyAxisAngle(X, f);
+        V.z += pz;
+        V.applyAxisAngle(Y, tilt.t);
+        g.position.add(V.applyQuaternion(Q));
+        Q.multiply(Q2.setFromAxisAngle(Y, tilt.t)).multiply(Q2.setFromAxisAngle(X, f)).multiply(Q2.setFromAxisAngle(Z, r));
+      } else {
+        // a letter that lies about gives a little under the pointer too
+        Q.multiply(Q2.setFromAxisAngle(X, -tilt.f)).multiply(Q2.setFromAxisAngle(Y, tilt.t)).multiply(Q2.setFromAxisAngle(Z, a));
       }
-      l.group.position.set(b.px, b.py, b.pz);
-      l.group.quaternion.set(b.qx, b.qy, b.qz, b.qw);
+      g.quaternion.copy(Q);
+      if (l.mode === 'home') {
+        // the letter upright on its spot, for the pointer
+        const q = rail.at(l.s, SPOT);
+        V.set(-l.hw, 0, 0).applyAxisAngle(Y, q.yaw);
+        l.spot.matrix.compose(O.set(q.x + V.x, 0, q.z + V.z), Q2.setFromAxisAngle(Y, q.yaw), V.setScalar(cap));
+        l.spot.matrixWorld.multiplyMatrices(this.group.matrixWorld, l.spot.matrix);
+      }
     }
   }
 
-  private forget() {
-    for (const w of [...(this.lines?.mesh ?? []), ...(this.lines?.box ?? [])]) {
-      w.removeFromParent();
-      w.geometry.dispose();
-      w.material.dispose();
+  /** a point of the room in the sheet, at a letter's depth */
+  private flat(at: THREE.Vector3, l: Letter) {
+    V.copy(at);
+    this.group.parent!.worldToLocal(V);
+    const near = this.rail.at(l.body.x, SPOT);
+    return { x: l.body.x + (V.x - near.x) * Math.cos(near.yaw) - (V.z - near.z) * Math.sin(near.yaw), y: V.y };
+  }
+
+  /** what a letter covers of the ground, for its shadow: where, half of its width, and how high above the ground it is */
+  footprint(l: Letter, out: { x: number; z: number; yaw: number; w: number; high: number; floor: boolean }) {
+    if (l.mode === 'home') {
+      const p = this.rail.at(l.s, SPOT);
+      // one that lies on its back covers what is behind its foot
+      const back = l.lie * this.cap * 0.5;
+      out.x = p.x - Math.sin(p.yaw) * back;
+      out.z = p.z - Math.cos(p.yaw) * back;
+      out.yaw = p.yaw;
+      out.w = l.hw;
+      out.high = 0;
+      out.floor = false;
+      return out;
     }
-    this.lines = null;
+    const b = l.body;
+    const p = this.rail.at(b.x, SPOT);
+    out.x = p.x + Math.sin(p.yaw) * l.front;
+    out.z = p.z + Math.cos(p.yaw) * l.front;
+    out.yaw = p.yaw;
+    out.w = (b.right - b.left) / 2;
+    out.floor = Math.abs(b.x) > this.rail.rim;
+    out.high = Math.max(0, b.low - (out.floor ? FLOOR : 0));
+    return out;
   }
 
   dispose() {
-    this.forget();
-    for (const l of this.letters) l.mat.dispose();
+    this.material.dispose();
     this.group.removeFromParent();
   }
 }
+
+/** the floor of the room, seen from the top of the platform (room.ts) */
+export const FLOOR = -0.24;
+const Q_INV = new THREE.Matrix4();

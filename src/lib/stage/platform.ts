@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { SHARED, ENV_GLSL, envUniforms, colorUniforms } from './shared';
+import type { RailSize } from './rail.ts';
+import { FLOOR } from './letters';
 
 /**
- * What everything stands on: a thick round platform with a turntable set into
+ * What everything stands on: a flat round platform with a turntable set into
  * it. The letters stand on the outer ring, which never turns; the sculpture
- * stands on the turntable, whose dial goes round with it. A green mark on the
- * dial shows how far it has been turned from the front.
+ * stands on the turntable.
  *
  * Whatever stands on it or hangs over it leaves a contact shadow: a soft
  * blob drawn as a halftone in the platform's own space, so it stays put while
@@ -17,12 +18,12 @@ export interface PlatformSize {
   radius: number;
   table: number;
   height: number;
-  /** the letters: where they stand, how much of the arc they may use (rad), how tall they may be */
-  letters: { radius: number; arc: number; cap: number };
+  /** the letters: the line they stand on (rail.ts), and their size against what their title asks for */
+  letters: RailSize & { scale: number };
 }
 
-export const WIDE: PlatformSize = { radius: 1.86, table: 1.24, height: 0.17, letters: { radius: 1.6, arc: 1.92, cap: 0.37 } };
-export const COMPACT: PlatformSize = { radius: 1.42, table: 1.0, height: 0.15, letters: { radius: 1.23, arc: 1.86, cap: 0.33 } };
+export const WIDE: PlatformSize = { radius: 1.66, table: 1.0, height: 0.125, letters: { front: 1.3, bend: 1.7, width: 2.36, scale: 1 } };
+export const COMPACT: PlatformSize = { radius: 1.3, table: 0.86, height: 0.105, letters: { front: 1.0, bend: 1.36, width: 1.86, scale: 0.86 } };
 
 const VERT = /* glsl */ `
 varying vec3 vNo;
@@ -44,16 +45,10 @@ uniform vec3 uPlinthEdgeD;
 uniform vec3 uPlinthEdgeL;
 uniform vec3 uInkD;
 uniform vec3 uInkL;
-uniform vec3 uAccentD;
-uniform vec3 uAccentL;
 uniform vec3 uKeyV;
 uniform vec3 uFillV;
 uniform float uRadius;
 uniform float uTable;
-uniform float uHeight;
-uniform float uYaw;
-/** 0..1: the turntable is being turned */
-uniform float uTurning;
 uniform float uPx;
 varying vec3 vNo;
 varying vec3 vPo;
@@ -64,42 +59,22 @@ void main() {
   vec3 top = mix(uPlinthD, uPlinthL, th);
   vec3 edge = mix(uPlinthEdgeD, uPlinthEdgeL, th);
   vec3 ink = mix(uInkD, uInkL, th);
-  vec3 acc = mix(uAccentD, uAccentL, th);
   float up = smoothstep(0.6, 0.95, vNo.y);
-  vec3 col = mix(edge, top, up);
   vec3 n = normalize(vNv);
   float k = max(dot(n, uKeyV), 0.0);
   float f = max(dot(n, uFillV), 0.0);
-  col *= mix(0.62, 0.9, up) + mix(0.62, 0.16, up) * k + 0.1 * f;
-  if (up > 0.5) {
+  // the side is lit from the left and falls off toward the floor
+  float side = (0.5 + 0.95 * k + 0.12 * f) * mix(0.7, 1.0, smoothstep(-0.12, 0.0, vPo.y));
+  vec3 col = mix(edge * side, top * (0.94 + 0.1 * k), up);
+  if (vNo.y > 0.98) {
     float r = length(vPo.xz);
-    float a = atan(vPo.x, vPo.z);
-    float fr = fwidth(r);
-    // the turntable sits a hair lower: a dark seam round it
-    float seam = hair(abs(r - uTable) / fr, 0.9);
-    // its dial turns with the sculpture
-    float d = a - uYaw;
-    float t = d / radians(3.0);
-    float tick = abs(fract(t + 0.5) - 0.5) / fwidth(t);
-    float major = step(0.5, 1.0 - abs(fract(d / radians(15.0) + 0.5) - 0.5) * 2.0 * 10.0);
-    float len = mix(0.03, 0.07, major);
-    float band = step(uTable - 0.045 - len, r) * step(r, uTable - 0.045);
-    float dial = hair(tick, 0.4) * band;
-    float ring = max(hair(abs(r - uTable * 0.6) / fr, 0.4), hair(abs(r - (uRadius - 0.05)) / fr, 0.4));
-    col = mix(col, ink, max(dial * mix(0.24, 0.42, uTurning), ring * 0.12));
-    col = mix(col, vec3(0.0), seam * mix(0.65, 0.3, th));
-    // the mark: green, seen once the sculpture has been turned away from the front
-    float m = atan(sin(d), cos(d)) * r;
-    float mark = (1.0 - smoothstep(0.011, 0.011 + fwidth(m), abs(m))) * step(uTable - 0.135, r) * step(r, uTable - 0.03);
-    col = mix(col, acc, mark * smoothstep(0.03, 0.16, abs(sin(uYaw * 0.5))));
-    // and the notch on the ring that it comes back to
-    float o = atan(sin(a), cos(a)) * r;
-    float notch = (1.0 - smoothstep(0.007, 0.007 + fwidth(o), abs(o))) * step(uTable + 0.02, r) * step(r, uTable + 0.075);
-    col = mix(col, ink, notch * 0.5);
-  } else {
-    // a groove round the side
-    float g = abs(vPo.y + uHeight * 0.52) / fwidth(vPo.y);
-    col *= 1.0 - 0.35 * hair(g, 0.7);
+    float px = fwidth(r);
+    // the turntable sits a hair lower: a fine seam round it
+    float seam = hair(abs(r - uTable) / px, 0.55);
+    col = mix(col, mix(vec3(0.0), ink, th * 0.6), seam * mix(0.7, 0.26, th));
+    // and a fine line follows the edge all the way round
+    float line = hair(abs(r - uRadius + 0.016) / px, 0.5);
+    col = mix(col, ink, line * mix(0.5, 0.3, th));
   }
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
@@ -113,6 +88,7 @@ varying vec2 vUv;
 varying vec2 vAt;
 varying float vK;
 varying float vBox;
+uniform float uLevel;
 void main() {
   // aBlob: x, z, half width, half depth; aForm: angle, strength, boxiness
   float c = cos(aForm.x), s = sin(aForm.x);
@@ -122,7 +98,7 @@ void main() {
   vAt = at;
   vK = aForm.y;
   vBox = aForm.z;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(at.x, 0.0015, at.y, 1.0);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(at.x, uLevel, at.y, 1.0);
 }
 `;
 
@@ -156,7 +132,7 @@ void main() {
 
 const MAX = 48;
 
-/** the contact shadows of one platform: written afresh each frame */
+/** the contact shadows on one platform, or on the floor beside it: written afresh each frame */
 class Shadows {
   readonly mesh: THREE.Mesh;
   private readonly geo: THREE.InstancedBufferGeometry;
@@ -164,7 +140,7 @@ class Shadows {
   private readonly form: THREE.InstancedBufferAttribute;
   private n = 0;
 
-  constructor(radius: { value: number }) {
+  constructor(radius: { value: number }, level = 0) {
     const quad = new THREE.PlaneGeometry(2, 2);
     this.geo = new THREE.InstancedBufferGeometry();
     this.geo.setAttribute('position', quad.getAttribute('position'));
@@ -181,7 +157,7 @@ class Shadows {
       this.geo,
       new THREE.ShaderMaterial({
         name: 'stage:shadow',
-        uniforms: { ...envUniforms(), uInkL: cu.uniforms.uInkL as THREE.IUniform, uRadius: radius },
+        uniforms: { ...envUniforms(), uInkL: cu.uniforms.uInkL as THREE.IUniform, uRadius: radius, uLevel: { value: level + 0.0015 } },
         vertexShader: SHADOW_VERT,
         fragmentShader: SHADOW_FRAG,
         transparent: true,
@@ -220,6 +196,8 @@ class Shadows {
   }
 
   end() {
+    this.mesh.visible = this.n > 0;
+    if (!this.n) return;
     this.geo.instanceCount = this.n;
     this.blob.needsUpdate = true;
     this.form.needsUpdate = true;
@@ -238,7 +216,7 @@ function geometryOf(size: PlatformSize) {
   let geo = geometries.get(size);
   if (geo) return geo;
   const { radius: R, height: H } = size;
-  const b = 0.03;
+  const b = 0.012;
   const pts: THREE.Vector2[] = [new THREE.Vector2(0, -H), new THREE.Vector2(R - 0.025, -H), new THREE.Vector2(R, -H + 0.025)];
   for (let i = 0; i <= 6; i++) {
     const a = (i / 6) * (Math.PI / 2);
@@ -252,13 +230,15 @@ function geometryOf(size: PlatformSize) {
 
 export class Platform {
   readonly group = new THREE.Group();
+  /** on the platform, and on the floor of the room */
   readonly shadows: Shadows;
+  readonly under: Shadows;
   readonly mesh: THREE.Mesh;
   private readonly mat: THREE.ShaderMaterial;
   private readonly radius = { value: 1 };
 
   constructor(public size: PlatformSize) {
-    const cu = colorUniforms('plinth', 'plinthEdge', 'ink', 'accent');
+    const cu = colorUniforms('plinth', 'plinthEdge', 'ink');
     this.mat = new THREE.ShaderMaterial({
       name: 'stage:platform',
       uniforms: {
@@ -268,9 +248,6 @@ export class Platform {
         uFillV: SHARED.uFillV,
         uRadius: this.radius,
         uTable: { value: 1 },
-        uHeight: { value: 0.17 },
-        uYaw: { value: 0 },
-        uTurning: { value: 0 },
         uPx: SHARED.uPx,
       },
       vertexShader: VERT,
@@ -279,7 +256,8 @@ export class Platform {
     this.mesh = new THREE.Mesh(geometryOf(size), this.mat);
     this.mesh.name = 'platform';
     this.shadows = new Shadows(this.radius);
-    this.group.add(this.mesh, this.shadows.mesh);
+    this.under = new Shadows({ value: 99 }, FLOOR);
+    this.group.add(this.mesh, this.shadows.mesh, this.under.mesh);
     this.resize(size);
   }
 
@@ -288,17 +266,11 @@ export class Platform {
     this.mesh.geometry = geometryOf(size);
     this.radius.value = size.radius;
     this.mat.uniforms.uTable.value = size.table;
-    this.mat.uniforms.uHeight.value = size.height;
-  }
-
-  /** how far the turntable is turned (rad), and whether a hand is on it (0..1) */
-  turn(yaw: number, turning: number) {
-    this.mat.uniforms.uYaw.value = yaw;
-    this.mat.uniforms.uTurning.value = turning;
   }
 
   dispose() {
     this.shadows.dispose();
+    this.under.dispose();
     this.mat.dispose();
   }
 }

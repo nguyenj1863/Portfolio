@@ -18,15 +18,14 @@ const entryOf = (stop: Stop, i: number, remembered: Map<number, number>) => stop
  */
 export function Timeline({ current, remembered, paused, onPause }: { current: number; remembered: Map<number, number>; paused: boolean; onPause: () => void }) {
   return (
-    <nav className="timeline settle" aria-label="Sections">
+    <nav className="timeline" aria-label="Sections">
       <span className="tl-line tone" aria-hidden="true">
-        <span className="tl-done" />
         <span className="tl-mark" />
       </span>
       <ol>
         {STOPS.map((s, i) => (
           <li key={s.id} className="tl-item tone" data-on={i === current ? '' : undefined}>
-            <a href={entryOf(s, i, remembered).path} aria-current={i === current ? 'page' : undefined} data-preview={`stop:${s.id}`}>
+            <a href={entryOf(s, i, remembered).path} aria-current={i === current ? 'page' : undefined}>
               <span className="tl-n" aria-hidden="true">
                 {s.n}
               </span>
@@ -104,7 +103,7 @@ export function Dock({
   useEffect(() => setOpen(false), [entry]);
 
   return (
-    <nav className="dock settle" aria-label="Sections, compact">
+    <nav className="dock" aria-label="Sections, compact">
       <span className="dock-line tone" aria-hidden="true" style={{ '--k': first / (STOPS.length - 1) } as CSSProperties} />
       {prev ? (
         <a className="dock-step tone" href={entryOf(prev, current - 1, remembered).path} aria-label={`Previous: ${prev.label}`}>
@@ -154,7 +153,7 @@ export function Dock({
                     {s.entries.map((e) => (
                       <li key={e.id}>
                         <a href={e.path} aria-current={e === entry ? 'page' : undefined} onClick={() => setOpen(false)}>
-                          {e.tab}
+                          {e.tab!.name}
                         </a>
                       </li>
                     ))}

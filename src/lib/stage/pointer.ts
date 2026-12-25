@@ -39,18 +39,18 @@ export interface Target {
   /** what is under the pointer: the same thing gives the same key */
   key: unknown;
   cursor: string;
-  /** a word or two about what a click does */
-  hint?: string;
+  /** a letter of the title: it answers a passing pointer by itself (stage.ts: feel) */
+  letter?: boolean;
   /** it would rather be lifted than let a finger turn the page past it */
   liftable?: boolean;
-  /** a small keyboard: what the visitor types while they point at it is meant for it */
-  keys?: boolean;
   /** the moment it is pressed, whatever the gesture turns out to be */
   press?(): void;
   click?(): void;
   /** take the drag; null leaves it to the turntable */
   grab?(p: PointerState): Grab | null;
   hover?(on: boolean): void;
+  /** the pointer has moved and is still on it */
+  rest?(): void;
 }
 
 export interface PointerHost {
@@ -60,10 +60,6 @@ export interface PointerHost {
   turn(p: PointerState): Grab;
   /** a finger on its way to another stop (px up is negative) */
   page: { start(): void; move(dy: number): void; end(dy: number, v: number): void };
-  /** the pointer rests on something, or on nothing */
-  over(t: Target | null, p: PointerState): void;
-  /** a click that hit nothing */
-  miss(): void;
 }
 
 const SLOP_MOUSE = 5;
@@ -86,8 +82,6 @@ export class Pointer {
   private trail: { t: number; x: number; y: number }[] = [];
   private off: (() => void)[] = [];
   enabled = true;
-  /** the visitor has pressed or taken hold of something of the stage, at least once */
-  touched = false;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -113,6 +107,11 @@ export class Pointer {
   /** something has hold of the pointer */
   get dragging() {
     return !!this.press && (!!this.press.grab || this.press.paging);
+  }
+
+  /** something other than a letter is under the pointer, in front of any letter */
+  get covered() {
+    return !!this.hovered && !this.hovered.letter && typeof this.hovered.rest === 'function';
   }
 
   /** the pointer has something of the stage in its hand (not a page turn) */
@@ -148,7 +147,6 @@ export class Pointer {
     this.read(e);
     this.inside = true;
     this.press = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, target: this.host.find(this.at), grab: null, paging: false, lx: e.clientX, ly: e.clientY };
-    if (this.press.target) this.touched = true;
     this.press.target?.press?.();
     try {
       this.canvas.setPointerCapture(e.pointerId);
@@ -180,11 +178,10 @@ export class Pointer {
       } else if (Math.hypot(dx, dy) < SLOP_MOUSE) return;
       if (!p.paging) {
         this.at.dx = this.at.dy = 0;
-        this.touched = true;
+        this.hoverTo(null);
         p.grab = p.target?.grab?.(this.at) ?? this.host.turn(this.at);
         this.canvas.style.cursor = 'grabbing';
         document.documentElement.dataset.grabbing = '';
-        this.host.over(null, this.at); // what it said about itself is done with
       }
     }
     this.at.dx = e.clientX - p.lx;
@@ -212,8 +209,7 @@ export class Pointer {
     if (p.paging) this.host.page.end(e.clientY - p.y, this.at.vy / 1000);
     else if (p.grab) p.grab.release(this.at);
     else if (e.timeStamp - p.t < LONG && moved <= (this.at.touch ? SLOP_TOUCH : SLOP_MOUSE) + 1) {
-      if (p.target?.click) p.target.click();
-      else this.host.miss();
+      p.target?.click?.();
     }
     this.finish();
     if (this.at.touch) this.inside = false;
@@ -242,9 +238,8 @@ export class Pointer {
       this.hovered?.hover?.(false);
       t?.hover?.(true);
       this.canvas.style.cursor = t?.cursor ?? '';
-    }
+    } else t?.rest?.();
     this.hovered = t;
-    this.host.over(t, this.at);
   }
 
   dispose() {

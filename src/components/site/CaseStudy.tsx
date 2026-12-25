@@ -188,7 +188,7 @@ function Panel({ view, close, go }: { view: View; close: () => void; go: (path: 
             {entry.tech && (
               <section>
                 <h2>What I used</h2>
-                <TechList uses={entry.tech} className="study-tech" />
+                <TechList ids={entry.tech} className="study-tech" />
               </section>
             )}
             {entry.links && (
@@ -202,7 +202,7 @@ function Panel({ view, close, go }: { view: View; close: () => void; go: (path: 
               </p>
             )}
             <a className="study-next" href={next.path + STUDY}>
-              <span>Next: {next.tab ?? next.title}</span>
+              <span>Next: {next.title}</span>
               <strong>
                 {next.study!.title}
                 <svg viewBox="0 0 24 24" aria-hidden="true">

@@ -32,7 +32,9 @@ const Column = memo(function Column({ stop, s, current, all }: { stop: Stop; s: 
             {stop.entries.map((e) => (
               <li key={e.id}>
                 <a href={e.path} aria-current={e === current ? 'page' : undefined}>
-                  {e.tab ?? e.title}
+                  <strong>{e.tab!.name}</strong>
+                  <span className="picker-what">{e.tab!.what}</span>
+                  <span className="picker-when">{e.tab!.when}</span>
                 </a>
               </li>
             ))}
@@ -48,7 +50,7 @@ const Column = memo(function Column({ stop, s, current, all }: { stop: Stop; s: 
             data-entry={k}
             data-theme={stop.theme}
             data-id={e.id}
-            data-grouped={stop.entries.length > 1 ? '' : undefined}
+            data-grouped={stop.entries.length > 1 ? stop.entries.length : undefined}
             data-current={e === current ? '' : undefined}
             inert={e !== current}
             aria-labelledby={`t-${e.id}`}
@@ -147,9 +149,11 @@ function Body({ entry }: { entry: Entry }) {
           ))}
         </div>
       )}
-      <p className="lead r" style={at(i++)}>
-        {entry.lead}
-      </p>
+      {entry.lead && (
+        <p className="lead r" style={at(i++)}>
+          {entry.lead}
+        </p>
+      )}
       {entry.points && (
         <ul className="points">
           {entry.points.map((p) => (
@@ -176,7 +180,7 @@ function Body({ entry }: { entry: Entry }) {
           ))}
         </p>
       )}
-      {entry.tech && <TechList uses={entry.tech} className="tech-list r" />}
+      {entry.tech && <TechList ids={entry.tech} className="tech-list r" />}
       <p className="sr-only">Artwork: {entry.art}</p>
     </div>
   );

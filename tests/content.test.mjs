@@ -66,7 +66,7 @@ test('Aasha is called a prototype, and nothing says it was deployed or proven', 
 test('ten stops in the intended order, alternating dark and light', () => {
   assert.deepEqual(
     STOPS.map((s) => s.label),
-    ['Home', 'Karbon Digital', 'Kal-Polymers', 'Earlier Work', 'Study Pet', 'Aasha', 'Chromaticity', 'More Projects', 'Music', 'Contact'],
+    ['Home', 'Karbon', 'Kal-Polymers', 'Earlier Work', 'Study Pet', 'Aasha', 'Chromaticity', 'GreenShift', 'Music', 'Contact'],
   );
   STOPS.forEach((s, i) => assert.equal(s.theme, i % 2 ? 'light' : 'dark', s.id));
 });
@@ -88,7 +88,7 @@ test('every entry has a unique URL that leads back to it', () => {
 
 test('leads and points stay short', () => {
   for (const e of ENTRIES) {
-    for (const text of [e.lead, ...(e.points ?? [])]) {
+    for (const text of [e.lead ?? '', ...(e.points ?? [])]) {
       const words = text.split(/\s+/).length;
       assert.ok(words <= 32, `${e.id}: ${words} words: ${text}`);
     }
@@ -96,18 +96,38 @@ test('leads and points stay short', () => {
   }
 });
 
-test('every technology says what it was used for, in one short line', () => {
-  for (const e of ENTRIES)
-    for (const t of e.tech ?? []) {
-      assert.ok(t.how.endsWith('.'), `${e.id} ${t.id}`);
-      assert.ok(t.how.split(/\s+/).length <= 13, `${e.id} ${t.id}: ${t.how}`);
-    }
+test('a sculpture has six technologies round it at most, each a name with an icon and nothing else', () => {
+  const table = fs.readFileSync(path.join(ROOT, 'src/content/tech.tsx'), 'utf8');
+  for (const e of ENTRIES) {
+    const tech = e.tech ?? [];
+    assert.ok(tech.length <= 6, `${e.id}: ${tech.length}`);
+    assert.equal(new Set(tech).size, tech.length, e.id);
+    for (const id of tech) assert.match(table, new RegExp(`\\n  ${id}: \\{ label: `), `${e.id}: ${id}`);
+  }
+});
+
+test('the dates John corrected are the ones that are shown', () => {
+  const pet = ENTRIES.find((e) => e.id === 'study-pet');
+  assert.match(pet.period, /^September 2026/);
+  const study = fs.readFileSync(path.join(ROOT, 'src/content/studies/study-pet.tsx'), 'utf8');
+  assert.ok(!/November/.test(study + JSON.stringify(pet)), 'development began in September 2026');
+});
+
+test('the homepage says since when, and not that all of it was a job', () => {
+  const home = ENTRIES.find((e) => e.id === 'home');
+  assert.match(home.lead, /since 2017/);
+  assert.ok(!/years of (professional )?experience/i.test(copy));
 });
 
 test('no em dashes, and none of the phrases John ruled out', () => {
   const banned = [
     /matcha enthusiast/i,
     /another matcha/i,
+    /fuell?ed by matcha/i,
+    /building the future/i,
+    /ideas into reality/i,
+    /creativity meets/i,
+    /immersive/i,
     /passionate/i,
     /the city in the artwork is an illustration/i,
     /not to scale/i,

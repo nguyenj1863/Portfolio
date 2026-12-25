@@ -7,7 +7,6 @@ import { Spring } from '../../motion/spring';
 import { clamp01, lerp, smooth } from './motion';
 import { City, LAKE, LOW, WATER, type CityData, type Tile } from './greenshift.city';
 import { BOARD, CARD, LAYERS, RENT, drawBoard, drawCard, drawRent } from './greenshift.prints';
-import type { Basin } from '../letters';
 import type { View } from '../camera';
 import type { Post } from '../physics';
 import type { EnterMode, Hand, Motion, SceneContext, ShadowPen, StageScene } from './types';
@@ -121,13 +120,6 @@ class GreenShift extends Sculpture {
     { x: -0.21, z: 0.32, r: 0.06, y0: 0, y1: 1.24 },
     ...BUTTONS.map(([x, z]) => ({ x, z, r: 0.12, y0: 0, y1: 0.4 })),
   ];
-  readonly basins: Basin[] = [
-    [0.36, 0.62, 0.3],
-    [0.72, 0.28, 0.2],
-    [-0.12, 0.82, 0.26],
-    [-0.62, 0.78, 0.22],
-  ].map(([x, z, r]) => ({ x, z, r, y: WATER, dip: (l, speed) => this.splash(l.body.px, l.body.pz, speed) }));
-
   private fonts!: Fonts;
   private city!: City;
   private lake!: THREE.ShaderMaterial;

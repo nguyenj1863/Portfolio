@@ -1,27 +1,22 @@
 /**
- * The colour system. Scenes are monochrome (near black to warm off-white) with
- * one scarce accent, emerald, kept for whatever is being acted on. Chromaticity
- * may add its own cyan, magenta and yellow; album covers keep their colours.
+ * The colour system. Everything is a neutral, from near black to a warm off
+ * white, and one green marks what has just happened or where the visitor is: a
+ * passage that was found, a right answer, a sent message. What has a colour of
+ * its own keeps it (the matcha, the caramel, album covers, screenshots).
  *
  * Every value is sRGB hex. Shaders receive them converted to linear.
  */
 export const PALETTE = {
   nearBlack: '#0B0D0C',
-  charcoal: '#1A1D1B',
-  deepGrey: '#303532',
-  midGrey: '#858A86',
-  lightGrey: '#DADDD9',
-  offWhite: '#F5F4EF',
-  /** the drink, the powder, whatever is matcha */
-  matcha: '#91C96A',
-  matchaDeep: '#5E8F3E',
-  /** interaction: vivid on dark, deep on light so it still reads */
-  emerald: '#0B8F55',
-  emeraldBright: '#26D980',
-  emeraldDeep: '#176B45',
-  cyan: '#19B5D8',
-  magenta: '#E0378F',
-  yellow: '#F2C230',
+  ink: '#151715',
+  offWhite: '#F4F3EF',
+  white: '#F7F7F3',
+  /** the green: a light one on dark ground, a deep one on light ground */
+  green: '#65D994',
+  greenDeep: '#16834C',
+  matcha: '#A9C981',
+  matchaDeep: '#7E9F56',
+  caramel: '#BF8239',
 } as const;
 
 export type ThemeName = 'dark' | 'light';
@@ -43,38 +38,31 @@ export interface Env {
   accent: string;
   /** the drink and its powder */
   matcha: string;
-  /** text colours for the DOM */
-  text: string;
-  textMuted: string;
 }
 
 export const ENV: Record<ThemeName, Env> = {
   dark: {
     bg: PALETTE.nearBlack,
-    grid: '#2A2F2C',
-    paper: '#0A0D0B',
-    ink: PALETTE.offWhite,
-    letter: '#F7F6F1',
-    letterSide: '#6E736F',
-    plinth: '#161917',
-    plinthEdge: '#2B302D',
-    accent: PALETTE.emeraldBright,
+    grid: '#232725',
+    paper: '#0A0C0B',
+    ink: PALETTE.white,
+    letter: '#F7F7F3',
+    letterSide: '#A6A8A3',
+    plinth: '#151716',
+    plinthEdge: '#303331',
+    accent: PALETTE.green,
     matcha: PALETTE.matcha,
-    text: PALETTE.offWhite,
-    textMuted: '#9A9F9B',
   },
   light: {
     bg: PALETTE.offWhite,
-    grid: '#D9DCD6',
-    paper: '#FAFAF7',
-    ink: PALETTE.charcoal,
-    letter: '#121513',
-    letterSide: '#7C817D',
-    plinth: '#E3E5E0',
-    plinthEdge: '#C9CCC6',
-    accent: PALETTE.emerald,
-    matcha: '#77AE4F',
-    text: PALETTE.nearBlack,
-    textMuted: '#5C615D',
+    grid: '#E0E0DA',
+    paper: '#FAF9F6',
+    ink: '#1B1D1B',
+    letter: PALETTE.ink,
+    letterSide: '#9C9E99',
+    plinth: '#E7E6E1',
+    plinthEdge: '#CFCFC9',
+    accent: PALETTE.greenDeep,
+    matcha: '#8DB05F',
   },
 };

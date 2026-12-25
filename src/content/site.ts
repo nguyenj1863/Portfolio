@@ -7,7 +7,7 @@ export const SITE = {
 };
 
 /** the page's ground on dark and light stops (--bg in globals.css), for the browser's own bars */
-export const GROUND = { dark: '#0b0d0c', light: '#f5f4ef' } as const;
+export const GROUND = { dark: '#0b0d0c', light: '#f4f3ef' } as const;
 
 export const SOCIALS = [
   { key: 'email', label: 'Email', href: 'mailto:nguyenj1863@gmail.com' },

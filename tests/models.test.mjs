@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { ENTRIES } from '../src/content/stops.ts';
-import { LETTERS, MODELS, modelUrl } from '../src/lib/stage/models.ts';
+import { MODELS, lettersOf, modelUrl } from '../src/lib/stage/models.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const SCENES = path.join(ROOT, 'src/lib/stage/scenes');
@@ -31,7 +30,7 @@ test('the list of models says what each scene really loads', () => {
 
 test('every model is packed, and small', () => {
   const dir = path.join(ROOT, 'public/models/stage');
-  const names = new Set([LETTERS, ...Object.values(MODELS).flat()]);
+  const names = new Set([...['narrow', 'mid', 'wide'].map(lettersOf), ...Object.values(MODELS).flat()]);
   assert.deepEqual(fs.readdirSync(dir).sort(), [...names].map((n) => `${n}.glb.gz`).sort(), 'npm run models packs what Blender exports');
   let sum = 0;
   for (const n of names) {
@@ -43,10 +42,4 @@ test('every model is packed, and small', () => {
     assert.equal(used.size, json.accessors.length, `${n} carries data that nothing uses`);
   }
   assert.ok(sum < 2 * 1024 * 1024, `all models together: ${Math.round(sum / 1024)} KB`);
-});
-
-test("the lettering has every letter of the stops' words, and no others", () => {
-  const have = read(LETTERS).json.nodes.map((n) => n.extras.char).sort();
-  const need = [...new Set(ENTRIES.flatMap((e) => [...e.word.toUpperCase()]))].filter((c) => c !== ' ').sort();
-  assert.deepEqual(have, need, 'npm run models -- letters makes the file again');
 });

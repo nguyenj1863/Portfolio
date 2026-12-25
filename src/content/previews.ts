@@ -1,20 +1,15 @@
-import { ENTRIES, STOPS, type Entry, type Theme } from './stops.ts';
+import type { Theme } from './stops.ts';
 
 /**
  * What comes up beside a link before it is followed (components/site/Preview.tsx):
- * a project's own screens where there are any, a repository as it is, or the
- * scene the link leads to. A link asks for one by its key in `data-preview`:
- * `entry:<id>`, `stop:<id>`, one of the names below, or the path of a cover.
+ * a picture of the page it leads to, or the repository in a few lines. Only
+ * links that lead off the site have one; `data-preview` holds its key.
  */
 
 export interface Shot {
   src: string;
   w: number;
   h: number;
-  /** a short silent film of it */
-  clip?: string;
-  /** when several stand side by side */
-  name?: string;
 }
 
 export interface Repo {
@@ -27,9 +22,7 @@ export interface Repo {
 }
 
 export interface Preview {
-  shots?: Shot[];
-  /** an album's sleeve: the picture and nothing else */
-  cover?: true;
+  shot?: Shot;
   repo?: Repo;
   /** the first one is the stronger */
   lines?: string[];
@@ -38,23 +31,13 @@ export interface Preview {
 }
 
 const own = (name: string, h = 480): Shot => ({ src: `/images/previews/${name}.webp`, w: 640, h });
-const still = (e: Entry): Shot => ({ src: `/images/stills/${e.scene}-700.webp`, w: 700, h: 521 });
 
-/** projects that can be seen running */
-const SCREENS: Record<string, Shot> = {
-  'study-pet': own('study-pet', 576),
-  aasha: own('aasha'),
-  chromaticity: { src: '/images/studies/chromaticity-play.webp', w: 800, h: 532, clip: '/images/studies/chromaticity.mp4' },
-  greenshift: own('greenshift'),
-};
-
-/** links that lead off the site */
-const NAMED: Record<string, Preview> = {
-  'aasha-devpost': { shots: [own('aasha-devpost')], lines: ['The dashboard we submitted', 'With sample patients'] },
-  'aasha-video': { shots: [own('aasha-video')], lines: ['A check-in by text message', 'From the demo video'] },
-  'chromaticity-devpost': { shots: [own('chromaticity-devpost', 427)], lines: ['The title screen'] },
-  'greenshift-devpost': { shots: [own('greenshift')], lines: ['The map, with Regent Park open'] },
-  'roblox-game': { shots: [{ src: '/images/stills/roblox-700.webp', w: 700, h: 521 }], lines: ['Gorillaz, a solo RPG', '4,500+ visits'], theme: 'light' },
+export const PREVIEWS: Record<string, Preview> = {
+  'aasha-devpost': { shot: own('aasha-devpost'), lines: ['The dashboard we submitted', 'With sample patients'] },
+  'aasha-video': { shot: own('aasha-video'), lines: ['A check-in by text message', 'From the demo video'] },
+  'chromaticity-devpost': { shot: own('chromaticity-devpost', 427), lines: ['The title screen'] },
+  'greenshift-devpost': { shot: own('greenshift'), lines: ['The map, with Regent Park open'] },
+  'roblox-game': { shot: { src: '/images/stills/roblox-700.webp', w: 700, h: 521 }, lines: ['Gorillaz, a solo RPG', '4,500+ visits'], theme: 'light' },
   'repo-aasha': {
     repo: {
       owner: 'arjunmenon17',
@@ -119,24 +102,4 @@ const NAMED: Record<string, Preview> = {
   },
 };
 
-const look = (e: Entry): Shot => SCREENS[e.id] ?? still(e);
-
-export function previewOf(key: string): Preview | null {
-  if (key.startsWith('/')) return { shots: [{ src: key, w: 640, h: 640 }], cover: true };
-  const [kind, id] = key.split(':');
-  if (kind === 'entry') {
-    const e = ENTRIES.find((x) => x.id === id);
-    const s = STOPS.find((x) => x.entries.some((y) => y.id === id));
-    return e && s ? { shots: [look(e)], lines: e.brief, theme: s.theme } : null;
-  }
-  if (kind === 'stop') {
-    const s = STOPS.find((x) => x.id === id);
-    if (!s) return null;
-    if (s.entries.length === 1) return previewOf(`entry:${s.entries[0].id}`);
-    return { shots: s.entries.map((e) => ({ ...still(e), name: e.tab ?? e.title })), theme: s.theme };
-  }
-  return NAMED[key] ?? null;
-}
-
-/** every name a link may use */
-export const PREVIEW_KEYS = [...Object.keys(NAMED), ...ENTRIES.map((e) => `entry:${e.id}`), ...STOPS.map((s) => `stop:${s.id}`)];
+export const previewOf = (key: string): Preview | null => PREVIEWS[key] ?? null;

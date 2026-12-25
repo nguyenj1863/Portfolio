@@ -29,3 +29,30 @@ export function tuck(a?: Outline, b?: Outline) {
   }
   return Math.max(0, Math.min(TAKE * empty, USE * room));
 }
+
+/**
+ * How far a letter can tilt toward its neighbour before the two would touch
+ * (rad). `other` is how far the neighbour stays behind its own edge, `mine`
+ * how far this one does, band by band from the foot up; `gap` lies between the
+ * edges, `w` is this one's width and `pivot` where its foot turns, measured
+ * from its middle away from the neighbour (all in cap heights).
+ */
+export function clearance(other: readonly number[], mine: readonly number[], gap: number, w: number, pivot: number) {
+  const n = mine.length;
+  const arm = w / 2 + pivot;
+  let a = 0;
+  for (; a < 0.2; a += 0.005) {
+    const c = Math.cos(a + 0.005);
+    const s = Math.sin(a + 0.005);
+    for (let i = 0; i < n; i++) {
+      const y = (i + 0.5) / n;
+      const x = arm - mine[i];
+      // where this band of the edge is now, seen from the pivot
+      const at = x * c + y * s;
+      const up = -x * s + y * c;
+      const j = Math.max(0, Math.min(n - 1, Math.floor(up * n)));
+      if (at > arm + gap + other[j] - 0.012) return a;
+    }
+  }
+  return a;
+}

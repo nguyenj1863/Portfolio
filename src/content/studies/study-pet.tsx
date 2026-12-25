@@ -15,7 +15,7 @@ export default function StudyPet() {
       <Facts
         of={[
           ['What', 'An app for Windows and macOS'],
-          ['Since', 'November 2026'],
+          ['Since', 'September 2026'],
           ['Written in', 'C++20 and Qt 6'],
           ['Testers', '15'],
         ]}

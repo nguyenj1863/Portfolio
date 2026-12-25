@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { still } from '@/components/study/hooks';
-import { previewOf, type Preview as Card, type Repo, type Shot } from '@/content/previews';
+import { previewOf, type Preview as Card, type Repo } from '@/content/previews';
 import type { Theme } from '@/content/stops';
 import { Spring } from '@/lib/motion/spring';
 import { onTick } from '@/lib/motion/ticker';
@@ -17,14 +17,10 @@ const LEAVE = 150;
 /** between it and the link, and between it and the window's edge */
 const GAP = 12;
 const EDGE = 12;
-/** at rest it leans a little */
-const LEAN = -1.4;
 
 interface Shown {
   card: Card;
   link: HTMLElement;
-  /** a list it stands next to, so the list stays readable */
-  beside: Element | null;
   /** a key led here, not the pointer */
   keyed: boolean;
   /** less motion was asked for, or the site is paused: it appears in place */
@@ -60,10 +56,9 @@ function picture(src: string) {
 
 /**
  * One card for the whole site that shows what is behind a link. It comes up
- * beside any `a[data-preview]` the pointer rests on, hangs loosely from the
- * pointer without ever covering the link, and swings a little when it is
- * moved. Tab brings it up in place. Escape, a press or leaving the link puts
- * it away. Touch goes straight to the link.
+ * beside any `a[data-preview]` the pointer rests on, never over the link
+ * itself, and moves along with the pointer. Tab brings it up in place. Escape,
+ * a press or leaving the link puts it away. Touch goes straight to the link.
  */
 export function Preview({ where }: { where: string }) {
   const [at, setAt] = useState<Shown | null>(null);
@@ -74,13 +69,7 @@ export function Preview({ where }: { where: string }) {
   const pointer = useRef({ x: 0, y: 0 });
   /** the pointer is on the card itself */
   const held = useRef(false);
-  const [m] = useState(() => ({
-    x: new Spring(0, { frequency: 3.6, damping: 0.82 }),
-    y: new Spring(0, { frequency: 3.6, damping: 0.82 }),
-    size: new Spring(1, { frequency: 4.4, damping: 0.62 }),
-    lean: new Spring(LEAN, { frequency: 2.3, damping: 0.34 }),
-    yaw: new Spring(0, { frequency: 2.6, damping: 0.5 }),
-  }));
+  const [m] = useState(() => ({ x: new Spring(0, { frequency: 3.4, damping: 1 }), y: new Spring(0, { frequency: 3.4, damping: 1 }) }));
 
   const away = useCallback(() => {
     held.current = false;
@@ -106,14 +95,14 @@ export function Preview({ where }: { where: string }) {
       on = link;
       const card = previewOf(link.dataset.preview ?? '');
       if (!card) return hide();
-      const there = Promise.all((card.shots ?? []).map((s) => picture(s.src)));
+      const there = card.shot ? picture(card.shot.src) : Promise.resolve();
       timer = setTimeout(
         () =>
           there.then(
             () => {
               if (on !== link || !link.isConnected) return;
               setOut(false);
-              setAt({ card, link, keyed, calm: still(), beside: link.closest('[data-beside]'), theme: card.theme ?? opposite(link), host: hostOf(link) });
+              setAt({ card, link, keyed, calm: still(), theme: card.theme ?? opposite(link), host: hostOf(link) });
             },
             () => {},
           ),
@@ -218,73 +207,25 @@ export function Preview({ where }: { where: string }) {
     }
     const w = el.offsetWidth;
     const h = el.offsetHeight;
-    // beside a list there is room to leave the bars at the top and the foot readable
-    const css = getComputedStyle(document.documentElement);
-    const bars = { top: parseFloat(css.getPropertyValue('--top-h')) + 6, foot: parseFloat(css.getPropertyValue('--nav-h')) + 6 };
-    /** which way is away from the link, and how much of the card swings toward it */
-    let dx = 0;
-    let dy = 0;
-    const reach = Math.PI / 180;
     /** where it wants to be: it stays put once the link is no longer under the pointer */
     const aim = () => {
       const r = at.link.getBoundingClientRect();
       const { x, y } = pointer.current;
-      if (!at.keyed && !held.current && (x < r.left - 6 || x > r.right + 6 || y < r.top - 6 || y > r.bottom + 6)) return;
-      const follow = !at.keyed && !at.calm;
-      const px = follow ? x : r.left + Math.min(r.width, w) / 2;
-      const py = follow ? y : (r.top + r.bottom) / 2;
-      if (held.current) return;
-      const c = at.beside?.getBoundingClientRect();
-      const right = !!c && innerWidth - c.right >= w + GAP + EDGE;
-      if (c && (right || c.left >= w + GAP + EDGE)) {
-        m.x.target = right ? c.right + GAP : c.left - GAP - w;
-        m.y.target = clamp(py - h / 2, bars.top, Math.max(bars.top, innerHeight - bars.foot - h));
-        dx = (right ? 1 : -1) * h * 0.5;
-        dy = 0;
-        el.style.transformOrigin = right ? '0% 50%' : '100% 50%';
-      } else {
-        const above = r.top - GAP - h >= EDGE || r.top > innerHeight - r.bottom;
-        m.x.target = clamp(px - w / 2, EDGE, innerWidth - EDGE - w);
-        m.y.target = above ? Math.max(EDGE, r.top - GAP - h) : r.bottom + GAP;
-        dx = 0;
-        dy = (above ? -1 : 1) * w * 0.5;
-        el.style.transformOrigin = above ? '50% 100%' : '50% 0%';
-      }
+      if (held.current || (!at.keyed && (x < r.left - 6 || x > r.right + 6 || y < r.top - 6 || y > r.bottom + 6))) return;
+      const px = at.keyed || at.calm ? r.left + Math.min(r.width, w) / 2 : x;
+      const above = r.top - GAP - h >= EDGE || r.top > innerHeight - r.bottom;
+      m.x.target = clamp(px - w / 2, EDGE, innerWidth - EDGE - w);
+      m.y.target = above ? Math.max(EDGE, r.top - GAP - h) : r.bottom + GAP;
     };
     const draw = () => {
-      // a corner that swings toward the link lifts the whole card off it
-      const lift = at.calm ? 0 : Math.abs(Math.sin(m.lean.value * reach));
-      const x = (m.x.value + dx * lift).toFixed(1);
-      const y = (m.y.value + dy * lift).toFixed(1);
-      el.style.transform = at.calm
-        ? `translate3d(${x}px, ${y}px, 0)`
-        : `translate3d(${x}px, ${y}px, 0) perspective(900px) rotateY(${m.yaw.value.toFixed(2)}deg) rotateZ(${m.lean.value.toFixed(2)}deg) scale(${m.size.value.toFixed(4)})`;
+      el.style.transform = `translate3d(${m.x.value.toFixed(1)}px, ${m.y.value.toFixed(1)}px, 0)`;
     };
-    const { x, y } = pointer.current;
     aim();
-    const fresh = !was.current;
-    was.current = true;
-    if (fresh || at.calm) {
+    if (!was.current || at.calm) {
       m.x.snap(m.x.target);
       m.y.snap(m.y.target);
-      if (!at.calm) {
-        const r = at.link.getBoundingClientRect();
-        // it swings in from the side the pointer came to the link by
-        const side = x > r.left + r.width / 2 || at.keyed ? 1 : -1;
-        m.y.velocity = m.y.target > y ? -90 : 90;
-        m.size.snap(0.86);
-        m.size.target = 1;
-        m.lean.snap(LEAN + 6 * side);
-        m.lean.target = LEAN;
-        m.yaw.snap(-14 * side);
-        m.yaw.target = 0;
-      }
-    } else {
-      // the next one takes its place: a knock, as if flipped to
-      m.size.snap(0.965);
-      m.size.target = 1;
-      m.lean.kick(26);
     }
+    was.current = true;
     draw();
     return onTick((dt) => {
       aim();
@@ -294,12 +235,6 @@ export function Preview({ where }: { where: string }) {
       } else {
         m.x.step(dt);
         m.y.step(dt);
-        m.size.step(dt);
-        // moving it swings it, like a sign on a string
-        m.lean.target = LEAN + clamp(m.x.velocity * 0.008 + (at.beside ? m.y.velocity * 0.006 : 0), -9, 9);
-        m.lean.step(dt);
-        m.yaw.target = clamp(m.x.velocity * 0.018, -16, 16);
-        m.yaw.step(dt);
       }
       draw();
     }, 50);
@@ -313,7 +248,7 @@ export function Preview({ where }: { where: string }) {
       ref={box}
       className="pv"
       data-theme={at.theme}
-      data-kind={card.repo ? 'repo' : card.cover ? 'cover' : (card.shots?.length ?? 0) > 1 ? 'several' : 'shot'}
+      data-kind={card.repo ? 'repo' : 'shot'}
       data-out={out ? '' : undefined}
       data-overlay=""
       aria-hidden="true"
@@ -323,14 +258,11 @@ export function Preview({ where }: { where: string }) {
       }}
     >
       {card.repo && <RepoCard repo={card.repo} />}
-      {card.shots && (
-        <div className="pv-shots">
-          {card.shots.map((s) => (
-            <Picture key={s.src} shot={s} moving={!at.calm} />
-          ))}
-        </div>
+      {card.shot && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={card.shot.src} width={card.shot.w} height={card.shot.h} alt="" decoding="sync" />
       )}
-      {!card.cover && (card.lines || at.host) && (
+      {(card.lines || at.host) && (
         <p className="pv-text">
           {card.lines && <strong>{card.lines[0]}</strong>}
           {card.lines?.[1] && <span>{card.lines[1]}</span>}
@@ -341,21 +273,6 @@ export function Preview({ where }: { where: string }) {
           )}
         </p>
       )}
-    </div>
-  );
-}
-
-function Picture({ shot, moving }: { shot: Shot; moving: boolean }) {
-  const size = { width: shot.w, height: shot.h };
-  return (
-    <div className="pv-shot">
-      {shot.clip && moving ? (
-        <video {...size} src={shot.clip} poster={shot.src} muted loop autoPlay playsInline tabIndex={-1} />
-      ) : (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img {...size} src={shot.src} alt="" decoding="sync" />
-      )}
-      {shot.name && <span>{shot.name}</span>}
     </div>
   );
 }

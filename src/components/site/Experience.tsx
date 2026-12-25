@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { STOPS, STUDY, locate, type Entry } from '@/content/stops';
 import { GROUND, SITE } from '@/content/site';
-import type { TechId } from '@/content/tech';
 import { Drive } from '@/lib/stage/drive.ts';
 import { WheelGesture, swipeStep, touchKind, wheelPixels, wordsScroll } from '@/lib/stage/gesture';
 import { askFor } from '@/lib/stage/models';
@@ -14,7 +13,7 @@ import { Sync } from './sync';
 import { TopBar } from './TopBar';
 import { Panels } from './Panel';
 import { Dock, Timeline } from './Timeline';
-import { Controls, Hint, TechCard } from './Artwork';
+import { Controls } from './Artwork';
 import { Receipt } from './Receipt';
 import { CaseStudies } from './CaseStudy';
 import { Preview } from './Preview';
@@ -34,8 +33,6 @@ import { Preview } from './Preview';
 const LOST = 2000;
 /** sessionStorage key for the pause switch (the prepaint script in app/layout.tsx reads it too) */
 const PAUSED_KEY = 'paused';
-/** how long the stylesheet takes to show words that the opening has kept waiting (ms) */
-const SHOW = 400;
 
 // The stage is a chunk of its own, and its first scene has files of its own. Asking for them as
 // this script starts, rather than each when the one before it has arrived, saves the visitor on a
@@ -43,7 +40,7 @@ const SHOW = 400;
 if (typeof document !== 'undefined' && document.documentElement.dataset.gl === 'on') {
   import('@/lib/stage/stage').catch(() => {});
   const here = locate(location.pathname);
-  if (here) askFor(here.entry.scene);
+  if (here) askFor(here.entry.scene, here.entry.word);
 }
 
 export type Go = (path: string) => void;
@@ -51,7 +48,7 @@ export type Go = (path: string) => void;
 const stageStops = (): StageStop[] =>
   STOPS.map((s) => ({
     theme: s.theme,
-    entries: s.entries.map((e) => ({ id: e.id, scene: e.scene, word: e.word, tech: e.tech ?? [], labels: e.labels ?? 'tag', spots: e.spots })),
+    entries: s.entries.map((e) => ({ id: e.id, scene: e.scene, word: e.word, tech: e.tech ?? [], spots: e.spots })),
   }));
 
 /** something in front of the stage with a life of its own: an index, a case study, the receipt */
@@ -66,21 +63,20 @@ export function Experience({ initialPath }: { initialPath: string }) {
   /** the visitor stopped the scenes' motion (WCAG 2.2.2); <html data-paused> holds it for the tab */
   const [paused, setPaused] = useState(false);
   const [actions, setActions] = useState<readonly Action[]>([]);
-  const [tech, setTech] = useState<TechId | null>(null);
+  /** letters lie about where the visitor left them */
+  const [stray, setStray] = useState(false);
   /** the page is running: the other entries' words join the one the server sent */
   const [all, setAll] = useState(false);
   const loc = locate(path)!;
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const hintRef = useRef<HTMLDivElement>(null);
-  const cardRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Stage | null>(null);
   const pathRef = useRef(initialPath);
   /** the entry last seen at each stop */
   const remembered = useRef(new Map<number, number>());
   const syncRef = useRef<Sync | null>(null);
-  /** false while the opening plays: input is swallowed, not queued */
-  const ready = useRef(true);
+  /** a name that was clicked while the opening played: that is where it goes afterwards */
+  const next = useRef<string | null>(null);
   const gesture = useRef(new WheelGesture());
   /** when the page last had a moment to listen (its last frame) */
   const heard = useRef(0);
@@ -123,6 +119,9 @@ export function Experience({ initialPath }: { initialPath: string }) {
     document.title = next.entry.path === '/' ? SITE.title : `${next.study ? next.entry.study!.title : next.entry.title} · ${SITE.name}`;
   }, []);
 
+  /** the opening plays: it is short, and nothing else happens meanwhile */
+  const opening = useCallback(() => !!stageRef.current?.introPlaying, []);
+
   /** the panel slides away and what was behind it is where it was left */
   const closeStudy = useCallback(() => {
     const here = locate(pathRef.current);
@@ -161,22 +160,11 @@ export function Experience({ initialPath }: { initialPath: string }) {
   useEffect(() => {
     const drive = driveRef.current;
     const sync = new Sync(rootRef.current!, drive);
-    const card = () => {
-      const el = cardRef.current;
-      const at = stageRef.current?.techAt();
-      if (!el || !at) return;
-      const { offsetWidth: w, offsetHeight: h } = el;
-      const x = Math.max(12, Math.min(innerWidth - w - 12, at.x - w / 2));
-      const under = at.y + at.hh + 14;
-      const y = under + h < innerHeight - 90 ? under : at.y - at.hh - 14 - h;
-      el.style.transform = `translate3d(${x.toFixed(1)}px, ${Math.max(70, y).toFixed(1)}px, 0)`;
-    };
     const off = onTick((dt) => {
       heard.current = performance.now();
       if (!fingers.current) drive.row.lean(gesture.current.pull(heard.current));
       drive.update(dt);
       sync.frame();
-      card();
     }, 0);
     const measure = () => sync.measure();
     window.addEventListener('resize', measure);
@@ -196,44 +184,10 @@ export function Experience({ initialPath }: { initialPath: string }) {
     let alive = true;
     let stage: Stage | null = null;
     const html = document.documentElement;
-    const pending = html.dataset.intro === 'pending';
-    let failsafe: ReturnType<typeof setInterval> | null = null;
-    // The words wait for the opening, but not for long: on a slow connection the stylesheet shows
-    // them before the stage is there. From then on the page is in use, whatever the stage does.
-    let early = false;
-    const reveal = () => {
-      if (failsafe) clearInterval(failsafe);
-      failsafe = null;
-      if (early || html.dataset.intro === undefined) return;
-      delete html.dataset.intro;
-      // the words and the bars settle into place, once
-      html.dataset.settling = '';
-      setTimeout(() => delete html.dataset.settling, 1400);
-    };
-    const done = () => {
-      ready.current = true;
-      // momentum from scrolling during the opening must not turn the page afterwards
-      gesture.current.hold(performance.now());
-    };
     const fallback = () => {
       html.dataset.gl = 'off';
-      reveal();
-      done();
       syncRef.current?.measure();
     };
-    const bar = rootRef.current!.querySelector('.settle')!;
-    const onShown = (e?: Event) => {
-      if (early || (e && e.target !== bar)) return;
-      early = ready.current = true;
-      setTimeout(() => {
-        if (html.dataset.intro === 'pending') delete html.dataset.intro;
-      }, SHOW);
-    };
-    if (pending) {
-      ready.current = false;
-      if (parseFloat(getComputedStyle(bar).opacity) > 0) onShown();
-      else bar.addEventListener('animationstart', onShown);
-    }
     const here = locate(pathRef.current)!;
     remembered.current.set(here.stopIndex, here.entryIndex);
     const mq = matchMedia('(prefers-reduced-motion: reduce)');
@@ -247,23 +201,11 @@ export function Experience({ initialPath }: { initialPath: string }) {
       fallback();
       return () => mq.removeEventListener('change', onMotion);
     }
-    const hint = (text: string | null, x: number, y: number) => {
-      const el = hintRef.current;
-      if (!el) return;
-      if (text) {
-        if (el.firstElementChild!.textContent !== text) el.firstElementChild!.textContent = text;
-        el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-        el.toggleAttribute('data-flip', x > innerWidth - 190);
-      }
-      el.toggleAttribute('data-on', !!text);
-    };
     import('@/lib/stage/stage')
       .then(({ Stage }) => {
         if (!alive) return;
-        // the words may have gone ahead, and the visitor too
-        const intro = pending && locate(pathRef.current)!.entry.path === '/' && html.dataset.paused === undefined;
-        const held = intro && !early;
-        if (!intro) reveal();
+        // (the visitor may have gone ahead in the meantime)
+        const intro = html.dataset.intro !== undefined && pathRef.current === '/' && html.dataset.paused === undefined;
         try {
           stage = new Stage(canvasRef.current!, {
             drive: driveRef.current,
@@ -271,8 +213,13 @@ export function Experience({ initialPath }: { initialPath: string }) {
             reduced: mq.matches,
             intro,
             beats: (window as unknown as { __beats?: number[] }).__beats,
-            onReveal: reveal,
-            onIntroDone: () => held && done(),
+            onIntroDone: () => {
+              // momentum from scrolling during the opening must not turn the page afterwards
+              gesture.current.hold(performance.now());
+              const to = next.current;
+              next.current = null;
+              if (to) setTimeout(() => go(to));
+            },
             onBroken: () => {
               // (not in the middle of its own frame)
               setTimeout(() => {
@@ -285,16 +232,15 @@ export function Experience({ initialPath }: { initialPath: string }) {
             onSceneError: (id) => setFailed((f) => new Set(f).add(id)),
             page: {
               start: () => (fingers.current = true),
-              move: (dy) => ready.current && driveRef.current.row.drag(-dy / (innerHeight * 0.72)),
+              move: (dy) => !opening() && driveRef.current.row.drag(-dy / (innerHeight * 0.72)),
               end: (dy, v) => {
                 fingers.current = false;
                 driveRef.current.row.drag(0);
                 const d = swipeStep(dy, v, innerHeight);
-                if (d && ready.current) step(d);
+                if (d && !opening()) step(d);
               },
             },
-            onHint: hint,
-            onTech: (_entry, id) => setTech(id),
+            onStray: setStray,
             onSay: (text) => setSaid(text),
             onActions: () => setActions([...(stageRef.current?.actions ?? [])]),
           });
@@ -306,21 +252,6 @@ export function Experience({ initialPath }: { initialPath: string }) {
         stageRef.current = stage;
         if (html.dataset.paused !== undefined) stage.setPaused(true);
         if (locate(pathRef.current)!.study) stage.makeRoom(studyShare());
-        if (held) {
-          // the stage now says when the words come, so the stylesheet stands down; this shows the
-          // page if the stage ever stops advancing before the opening ends
-          html.dataset.intro = 'playing';
-          let last = -1;
-          failsafe = setInterval(() => {
-            if (!stage || document.hidden) return;
-            const t = stage.engine.time;
-            if (!stage.introPlaying || t === last) {
-              reveal();
-              if (!ready.current) done();
-            }
-            last = t;
-          }, 1500);
-        } else done();
         html.dataset.stage = 'on';
         (window as unknown as { __stage: unknown }).__stage = stage;
       })
@@ -346,17 +277,15 @@ export function Experience({ initialPath }: { initialPath: string }) {
     if (html.dataset.paused !== undefined) setPaused(true);
     return () => {
       alive = false;
-      if (failsafe) clearInterval(failsafe);
       mq.removeEventListener('change', onMotion);
       clearTimeout(gone);
       canvas.removeEventListener('webglcontextlost', onLost);
       canvas.removeEventListener('webglcontextrestored', onRestored);
-      bar.removeEventListener('animationstart', onShown);
       stage?.dispose();
       stageRef.current = null;
       delete html.dataset.stage;
     };
-  }, [step]);
+  }, [step, go, opening]);
 
   // the stage makes room for a case study
   useEffect(() => {
@@ -387,7 +316,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
         return;
       }
       e.preventDefault();
-      if (!ready.current) {
+      if (opening()) {
         g.hold(e.timeStamp);
         return;
       }
@@ -401,11 +330,6 @@ export function Experience({ initialPath }: { initialPath: string }) {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
       const el = e.target as HTMLElement;
       if (overlaid(el) || covered() || el.closest?.('input, textarea, select, [contenteditable="true"]')) return;
-      // what the visitor is playing with comes first
-      if (!el.closest?.('a, button, summary, [role="button"]') && stageRef.current?.key(e.key)) {
-        e.preventDefault();
-        return;
-      }
       let d = 0;
       switch (e.key) {
         case 'ArrowDown':
@@ -425,7 +349,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
           // between the entries of one stop
           const stop = STOPS[row.at];
           const to = driveRef.current.picks[row.at].at + (e.key === 'ArrowRight' ? 1 : -1);
-          if (!ready.current || !stop.entries[to]) return;
+          if (opening() || !stop.entries[to]) return;
           e.preventDefault();
           go(stop.entries[to].path);
           return;
@@ -433,14 +357,14 @@ export function Experience({ initialPath }: { initialPath: string }) {
         case 'Home':
         case 'End':
           e.preventDefault();
-          if (ready.current) go(e.key === 'Home' ? '/' : entryAt(STOPS.length - 1).path);
+          if (!opening()) go(e.key === 'Home' ? '/' : entryAt(STOPS.length - 1).path);
           return;
         default:
           return;
       }
       if (e.key.startsWith('Arrow') && wordsScroll(el, d)) return;
       e.preventDefault();
-      if (!ready.current) return;
+      if (opening()) return;
       const now = performance.now();
       if (e.repeat && now - lastKey < 320) return;
       lastKey = now;
@@ -449,7 +373,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
     // a finger on the words: they scroll while they can, then the row moves (the canvas has its own pointer handling)
     let touch: { x: number; y: number; on: EventTarget | null; kind: ReturnType<typeof touchKind> | 'words'; t: number; ly: number; v: number } | null = null;
     const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length !== 1 || e.target === canvasRef.current || overlaid(e.target) || covered() || !ready.current) {
+      if (e.touches.length !== 1 || e.target === canvasRef.current || overlaid(e.target) || covered() || opening()) {
         touch = null;
         return;
       }
@@ -498,7 +422,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
       window.removeEventListener('touchcancel', onTouchEnd);
       window.removeEventListener('popstate', onPop);
     };
-  }, [go, step, entryAt]);
+  }, [go, step, entryAt, opening]);
 
   /** links inside the site travel instead of loading a page */
   const onClick = useCallback(
@@ -508,9 +432,10 @@ export function Experience({ initialPath }: { initialPath: string }) {
       const to = a?.getAttribute('href');
       if (!a || !to?.startsWith('/') || a.target || !locate(to)) return;
       e.preventDefault();
-      if (ready.current) go(to);
+      if (opening()) next.current = to;
+      else go(to);
     },
-    [go],
+    [go, opening],
   );
 
   const still = failed.has(loc.entry.id);
@@ -533,12 +458,13 @@ export function Experience({ initialPath }: { initialPath: string }) {
       <TopBar entry={loc.entry} theme={loc.stop.theme} />
       <main id="main" className="stage-main">
         <Panels current={loc.entry} all={all} />
-        <Controls stage={stageRef} actions={actions} uses={loc.entry.tech ?? []} tech={tech} />
+        <Controls stage={stageRef} actions={actions} />
+        <button type="button" className="tidy" data-theme={loc.stop.theme} data-on={stray ? '' : undefined} inert={!stray} onClick={() => stageRef.current?.tidy()}>
+          Reset letters
+        </button>
       </main>
       <Timeline current={loc.stopIndex} remembered={remembered.current} paused={paused} onPause={togglePause} />
       <Dock current={loc.stopIndex} entry={loc.entry} remembered={remembered.current} theme={loc.stop.theme} paused={paused} onPause={togglePause} />
-      <TechCard ref={cardRef} use={tech ? (loc.entry.tech?.find((t) => t.id === tech) ?? null) : null} theme={loc.stop.theme} />
-      <Hint ref={hintRef} theme={loc.stop.theme} />
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {announce}
       </p>

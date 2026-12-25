@@ -2,7 +2,6 @@ import type * as THREE from 'three';
 import type { Dotted } from '../stipple/dotted';
 import type { View } from '../camera';
 import type { Post } from '../physics';
-import type { Basin } from '../letters';
 import type { Grab, PointerState } from '../pointer';
 import type { Album } from '@/content/albums';
 
@@ -149,7 +148,7 @@ export interface StageScene {
   readonly origin: THREE.Vector3;
   /** what thrown letters bounce off, and what they can fall into (turntable frame, at rest) */
   readonly posts?: Post[];
-  readonly basins?: Basin[];
+  readonly basins?: unknown[];
   /** how it is framed, where that differs from the usual view */
   view?(compact: boolean): Partial<View>;
   readonly actions?: Action[];

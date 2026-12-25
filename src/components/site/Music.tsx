@@ -30,17 +30,17 @@ export function Music({ i }: { i: number }) {
           <Arrow />
           <span className="sr-only">Next album</span>
         </button>
-        <a className="study" href={a.href} target="_blank" rel="noopener noreferrer" data-preview={a.cover} data-beside="">
+        <a className="study" href={a.href} target="_blank" rel="noopener noreferrer">
           Open on Spotify <span aria-hidden="true">↗</span>
           <span className="sr-only"> (opens in a new tab)</span>
         </a>
       </p>
       <details className="fold all-albums">
         <summary>All {ALBUMS.length} albums</summary>
-        <ul data-scroll data-beside="" tabIndex={0} aria-label="All albums">
+        <ul data-scroll tabIndex={0} aria-label="All albums">
           {listed.map((b) => (
             <li key={b.slug}>
-              <a href={b.href} target="_blank" rel="noopener noreferrer" data-preview={b.cover}>
+              <a href={b.href} target="_blank" rel="noopener noreferrer">
                 {b.title} <span>{b.artist}</span>
                 <span className="sr-only"> (opens Spotify in a new tab)</span>
               </a>
