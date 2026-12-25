@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GAP, LAND, Runner, WAIT, groundAt } from '../src/lib/stage/scenes/chromaticity.run.ts';
+import { sight } from '../src/lib/stage/scenes/motion.ts';
 
 test('the runner clears the gap and lands on the first slab', () => {
   for (const fps of [30, 60, 144]) {
@@ -51,4 +52,13 @@ test('one long frame gives the same as many short ones', () => {
   a.step(0.5);
   for (let i = 0; i < 60; i++) b.step(0.5 / 60);
   assert.ok(Math.abs(a.y - b.y) < 0.02 && Math.abs(a.z - b.z) < 0.05, `${a.y} ${b.y}`);
+});
+
+test('what lies behind the window is found where one sees it in the window', () => {
+  const eye = { x: 0.8, y: 0.4, z: 2 };
+  const seen = sight(eye, { x: -0.4, y: -0.2, z: -0.5 }, 0);
+  assert.ok(Math.abs(seen.x - -0.16) < 1e-9 && Math.abs(seen.y - -0.08) < 1e-9 && seen.z === 0, JSON.stringify(seen));
+  // and the other way: through that place one sees it again
+  const back = sight(eye, { ...seen }, -0.5);
+  assert.ok(Math.abs(back.x - -0.4) < 1e-9 && Math.abs(back.y - -0.2) < 1e-9);
 });

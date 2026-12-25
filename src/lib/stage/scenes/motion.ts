@@ -14,3 +14,13 @@ export const easeIn = (x: number) => x * x * x;
 /** overshoots the end a little, then settles (anticipated arrival) */
 export const backOut = (x: number, s = 1.7) => 1 + (s + 1) * Math.pow(x - 1, 3) + s * Math.pow(x - 1, 2);
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+type Point = { x: number; y: number; z: number };
+/** where the line of sight from `eye` through `p` comes to the plane at this z; `p` itself is moved there */
+export function sight<P extends Point>(eye: Point, p: P, z: number): P {
+  const k = (z - eye.z) / (p.z - eye.z);
+  p.x = lerp(eye.x, p.x, k);
+  p.y = lerp(eye.y, p.y, k);
+  p.z = z;
+  return p;
+}

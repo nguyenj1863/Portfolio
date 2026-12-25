@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Spring } from '../../motion/spring';
 import { Kit, Sculpture, toward } from './kit';
-import { backOut, clamp01, smooth, win } from './motion';
+import { backOut, clamp01, sight, smooth, win } from './motion';
 import { Cave } from './chromaticity.cave';
 import { GEMS, Gem } from './chromaticity.gem';
 import { Runner } from './chromaticity.run';
@@ -188,8 +188,7 @@ class Chromaticity extends Sculpture {
   private through(p: THREE.Vector3, out: THREE.Vector3) {
     EYE.copy(this.ctx.camera.position).applyMatrix4(INV.copy(this.view3.matrixWorld).invert());
     if (EYE.z < 0.05) return out.copy(this.gem.at);
-    const k = (p.z - BACK) / (EYE.z - p.z);
-    return out.set(p.x + (p.x - EYE.x) * k, p.y + (p.y - EYE.y) * k, BACK);
+    return sight(EYE, out.copy(p), BACK);
   }
 
   /** the pointer in the opening (the window's frame), if it is there */
@@ -208,7 +207,7 @@ class Chromaticity extends Sculpture {
     EYE.copy(this.ctx.camera.position).applyMatrix4(INV.copy(this.view3.matrixWorld).invert());
     const k = this.cave.at(V.set(this.runner.x, this.runner.y + 1.15, this.runner.z), W);
     W.z += this.cave.mesh.position.z;
-    W.sub(EYE).multiplyScalar(EYE.z / (EYE.z - W.z)).add(EYE);
+    sight(EYE, W, 0);
     return Math.abs(p.x - W.x) < 0.62 * k && Math.abs(p.y - W.y) < 1.25 * k;
   }
 
