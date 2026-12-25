@@ -241,7 +241,8 @@ void main() {
   lit -= rim * uEdge * th;
   lit += rim * uEdge * (1.0 - th) * (0.35 + 0.9 * max(dot(n, uRimV), 0.0));
   lit *= tone;
-  float shade = 1.0 - smoothstep(uSpan.y, uSpan.x, lit);
+  // (nearly none is none: a few dots on a plain wall would be dirt)
+  float shade = max(0.0, 1.0 - smoothstep(uSpan.y, uSpan.x, lit) - 0.055) / 0.945;
   #ifdef NIGHT
   // plain and dark, a little lighter toward the light; dots only where it is caught
   float light = (1.0 - shade) * 0.94;

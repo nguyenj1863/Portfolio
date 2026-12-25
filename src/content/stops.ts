@@ -252,6 +252,7 @@ export const STOPS: Stop[] = [
           'Released a test build to 15 users who studied for exams with it.',
         ],
         tech: ['cpp20', 'qt', 'ollama', 'cmake'],
+        spots: [{ at: [-0.3, 1.62, -0.1] }, { at: [-1.28, 1.24, 0] }, { at: [1.42, 0.62, 0] }, { at: [-1.36, 0.66, 0] }],
         study: {
           title: 'Turning notes into questions',
           lead: 'The Study Pet lives on your desktop, reads the material you give it and quizzes you on it at random moments. Everything runs on your own computer.',

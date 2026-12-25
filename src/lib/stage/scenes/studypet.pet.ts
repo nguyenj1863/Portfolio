@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { createPicture, createPrint, type Print } from '../stipple/picture';
 import { Spring } from '../../motion/spring';
-import { drawShadow } from './studypet.desktop';
 
 /**
  * The pet, as the app draws it: its own animation frames (one sheet,
@@ -15,7 +14,7 @@ import { drawShadow } from './studypet.desktop';
 const COLS = 10;
 const ROWS = 8;
 
-export type Clip = 'left' | 'right' | 'stomp' | 'twirl' | 'skip' | 'fire' | 'idle' | 'wave' | 'held' | 'fall';
+export type Clip = 'stomp' | 'twirl' | 'skip' | 'idle' | 'wave' | 'fall';
 interface Reel {
   /** frames on the sheet, and how long each stays (ms) */
   frames: [number, number][];
@@ -26,18 +25,23 @@ interface Reel {
 const range = (from: number, n: number, ms: number): [number, number][] => Array.from({ length: n }, (_, i) => [from + i, ms]);
 const TWIRL = 32;
 const REELS: Record<Clip, Reel> = {
-  // the march turns from one side to the other half way
-  left: { frames: range(12, 10, 62), cell: 1.1 },
-  right: { frames: range(22, 10, 62), cell: 1.1 },
   stomp: { frames: range(12, 20, 62), cell: 1.1 },
   twirl: { frames: range(TWIRL, 22, 44).map(([f, ms], i) => [f, i === 18 ? 210 : ms]), cell: 1.19 },
   skip: { frames: range(0, 12, 100), cell: 1.75 },
-  fire: { frames: range(54, 24, 40), cell: 1.7 },
   idle: { frames: [[TWIRL + 18, 1500], [TWIRL + 16, 110], [TWIRL + 18, 900], [TWIRL + 16, 90], [TWIRL + 18, 70], [TWIRL + 16, 90]], cell: 1.19 },
   wave: { frames: [[TWIRL + 16, 120], [TWIRL + 17, 170], [TWIRL + 18, 170], [TWIRL + 17, 170], [TWIRL + 18, 170], [TWIRL + 17, 170], [TWIRL + 18, 900]], cell: 1.19 },
-  held: { frames: [[TWIRL + 17, 160], [TWIRL + 18, 160]], cell: 1.19 },
   fall: { frames: [[TWIRL + 13, 200]], cell: 1.19 },
 };
+
+/** a soft blob under it */
+function drawShadow(g: CanvasRenderingContext2D, w: number, h: number) {
+  const r = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+  r.addColorStop(0, 'rgba(0, 0, 0, 0.62)');
+  r.addColorStop(0.55, 'rgba(0, 0, 0, 0.36)');
+  r.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, w, h);
+}
 
 export class Pet {
   /** at its feet */
