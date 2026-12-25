@@ -343,7 +343,7 @@ class Kit:
         self.tones = {}
         lib.reset_scene()
 
-    def part(self, name, look="shell", pivot=(0, 0, 0), parent=None, smooth=38, flat=False, **extras):
+    def part(self, name, look="body", pivot=(0, 0, 0), parent=None, smooth=38, flat=False, **extras):
         """`pivot` is in the sculpture's frame, or in the parent's when there is one. `flat`: large faces are flat up to their bevels."""
         return Part(self, name, look, pivot, parent, smooth, flat, extras)
 

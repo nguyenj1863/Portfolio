@@ -33,7 +33,7 @@ const ICE: CubeAt[] = [
 const V = new THREE.Vector3();
 
 export async function createDessert(ctx: SceneContext): Promise<StageScene> {
-  const s = new Dessert(ctx, 0);
+  const s = new Dessert(ctx);
   await s.build();
   return s;
 }
@@ -64,7 +64,7 @@ class Dessert extends Sculpture {
         this.dollop(k.get('seal').geometry);
         this.seal = new Seal(k, true);
       }),
-      Tumbler.load(this.ctx, ICE, 1),
+      Tumbler.load(this.ctx, 0.74, ICE),
     ]);
     this.use(kit);
     this.art.add(this.dish, glass.group);
@@ -74,9 +74,6 @@ class Dessert extends Sculpture {
     this.glass = glass;
     glass.group.position.copy(GLASS);
     glass.group.scale.setScalar(GS);
-    glass.level = 0.74;
-    glass.kit.get('straw').visible = false;
-    glass.settle();
     for (const n of ['ramekin', 'caramel', 'seal', 'berry', 'spoon', 'stand', 'dish']) this.dish.add(kit.get(n));
     this.berryAt.copy(kit.get('berry').position);
     this.part(['stand'], { cursor: 'pointer', click: () => this.tap(), hover: (on) => (this.near = on ? 1 : 0) });
@@ -144,7 +141,7 @@ class Dessert extends Sculpture {
       }
       seal.tall.velocity -= 0.5;
       seal.lean.velocity += 0.35;
-      this.glass.leanX.velocity += 0.05;
+      this.glass.nudge(0.05);
     });
     // it takes a moment to notice
     this.tasks.after('wake', 0.5, () => {
@@ -246,7 +243,7 @@ class Dessert extends Sculpture {
     const hold = this.near && !this.tasks.has('tap') && this.opening > 2.4 ? 0.05 : 0;
     this.kit.get('spoon').userData.up = toward(this.kit.get('spoon').userData.up ?? 0, hold, 12, dt);
     this.pose();
-    this.glass.step(dt, this.t, this.now, m, this.reduced ? 0 : 1);
+    this.glass.step(dt, this.t, m, this.reduced ? 0 : 1);
   }
 
   private pose() {

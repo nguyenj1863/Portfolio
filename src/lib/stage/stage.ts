@@ -14,7 +14,6 @@ import { Turn } from './turn';
 import { Pointer, rayAt, shown, type Grab, type PointerState, type Target } from './pointer';
 import { FRONT_X, FRONT_Y, type Drive } from './drive.ts';
 import { loadGlyphs } from './assets';
-import { start as startWorkers } from './stipple/pool';
 import { SCENE_LOADERS, emptyScene } from './scenes';
 import type { Action, EnterMode, Hand, Motion, Part, SceneContext, StageScene } from './scenes/types';
 import { clamp01, easeOut, smooth } from './scenes/motion';
@@ -160,7 +159,6 @@ class Cell {
   /** how far away it is: along the row, and up or down among its stop's entries */
   d = 99;
   lift = 99;
-  lod = 1;
   /** a narrow screen: how high it is with its labels above it */
   tall = LABELS_TOP;
   readonly view: View = { ...VIEW };
@@ -183,27 +181,19 @@ class Cell {
   get far() {
     return Math.max(Math.abs(this.d), Math.abs(this.lift));
   }
-
-  /** draw only a share of the dots while they rush past */
-  detail(k: number) {
-    if (k === this.lod || !this.scene) return;
-    this.lod = k;
-    for (const p of this.scene.dots) p.points.geometry.setDrawRange(0, k >= 1 ? Infinity : Math.ceil(p.count * k));
-  }
 }
 
 /** free a scene, and any texture its materials still hold (no texture is shared between scenes) */
 function release(scene: StageScene) {
   const textures = new Set<THREE.Texture>();
-  for (const g of [scene.art, scene.ground])
-    g?.traverse((o) => {
-      const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
-      for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) {
-        for (const v of Object.values(m)) if ((v as THREE.Texture | null)?.isTexture) textures.add(v as THREE.Texture);
-        const u = (m as THREE.ShaderMaterial).uniforms;
-        if (u) for (const k in u) if ((u[k].value as THREE.Texture | null)?.isTexture) textures.add(u[k].value);
-      }
-    });
+  scene.art.traverse((o) => {
+    const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+    for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) {
+      for (const v of Object.values(m)) if ((v as THREE.Texture | null)?.isTexture) textures.add(v as THREE.Texture);
+      const u = (m as THREE.ShaderMaterial).uniforms;
+      if (u) for (const k in u) if ((u[k].value as THREE.Texture | null)?.isTexture) textures.add(u[k].value);
+    }
+  });
   scene.dispose();
   for (const t of textures) t.dispose();
 }
@@ -226,9 +216,8 @@ export class Stage {
   private readonly view: View = { ...VIEW };
   private queue: Cell[] = [];
   private loading: Cell | null = null;
-  private warming: { cell: Cell; items: { geo: THREE.BufferGeometry; mat: THREE.Material; points: boolean; bytes: number }[]; maps: THREE.Texture[] } | null = null;
+  private warming: { cell: Cell; items: { geo: THREE.BufferGeometry; mat: THREE.Material; bytes: number }[]; maps: THREE.Texture[] } | null = null;
   private readonly warmScene = new THREE.Scene();
-  private readonly lag = new THREE.Vector3();
   private intro: { t: number; held: number; begun: boolean; stood: boolean } | null = null;
   private fade: { phase: 'out' | 'wait' | 'in'; alpha: number; waited: number; limit: number; then: (() => void) | null } | null = null;
   /** the letter in the visitor's hand */
@@ -273,7 +262,6 @@ export class Stage {
       this.intro = { t: 0, held: 0, begun: false, stood: false };
       canvas.style.opacity = '0';
     } else if (opts.reduced) this.fade = { phase: 'wait', alpha: 0, waited: 0, limit: FADE_WAIT_FIRST, then: null };
-    startWorkers();
     // the platform is up before its shaders are needed, and so are the first letters
     this.engine
       .precompile([this.current.root])
@@ -576,7 +564,7 @@ export class Stage {
       }
       let built = true;
       try {
-        const parts = [scene.art, ...(scene.ground ? [scene.ground] : []), ...(labels ? [labels.group] : [])];
+        const parts = [scene.art, ...(labels ? [labels.group] : [])];
         if (labels) labels.group.visible = true;
         built = await this.engine.precompile(parts);
         if (labels) labels.group.visible = false;
@@ -594,7 +582,6 @@ export class Stage {
       c.labels = labels;
       c.table.add(scene.art);
       c.table.scale.setScalar(this.artScale);
-      if (scene.ground) c.root.add(scene.ground);
       if (labels) {
         labels.origin.copy(scene.origin);
         restful(labels.group);
@@ -630,16 +617,16 @@ export class Stage {
     const items: NonNullable<typeof this.warming>['items'] = [];
     const seen = new Set<THREE.BufferGeometry>();
     const maps = new Set<THREE.Texture>();
-    for (const g of [c.table, c.scene?.ground, c.labels?.group])
+    for (const g of [c.table, c.labels?.group])
       g?.traverse((o) => {
-        const m = o as THREE.Mesh & { isPoints?: boolean };
+        const m = o as THREE.Mesh;
         if (m.material) for (const t of mapsOf(m.material)) maps.add(t);
-        if ((!m.isMesh && !m.isPoints) || !m.geometry || seen.has(m.geometry) || Array.isArray(m.material) || !m.material?.visible) return;
+        if (!m.isMesh || !m.geometry || seen.has(m.geometry) || Array.isArray(m.material) || !m.material?.visible) return;
         if ((m as unknown as THREE.InstancedMesh).isInstancedMesh) return;
         seen.add(m.geometry);
         let bytes = 0;
         for (const a of Object.values(m.geometry.attributes)) bytes += (a as THREE.BufferAttribute).array?.byteLength ?? 0;
-        items.push({ geo: m.geometry, mat: m.material as THREE.Material, points: !!m.isPoints, bytes });
+        items.push({ geo: m.geometry, mat: m.material as THREE.Material, bytes });
       });
     this.warming = { cell: c, items, maps: [...maps] };
   }
@@ -662,7 +649,7 @@ export class Stage {
     while (w.items.length && bytes < WARM_BYTES) {
       const it = w.items.shift()!;
       bytes += it.bytes;
-      const o = it.points ? new THREE.Points(it.geo, it.mat) : new THREE.Mesh(it.geo, it.mat);
+      const o = new THREE.Mesh(it.geo, it.mat);
       o.frustumCulled = false;
       this.warmScene.add(o);
     }
@@ -709,15 +696,11 @@ export class Stage {
 
   private context(c: Cell): SceneContext {
     return {
-      spacing: 0.0046 * this.engine.tier.spacing,
       reduced: () => this.reduced,
       compact: () => this.compact,
       prepare: (o) => void this.engine.precompile([o]).catch(() => {}),
       camera: this.engine.cam.camera,
       pointer: () => (c === this.current && !this.pointer.at.touch && (this.pointer.inside || this.pointer.holding) ? this.pointer.at : null),
-      light: (az, k) => {
-        if (c === this.current) this.engine.light(az, k);
-      },
       tint: (color) => {
         if (c === this.current) this.room.tint(color);
       },
@@ -734,12 +717,6 @@ export class Stage {
       changed: () => {
         if (c === this.current) this.opts.onActions?.();
       },
-      poke() {},
-      kick() {},
-      splash() {},
-      push() {},
-      topple() {},
-      xray() {},
     };
   }
 
@@ -816,8 +793,8 @@ export class Stage {
     engine.timeScale += ((share ? 0 : 1) - engine.timeScale) * paced(engine.wall, 4);
     // behind a panel it comes to a stop, and is then not drawn at all
     if (!share || Math.abs(this.aside - to) > 5e-4 || engine.timeScale > 0.004) return;
-    if (!this.drive.still || this.loading || this.queue.length || this.warming || this.fade) return;
-    engine.resting = current.state === 'ready' || current.state === 'failed';
+    if (!this.drive.still || this.loading || this.queue.length || this.warming || this.fade || current.labels?.flying) return;
+    engine.resting = (current.state === 'ready' && current.made >= 1) || current.state === 'failed';
   }
 
   /** dt: scene time (stops while paused); real: for whatever the visitor set moving */
@@ -833,12 +810,7 @@ export class Stage {
     this.aim(real);
 
     const x = row.x;
-    const speed = Math.abs(row.v);
     const cam = this.engine.cam.camera;
-    // the loosest dots trail behind
-    A.set(THREE.MathUtils.clamp(-row.v * this.span * 0.1, -1.1, 1.1), 0, 0);
-    this.lag.lerp(A, paced(real, 16));
-    SHARED.uLag.value.copy(this.reduced ? A.set(0, 0, 0) : this.lag);
     this.room.move(-x * this.span);
     this.room.update(this.reduced ? 1 : real);
 
@@ -863,7 +835,7 @@ export class Stage {
         c.root.rotation.y = d * ROLL;
         c.root.position.y = -STOREY * lift;
         c.root.updateWorldMatrix(false, false);
-        this.tick(c, dt, real, speed);
+        this.tick(c, dt, real);
       }
     });
     this.feel();
@@ -915,10 +887,11 @@ export class Stage {
   }
 
   /** one platform that can be seen */
-  private tick(c: Cell, dt: number, real: number, speed: number) {
+  private tick(c: Cell, dt: number, real: number) {
     const { row, picks } = this.drive;
     const wanted = c.stop === row.at && c.index === picks[c.stop].at;
-    if (wanted && c.far < 0.3 && c.scene && !c.here && !this.intro) this.arrive(c);
+    // (behind an open panel nobody would see it: it waits until the panel goes)
+    if (wanted && c.far < 0.3 && c.scene && !c.here && !this.intro && !this.share) this.arrive(c);
     else if (c.here && (!wanted || c.far > 0.5)) this.depart(c);
     const { scene, word, labels, turn } = c;
 
@@ -937,10 +910,10 @@ export class Stage {
 
     if (scene) {
       if (c.made < 1 && !this.intro) {
-        c.made = Math.min(1, c.made + real / GATHER);
+        // (however slow everything else is: behind an open panel time stands still)
+        c.made = Math.min(1, c.made + this.engine.wall / GATHER);
         scene.assemble(c.made);
       }
-      c.detail(speed > 3.2 ? 0.42 : 1);
       const m = c.motion;
       const cy = Math.cos(turn.yaw);
       const sy = Math.sin(turn.yaw);
@@ -955,7 +928,8 @@ export class Stage {
     }
 
     word?.update(real, this.reduced ? 0 : lx);
-    labels?.update(real, dt, c.root.matrixWorld, this.engine.cam.camera, this.reduced ? 0 : 1);
+    // (they finish their way out even while a panel slides over them)
+    labels?.update(this.engine.wall, dt, c.root.matrixWorld, this.engine.cam.camera, this.reduced ? 0 : 1);
 
     // contact shadows
     const sh = c.platform.shadows;
@@ -1013,7 +987,6 @@ export class Stage {
   private depart(c: Cell) {
     c.here = false;
     c.scene?.leave?.();
-    this.engine.light(null);
     this.engine.veil.k = 0;
     this.engine.veil.front = false;
     this.room.tint(null);
@@ -1166,7 +1139,6 @@ export class Stage {
       cursor: part.cursor ?? 'pointer',
       liftable: part.liftable,
       hover: (on) => part.hover?.(on),
-      press: () => part.press?.(local),
       click: () => part.click?.(local),
       grab: part.grab
         ? (p) => {
@@ -1205,7 +1177,6 @@ export class Stage {
     }
     this.room.dispose();
     disposePlatforms();
-    SHARED.uLag.value.set(0, 0, 0);
     this.engine.dispose();
   }
 }

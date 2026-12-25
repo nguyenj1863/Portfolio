@@ -1,5 +1,4 @@
 import type { Fonts } from '../stipple/picture';
-import { mulberry32 } from '../stipple/sample';
 import { BARS, LINES, MARGIN, RULES, SPOTS, WHEN, printed } from '@/content/receipt';
 
 /** What is printed in the contact scene: the receipt, and the stamp. */
@@ -9,6 +8,16 @@ type Pen = CanvasRenderingContext2D;
 const PAPER = '#FCFBF7';
 const BACK = '#F4F3EC';
 const INK = '#1C1E20';
+
+/** the same specks every time (mulberry32) */
+function random(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 const layer = (g: Pen) => {
   const c = document.createElement('canvas');
@@ -21,7 +30,7 @@ const layer = (g: Pen) => {
 
 /** paper is never quite one colour */
 function grain(g: Pen, w: number, h: number, seed: number) {
-  const rnd = mulberry32(seed);
+  const rnd = random(seed);
   for (let i = 0; i < 900; i++) {
     const a = rnd() * Math.PI;
     const l = 3 + rnd() * 9;
@@ -80,7 +89,7 @@ export function drawReceipt(g: Pen, w: number, h: number, fonts: Fonts, when: Da
   });
 
   // a print head with a few thousand hours on it: some rows a little faint, dust, and one element that hardly heats any more
-  const rnd = mulberry32(19);
+  const rnd = random(19);
   p.globalCompositeOperation = 'destination-out';
   for (let r = 0; r < h; r += 1.6) {
     p.globalAlpha = rnd() < 0.12 ? 0.1 + rnd() * 0.12 : rnd() * 0.05;
@@ -128,7 +137,7 @@ export function drawStamp(g: Pen, w: number, h: number, fonts: Fonts) {
   g.textBaseline = 'alphabetic';
   g.fillText('COPIED', w / 2, h / 2 + 16);
   // rubber never takes ink evenly
-  const rnd = mulberry32(3);
+  const rnd = random(3);
   g.globalCompositeOperation = 'destination-out';
   for (let i = 0; i < 340; i++) {
     g.globalAlpha = 0.15 + rnd() * 0.6;

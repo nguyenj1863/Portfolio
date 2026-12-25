@@ -34,7 +34,7 @@ const W = new THREE.Vector3();
 const E = new THREE.Euler();
 
 export async function createStudyPet(ctx: SceneContext): Promise<StageScene> {
-  const s = new StudyPet(ctx, 0);
+  const s = new StudyPet(ctx);
   await s.build();
   return s;
 }

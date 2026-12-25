@@ -67,7 +67,7 @@ const M = new THREE.Matrix4();
 const ONE = new THREE.Vector3(1, 1, 1);
 
 export async function createContact(ctx: SceneContext): Promise<StageScene> {
-  const s = new Contact(ctx, 0);
+  const s = new Contact(ctx);
   await s.build();
   return s;
 }
@@ -129,7 +129,7 @@ class Contact extends Sculpture {
         k.get('pr_led').material = k.own(createInkMaterial({ light: ['#3ddc8a', '#2fd07c'], dark: ['#0b3d23', '#0b3d23'], soft: 0, edge: 0 }, { uTint: this.lamp, uTintColor: { value: new THREE.Color('#baffd9') } }));
       }),
       Kit.load(this.ctx, 'dessert', {}, (k) => (this.seal = new Seal(k))),
-      Tumbler.load(this.ctx, ICE, 0.72),
+      Tumbler.load(this.ctx, LEVEL, ICE, 0.72, 0.8),
       printFonts(),
     ]);
     this.use(kit);
@@ -141,9 +141,6 @@ class Contact extends Sculpture {
 
     glass.group.position.set(GLASS.x, 0, GLASS.z);
     glass.group.scale.setScalar(GLASS.s);
-    glass.kit.get('straw').visible = false;
-    glass.level = LEVEL;
-    glass.drink.u.uTea.value = 0.8;
 
     // from the homepage: the seal, and the spoon
     const cream = this.seal.body;
@@ -156,7 +153,6 @@ class Contact extends Sculpture {
     this.print(fonts);
     this.handles();
     this.ctx.veil(0);
-    glass.settle();
     this.tick(0, this.motion);
   }
 
@@ -405,7 +401,7 @@ class Contact extends Sculpture {
     if (this.held && !receipt.now.open && (this.open.target === 1 || this.mine.has('tear'))) this.putBack();
     // while somebody reads, the room behind slows down
     const slow = dt * (1 - 0.8 * clamp01(this.open.value));
-    this.glass.step(slow, this.reduced ? 0 : this.t, this.now, m, this.reduced ? 0 : 1);
+    this.glass.step(slow, this.reduced ? 0 : this.t, m, this.reduced ? 0 : 1);
     this.seal.lid(slow, this.t, this.here && !this.reduced);
     this.seal.step(slow, this.t, this.reduced ? 0 : 1);
 

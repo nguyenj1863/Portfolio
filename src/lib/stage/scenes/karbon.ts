@@ -68,7 +68,7 @@ const LOOK = PASSAGES.map((p) => {
 const LEVEL = PASSAGES.map((p) => onPage(0, (p.box[1] + p.box[3]) / 2)[1]);
 
 export async function createKarbon(ctx: SceneContext): Promise<StageScene> {
-  const s = new Karbon(ctx, 0);
+  const s = new Karbon(ctx);
   await s.build();
   return s;
 }

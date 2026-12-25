@@ -29,7 +29,7 @@ interface Block {
 }
 
 export async function createCodeNinjas(ctx: SceneContext): Promise<StageScene> {
-  const s = new CodeNinjas(ctx, 0);
+  const s = new CodeNinjas(ctx);
   await s.build();
   return s;
 }

@@ -8,8 +8,8 @@ import { ENV, type Env } from './palette';
  * Theme and the halftone wave: a scene change flips the environment between
  * dark (0) and light (1) through a field of circles that grows across the
  * screen. Every material that has an environment colour (the room, the plinth,
- * the letters, the paper behind dots, the dots themselves) asks `envAt` for its
- * fragment's theme, so the whole frame turns over together, dot by dot.
+ * the letters, the sculptures) asks `envAt` for its fragment's theme, so the
+ * whole frame turns over together, dot by dot.
  */
 
 const lin = (hex: string) => new THREE.Color(hex);
@@ -21,24 +21,18 @@ function pair(key: keyof Env) {
 export const COLORS = {
   bg: pair('bg'),
   grid: pair('grid'),
-  paper: pair('paper'),
   ink: pair('ink'),
   letter: pair('letter'),
   letterSide: pair('letterSide'),
   plinth: pair('plinth'),
   plinthEdge: pair('plinthEdge'),
-  accent: pair('accent'),
-  matcha: pair('matcha'),
 };
 
 export const SHARED = {
-  uTime: { value: 0 },
   /** device pixels per CSS pixel */
   uPx: { value: 1 },
   /** drawing buffer size in device pixels */
   uRes: { value: new THREE.Vector2(1, 1) },
-  /** device pixels per world unit at view depth 1 (projection[1][1] × height / 2) */
-  uProj: { value: 1 },
   uThemeA: { value: 0 },
   uThemeB: { value: 0 },
   /** xy: where the wave starts (device px), z: how far its front has travelled (px), w: width of its band (px) */
@@ -53,106 +47,7 @@ export const SHARED = {
   uSunV: { value: new THREE.Vector3(0, 0, 1) },
   /** blocks of dots to a metre (stipple/grain.ts) */
   uGrainK: { value: 5 },
-  /** global stipple controls */
-  uDensity: { value: 1 },
-  uDot: { value: 1.55 },
-  uGap: { value: 1.6 },
-  /** reduced motion: idle wobble and drift scaled down */
-  uMotion: { value: 1 },
-  /** the intro: dots assemble out of this one point (world) instead of from a scatter */
-  uBurst: { value: 0 },
-  uBurstFrom: { value: new THREE.Vector3() },
-  /** how far the loosest dots trail behind while the stage travels (room units) */
-  uLag: { value: new THREE.Vector3() },
-  /** a poke that travels over a sculpture's surface: where it started (room) and seconds since (negative: none) */
-  uPoke: { value: new THREE.Vector4(0, 0, 0, -1) },
-  uPokeK: { value: 1 },
 };
-
-/**
- * GLSL for what stands on, or is part of, a floor in many pieces that go up
- * and down by themselves (GreenShift's neighbourhoods). `aTile` says which
- * piece it belongs to (-1: none), and one texel of `uTiles` holds that piece's
- * state: how far it is lifted (m), how much of the tint it has, how brightly
- * it is lit, and how much larger than usual the things on it are.
- */
-export const TILE_GLSL = /* glsl */ `
-#ifdef TILED
-attribute float aTile;
-uniform sampler2D uTiles;
-vec4 tileOf() { return aTile < -0.5 ? vec4(0.0) : texelFetch(uTiles, ivec2(int(aTile + 0.5), 0), 0); }
-#endif
-`;
-
-/** where a mesh, or one of many copies of it (THREE.InstancedMesh), stands in the room, and its normals in the camera's frame */
-export const PLACE_GLSL = /* glsl */ `
-${TILE_GLSL}
-mat4 placeOf() {
-  #ifdef USE_INSTANCING
-  mat4 m = modelMatrix * instanceMatrix;
-  #else
-  mat4 m = modelMatrix;
-  #endif
-  #ifdef TILED
-  vec4 tile = tileOf();
-  #ifdef TILE_GROWS
-  m[0] *= 1.0 + tile.w;
-  m[1] *= 1.0 + tile.w;
-  m[2] *= 1.0 + tile.w;
-  #endif
-  m[3].y += tile.x;
-  #endif
-  return m;
-}
-vec3 viewNormal(vec3 n) {
-  #ifdef USE_INSTANCING
-  return normalize(mat3(viewMatrix) * (mat3(modelMatrix) * (mat3(instanceMatrix) * n)));
-  #else
-  return normalize(normalMatrix * n);
-  #endif
-}
-`;
-
-/** GLSL for a poke: a ring of raised surface that runs outward from where the visitor clicked */
-export const POKE_GLSL = /* glsl */ `
-uniform vec4 uPoke;
-uniform float uPokeK;
-vec3 poked(vec3 at, vec3 n) {
-  if (uPoke.w < 0.0) return at;
-  float d = distance(at, uPoke.xyz) - uPoke.w * 2.5;
-  float k = exp(-d * d / 0.022) * exp(-uPoke.w * 3.4);
-  return at + n * k * 0.07 * uPokeK;
-}
-`;
-
-/** GLSL (after POKE_GLSL and PLACE_GLSL): a point of a mesh in the room, with the poke's ring running through it */
-export const RIDE_GLSL = /* glsl */ `
-vec3 ride(mat4 m, vec3 p, vec3 n) {
-  vec3 at = (m * vec4(p, 1.0)).xyz;
-  #ifdef TILED
-  // the pieces of a floor only go up and down, and what stands on them goes along whole
-  if (aTile < -0.5) return at;
-  #ifdef USE_INSTANCING
-  return at + poked(m[3].xyz, vec3(0.0, 1.0, 0.0)) - m[3].xyz;
-  #else
-  return poked(at, vec3(0.0, 1.0, 0.0));
-  #endif
-  #else
-  return poked(at, normalize(mat3(m) * n));
-  #endif
-}
-`;
-
-/** GLSL for the intro's burst: a point leaves `from` in a fountain and lands on `target` as e goes 0 -> 1 */
-export const BURST_GLSL = /* glsl */ `
-uniform float uBurst;
-uniform vec3 uBurstFrom;
-vec3 burstPath(vec3 target, vec3 dir, float h, float e) {
-  vec3 from = uBurstFrom + dir * 0.015;
-  vec3 mid = mix(from, target, 0.42) + vec3(0.0, 0.3 + 0.6 * h, 0.0) + dir * (0.12 + 0.34 * h);
-  return mix(mix(from, mid, e), mix(mid, target, e), e);
-}
-`;
 
 /** world-space light directions (towards the light) */
 export const LIGHTS = {

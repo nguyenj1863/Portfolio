@@ -1,6 +1,6 @@
 """
-The tumbler of iced matcha: on the homepage while it is made, and on the
-contact scene when it is nearly finished.
+The tumbler of iced matcha: full on the homepage, and nearly finished on the
+contact scene.
 
   blender --background --factory-startup --python assets-src/blender/stage/build_glass.py
 
@@ -12,9 +12,6 @@ the bore: radius 0.247 at y 0.115, widening by 0.0503 per unit.
   drink        the liquid's wall, cut off at its level by the shader
   surface      a unit disc the shader lays over the bore
   ice_0..4     cubes, pivots at their centres; extras.half is half their size
-  straw        a bent paper straw, pivot at its lower end
-  sticker      a small label on the back of the glass
-  stand        catches the pointer
 """
 import math
 import os
@@ -74,35 +71,5 @@ for i, (size, seed) in enumerate([(0.17, 3), (0.158, 5), (0.15, 8), (0.142, 11),
         for v in bm.verts:
             v.co += Vector([lib.vnoise((v.co.x * 9, v.co.y * 9, v.co.z * 9), seed + j) for j in range(3)]) * 0.004
         p.add(bm)
-
-with k.part("straw", "matcha", smooth=50) as p:
-    path = [(0, 0, 0), (0, 0.3, 0), (0, 0.62, 0), (0, 0.9, 0), (0.012, 0.99, 0), (0.06, 1.05, 0), (0.13, 1.085, 0), (0.24, 1.13, 0)]
-    pts = lib.catmull([Vector(q) for q in path], 60)
-    n = 22
-    outer, _ = lib.sweep(pts, lib.ellipse_profile(0.0185, 0.0185, n), up_fn=lambda i, q: (0, 0, 1), cap_start=False, cap_end=False)
-    p.add(outer)
-    inner, _ = lib.sweep(pts, lib.ellipse_profile(0.0155, 0.0155, n), up_fn=lambda i, q: (0, 0, 1), cap_start=False, cap_end=False)
-    import bmesh
-    bmesh.ops.reverse_faces(inner, faces=inner.faces[:])
-    p.add(inner, tone=0.4)
-    # the bend is pleated
-    for i in range(7):
-        q = pts[int(43 + i * 1.5)]
-        d = (pts[int(43 + i * 1.5) + 1] - q).normalized()
-        p.ring(0.0186, 0.0028, at=q, axis=tuple(d), seg=22, rseg=6, tone=0.86)
-
-with k.part("sticker", "own") as p:
-    # low enough to stay behind the milk, so nobody sees its back through the glass
-    w, h, y0 = 0.3, 0.2, 0.34
-
-    def bend(u, v, x, y):
-        r = outer_r(y0 + y) + 0.003
-        a = x / r
-        return (r * math.sin(a), y0 + y, r * math.cos(a))
-
-    p.sheet(w, h, nx=16, ny=2, bend=bend, rot=(0, 180, 0))
-
-with k.part("stand", "stand") as p:
-    p.cyl(0.31, 0.97, (0, 0.485, 0), bevel=0, seg=20)
 
 k.export(floor=False)

@@ -43,3 +43,19 @@ test('every model is packed, and small', () => {
   }
   assert.ok(sum < 2 * 1024 * 1024, `all models together: ${Math.round(sum / 1024)} KB`);
 });
+
+test('every look a model asks for exists', () => {
+  // a part with an unknown look would just stay invisible
+  const kit = code('kit');
+  const shared = new Set([...kit.slice(kit.indexOf('const LOOKS'), kit.indexOf('const UNSEEN')).matchAll(/^  (\w+): \{ as: '/gm)].map((m) => m[1]));
+  assert.ok(shared.size > 10);
+  for (const [scene, models] of Object.entries(MODELS)) {
+    const file = code('index').match(new RegExp(`${scene}: \\(ctx\\) => import\\('\\./(\\w+)'\\)`))[1];
+    const own = new Set([...code(file).matchAll(/'@(\w+)': /g)].map((m) => m[1]));
+    for (const name of models)
+      for (const node of read(name).json.nodes) {
+        const look = node.extras?.look;
+        assert.ok(!look || shared.has(look) || own.has(look), `${name}: ${node.name} wants to look like "${look}"`);
+      }
+  }
+});

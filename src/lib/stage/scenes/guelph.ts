@@ -69,7 +69,7 @@ interface Slip {
 }
 
 export async function createGuelph(ctx: SceneContext): Promise<StageScene> {
-  const s = new Guelph(ctx, 0);
+  const s = new Guelph(ctx);
   await s.build();
   return s;
 }

@@ -264,6 +264,11 @@ export class Labels {
     this.over = null;
   }
 
+  /** on their way out or back */
+  get flying() {
+    return this.items.some((it) => it.delay > 0 || it.out !== it.want);
+  }
+
   /** everything in its place at once, or gone (reduced motion) */
   settle(out: boolean, frame: THREE.Matrix4) {
     this.frame.copy(frame);

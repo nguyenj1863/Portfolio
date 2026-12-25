@@ -35,7 +35,7 @@ const EYE = new THREE.Vector3();
 const PLANE = new THREE.Plane();
 
 export async function createWebsite(ctx: SceneContext): Promise<StageScene> {
-  const s = new Website(ctx, 0);
+  const s = new Website(ctx);
   await s.build();
   return s;
 }

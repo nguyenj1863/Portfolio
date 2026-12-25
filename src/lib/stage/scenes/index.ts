@@ -26,7 +26,6 @@ export const SCENE_LOADERS: Record<SceneKey, (ctx: SceneContext) => Promise<Stag
 export async function emptyScene(): Promise<StageScene> {
   return {
     art: new THREE.Group(),
-    dots: [],
     parts: [],
     origin: new THREE.Vector3(0, 0.6, 0),
     assemble() {},

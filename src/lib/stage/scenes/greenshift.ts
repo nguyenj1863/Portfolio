@@ -117,7 +117,7 @@ interface Site {
 }
 
 export async function createGreenShift(ctx: SceneContext): Promise<StageScene> {
-  const s = new GreenShift(ctx, 0);
+  const s = new GreenShift(ctx);
   await s.build();
   return s;
 }
@@ -184,7 +184,7 @@ class GreenShift extends Sculpture {
       this.parts.push({ meshes, cursor: 'pointer', hover: (on) => (lift.target = on ? 0.011 : 0), click: () => this.next() });
     }
     kit.get('dollar').visible = false;
-    await this.railway();
+    this.railway();
     this.plant();
     this.found();
 
@@ -213,19 +213,19 @@ class GreenShift extends Sculpture {
   }
 
   /** bed, sleepers and rails, drawn from the line the train runs on */
-  private async railway() {
-    const { kit, track, ctx } = this;
-    const lay = async (geo: THREE.BufferGeometry, look: Look) => {
+  private railway() {
+    const { kit, track } = this;
+    const lay = (geo: THREE.BufferGeometry, look: Look) => {
       const m = new THREE.Mesh(geo);
-      await kit.dress(m, look, ctx);
+      kit.dress(m, look);
       kit.root.add(m);
       return m;
     };
-    await lay(band(track, 0, 0.084, LAND - 0.002, LAND + BED), { as: 'ink', light: ['#B9BAB4', '#CDCDC7'], dark: INK.shell.dark, from: 0.4, to: 0, edge: 0 });
-    for (const side of [-1, 1]) await lay(band(track, side * 0.017, 0.0046, LAND + BED, ON_RAILS), { as: 'ink', light: ['#4A514D', '#3C423F'], dark: ['#1B1F1D', '#1B1F1D'], from: 0.3, to: 0, edge: 0 });
+    lay(band(track, 0, 0.084, LAND - 0.002, LAND + BED), { as: 'ink', light: ['#B9BAB4', '#CDCDC7'], dark: INK.shell.dark, from: 0.4, to: 0, edge: 0 });
+    for (const side of [-1, 1]) lay(band(track, side * 0.017, 0.0046, LAND + BED, ON_RAILS), { as: 'ink', light: ['#4A514D', '#3C423F'], dark: ['#1B1F1D', '#1B1F1D'], from: 0.3, to: 0, edge: 0 });
     const n = Math.round(track.length / 0.034);
     const ties = new THREE.InstancedMesh(new THREE.BoxGeometry(0.056, TIE, 0.0115), undefined, n);
-    await kit.dress(ties, { as: 'ink', light: ['#6E746F', '#6B716C'], dark: ['#1B1F1D', '#1B1F1D'], from: 0.3, to: 0, edge: 0 }, ctx);
+    kit.dress(ties, { as: 'ink', light: ['#6E746F', '#6B716C'], dark: ['#1B1F1D', '#1B1F1D'], from: 0.3, to: 0, edge: 0 });
     for (let i = 0; i < n; i++) {
       const p = track.carriage((track.length * i) / n, 0.004);
       ties.setMatrixAt(i, M4.compose(V.set(p.x, LAND + BED + TIE / 2, p.z), Q.setFromAxisAngle(UP, p.yaw), K.set(1, 1, 1)));

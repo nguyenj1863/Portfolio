@@ -31,7 +31,7 @@ const PLAIN = new THREE.Color('#9AA09B');
 const LIVE = new THREE.Color('#16834C');
 
 export async function createAasha(ctx: SceneContext): Promise<StageScene> {
-  const s = new Aasha(ctx, 0);
+  const s = new Aasha(ctx);
   await s.build();
   return s;
 }

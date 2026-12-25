@@ -8,8 +8,8 @@ import { Veil } from './veil';
 /**
  * The persistent renderer: one canvas, one scene, one camera rig. Everything
  * that moves registers as a unit and updates in a fixed order each frame (the
- * stage's own unit places the camera), then the shared uniforms are written (resolution, projection scale, light
- * directions in view space) and the frame is drawn. Resolution follows what
+ * stage's own unit places the camera), then the shared uniforms are written (resolution, light directions in view
+ * space) and the frame is drawn. Resolution follows what
  * the machine keeps up with (pace.ts); time can be paused (WCAG 2.2.2)
  * without tearing down.
  */
@@ -19,13 +19,11 @@ export interface Tier {
   name: TierName;
   maxDpr: number;
   antialias: boolean;
-  /** multiplies every part's point spacing (more = fewer points) */
-  spacing: number;
 }
 const TIERS: Record<TierName, Tier> = {
-  low: { name: 'low', maxDpr: 1.5, antialias: false, spacing: 1.45 },
-  medium: { name: 'medium', maxDpr: 1.75, antialias: true, spacing: 1.15 },
-  high: { name: 'high', maxDpr: 2, antialias: true, spacing: 1 },
+  low: { name: 'low', maxDpr: 1.5, antialias: false },
+  medium: { name: 'medium', maxDpr: 1.75, antialias: true },
+  high: { name: 'high', maxDpr: 2, antialias: true },
 };
 
 function pickTier(): TierName {
@@ -60,12 +58,9 @@ export interface Stats {
   tier: TierName;
   calls: number;
   triangles: number;
-  points: number;
 }
 
 const V = new THREE.Vector3();
-const KEY_AZ = Math.atan2(LIGHTS.key.x, LIGHTS.key.z);
-const KEY_FLAT = Math.hypot(LIGHTS.key.x, LIGHTS.key.z);
 
 export class Engine {
   readonly renderer: THREE.WebGLRenderer;
@@ -95,8 +90,6 @@ export class Engine {
   time = 0;
   /** how long the last frame really took (s), whatever the time scale */
   wall = 0;
-  /** where the key light comes from (rad about the vertical, 0: from the viewer) and how much of it there is */
-  private readonly key = { az: KEY_AZ, k: 1, toAz: KEY_AZ, toK: 1 };
   onBeforeRender: ((dt: number) => void) | null = null;
 
   /** `beats`: when the browser called back, ms, still being added to by the page; the first frames wait for enough of them */
@@ -117,7 +110,7 @@ export class Engine {
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.debug.checkShaderErrors = process.env.NODE_ENV !== 'production';
     this.renderer.setClearColor(PALETTE.nearBlack);
-    this.stats = { fps: 0, frameMs: 0, dpr: 1, tier: this.tier.name, calls: 0, triangles: 0, points: 0 };
+    this.stats = { fps: 0, frameMs: 0, dpr: 1, tier: this.tier.name, calls: 0, triangles: 0 };
     this.cam = new CameraRig();
     this.resize();
   }
@@ -216,12 +209,6 @@ export class Engine {
     r.setViewport(0, 0, this.w, this.h);
   }
 
-  /** move the light, or turn it down; without a direction it goes back to where it belongs */
-  light(az: number | null, k = 1) {
-    this.key.toAz = az ?? KEY_AZ;
-    this.key.toK = az === null ? 1 : k;
-  }
-
   frame(dtReal: number) {
     if (this.resting) {
       this.lastAt = -Infinity;
@@ -243,19 +230,13 @@ export class Engine {
     const dtIn = this.fixedStep > 0 ? this.fixedStep : dtReal * this.timeScale;
     const dt = this.paused ? 0 : dtIn;
     this.time += dt;
-    SHARED.uTime.value = this.time;
     for (const u of this.units) u.update(dt, this.time, dtIn);
     const cam = this.cam.camera;
     const view = cam.matrixWorldInverse;
-    const { key } = this;
-    const ease = 1 - Math.exp(-dtIn * 11);
-    key.az += (key.toAz - key.az) * ease;
-    key.k += (key.toK - key.k) * ease;
-    SHARED.uKeyV.value.copy(V.set(Math.sin(key.az) * KEY_FLAT, LIGHTS.key.y, Math.cos(key.az) * KEY_FLAT).transformDirection(view)).multiplyScalar(key.k);
+    SHARED.uKeyV.value.copy(V.copy(LIGHTS.key).transformDirection(view));
     SHARED.uFillV.value.copy(V.copy(LIGHTS.fill).transformDirection(view));
     SHARED.uRimV.value.copy(V.copy(LIGHTS.rim).transformDirection(view));
     SHARED.uSunV.value.copy(V.copy(LIGHTS.sun).transformDirection(view));
-    SHARED.uProj.value = (cam.projectionMatrix.elements[5] * SHARED.uRes.value.y) / 2;
     this.onBeforeRender?.(dt);
     this.renderer.render(this.scene, cam);
     if (this.veil.on) this.veil.draw(this.renderer, this.scene, cam, SHARED.uPx.value);
@@ -277,7 +258,6 @@ export class Engine {
     const info = this.renderer.info.render;
     this.stats.calls = info.calls;
     this.stats.triangles = info.triangles;
-    this.stats.points = info.points;
   }
 
   dispose() {

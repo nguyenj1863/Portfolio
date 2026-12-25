@@ -69,7 +69,7 @@ const Q = new THREE.Quaternion();
 const M4 = new THREE.Matrix4();
 
 export async function createRoblox(ctx: SceneContext): Promise<StageScene> {
-  const s = new Roblox(ctx, 0);
+  const s = new Roblox(ctx);
   await s.build();
   return s;
 }

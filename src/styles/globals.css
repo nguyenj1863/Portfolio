@@ -1235,6 +1235,15 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
   }
 }
 
+/* an address that leads nowhere (app/not-found.tsx) */
+.lost {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100svh;
+  padding: var(--pad);
+}
+
 /* ------------------------------------------------------------------------ */
 /* small screens                                                            */
 /* ------------------------------------------------------------------------ */

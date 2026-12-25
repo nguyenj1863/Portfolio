@@ -50,7 +50,7 @@ const RAY = new THREE.Raycaster();
 const FORWARD = new THREE.Vector3(0, 0, 1);
 
 export async function createChromaticity(ctx: SceneContext): Promise<StageScene> {
-  const s = new Chromaticity(ctx, 0);
+  const s = new Chromaticity(ctx);
   await s.build();
   return s;
 }

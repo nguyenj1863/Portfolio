@@ -105,7 +105,7 @@ class Music extends Sculpture {
     private readonly sheet: THREE.Texture,
     fonts: Fonts,
   ) {
-    super(ctx, 0);
+    super(ctx);
     this.use(kit);
     const { cols, rows } = SHEET;
     const px = 320;

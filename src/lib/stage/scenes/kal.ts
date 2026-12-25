@@ -80,7 +80,7 @@ void main() {
 }
 
 export async function createKal(ctx: SceneContext): Promise<StageScene> {
-  const s = new Kal(ctx, 0);
+  const s = new Kal(ctx);
   await s.build();
   return s;
 }
