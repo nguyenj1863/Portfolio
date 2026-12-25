@@ -371,6 +371,11 @@ html[data-theme='light'] .study-shade {
   color: var(--acc);
   text-decoration-color: currentColor;
 }
+@media (pointer: coarse) {
+  .study-links a {
+    padding-block: 0.6rem;
+  }
+}
 .study-next {
   display: flex;
   flex-wrap: wrap;

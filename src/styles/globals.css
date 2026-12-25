@@ -459,6 +459,13 @@ html:not([data-gl='on']) .choices,
 .contact li:first-child {
   flex-basis: 100%;
 }
+@media (pointer: coarse) {
+  .contact a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
 .contact-email {
   font-size: clamp(1.12rem, 1.5vw, 1.45rem);
   font-weight: 640;
@@ -1401,11 +1408,11 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
     position: fixed;
     inset: auto 0 0;
     z-index: 21;
-    max-height: 90svh;
+    max-height: 92svh;
     overflow: hidden auto;
     overscroll-behavior: contain;
     touch-action: pan-y;
-    padding: 12px var(--pad) calc(20px + env(safe-area-inset-bottom));
+    padding: 12px var(--pad) calc(14px + env(safe-area-inset-bottom));
     border-radius: 14px 14px 0 0;
     background: var(--surface);
     color: var(--fg);
@@ -1437,7 +1444,7 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
     display: flex;
     align-items: baseline;
     gap: 0.8rem;
-    padding: 0.6rem 0;
+    padding: 0.58rem 0;
     font-size: 1.08rem;
   }
   .sheet > ol > li > a span {
@@ -1453,25 +1460,25 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
     scroll-margin-block: 3.4rem;
   }
   .sheet ul {
-    margin: -0.2rem 0 0.5rem 2.3rem;
+    margin: 0 0 0.3rem 2.3rem;
     border-left: 1px solid var(--line);
   }
   .sheet ul a {
     display: block;
-    padding: 0.44rem 0 0.44rem 0.9rem;
+    padding: 0.66rem 0 0.66rem 0.9rem;
     font-size: 0.96rem;
     color: var(--fg2);
   }
   .sheet-contact {
     display: flex;
     gap: 1.6rem;
-    margin-top: 0.7rem;
-    padding-top: 0.9rem;
+    margin-top: 0.6rem;
+    padding-top: 0.6rem;
     border-top: 1px solid var(--line);
     font-weight: 600;
   }
   .sheet-contact a {
-    padding: 0.5rem 0;
+    padding: 0.66rem 0;
   }
   .sheet-back {
     display: block;
@@ -1625,6 +1632,12 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
   .links {
     margin-top: 0.8rem;
   }
+  .links {
+    column-gap: 0.75rem;
+  }
+  .study {
+    padding-inline: 0.8rem;
+  }
   .body {
     display: flex;
     flex-direction: column;
@@ -1683,13 +1696,41 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
   }
 }
 
+/* a finger needs 44 px, whatever the word in it needs */
 @media (pointer: coarse) {
+  :root {
+    --row: 44px;
+  }
+  .cta,
+  .study,
+  .choices button {
+    min-height: 44px;
+    align-items: center;
+  }
+  .step {
+    width: 44px;
+    height: 44px;
+  }
   .links a:not(.study),
-  .contact a {
-    padding: 0.62rem 0;
+  .sheet-close {
+    padding-block: 0.7rem;
   }
   .links:has(a:nth-child(4)) .study {
     margin-bottom: 0;
+  }
+  .brand::before,
+  .quick > a::before,
+  .quick .ix > button::before,
+  .timeline .pause::before {
+    content: '';
+    position: absolute;
+    inset: -3px -8px;
+  }
+  .timeline .pause {
+    position: relative;
+  }
+  .timeline .pause::before {
+    inset: -8px;
   }
 }
 
