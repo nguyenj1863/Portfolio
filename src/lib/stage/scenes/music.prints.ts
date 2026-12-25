@@ -1,5 +1,6 @@
 import type { Fonts } from '../stipple/picture';
 import type { Album } from '@/content/albums';
+import { ems, setLine, setWords } from '../type.ts';
 
 /** What is printed on the things in the music scene: the back of a sleeve, a record's label, the card on the crate and the stencil under it. */
 
@@ -10,33 +11,13 @@ const light = (hex: string) => {
   return 0.299 * r + 0.587 * g + 0.114 * b;
 };
 
-/** words over as few lines as fit, at the largest size that does */
-function setLines(g: Pen, words: string, font: (px: number) => string, wide: number, most: number, from: number, to: number) {
-  for (let px = from; ; px -= 2) {
-    g.font = font(px);
-    const lines: string[] = [];
-    let line = '';
-    let long = false;
-    for (const w of words.split(' ')) {
-      const next = line ? `${line} ${w}` : w;
-      if (g.measureText(next).width <= wide) line = next;
-      else {
-        if (line) lines.push(line);
-        line = w;
-        long ||= g.measureText(w).width > wide;
-      }
-    }
-    lines.push(line);
-    if ((lines.length <= most && !long) || px <= to) return { px, lines: lines.slice(0, most) };
-  }
-}
-
 /** one line, smaller if it has to be, cut off if even that is too long */
-function setLine(g: Pen, words: string, font: (px: number) => string, wide: number, from: number, to: number) {
-  let px = from;
-  for (g.font = font(px); px > to && g.measureText(words).width > wide; px--) g.font = font(px - 1);
+function oneLine(g: Pen, words: string, font: (px: number) => string, wide: number, from: number, to: number) {
+  const em = ems(g, font);
+  const px = setLine(words, em, wide, from, to);
   let s = words;
-  while (g.measureText(s).width > wide && s.length > 4) s = `${s.slice(0, -2).trimEnd()}…`;
+  while (em(s) * px > wide && s.length > 4) s = `${s.slice(0, -2).trimEnd()}…`;
+  g.font = font(px);
   return s;
 }
 
@@ -47,12 +28,12 @@ export function drawBack(g: Pen, a: Album, fonts: Fonts) {
   g.fillRect(0, 0, 640, 640);
   g.fillStyle = a.ink;
   g.textBaseline = 'alphabetic';
-  const { px, lines } = setLines(g, a.title, (s) => fonts.sans(800, s), 640 - m * 2, 4, 92, 40);
+  const { px, lines } = setWords(a.title, ems(g, (s) => fonts.sans(800, s)), 640 - m * 2, [92, 40], (n) => n <= 4);
   g.font = fonts.sans(800, px);
-  lines.forEach((l, i) => g.fillText(l, m - px * 0.05, m + px * 0.74 + i * px * 0.98));
-  const y = m + px * 0.74 + (lines.length - 1) * px * 0.98;
+  lines.slice(0, 4).forEach((l, i) => g.fillText(l, m - px * 0.05, m + px * 0.74 + i * px * 0.98));
+  const y = m + px * 0.74 + (Math.min(4, lines.length) - 1) * px * 0.98;
   g.font = fonts.sans(600, 34);
-  g.fillText(setLine(g, a.artist, (s) => fonts.sans(600, s), 640 - m * 2, 34, 22), m, y + 54);
+  g.fillText(oneLine(g, a.artist, (s) => fonts.sans(600, s), 640 - m * 2, 34, 22), m, y + 54);
   // the colours of the cover, as a printer checks them
   const s = 52;
   a.swatches.forEach((c, i) => {
@@ -91,11 +72,11 @@ export function drawLabel(g: Pen, a: Album, side: 'A' | 'B', fonts: Fonts) {
   g.fillStyle = ink;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  const { px, lines } = setLines(g, a.title, (s) => fonts.sans(800, s), 330, 2, 52, 26);
+  const { px, lines } = setWords(a.title, ems(g, (s) => fonts.sans(800, s)), 330, [52, 26], (n) => n <= 2);
   g.font = fonts.sans(800, px);
-  lines.forEach((l, i) => g.fillText(l, 0, -150 + (i - (lines.length - 1) / 2) * px));
+  lines.slice(0, 2).forEach((l, i) => g.fillText(l, 0, -150 + (i - (lines.length - 1) / 2) * px));
   g.font = fonts.sans(600, 34);
-  g.fillText(setLine(g, a.artist, (s) => fonts.sans(600, s), 320, 34, 20), 0, 146);
+  g.fillText(oneLine(g, a.artist, (s) => fonts.sans(600, s), 320, 34, 20), 0, 146);
   g.font = fonts.sans(700, 38);
   g.fillText(side, -164, 0);
   g.fillText(String(a.year), 164, 0);
@@ -114,9 +95,9 @@ export function drawCard(g: Pen, a: Album | null, fonts: Fonts) {
   if (!a) return;
   g.fillStyle = '#151816';
   g.textBaseline = 'alphabetic';
-  g.fillText(setLine(g, a.title, (s) => fonts.sans(700, s), 520, 58, 34), 22, 72);
+  g.fillText(oneLine(g, a.title, (s) => fonts.sans(700, s), 520, 58, 34), 22, 72);
   g.fillStyle = '#4C534E';
-  g.fillText(setLine(g, a.artist, (s) => fonts.sans(600, s), 520, 27, 22), 22, 119);
+  g.fillText(oneLine(g, a.artist, (s) => fonts.sans(600, s), 520, 27, 22), 22, 119);
 }
 
 /** whose crate it is, sprayed through a stencil; 680 × 136 */

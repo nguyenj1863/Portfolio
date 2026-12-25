@@ -1,4 +1,5 @@
 import type { Fonts } from '../stipple/picture';
+import { ems, setWords } from '../type.ts';
 import type { CityData } from './greenshift.city';
 
 /** what is printed on the card of a neighbourhood, on the house's sign and on the panel at the back */
@@ -30,30 +31,6 @@ function panel(g: G, x: number, y: number, w: number, h: number, r: number) {
   g.roundRect(x, y, w, h, r);
 }
 
-/** break a name into lines that fit, after its spaces and hyphens */
-function lines(g: G, text: string, w: number) {
-  const words: string[] = [];
-  let word = '';
-  for (const c of text) {
-    word += c;
-    if (c === ' ' || c === '-' || c === '/') {
-      words.push(word);
-      word = '';
-    }
-  }
-  words.push(word);
-  const out: string[] = [];
-  let line = '';
-  for (const next of words) {
-    if (line && g.measureText((line + next).trim()).width > w) {
-      out.push(line.trim());
-      line = '';
-    }
-    line += next;
-  }
-  return [...out, line.trim()];
-}
-
 export const CARD = { w: 560, h: 356 };
 /** `k` 0..1: how far the bars have come */
 export function drawCard(g: G, w: number, h: number, t: Fact, since: number, f: Fonts, k = 1) {
@@ -66,14 +43,8 @@ export function drawCard(g: G, w: number, h: number, t: Fact, since: number, f: 
   g.fillStyle = INK;
   g.textBaseline = 'alphabetic';
   g.textAlign = 'left';
-  let px = 45;
+  const { px, lines: name } = setWords(t.name, ems(g, (s) => f.sans(800, s)), w - 64, [45, 26], (n) => n <= 2, ' -/');
   g.font = f.sans(800, px);
-  let name = lines(g, t.name, w - 64);
-  while ((name.length > 2 || name.some((l) => g.measureText(l).width > w - 64)) && px > 26) {
-    px -= 1;
-    g.font = f.sans(800, px);
-    name = lines(g, t.name, w - 64);
-  }
   const top = name.length > 1 ? 58 : 76;
   name.forEach((l, i) => g.fillText(l, 32, top + i * px * 1.04));
   const rows = [

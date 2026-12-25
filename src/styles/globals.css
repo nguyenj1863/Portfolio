@@ -27,7 +27,7 @@
   --ease: cubic-bezier(0.2, 0.75, 0.15, 1);
   --font-sans: var(--font-archivo), 'Archivo', system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), 'IBM Plex Mono', ui-monospace, monospace;
-  /* the ground's colour, 0 dark to 1 light; sync.ts moves it with the drive */
+  /* the ground's colour, 0 dark to 1 light */
   --tone: 0;
 }
 html[data-theme='light'] {
@@ -231,10 +231,13 @@ html[data-settling] .settle {
   bottom: calc(var(--nav-h) + 6px);
   width: var(--col);
   color: var(--fg);
+  /* the browser leaves out what is in the ones that aren't up */
   visibility: hidden;
+  content-visibility: hidden;
 }
 .panel[data-current] {
   visibility: visible;
+  content-visibility: visible;
 }
 .panel[data-grouped] {
   top: calc(var(--top-h) + var(--head) + 26px);
@@ -262,14 +265,10 @@ html[data-settling] .settle {
   padding-bottom: 30px;
 }
 
-/* each line follows the drive, the lower ones a little further behind */
-.r {
-  opacity: clamp(0, calc(var(--o, 1) * 1.6 - var(--i, 0) * 0.055), 1);
-  transform: translate3d(
-    calc(var(--x, 0) * 1px * (1 + var(--i, 0) * 0.09)),
-    calc(var(--y, 0) * 1px * (1 + var(--i, 0) * 0.06)),
-    0
-  );
+/* each line follows the drive (sync.ts) */
+.r,
+.picker {
+  will-change: transform, opacity;
 }
 
 .display {
@@ -569,8 +568,6 @@ html[data-settling] .settle {
   bottom: auto;
   top: calc(var(--top-h) + var(--head) - 26px);
   pointer-events: auto;
-  opacity: var(--o, 1);
-  transform: translate3d(calc(var(--x, 0) * 1px), 0, 0);
 }
 .picker ul {
   display: flex;
@@ -820,8 +817,10 @@ html[data-gl='off'] .tech-list,
   left: 0;
   top: -0.5px;
   height: 2px;
-  width: calc(var(--at, 0) * 1px + 4px);
+  width: 100%;
   background: var(--green);
+  transform: scaleX(0);
+  transform-origin: left;
 }
 .tl-mark {
   position: absolute;
@@ -831,7 +830,6 @@ html[data-gl='off'] .tech-list,
   height: 10px;
   border-radius: 50%;
   background: var(--green);
-  transform: translate3d(calc(var(--at, 0) * 1px), 0, 0);
 }
 .timeline ol {
   flex: 1;

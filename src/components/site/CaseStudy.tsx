@@ -52,7 +52,7 @@ export function CaseStudies({ at, close, go }: { at: Located; close: () => void;
 
   useEffect(() => {
     setList((l) => {
-      if (l.some((v) => v.entry === entry && v.how !== 'out')) return l;
+      if (entry ? l.some((v) => v.entry === entry && v.how !== 'out') : !l.length) return l;
       const left = l.map((v): View => ({ ...v, how: 'out' }));
       return entry ? [...left, { key: ++views, entry, theme, how: left.length ? 'next' : 'in' }] : left;
     });

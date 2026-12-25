@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { INDEXES, STUDY, type Entry, type Stop, type Theme } from '@/content/stops';
 import { SOCIALS } from '@/content/site';
 
@@ -64,13 +64,13 @@ function Index({ stops, entry }: { stops: Stop[]; entry: Entry }) {
     <ul className="ix-list">
       {stops.map((s) =>
         s.entries.length === 1 ? (
-          <Row key={s.id} e={s.entries[0]} name={s.label} entry={entry} />
+          <Row key={s.id} e={s.entries[0]} name={s.label} here={s.entries[0] === entry} />
         ) : (
           <li key={s.id} className="ix-group">
             <p>{s.label}</p>
             <ul>
               {s.entries.map((e) => (
-                <Row key={e.id} e={e} name={e.tab ?? e.title} entry={entry} />
+                <Row key={e.id} e={e} name={e.tab ?? e.title} here={e === entry} />
               ))}
             </ul>
           </li>
@@ -80,10 +80,10 @@ function Index({ stops, entry }: { stops: Stop[]; entry: Entry }) {
   );
 }
 
-function Row({ e, name, entry }: { e: Entry; name: string; entry: Entry }) {
+const Row = memo(function Row({ e, name, here }: { e: Entry; name: string; here: boolean }) {
   return (
     <li className="ix-row">
-      <a className="ix-main" href={e.path} aria-current={e === entry ? 'page' : undefined} data-preview={`entry:${e.id}`}>
+      <a className="ix-main" href={e.path} aria-current={here ? 'page' : undefined} data-preview={`entry:${e.id}`}>
         <strong>{name}</strong>
         <span>{e.brief[0]}</span>
       </a>
@@ -94,4 +94,4 @@ function Row({ e, name, entry }: { e: Entry; name: string; entry: Entry }) {
       )}
     </li>
   );
-}
+});

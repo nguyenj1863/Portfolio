@@ -5,12 +5,19 @@ import { wordsAt, type Drive } from '@/lib/stage/drive.ts';
  * without React: the words of the stop the visitor is at slide with its
  * platform, the bars take the colour of the ground under them as the halftone
  * front passes, and the mark on the timeline travels between the names.
+ *
+ * It writes to the elements that move and to nothing above them. A property
+ * that others inherit would have the browser work out the style of everything
+ * below it again in every frame, which on a phone costs more than drawing
+ * both scenes.
  */
 
 interface Words {
   el: HTMLElement;
   stop: number;
   entry: number;
+  /** its lines, and how far down each one is */
+  lines: { el: HTMLElement; i: number }[];
   o: number;
   x: number;
   y: number;
@@ -30,15 +37,22 @@ interface Name {
   near: number;
 }
 
+/** steps between a name's two weights: each one is a font the browser has to make */
+const WEIGHTS = 8;
+
 const put = (el: HTMLElement, name: string, v: number, digits = 3) => el.style.setProperty(name, v.toFixed(digits));
 
 export class Sync {
   private words: Words[] = [];
   private tones: Tone[] = [];
+  /** parts that this window doesn't show */
+  private readonly absent = new Set<HTMLElement>();
   private names: Name[] = [];
-  private line: HTMLElement | null = null;
+  private line: { done: HTMLElement; mark: HTMLElement; w: number } | null = null;
   private lineX = -1;
-  private tone = -1;
+  private dock: HTMLElement | null = null;
+  private dockAt = -1;
+  private ground = '';
   private settled = false;
   private cuts = 0;
 
@@ -47,30 +61,44 @@ export class Sync {
     private readonly drive: Drive,
   ) {
     this.collect();
-  }
-
-  /** find the parts (after React has changed them) and where they are */
-  collect() {
-    const num = (el: HTMLElement, k: string) => Number(el.dataset[k]);
-    const old = new Map(this.words.map((w) => [w.el, w]));
-    this.words = [...this.root.querySelectorAll<HTMLElement>('.panel')].map((el) => old.get(el) ?? { el, stop: num(el, 'stop'), entry: num(el, 'entry'), o: -1, x: NaN, y: NaN });
-    this.line = this.root.querySelector<HTMLElement>('.tl-line');
     this.measure();
   }
 
+  /** find the parts, after React has changed them; those already known stay where they are */
+  collect() {
+    const num = (el: HTMLElement, k: string) => Number(el.dataset[k]);
+    const old = new Map(this.words.map((w) => [w.el, w]));
+    this.words = [...this.root.querySelectorAll<HTMLElement>('.panel')].map((el) => {
+      const lines = (el.classList.contains('picker') ? [el] : [...el.querySelectorAll<HTMLElement>('.r')]).map((l) => ({ el: l, i: Number(l.style.getPropertyValue('--i')) || 0 }));
+      const known = old.get(el);
+      return known ? Object.assign(known, { lines }) : { el, stop: num(el, 'stop'), entry: num(el, 'entry'), lines, o: -1, x: NaN, y: NaN };
+    });
+    const known = new Map(this.tones.map((t) => [t.el, t]));
+    this.tones = [...this.root.querySelectorAll<HTMLElement>('.tone')].flatMap((el) => known.get(el) ?? (this.absent.has(el) ? [] : this.toned(el)));
+    this.settled = false;
+  }
+
+  /** where the parts are: when they are new, or the window has another size */
   measure() {
     const seen = new Map(this.tones.map((t) => [t.el, t.t]));
-    this.tones = [...this.root.querySelectorAll<HTMLElement>('.tone')].map((el) => {
-      const b = el.getBoundingClientRect();
-      return { el, x: b.x + b.width / 2, y: b.y + b.height / 2, t: seen.get(el) ?? -1 };
-    });
-    const from = this.line?.getBoundingClientRect().x ?? 0;
-    this.names = [...this.root.querySelectorAll<HTMLElement>('.tl-item')].map((el) => {
-      const b = el.getBoundingClientRect();
-      return { el, x: b.x - from, near: -1 };
-    });
-    this.lineX = -1;
+    this.absent.clear();
+    this.tones = [...this.root.querySelectorAll<HTMLElement>('.tone')].flatMap((el) => this.toned(el, seen.get(el)));
+    const line = this.root.querySelector<HTMLElement>('.tl-line');
+    const box = line?.getBoundingClientRect();
+    this.line = line && box?.width ? { done: line.querySelector<HTMLElement>('.tl-done')!, mark: line.querySelector<HTMLElement>('.tl-mark')!, w: box.width } : null;
+    this.names = this.line ? [...this.root.querySelectorAll<HTMLElement>('.tl-item')].map((el) => ({ el, x: el.getBoundingClientRect().x - box!.x, near: -1 })) : [];
+    const dock = this.root.querySelector<HTMLElement>('.dock-line');
+    this.dock = dock?.getClientRects().length ? dock : null;
+    this.lineX = this.dockAt = -1;
     this.settled = false;
+  }
+
+  /** a part that takes the colour of the ground, if this window shows it */
+  private toned(el: HTMLElement, t = -1): Tone[] {
+    const b = el.getBoundingClientRect();
+    if (b.width || b.height) return [{ el, x: b.x + b.width / 2, y: b.y + b.height / 2, t }];
+    this.absent.add(el);
+    return [];
   }
 
   frame() {
@@ -89,28 +117,32 @@ export class Sync {
       const e = it.entry < 0 ? 0 : it.entry - drive.picks[it.stop].x;
       const o = wordsAt(d) * wordsAt(e);
       if (o <= 0.002) {
-        if (it.o !== 0) it.el.style.visibility = 'hidden';
+        if (it.o !== 0) it.el.style.visibility = it.el.style.contentVisibility = 'hidden';
         it.o = 0;
         continue;
       }
-      if (it.o <= 0) it.el.style.visibility = 'visible';
-      if (o !== it.o) put(it.el, '--o', o);
+      if (it.o <= 0) it.el.style.visibility = it.el.style.contentVisibility = 'visible';
       // they go with their platform, a little less far
       const px = d * Math.min(w * 0.34, 520);
       const py = e * 90;
-      if (px !== it.x) put(it.el, '--x', px, 1);
-      if (py !== it.y) put(it.el, '--y', py, 1);
+      if (o === it.o && px === it.x && py === it.y) continue;
       it.o = o;
       it.x = px;
       it.y = py;
+      // the lower lines a little further behind; at rest they carry no style of their own
+      for (const { el, i } of it.lines) {
+        const k = Math.max(0, o * 1.6 - i * 0.055);
+        el.style.opacity = k >= 1 ? '' : k.toFixed(3);
+        el.style.transform = px || py ? `translate3d(${(px * (1 + i * 0.09)).toFixed(1)}px, ${(py * (1 + i * 0.06)).toFixed(1)}px, 0)` : '';
+      }
     }
 
-    const gl = document.documentElement.dataset.gl === 'on';
+    const html = document.documentElement;
+    const gl = html.dataset.gl === 'on';
     const flat = drive.a + (drive.b - drive.a) * drive.k;
-    if (Math.abs(flat - this.tone) > 0.001) {
-      this.tone = flat;
-      put(document.documentElement, '--tone', flat);
-    }
+    // the stage draws the ground itself
+    const ground = gl ? '' : `color-mix(in srgb, var(--day) ${(flat * 100).toFixed(1)}%, var(--night))`;
+    if (ground !== this.ground) html.style.background = this.ground = ground;
     for (const it of this.tones) {
       const t = gl ? drive.toneAt(it.x, it.y, w, h) : flat;
       if (Math.abs(t - it.t) < 0.002) continue;
@@ -118,23 +150,26 @@ export class Sync {
       put(it.el, '--t', t);
     }
 
-    if (this.names.length) {
+    if (this.line && this.names.length) {
       const i = Math.max(0, Math.min(this.names.length - 1, Math.floor(x)));
       const a = this.names[i].x;
       const b = this.names[Math.min(this.names.length - 1, i + 1)].x;
       const at = a + (b - a) * (x - i);
-      if (this.line && Math.abs(at - this.lineX) > 0.05) {
+      if (Math.abs(at - this.lineX) > 0.05) {
         this.lineX = at;
-        put(this.line, '--at', at, 1);
+        this.line.done.style.transform = `scaleX(${((at + 4) / this.line.w).toFixed(5)})`;
+        this.line.mark.style.transform = `translate3d(${at.toFixed(1)}px, 0, 0)`;
       }
       this.names.forEach((n, k) => {
-        const near = Math.max(0, 1 - Math.abs(k - x));
-        if (Math.abs(near - n.near) < 0.002) return;
+        const near = Math.round(Math.max(0, 1 - Math.abs(k - x)) * WEIGHTS) / WEIGHTS;
+        if (near === n.near) return;
         n.near = near;
         put(n.el, '--near', near);
       });
     }
-    const dock = this.root.querySelector<HTMLElement>('.dock-line');
-    if (dock) put(dock, '--k', Math.max(0, x) / Math.max(1, drive.picks.length - 1));
+    if (this.dock) {
+      const k = Math.max(0, x) / Math.max(1, drive.picks.length - 1);
+      if (Math.abs(k - this.dockAt) > 0.0002) put(this.dock, '--k', (this.dockAt = k), 4);
+    }
   }
 }

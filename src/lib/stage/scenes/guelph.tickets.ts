@@ -1,4 +1,5 @@
 import type { Fonts } from '../stipple/picture';
+import { ems, setLine, setWords } from '../type.ts';
 import { layKeys } from './keyboard';
 
 /** The tickets of the help desk, its display, its keys. The requests are made up. */
@@ -34,20 +35,6 @@ export interface Mark {
 const INK = '#121513';
 const GREEN = '#0F9D57';
 
-function wrap(g: G, text: string, width: number) {
-  const lines: string[] = [];
-  let line = '';
-  for (const word of text.split(' ')) {
-    const t = line ? `${line} ${word}` : word;
-    if (line && g.measureText(t).width > width) {
-      lines.push(line);
-      line = word;
-    } else line = t;
-  }
-  if (line) lines.push(line);
-  return lines;
-}
-
 function dashes(g: G, y: number, w: number) {
   g.strokeStyle = 'rgba(18, 21, 19, 0.55)';
   g.lineWidth = 3;
@@ -71,20 +58,13 @@ export function drawTicket(g: G, w: number, h: number, issue: Issue, no: number,
   g.fillText(`No. ${no}`, w - 24, 46);
   dashes(g, 66, w);
   g.textAlign = 'left';
-  let px = 66;
-  let lines: string[] = [];
-  for (; px > 30; px -= 2) {
-    g.font = f.sans(760, px);
-    lines = wrap(g, issue.text, w - 46);
-    if (lines.length * px * 1.02 < 176 && lines.every((l) => g.measureText(l).width <= w - 40)) break;
-  }
+  const { px, lines } = setWords(issue.text, ems(g, (s) => f.sans(760, s)), w - 44, [66, 32], (n, s) => n * s * 1.02 < 176);
+  g.font = f.sans(760, px);
   lines.forEach((l, i) => g.fillText(l, 23, 74 + px * (0.98 + i * 1.02)));
   dashes(g, 366, w);
   if (marks.length) {
     g.fillStyle = '#176B45';
-    let p = 31;
-    g.font = f.mono(600, p);
-    while (g.measureText(issue.fix).width > w - 46 && p > 18) g.font = f.mono(600, --p);
+    g.font = f.mono(600, setLine(issue.fix, ems(g, (s) => f.mono(600, s)), w - 46, 31, 18));
     g.fillText(issue.fix, 24, 407);
   } else {
     g.fillStyle = 'rgba(18, 21, 19, 0.62)';
@@ -153,10 +133,8 @@ export function drawLcd(g: G, w: number, h: number, s: Lcd, f: Fonts) {
   g.textBaseline = 'middle';
   if (s.text !== null) {
     g.textAlign = 'left';
-    let px = 54;
     const t = s.typing ? `${s.text}_` : s.text;
-    g.font = f.mono(600, px);
-    while (g.measureText(t).width > w - 32 && px > 14) g.font = f.mono(600, --px);
+    g.font = f.mono(600, setLine(t || ' ', ems(g, (p) => f.mono(600, p)), w - 32, 54, 14));
     g.fillText(t, 16, h * 0.54);
     return;
   }

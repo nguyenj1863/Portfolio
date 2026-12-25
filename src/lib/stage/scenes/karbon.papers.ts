@@ -1,4 +1,5 @@
 import type { Fonts } from '../stipple/picture';
+import { ems, setWords, wrapIn } from '../type.ts';
 
 /**
  * What the Karbon machine reads. All of it is made up: sample papers of the
@@ -265,31 +266,14 @@ export function drawCards(g: G, p: Paper, f: Fonts) {
   });
 }
 
-/** break a line of text so that it fits */
-export function wrap(g: G, text: string, width: number) {
-  const out: string[] = [''];
-  for (const word of text.split(' ')) {
-    const line = out[out.length - 1];
-    const next = line ? `${line} ${word}` : word;
-    if (line && g.measureText(next).width > width) out.push(word);
-    else out[out.length - 1] = next;
-  }
-  return out;
-}
-
 /** what comes out: the sentence that answers, marked */
 export function drawAnswer(g: G, w: number, h: number, q: Field, f: Fonts) {
   g.fillStyle = '#FFFFFF';
   g.fillRect(0, 0, w, h);
   g.textBaseline = 'alphabetic';
   g.textAlign = 'left';
-  let size = 60;
-  let lines: string[] = [];
-  for (; size > 30; size -= 2) {
-    g.font = f.sans(700, size);
-    lines = wrap(g, q.answer, w - 52);
-    if (lines.length * size * 1.22 < h - 40 && lines.every((l) => g.measureText(l).width <= w - 52)) break;
-  }
+  const { px: size, lines } = setWords(q.answer, ems(g, (s) => f.sans(700, s)), w - 52, [60, 32], (n, s) => n * s * 1.22 < h - 40);
+  g.font = f.sans(700, size);
   const step = size * 1.22;
   let y = (h - lines.length * step) / 2 + size * 0.9;
   for (const l of lines) {
@@ -320,7 +304,7 @@ export function drawExcerpt(g: G, w: number, h: number, p: Paper, q: Field, f: F
   let y = 184;
   for (const [text, hit] of [[q.before, false], [q.answer, true], [q.after, false]] as const) {
     g.font = f.sans(hit ? 700 : 500, size);
-    for (const l of wrap(g, text, w - 116)) {
+    for (const l of wrapIn(g, text, w - 116)) {
       if (hit) {
         g.fillStyle = '#6FE8AB';
         g.fillRect(48, y - size * 0.86, g.measureText(l).width + 14, size * 1.14);
@@ -343,7 +327,7 @@ export function drawDisplay(g: G, w: number, h: number, text: string, f: Fonts, 
   g.textAlign = 'left';
   g.textBaseline = 'alphabetic';
   g.font = f.mono(600, 47);
-  const lines = wrap(g, text, w - 36);
+  const lines = wrapIn(g, text, w - 36);
   let y = lines.length > 1 ? 62 : 88;
   for (const l of lines) {
     g.fillText(l, 20, y);

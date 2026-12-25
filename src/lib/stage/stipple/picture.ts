@@ -122,13 +122,48 @@ export function rigid(m: THREE.ShaderMaterial) {
   return m;
 }
 
-/** a picture file, ready for the shader */
-export function loadPicture(url: string): Promise<THREE.Texture> {
-  return new THREE.TextureLoader().loadAsync(url).then((t) => {
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
-    return t;
-  });
+/** what a texture is made of is decoded elsewhere, unless this browser would leave it upside down (Safari before 17) */
+let apart: Promise<boolean> | null = null;
+async function decodesApart() {
+  try {
+    const c = document.createElement('canvas');
+    c.width = 1;
+    c.height = 2;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, 1, 1);
+    const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok));
+    const turned = await createImageBitmap(blob!, AS_IS);
+    g.clearRect(0, 0, 1, 2);
+    g.drawImage(turned, 0, 0);
+    return g.getImageData(0, 1, 1, 1).data[3] > 128;
+  } catch {
+    return false;
+  }
+}
+const AS_IS: ImageBitmapOptions = { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+
+/** a picture file, ready for the shader: the page doesn't stop to decode it when it is first drawn */
+export async function loadPicture(url: string): Promise<THREE.Texture> {
+  let t: THREE.Texture;
+  if (await (apart ??= decodesApart())) {
+    const file = await fetch(url);
+    if (!file.ok) throw new Error(`${url}: ${file.status}`);
+    t = new THREE.Texture(await createImageBitmap(await file.blob(), AS_IS));
+    t.flipY = false;
+    t.needsUpdate = true;
+  } else t = await new THREE.TextureLoader().loadAsync(url);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+/** a picture file to draw on a canvas with */
+export async function loadImage(url: string): Promise<HTMLImageElement> {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  return img;
 }
 
 export interface Print {

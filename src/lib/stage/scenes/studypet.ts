@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Kit, Sculpture, toward } from './kit';
-import { createPicture, createPrint, loadPicture, printFonts, rigid, type Fonts, type Print } from '../stipple/picture';
+import { createPicture, createPrint, loadImage, loadPicture, printFonts, rigid, type Fonts, type Print } from '../stipple/picture';
 import { Spring } from '../../motion/spring';
 import { clamp01, easeOut, inOut, lerp, smooth, win } from './motion';
 import { Keyboard, layKeys, type KeySpec } from './keyboard';
@@ -163,11 +163,11 @@ class StudyPet extends Sculpture {
       Kit.load(this.ctx, 'studypet', { '@mid': { albedo: 0.4 }, bezel: { hull: 0, poked: false }, ...small }),
       printFonts(),
       loadPicture(`${dir}/pet.webp`),
-      loadPicture(`${dir}/library.webp`),
+      loadImage(`${dir}/library.webp`),
     ]);
     this.use(kit);
     this.fonts = fonts;
-    this.library = library.image as CanvasImageSource;
+    this.library = library;
     const own = (m: THREE.ShaderMaterial) => kit.own(m);
 
     this.pics = {

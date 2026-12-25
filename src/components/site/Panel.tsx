@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { STOPS, STUDY, type Entry, type Stop } from '@/content/stops';
 import { CREDITS } from '@/content/credits';
 import { SOCIALS } from '@/content/site';
@@ -8,21 +8,22 @@ import { Music } from './Music';
 
 /**
  * The words. Every entry has its article, and the drive slides the right one
- * in with its platform (sync.ts sets --o, --x and --y). The server renders the
- * entry that was asked for; the others join once the page is running.
+ * in with its platform (sync.ts). The server renders the entry that was asked
+ * for; the others join once the page is running.
  */
 export function Panels({ current, all }: { current: Entry; all: boolean }) {
   return (
     <>
       {STOPS.map((stop, s) => (
-        <Column key={stop.id} stop={stop} s={s} current={current} all={all} />
+        <Column key={stop.id} stop={stop} s={s} current={stop.entries.includes(current) ? current : null} all={all} />
       ))}
     </>
   );
 }
 
-function Column({ stop, s, current, all }: { stop: Stop; s: number; current: Entry; all: boolean }) {
-  const here = stop.entries.includes(current);
+/** `current`: the entry that is up, if it is one of this stop's (a step changes two stops, not all of them) */
+const Column = memo(function Column({ stop, s, current, all }: { stop: Stop; s: number; current: Entry | null; all: boolean }) {
+  const here = !!current;
   if (!all && !here) return null;
   return (
     <>
@@ -53,13 +54,19 @@ function Column({ stop, s, current, all }: { stop: Stop; s: number; current: Ent
             inert={e !== current}
             aria-labelledby={`t-${e.id}`}
           >
-            <Scroll>{e.path === '/' ? <Home entry={e} /> : <Body entry={e} />}</Scroll>
+            <Scroll>
+              <Words entry={e} />
+            </Scroll>
           </article>
         ) : null,
       )}
     </>
   );
-}
+});
+
+const Words = memo(function Words({ entry }: { entry: Entry }) {
+  return entry.path === '/' ? <Home entry={entry} /> : <Body entry={entry} />;
+});
 
 /**
  * The words scroll when they don't fit (a phone, a short window). While they

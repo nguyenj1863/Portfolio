@@ -1,4 +1,5 @@
 import type { Fonts } from '../stipple/picture';
+import { wrapIn } from '../type.ts';
 
 /**
  * What is on Aasha's phone and on its dashboard.
@@ -163,18 +164,6 @@ export function drawInfo(g: G, w: number, h: number, f: Fonts) {
   g.fillStyle = INK;
   g.font = f.sans(800, 25);
   g.fillText(FLOW.title, 30, 36);
-  const wrap = (text: string, width: number) => {
-    const out: string[] = [];
-    let line = '';
-    for (const word of text.split(' ')) {
-      const next = line ? `${line} ${word}` : word;
-      if (line && g.measureText(next).width > width) {
-        out.push(line);
-        line = word;
-      } else line = next;
-    }
-    return [...out, line];
-  };
   let y = 73;
   FLOW.steps.forEach((text, i) => {
     g.fillStyle = '#17B268';
@@ -188,7 +177,7 @@ export function drawInfo(g: G, w: number, h: number, f: Fonts) {
     g.textAlign = 'left';
     g.fillStyle = INK;
     g.font = f.sans(560, 18.6);
-    const lines = wrap(text, w - 62 - 26);
+    const lines = wrapIn(g, text, w - 62 - 26);
     lines.forEach((t, j) => g.fillText(t, 62, y + 1 + j * 22));
     y += 30 + lines.length * 22 - 6;
   });

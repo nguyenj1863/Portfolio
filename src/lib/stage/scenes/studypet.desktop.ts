@@ -1,4 +1,5 @@
 import type { Fonts } from '../stipple/picture';
+import { wrapIn } from '../type.ts';
 
 /**
  * What is on the little desktop, in its own pixels: a document that is open,
@@ -120,26 +121,12 @@ const GREY = '#66706A';
 const LINE = '#C9D0CA';
 const GREEN = '#12915A';
 
-function wrap(g: G, text: string, width: number) {
-  const out: string[] = [];
-  let line = '';
-  for (const word of text.split(' ')) {
-    const next = line ? `${line} ${word}` : word;
-    if (line && g.measureText(next).width > width) {
-      out.push(line);
-      line = word;
-    } else line = next;
-  }
-  out.push(line);
-  return out;
-}
-
 const PASSAGE = { size: 25.5, lead: 36, top: 118 };
 
 /** the lines of the passage, as boxes on the desktop */
 export function passage(g: G, q: Question, f: Fonts): { text: string; box: Box }[] {
   g.font = f.sans(560, PASSAGE.size);
-  return wrap(g, q.passage, DOC[2] - 2 * PAD).map((text, i) => ({
+  return wrapIn(g, q.passage, DOC[2] - 2 * PAD).map((text, i) => ({
     text,
     box: [DOC[0] + PAD, DOC[1] + PASSAGE.top + i * PASSAGE.lead, g.measureText(text).width, PASSAGE.lead - 5] as Box,
   }));
@@ -315,7 +302,7 @@ export function drawBack(g: G, w: number, h: number, q: Question, f: Fonts) {
   g.font = f.sans(680, 13);
   g.fillText('FROM YOUR NOTES', 24, top + 20);
   g.font = f.sans(620, 26);
-  const lines = wrap(g, q.passage, w - 48);
+  const lines = wrapIn(g, q.passage, w - 48);
   lines.forEach((text, i) => {
     const y = top + 38 + i * 37;
     g.fillStyle = '#B8F2CC';

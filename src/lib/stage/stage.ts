@@ -98,8 +98,9 @@ const FADE_OUT = 0.14;
 const FADE_IN = 0.22;
 const FADE_WAIT = 0.4;
 const FADE_WAIT_FIRST = 1.5;
-/** bytes of a waiting scene handed to the graphics card per frame */
+/** what a waiting scene hands to the graphics card per frame: bytes of its shapes, or pictures for this long (ms) */
 const WARM_BYTES = 1.6e6;
+const WARM_MS = 2;
 
 const A = new THREE.Vector3();
 const B = new THREE.Vector3();
@@ -113,6 +114,18 @@ const LEFT: Side = { id: '', scene: null, table: new THREE.Object3D() };
 const RIGHT: Side = { ...LEFT };
 
 const paced = (dt: number, rate: number) => 1 - Math.exp(-dt * rate);
+
+/** nothing below this has its matrices worked out while it can't be seen; three.js does that in every frame */
+const restful = (o: THREE.Object3D) => {
+  const all = o.updateMatrixWorld;
+  o.updateMatrixWorld = (force) => {
+    if (o.visible) all.call(o, force);
+  };
+};
+
+/** the pictures a material shows */
+const mapsOf = (m: THREE.Material | THREE.Material[]) =>
+  (Array.isArray(m) ? m : [m]).flatMap((one) => Object.values((one as THREE.ShaderMaterial).uniforms ?? {}).map((u) => u.value as THREE.Texture)).filter((t) => t?.isTexture && t.image && !t.isRenderTargetTexture);
 
 class Cell {
   readonly root = new THREE.Group();
@@ -154,6 +167,7 @@ class Cell {
     this.hull = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 20), UNSEEN);
     this.root.add(this.platform.group, this.table, this.hull);
     this.root.visible = false;
+    restful(this.root);
   }
 
   get far() {
@@ -201,7 +215,7 @@ export class Stage {
   private readonly view: View = { ...VIEW };
   private queue: Cell[] = [];
   private loading: Cell | null = null;
-  private warming: { cell: Cell; items: { geo: THREE.BufferGeometry; mat: THREE.Material; points: boolean; bytes: number }[] } | null = null;
+  private warming: { cell: Cell; items: { geo: THREE.BufferGeometry; mat: THREE.Material; points: boolean; bytes: number }[]; maps: THREE.Texture[] } | null = null;
   private readonly warmTarget = new THREE.WebGLRenderTarget(4, 4);
   private readonly warmScene = new THREE.Scene();
   private readonly lag = new THREE.Vector3();
@@ -547,6 +561,7 @@ export class Stage {
       if (scene.ground) c.root.add(scene.ground);
       if (labels) {
         labels.origin.copy(scene.origin);
+        restful(labels.group);
         this.engine.scene.add(labels.group);
       }
       this.fence(c);
@@ -574,13 +589,15 @@ export class Stage {
     }
   }
 
-  /** hand a scene's buffers to the graphics card a little at a time, so its first frame doesn't stall */
+  /** hand a scene's buffers and pictures to the graphics card a little at a time, so its first frame doesn't stall */
   private warm(c: Cell) {
     const items: NonNullable<typeof this.warming>['items'] = [];
     const seen = new Set<THREE.BufferGeometry>();
+    const maps = new Set<THREE.Texture>();
     for (const g of [c.table, c.scene?.ground, c.labels?.group])
       g?.traverse((o) => {
         const m = o as THREE.Mesh & { isPoints?: boolean };
+        if (m.material) for (const t of mapsOf(m.material)) maps.add(t);
         if ((!m.isMesh && !m.isPoints) || !m.geometry || seen.has(m.geometry) || Array.isArray(m.material) || !m.material?.visible) return;
         if ((m as unknown as THREE.InstancedMesh).isInstancedMesh) return;
         seen.add(m.geometry);
@@ -588,18 +605,23 @@ export class Stage {
         for (const a of Object.values(m.geometry.attributes)) bytes += (a as THREE.BufferAttribute).array?.byteLength ?? 0;
         items.push({ geo: m.geometry, mat: m.material as THREE.Material, points: !!m.isPoints, bytes });
       });
-    this.warming = { cell: c, items };
+    this.warming = { cell: c, items, maps: [...maps] };
   }
 
   private warmSome() {
     const w = this.warming;
     if (!w) return;
-    if (!w.items.length || w.cell.root.visible) {
+    if ((!w.items.length && !w.maps.length) || w.cell.root.visible) {
       this.warming = null;
       this.pump();
       return;
     }
     if (this.busy) return;
+    const r = this.engine.renderer;
+    for (const t0 = performance.now(); w.maps.length; ) {
+      r.initTexture(w.maps.pop()!);
+      if (performance.now() - t0 > WARM_MS || !w.maps.length) return;
+    }
     let bytes = 0;
     while (w.items.length && bytes < WARM_BYTES) {
       const it = w.items.shift()!;
@@ -608,7 +630,6 @@ export class Stage {
       o.frustumCulled = false;
       this.warmScene.add(o);
     }
-    const r = this.engine.renderer;
     const was = r.getRenderTarget();
     r.setRenderTarget(this.warmTarget);
     r.render(this.warmScene, this.engine.cam.camera);
@@ -797,7 +818,7 @@ export class Stage {
         c.root.position.z = -DEPTH * (1 - Math.cos((a * Math.PI) / 2));
         c.root.rotation.y = d * ROLL;
         if (!this.intro) c.root.position.y = -STOREY * lift;
-        c.root.updateMatrixWorld();
+        c.root.updateWorldMatrix(false, false);
         this.tick(c, dt, real, speed);
       }
     });
@@ -857,7 +878,9 @@ export class Stage {
     turn.update(real);
     c.table.rotation.y = turn.yaw;
     c.platform.turn(turn.yaw, Math.max(turn.touch, Math.min(1, Math.abs(turn.v) * 0.5)));
-    c.table.updateMatrixWorld();
+    // what hangs from these follows when the frame is drawn
+    c.table.updateWorldMatrix(false, false);
+    scene?.art.updateWorldMatrix(false, false);
 
     if (scene) {
       if (c.made < 1 && !this.intro) {
