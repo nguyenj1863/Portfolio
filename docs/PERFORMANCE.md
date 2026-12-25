@@ -5,8 +5,8 @@ Every number here comes from one Windows laptop, with phones emulated on it. Rea
 ## In short
 
 - All 13 scenes run at 60 frames a second on the laptop's integrated graphics: in ordinary windows, at 2880 × 1800, and on an emulated phone with the processor slowed four times.
-- Travelling between stops averages 59.8 on desktop and 59.5 on the phone profile.
-- The homepage stands complete after 0.8 MB. Every scene together takes 3.3 MB.
+- Travelling between stops averages 59.8 on desktop and 59.6 on the phone profile.
+- The first scene stands after 0.65 to 1.05 MB. Every scene together takes 2.3 MB.
 - Nothing on the page shifts while it loads, and memory stops growing once every scene has been seen.
 
 ## How it was measured
@@ -17,49 +17,51 @@ Every number here comes from one Windows laptop, with phones emulated on it. Rea
 | Browser | Chrome 159, headless, driven by Playwright |
 | Machine | AMD Ryzen AI 7 350, plugged in, Windows 11, 60 Hz. The page ran on the integrated Radeon 860M, through ANGLE on Direct3D 11 |
 | Phone profile | 390 × 844, pixel ratio 3, touch, processor slowed 4×. The device gets the low tier and draws 585 × 1266 pixels |
-| Frames | The time between animation frames, 2.3 seconds on every scene while it plays |
+| Frames | The time between animation frames, 2.3 seconds on every scene |
 | Loading | First visits with an empty cache. Slow 4G is 1.6 Mbit/s with 150 ms of delay, 3G is 700 kbit/s with 300 ms |
-| Date | 24 and 25 December 2026 |
+| Date | 25 December 2026 |
 
 ## Frame rate
 
 | At rest, all 13 scenes | Average | Longest frame | Frames over 20 ms |
 | --- | --- | --- | --- |
-| 1536 × 740 | 60.0 fps | 18.6 ms | 0 of 1,788 |
-| 1920 × 1080 | 60.0 fps | 17.3 ms | 0 of 1,786 |
-| 2880 × 1800 | 60.0 fps | 17.1 ms | 0 of 1,786 |
-| 1366 × 768, processor slowed 4× | 60.0 fps | 17.3 ms | 0 of 1,790 |
-| Phone profile | 60.0 fps | 17.9 ms | 0 of 1,792 |
+| 1536 × 740 | 60.0 fps | 18.4 ms | 0 of 1,788 |
+| 1920 × 1080 | 60.0 fps | 18.4 ms | 0 of 1,790 |
+| 2880 × 1800 | 60.0 fps | 18.0 ms | 0 of 1,787 |
+| Phone profile | 60.0 fps | 17.7 ms | 0 of 1,787 |
 
 | Travelling | Average | Longest frame | Frames over 20 ms |
 | --- | --- | --- | --- |
-| Stop by stop, there and back, desktop | 59.8 fps | 67 ms | 2 of 1,344 |
-| The same, phone profile | 59.5 fps | 50 ms | 10 of 1,350 |
-| Long journeys, desktop | 59.9 fps | 50 ms | 2 of 1,101 |
-| Long journeys, phone profile | 59.7 fps | 50 ms | 5 of 1,105 |
+| Stop by stop, there and back, desktop | 59.8 fps | 50 ms | 2 of 1,342 |
+| The same, 1366 × 768, processor slowed 4× | 59.6 fps | 50 ms | 6 of 1,351 |
+| The same, phone profile | 59.6 fps | 50 ms | 7 of 1,352 |
+| Long journeys, desktop | 59.8 fps | 50 ms | 2 of 1,101 |
+| Long journeys, phone profile | 59.6 fps | 50 ms | 6 of 1,103 |
 
-The two long frames on desktop were traced. Both are Chrome building one of its own drawing programs for the first time in an empty profile: one for a tab title too long for its tab, one for the round buttons beside the album. A browser that has drawn such things before has them stored. Those on the phone profile are the first time a stop's words are laid out.
+The few long frames are first times: a stop's words being laid out, or Chrome building one of its own drawing programs in an empty profile. On the way back there are none.
 
-**Headroom.** A frame costs the main thread 0.7 to 1.8 ms on desktop. Without the browser's frame limit the scenes average between 540 and 1,080 frames a second, so a frame takes 0.9 to 1.8 ms of the 16.7 available.
+**Case studies** slide in and out at 60 frames a second. The very first one in a fresh browser profile is the exception: it takes three long frames (50 to 100 ms) while the browser builds what it needs to draw the panel. On the phone profile single frames of 33 ms remain.
+
+**Headroom.** A frame costs the main thread 0.5 to 1.2 ms on desktop and 1.8 to 4.6 ms on the slowed phone profile, of the 16.7 available.
 
 ## What each scene draws
 
-| Scene | Model | Draw calls | Triangles | Dots, high tier | Dots, low tier |
-| --- | --- | --- | --- | --- | --- |
-| Home | 176 KB | 55 | 151,000 | 394,000 | 188,000 |
-| Karbon Digital | 226 KB | 131 | 119,000 | 399,000 | 190,000 |
-| Kal-Polymers | 285 KB | 191 | 173,000 | 276,000 | 132,000 |
-| University of Guelph | 141 KB | 68 | 52,000 | 163,000 | 77,000 |
-| Code Ninjas | 160 KB | 79 | 71,000 | 149,000 | 71,000 |
-| Roblox | 134 KB | 134 | 65,000 | 201,000 | 96,000 |
-| Study Pet | 72 KB | 63 | 36,000 | 219,000 | 104,000 |
-| Aasha | 88 KB | 66 | 41,000 | 154,000 | 73,000 |
-| Chromaticity | 140 KB | 92 | 122,000 | 258,000 | 123,000 |
-| GreenShift | 69 KB | 91 | 156,000 | 150,000 | 89,000 |
-| This Website | 51 KB | 90 | 74,000 | 149,000 | 71,000 |
-| Music | 69 KB | 28 | 61,000 | 171,000 | 91,000 |
-| Contact | 98 KB, and the glass from Home | 70 | 125,000 | 212,000 | 101,000 |
-| Letters | 69 KB | | | | |
+| Scene | Its models | Draw calls | Triangles |
+| --- | --- | --- | --- |
+| Home | 310 KB | 37 | 140,000 |
+| Karbon Digital | 41 KB | 32 | 39,000 |
+| Kal-Polymers | 65 KB | 52 | 39,000 |
+| University of Guelph | 39 KB | 32 | 22,000 |
+| Code Ninjas | 26 KB | 36 | 31,000 |
+| Roblox | 28 KB | 37 | 25,000 |
+| Study Pet | 33 KB | 34 | 27,000 |
+| Aasha | 85 KB | 42 | 49,000 |
+| Chromaticity | 80 KB | 43 | 48,000 |
+| GreenShift | 148 KB | 93 | 133,000 |
+| This Website | 66 KB, and the dessert from Home | 44 | 128,000 |
+| Music | 23 KB | 25 | 22,000 |
+| Contact | 53 KB, and both models from Home | 39 | 119,000 |
+| Letters | 54 to 77 KB for each of three cuts | | |
 
 Model sizes are what is downloaded. The files are compressed in the repository, so they don't depend on the host.
 
@@ -67,65 +69,65 @@ Model sizes are what is downloaded. The files are compressed in the repository, 
 
 | First visit | First paint | Its scene in place | All scenes ready |
 | --- | --- | --- | --- |
-| Homepage, desktop | 0.3 s | 0.7 s | 5.1 s |
-| Any other stop, desktop | 0.1 to 0.2 s | 0.4 to 0.6 s | 3.1 s |
-| Homepage, phone profile | 0.8 s | 1.4 s | 7.1 s |
-| Any other stop, phone profile | 0.3 s | 1.3 to 1.6 s | 5.5 to 5.8 s |
+| Homepage, desktop | 0.3 s | 0.6 s | 4.5 s |
+| Any other stop, desktop | 0.1 to 0.2 s | 0.4 s | 1.5 s |
+| Homepage, phone profile | 0.4 s | 2.0 s | 8.2 s |
+| Any other stop, phone profile | 0.3 to 0.5 s | 1.6 to 2.1 s | 4.0 to 4.9 s |
 
 | Slow connections, 1440 × 900 | Words can be read | Scene in place |
 | --- | --- | --- |
-| Homepage, slow 4G | 1.7 s | 4.7 s |
-| `/karbon`, slow 4G | 0.5 s | 5.9 s |
-| Homepage, 3G | 0.9 s | 11.0 s |
-| `/karbon`, 3G | 0.9 s | 11.8 s |
+| Homepage, slow 4G | 0.5 s | 5.8 s |
+| `/karbon`, slow 4G | 0.5 s | 5.2 s |
+| Homepage, 3G | 0.9 s | 12.8 s |
+| `/karbon`, 3G | 0.9 s | 10.3 s |
 
-- **On the homepage the words wait for the opening, but not for long.** On a fast connection they arrive with it, 1.1 to 1.6 s into it. If the stage is late, the stylesheet shows them without it. On 2G and 3G they don't wait at all.
-- **Every other address shows its words with the first paint.** The scene builds beside them.
-- **Nothing shifts.** Cumulative Layout Shift is at most 0.0003.
-- **The other scenes wait their turn.** They are built one at a time, and only while nothing moves.
+- **Words come with the first paint, everywhere.** The scene builds beside them. On the homepage they don't wait for the opening.
+- **Nothing shifts.** Cumulative Layout Shift is at most 0.0005.
+- **The other scenes wait their turn.** They are built one at a time, and only while nothing moves. On the homepage they also wait for the opening to end.
 
 | Downloaded, all 13 scenes | |
 | --- | --- |
-| Models and HTML | 1,794 KB |
-| Pictures, half of it album covers | 767 KB |
-| JavaScript | 549 KB |
+| Models and HTML | 1,190 KB |
+| Pictures, most of it album covers | 560 KB |
+| JavaScript | 470 KB |
 | Fonts | 108 KB |
-| City data | 51 KB |
-| CSS | 15 KB |
-| **Total** | **3.3 MB** |
+| CSS | 13 KB |
+| **Total** | **2.3 MB** |
 
-Of that, 0.75 to 0.85 MB arrive before the first scene stands (1.2 MB at Music, for its covers). The page needs 163 KB of the JavaScript, by Next's count. The rest is three.js and the scenes, and isn't requested when the stage can't run.
+The page needs 160 KB of the JavaScript, by Next's count. The rest is three.js and the scenes, and isn't requested when the stage can't run.
 
 ## Stalls
 
-The longest stretch in which the main thread was busy during a first visit was 134 ms on desktop, as the homepage starts, and at most 57 ms on the other addresses. On the phone profile single tasks take 50 to 264 ms while the page starts and while the other scenes build. They don't fall into a journey, because building pauses while anything moves.
+The longest stretch in which the main thread was busy during a first visit was 135 ms on desktop. On the phone profile single tasks take 50 to 470 ms while the page starts, and up to 180 ms while the other scenes build. They don't fall into a journey, because building pauses while anything moves.
 
-Dots are computed in web workers, and shaders are compiled in the background where the browser can do that (Chrome can, Firefox can't).
+The longest of them made the block of dots that every surface shares, and the cracks in the caramel. After these measurements both were changed to do the same work in less time (the results are identical, byte for byte: 60 ms became 35 for the dots and 23 became 6 for the cracks in Node), and the dots now begin while the graphics card still builds the first shaders. The loading times above don't contain that yet.
+
+Shaders are compiled in the background where the browser can do that (Chrome can, Firefox can't).
 
 ## When the machine can't keep up
 
-Fewer pixels are drawn only if that makes frames quicker (`src/lib/stage/pace.ts`).
+Fewer pixels are drawn only if that makes frames quicker (`src/lib/stage/pace.ts`). These three were measured on 24 December, before the scenes were redrawn; the file has not changed since.
 
 | Situation | What happened |
 | --- | --- |
 | Browser capped at 30 frames a second, as on an iPhone saving power | Full resolution all the way |
-| No graphics chip at all (software rendering), phone profile | Resolution down to 55% within eight seconds, then back up to 70%, at about 43 frames a second |
-| The same in a 1366 × 768 window | 70%, about 20 frames a second. Slow, but everything works |
+| No graphics chip at all (software rendering), phone profile | Resolution down to 55% within eight seconds, then back up to 70% |
+| The same in a 1366 × 768 window | 70%. Slow, but everything works |
 
-While a case study covers the whole window, the stage doesn't draw.
+While a case study is open the stage slows down, stops, and then isn't drawn at all.
 
 ## Memory
 
-Four rounds through all 13 scenes: 852 GPU geometries, 157 textures and 73 shader programs after the first and after the fourth, 1,002 elements on the page throughout, and a JavaScript heap between 148 and 149 MB. All scenes stay loaded, so coming back to one costs nothing.
+Four rounds through all 13 scenes: 472 GPU geometries, 77 textures and 60 shader programs after the first and after the fourth, 724 elements on the page throughout, and a JavaScript heap of 32 MB. All scenes stay loaded, so coming back to one costs nothing.
 
 ## Other browsers
 
-Firefox 162 and WebKit 27.2, in the Windows builds that Playwright ships, were walked through all stops at 1536 × 740 and through a case study, the receipt and a turn of the sculpture.
+Firefox 162 and WebKit 27.2, in the Windows builds that Playwright ships, were walked through all stops, a case study, the receipt, letters and labels that were picked up, and a turn of the sculpture, at 1440 × 900 and with a phone's screen. Everything worked and looked the same as in Chrome.
 
-| | Travelling | At rest |
+| At rest | 1440 × 900 | Phone's screen |
 | --- | --- | --- |
-| Firefox | 60 fps, longest frame 17 ms | 60 fps, longest frame 17 ms |
-| WebKit | 63 fps, 11 of 676 frames over 25 ms | 65 fps, longest frame 20 ms |
+| Firefox | 60 fps | 60 fps |
+| WebKit | 62 to 65 fps | about 40 fps |
 
 WebKit shares its engine with Safari but not Apple's graphics stack, so it says nothing about speed on an iPhone.
 

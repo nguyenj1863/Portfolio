@@ -6,8 +6,8 @@ import type { Cut } from './titles.ts';
 
 /**
  * Model loading for the stage. Each file is fetched once and shared: scenes
- * clone what they take, so a model can serve two scenes (the matcha set is the
- * homepage and the contact scene).
+ * clone what they take, so a model can serve several (the dessert stands on the
+ * homepage, at Contact and, half of it, at This Website).
  */
 
 const cache = new Map<string, Promise<GLTF>>();

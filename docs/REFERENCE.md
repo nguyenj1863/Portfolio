@@ -1,48 +1,53 @@
 # Reference analysis
 
-What was studied before the interactive version was built, what it showed, and what this site made of it.
+What was studied before the interactive site was built and again before it was refined, what it showed, and what this site made of it.
 
 ## What was examined
 
 | Source | How |
 | --- | --- |
-| Three screen recordings that came with the brief: this site's previous version, letters and transitions on the reference site, and rotating its artwork | As extracted frames, with the times between them |
-| [andreysol.in](https://andreysol.in), Andrey Solin's portfolio, 17 to 22 December 2026 | The live site, driven by a scripted browser: single wheel notches, short and long swipes, drags, clicks, jumps along the timeline |
+| Screen recordings that came with the briefs: earlier versions of this site, and letters, transitions and artwork on the reference site | Frame by frame, with the times between the frames |
+| [andreysol.in](https://andreysol.in), Andrey Solin's portfolio, December 2026 | The live site, driven by a scripted browser and filmed: single wheel notches, short and long swipes, drags, clicks, jumps along the timeline, letters touched, dragged and let go |
+| [Its page on Awwwards](https://www.awwwards.com/sites/andrey-solin-portfolio) | Opened and read. One of the short films there was not watched |
+| A short video of a dessert with a seal made of whipped cream | Frame by frame, for the homepage |
 
-**Not examined:** the site's page on Awwwards, which refused the automated browser. The reference site's scripts were not read, and nothing was taken from it: no model, code, text, illustration or composition. The recordings are private and stay out of the repository.
+The reference site's scripts were not read, and nothing was taken from it: no model, code, text, illustration or composition. The recordings are private and stay out of the repository.
 
 ## What the reference does well
 
 **One place.** A single disc works as a carousel with every title on its rim. The visitor never changes pages, the world turns.
 
-**A scroll is a gesture, not an amount.** One notch of a wheel turns the disc a few degrees and it springs back in 0.3 to 0.4 s. Two notches within about 150 ms, or roughly 120 px on a trackpad, commit to the next stop.
+**One thing at a time.** Each stop is a single sculpture on a lot of empty ground. Little moves unless somebody makes it.
 
-**Distance is visible.** A jump along the timeline shows every scene on the way for 70 to 130 ms each, and the theme flips with a halftone.
+**Dots are shade.** Lit surfaces are clean and almost free of dots. The dots thicken toward edges, creases and shadow until they close up to black. That is what makes the shapes read as solid.
 
-**Letters are things.** They lean near the pointer, dangle when they are held, and tumble when they are let go. Their faces are flat and unlit, so the word stays readable at any angle.
+**Letters are things.** A letter tips only when the pointer touches it. Picked up and let go, it falls, leans on its neighbours and stays there. Their faces are flat and unlit, so the word stays readable at any angle.
 
-**Labels belong to the scene.** They fly out of the artwork as thin chips and return to where they float. The accent appears only under the pointer.
+**Labels belong to the scene.** Thin plates with a name come out of the artwork and float beside it.
 
-**The artwork can be handled.** Dragging turns the sculpture alone, not the room. A click sends a ripple through the dots for about 0.9 s.
+**The artwork can be handled.** Dragging turns the sculpture alone, not the room.
 
-**Detail is one step away.** A small card shows what is behind a link after a short rest. A case study slides in from the right in about 0.35 s, takes roughly half the window, and the stage moves over and dims.
+**Detail is one step away.** A small card shows what is behind a link after a short rest. A case study slides in from the right, takes roughly half the window, and the stage moves over and dims.
 
-## What was wrong with the previous version
+## What went wrong on the way here
 
-Seen in the first recording: about 0.9 s of black page at the start, a scrollbar during the opening, artwork scattered above a disc that was too small for it, letters and objects that didn't react, labels with blank backs and a second list of the same technologies beside them, a timeline of numbers, a music section that printed an API error, and two last sections with nothing in common with the rest.
+The first interactive version of this site followed the list above and missed its point. It had a machine or a game at every stop, labels that explained themselves, hints at the pointer, objects that flew from one stop to the next, and letters that all leaned and then walked home. Dots covered every surface at the same strength, which looked like static. Each part worked, and together they were too much.
+
+The refinement took most of that out: one object per stop, a plain nameplate, no instructions, and dots that only say how much light there is.
 
 ## What this site made of it
 
 | Quality to reach | Here |
 | --- | --- |
 | One place | A row of platforms in one long room. Everything follows one number, so a journey can stop, turn round or be overtaken anywhere |
-| Partial scrolling | A pull leans the row by up to 0.17 stops. One notch springs back after about 0.43 s, two make the step |
-| Visible distance | A jump from Home to Contact passes all eight stops between them in 1.4 s |
-| Physical letters | Rigid bodies that lean, topple like dominoes, hang, fly, bounce off the sculpture, and land in the bowl or the lake |
-| Labels | A different object at every stop, with a name on both sides, tied to the spot by a spring |
-| Handling the artwork | All thirteen sculptures turn all the way round, have a finished back, and are made of parts that do something |
-| Links and depth | Preview cards for every project, repository and album; five case studies built around things to try |
+| A scroll is a gesture | One notch or one swipe is one stop, in 0.68 s. A smaller movement leans the row and springs back |
+| Visible distance | A jump from Home to Contact passes all eight stops between them in 1.14 s |
+| Dots as shade | Every drawn surface gets its dots from the light alone, and is plain where the light falls |
+| Physical letters | The one under the pointer tilts. One that is let go falls, lands on the others or the floor, and stays. Unlike the reference's they can't leave the window |
+| Labels | One kind of nameplate everywhere, with an icon and a name |
+| Handling the artwork | All thirteen sculptures turn all the way round and have a finished back |
+| Links and depth | Preview cards for projects and repositories, five case studies of one shape |
 
 ## What is this site's own
 
-The subjects and what happens in them, every model, the printed matter, the physics and rendering code, the objects that travel from one stop to the next, matcha as the thread from the first scene to the last, the receipt that is the contact page, and the green.
+The subjects and what happens in them, every model, the printed matter, the physics and the drawing code, the seal and the matcha that open the site and end it, the receipt that is the contact page, and the green.
