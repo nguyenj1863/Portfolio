@@ -46,7 +46,7 @@ export function Evidence() {
         </ul>
         <div className="ev-page" data-theme="light">
           <p className="ev-name">Operating systems notes, page 23</p>
-          <p key={at}>
+          <p key={`page-${at}`}>
             {range ? (
               <>
                 {PAGE.slice(0, range[0])}
@@ -58,7 +58,7 @@ export function Evidence() {
             )}
           </p>
           {/* it keeps its place on the page, so that nothing below moves when it shows */}
-          <p className="ev-lost" key={range ? 'none' : at} data-on={range ? undefined : ''} aria-hidden={range ? true : undefined}>
+          <p className="ev-lost" key={range ? 'kept' : `lost-${at}`} data-on={range ? undefined : ''} aria-hidden={range ? true : undefined}>
             “{MADE_UP.quote}”
           </p>
         </div>
