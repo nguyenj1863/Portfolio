@@ -1671,6 +1671,21 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
   }
 }
 
+/* a case study and three links don't fit on one line of a phone: the button gets a line to itself */
+@media (max-width: 480px) {
+  .links:has(a:nth-child(4)) {
+    display: block;
+  }
+  .links:has(a:nth-child(4)) .study {
+    display: flex;
+    width: fit-content;
+  }
+  .links:has(a:nth-child(4)) a:not(.study) {
+    display: inline-block;
+    margin: 0.2rem 1.25rem 0 0;
+  }
+}
+
 @media (pointer: coarse) {
   .links a:not(.study),
   .contact a {
