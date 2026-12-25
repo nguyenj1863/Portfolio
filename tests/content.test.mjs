@@ -32,6 +32,13 @@ test('the notices the licences ask for are served with the site, and are not a p
   for (const [f, text] of sources) if (/\.(tsx?|css)$/.test(f)) assert.ok(!/\bcredits\b/i.test(text.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')), `credits in ${f}`);
 });
 
+test('every entry has its still and its share card, and no others lie about', () => {
+  const scenes = ENTRIES.map((e) => e.scene);
+  const dir = (name) => fs.readdirSync(path.join(ROOT, 'public/images', name)).sort();
+  assert.deepEqual(dir('stills'), scenes.flatMap((s) => [`${s}-1200.webp`, `${s}-700.webp`]).sort(), 'npm run stills makes them');
+  assert.deepEqual(dir('cards'), scenes.map((s) => `${s}.jpg`).sort(), 'npm run cards makes them');
+});
+
 test('no phone number is published', () => {
   const phone = /(\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b/;
   for (const [f, text] of sources) assert.ok(!phone.test(text), `a phone-like number in ${f}`);

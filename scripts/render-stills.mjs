@@ -43,7 +43,7 @@ const HANDS = 4;
 
 const CARD_CSS = `
   :root { --top-h: 0px !important; --nav-h: 0px !important; }
-  .quick, .timeline, .dock, .picker, .meta, .points, .links, .aside, .cta, .music, .contact, .fold, .tech-list, .controls { display: none !important; }
+  .quick, .timeline, .dock, .picker, .meta, .points, .links, .choices, .aside, .cta, .music, .contact, .tech-list, .controls { display: none !important; }
   .panel { left: 56px !important; top: 62px !important; width: 372px !important; }
   .display, .title { font-size: 55px !important; line-height: 1 !important; }
   .lead { font-size: 25px !important; line-height: 1.36 !important; max-width: none !important; margin-top: 20px !important; }
