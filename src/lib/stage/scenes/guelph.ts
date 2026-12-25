@@ -295,8 +295,8 @@ void paint(vec3 at, float th, inout vec3 hi, inout vec3 lo, inout float soft, in
   }
 
   private poke() {
-    this.lean.kick(this.lean.value > 0 ? -1.6 : 1.6);
-    this.hop.kick(0.5);
+    this.lean.kick(this.lean.value > 0 ? -20 : 20);
+    this.hop.kick(13);
     if (!this.runs) this.chime(0.35);
   }
 
@@ -369,21 +369,20 @@ void paint(vec3 at, float th, inout vec3 hi, inout vec3 lo, inout float soft, in
   /** what happens once, when its moment has come */
   private happen(a: number, b: number) {
     const now = (t: number) => a < t && b >= t;
-    if (now(PRINT.one[0]) || now(PRINT.two[0])) this.hop.kick(0.35);
+    if (now(PRINT.one[0]) || now(PRINT.two[0])) this.hop.kick(8);
     if (now(DREAD[0])) this.squat.target = -0.5;
     if (now(PRINT.flood[0])) {
       // it can't hold it any longer
       this.squat.target = 0.35;
-      this.squat.kick(5);
-      this.hop.kick(1.5);
+      this.squat.kick(24);
+      this.hop.kick(24);
       this.drawer.target = 1;
-      this.drawer.kick(9);
-      this.lean.kick(-1.4);
+      this.drawer.kick(20);
+      this.lean.kick(-18);
     }
     if (now(PRINT.flood[1])) {
       this.squat.target = -0.45;
-      this.lean.kick(1.1);
-      this.hop.kick(-0.6);
+      this.lean.kick(14);
     }
     if (now(HITS[TICKETS - 1] - 0.3)) this.drawer.target = 0;
     if (now(HITS[TICKETS - 1])) this.squat.target = 0;
@@ -440,8 +439,8 @@ void paint(vec3 at, float th, inout vec3 hi, inout vec3 lo, inout float soft, in
       this.look.x = to.x / l;
       this.look.y = to.y / l;
       const wild = Math.max(flood, this.runs ? 1 - win(s, f1, f1 + 0.9) : 0) * (s > f0 ? 1 : 0);
-      const calm = Math.max(0, 1 - wild) * (1 - 0.7 * dread) * (1 - clamp01(Math.abs(this.lean.velocity) * 0.5));
-      this.eyes.forEach((e, i) => e.step(dt, this.look, calm, Math.sin(s * (57 + i * 9) + i * 2) * (170 * flood + 46 * dread) - this.lean.velocity * 22, Math.cos(s * (63 - i * 7) + i) * (210 * flood + 40 * dread) + this.hop.velocity * 16));
+      const calm = Math.max(0, 1 - wild) * (1 - 0.7 * dread) * (1 - clamp01(Math.abs(this.lean.velocity) * 0.06));
+      this.eyes.forEach((e, i) => e.step(dt, this.look, calm, Math.sin(s * (57 + i * 9) + i * 2) * (170 * flood + 46 * dread) - this.lean.velocity * 6, Math.cos(s * (63 - i * 7) + i) * (210 * flood + 40 * dread) + this.hop.velocity * 4));
     }
     this.eyes.forEach((e, i) => {
       const o = kit.get(`pupil_${i}`);

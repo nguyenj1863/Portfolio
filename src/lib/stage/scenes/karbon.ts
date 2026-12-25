@@ -230,7 +230,7 @@ class Karbon extends Sculpture {
   }
 
   private start() {
-    this.jolt.kick(0.5);
+    this.jolt.kick(6);
     this.idle = 0;
     if (this.s >= END) {
       // once more: first everything goes back to how it was read
@@ -261,7 +261,7 @@ class Karbon extends Sculpture {
     const was = this.s;
     if (this.runs > 0) {
       this.s = Math.min(END, this.s + dt);
-      if (was < HIT && this.s >= HIT) this.jolt.kick(-1.5);
+      if (was < HIT && this.s >= HIT) this.jolt.kick(-18);
       if (this.s >= END) {
         this.runs = 0;
         this.tell();
@@ -290,7 +290,7 @@ class Karbon extends Sculpture {
   private pose() {
     const { kit, s } = this;
     const { apart, reach, pull, lift, push, leave, together, flip, stamp, back } = JOB;
-    kit.get('bed').rotation.x = -0.349 + this.jolt.value * 0.012;
+    kit.get('bed').rotation.x = -0.349 + this.jolt.value * 0.045;
     const lever = lerp(REST, DOWN, this.down) + this.glow * 0.05;
     kit.get('lever').rotation.x = lever;
 
