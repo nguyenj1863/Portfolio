@@ -435,6 +435,11 @@ export class Stage {
     return innerWidth / Math.max(1, innerHeight) < 1.05;
   }
 
+  /** the labels stand in rows above the artwork: there is no room beside it */
+  private get rowed() {
+    return this.compact || this.engine.size.h <= SHORT;
+  }
+
   /** the columns of words that are up: how far they reach into the window from both sides (CSS px); 0: there is none */
   private columns() {
     const { w } = this.engine.size;
@@ -474,7 +479,7 @@ export class Stage {
     }
     this.setBeside();
     this.intro?.house?.resize(w, h);
-    this.room.ceiling = compact ? ROOM.high : ROOM.ceil;
+    this.room.ceiling = this.rowed ? ROOM.high : ROOM.ceil;
     Object.assign(this.view, compact ? VIEW_COMPACT : VIEW);
     // on a narrow screen the labels stand above the artwork, and the picture leaves room for them
     for (const c of this.cells) {
@@ -537,8 +542,7 @@ export class Stage {
 
   /**
    * An entry's labels stay between the two columns of words and under the bar.
-   * On a narrow screen they stand above the artwork; on a phone held sideways,
-   * at its edge.
+   * On a phone, upright or held sideways, they stand in rows above the artwork.
    */
   private fence(c: Cell) {
     if (!c.labels) return;
@@ -548,23 +552,21 @@ export class Stage {
     const v = this.view;
     const tall = Math.tan((v.fov * DEG) / 2);
     const wide = tall * (w / h);
-    if (this.compact) {
-      c.tall = LABELS_TOP;
+    if (this.rowed) {
+      const view = this.compact ? VIEW_COMPACT : VIEW;
+      const from = Math.max(view.top, c.scene?.tall ?? 0) + LABELS_GAP;
+      c.tall = Math.max(LABELS_TOP, from);
       // their size depends on how far away the camera stands, and that on how high they reach
       for (let i = 0; i < 3; i++) {
-        const { distance } = cam.solve({ ...VIEW_COMPACT, top: c.tall }, f, PLATE.radius, PLATE.height);
+        const { distance } = cam.solve({ ...view, top: c.tall }, f, PLATE.radius, PLATE.height);
         const room = 2 * wide * distance;
-        c.tall = c.labels.rows(room * (1 - 36 / w), room / w, VIEW_COMPACT.top + LABELS_GAP);
+        c.tall = c.labels.rows(room * (this.compact ? 1 - 36 / w : (1 - f.x) * 0.96), room / w, from);
       }
       return;
     }
     const { distance, height, shift } = cam.solve(VIEW, f, PLATE.radius, PLATE.height);
     const words = this.columns();
     const px = (2 * tall * distance) / h;
-    if (h <= SHORT) {
-      c.labels.column(px, (1 - f.x - 24 / w) * distance * wide, (f.high - shift) * distance * tall + height);
-      return;
-    }
     const left = ((words.left || w * 0.02) / w) * 2 - 1 + 36 / w;
     const right = 1 - ((words.right || w * 0.02) / w) * 2 - 36 / w;
     c.labels.fence(px, h, (at, hw, hh) => {
@@ -1095,7 +1097,7 @@ export class Stage {
     const cam = this.engine.cam;
     const c = this.current;
     const base = this.compact ? VIEW_COMPACT : VIEW;
-    blendViews(this.view, { ...base, top: this.compact && c.entry.tech.length ? Math.max(base.top, c.tall) : base.top }, real ? paced(real, 5) : 1, this.view);
+    blendViews(this.view, { ...base, top: this.rowed && c.entry.tech.length ? Math.max(base.top, c.tall) : base.top }, real ? paced(real, 5) : 1, this.view);
     blendFrames(this.own, this.beside, this.aside, this.frame);
     cam.tip = c.turn.tip * Math.max(0, 1 - c.far * 2);
     // it steps in a little while the plate turns, and out again

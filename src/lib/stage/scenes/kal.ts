@@ -8,7 +8,6 @@ import { Spring } from '../../motion/spring';
 import { clamp01, easeOut, inOut, lerp, smooth, win } from './motion';
 import { CAMERA, pieces, reading, type Piece } from './kal.line';
 import { BOARD, FIELD, PLATE, SHEET, drawBoard, drawPlate, drawSheet, type Board } from './kal.screens';
-import type { View } from '../camera';
 import type { EnterMode, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
@@ -157,10 +156,6 @@ class Kal extends Sculpture {
   private people: { o: THREE.Object3D; y: number; yaw: number; hop: number; look: number }[] = [];
   private minute = -1;
   private sheet!: Print;
-
-  view(compact: boolean): Partial<View> {
-    return compact ? { top: 1.52, el: 13.5 } : { top: 1.52, el: 12.5 };
-  }
 
   async build() {
     const u = { uHall: this.hall };

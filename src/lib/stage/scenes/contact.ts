@@ -11,7 +11,6 @@ import { Spring } from '../../motion/spring';
 import { clamp01, easeIn, easeOut, lerp, smooth, win } from './motion';
 import { hand, receipt } from '@/lib/receipt';
 import { RECEIPT, SPOTS, openAt } from '@/content/receipt';
-import type { View } from '../camera';
 import type { EnterMode, Hand, Motion, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
@@ -115,10 +114,6 @@ class Contact extends Sculpture {
   private spotK = 0;
   private stamps = 0;
   private veiled = false;
-
-  view(compact: boolean): Partial<View> {
-    return compact ? { top: 1.42, el: 21 } : { top: 1.46, el: 20.5 };
-  }
 
   async build() {
     const top = { value: 0 };

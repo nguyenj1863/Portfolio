@@ -5,7 +5,6 @@ import { backOut, easeIn, easeOut, inOut, lerp, smooth, win } from './motion';
 import { BLOWS, MILL, WINDMILL, Windmill } from './roblox.windmill';
 import { PLASTIC, Plastic } from './roblox.plastic';
 import type { World, WorldId } from './roblox.world';
-import type { View } from '../camera';
 import type { EnterMode, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
@@ -100,9 +99,8 @@ class Roblox extends Sculpture {
   private known = false;
   private gone = false;
 
-  view(compact: boolean): Partial<View> {
-    return compact ? { top: 1.88, el: 19 } : { top: 1.56, el: 18.5 };
-  }
+  /** on a narrow screen the labels stand above it (m) */
+  readonly tall = 1.72;
 
   get chosen() {
     return this.next ?? this.going?.to ?? this.id;

@@ -33,6 +33,17 @@ const REELS: Record<Clip, Reel> = {
   fall: { frames: [[TWIRL + 13, 200]], cell: 1.19 },
 };
 
+/** the pet as a sticker, for the back of the laptop */
+export function sticker(sheet: THREE.Texture, own: (m: THREE.ShaderMaterial) => THREE.ShaderMaterial) {
+  const m = own(createPicture(sheet, { transparent: true, lit: 0.8, gloss: 0.3 }));
+  const frame = TWIRL + 18;
+  m.uniforms.uCrop.value.set((frame % COLS) / COLS, 1 - (Math.floor(frame / COLS) + 1) / ROWS, 1 / COLS, 1 / ROWS);
+  const o = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.4), m);
+  o.name = 'pet_sticker';
+  o.renderOrder = 3;
+  return o;
+}
+
 /** a soft blob under it */
 function drawShadow(g: CanvasRenderingContext2D, w: number, h: number) {
   const r = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);

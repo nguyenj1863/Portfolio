@@ -3,7 +3,6 @@ import { Spring } from '../../motion/spring';
 import { INK, Kit, Sculpture, type Look } from './kit';
 import { backOut, clamp01, easeOut, inOut, lerp, smooth, win } from './motion';
 import { COACHES, LOOP, Track, Train } from './greenshift.track';
-import type { View } from '../camera';
 import type { EnterMode, Motion, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
@@ -139,10 +138,6 @@ class GreenShift extends Sculpture {
   /** the first visit: nothing grows before the visitor is there */
   private growing = true;
   private shore?: THREE.Texture;
-
-  view(compact: boolean): Partial<View> {
-    return compact ? { top: 1.5, el: 19 } : { top: 1.52, el: 17 };
-  }
 
   get chosen(): string {
     return this.layer;

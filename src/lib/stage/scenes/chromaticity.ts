@@ -5,7 +5,6 @@ import { backOut, clamp01, sight, smooth, win } from './motion';
 import { Cave } from './chromaticity.cave';
 import { GEMS, Gem } from './chromaticity.gem';
 import { OVER, Runner } from './chromaticity.run';
-import type { View } from '../camera';
 import type { EnterMode, Motion, Part, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
@@ -94,10 +93,6 @@ class Chromaticity extends Sculpture {
   private readonly cup = new Spring(0, { frequency: 3.1, damping: 0.16 });
   private readonly off = [0, 1, 2].map(() => new Spring(0, { frequency: 2.1, damping: 0.5 }));
   private readonly home = new THREE.Vector3();
-
-  view(compact: boolean): Partial<View> {
-    return compact ? { top: 1.52, el: 11 } : { top: 1.55, el: 11 };
-  }
 
   async build() {
     const kit = await Kit.load(this.ctx, 'chromaticity');

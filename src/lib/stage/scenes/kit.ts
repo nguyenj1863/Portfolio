@@ -108,6 +108,23 @@ const LOOKS: Record<string, Look> = {
   own: { as: 'own' },
 };
 
+/** a pile of paper: plain, without dots, with the edges of its sheets side by side along one axis of its own part */
+export const paper = (axis: 'x' | 'y' | 'z', pitch = 0.0075): Look => ({
+  as: 'ink',
+  light: ['#EFE4CB', '#F7EFDC'],
+  dark: ['#8F7F62', '#B0A184'],
+  plain: true,
+  soft: 1,
+  ao: 0,
+  edge: 0,
+  paint: /* glsl */ `
+void paint(vec3 at, float th, inout vec3 hi, inout vec3 lo, inout float soft, inout float gloss) {
+  float s = at.${axis} / ${pitch.toFixed(5)};
+  hi *= 1.0 - 0.2 * fract(sin(floor(s) * 91.7) * 4375.5) * (1.0 - smoothstep(0.35, 0.9, fwidth(s)));
+}
+`,
+});
+
 const UNSEEN = new THREE.MeshBasicMaterial({ visible: false });
 
 export class Kit {

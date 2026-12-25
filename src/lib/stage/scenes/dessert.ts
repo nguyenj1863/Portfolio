@@ -51,10 +51,6 @@ class Dessert extends Sculpture {
   private opening = Infinity;
   private berryAt = new THREE.Vector3();
 
-  view(compact: boolean) {
-    return compact ? { top: 1.3, el: 17 } : { top: 1.42, el: 14.5 };
-  }
-
   async build() {
     const [kit, glass] = await Promise.all([
       Kit.load(this.ctx, 'dessert', {}, (k) => {

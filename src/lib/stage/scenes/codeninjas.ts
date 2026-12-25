@@ -6,7 +6,6 @@ import { Spring } from '../../motion/spring';
 import { clamp01, inOut, lerp, smooth, win } from './motion';
 import { TURN, arm, car, rocket, turned, turning } from './codeninjas.loop';
 import { LOOPS, drawWriting, tip, write, type Tip, type Writing } from './codeninjas.chalk';
-import type { View } from '../camera';
 import type { EnterMode, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
@@ -145,9 +144,8 @@ class CodeNinjas extends Sculpture {
   private idle = 0;
   private known = false;
 
-  view(compact: boolean): Partial<View> {
-    return compact ? { top: 1.66, el: 14.5 } : { top: 1.5, el: 13 };
-  }
+  /** on a narrow screen the labels stand above it (m) */
+  readonly tall = 1.6;
 
   async build() {
     const birch: Look = { as: 'oil', light: ['#D9B485', '#D8B487'], dark: ['#4A331F', '#7A5B3C'], second: ['#EBD0A8', '#E8CDA5'], along: 'x', span: [0.8, 0.3], strokes: 0.4, gloss: 0.16 };

@@ -4,7 +4,6 @@ import { createPicture, createPrint, printFonts, type Fonts, type Print } from '
 import { Spring } from '../../motion/spring';
 import { smooth, win } from './motion';
 import { BOARD, LCD, REPLIES, drawBoard, drawLcd, type Row, type Tier } from './aasha.screens';
-import type { View } from '../camera';
 import type { EnterMode, Motion, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
@@ -51,10 +50,6 @@ class Aasha extends Sculpture {
   private flash = 0;
   private turnOf = 0;
   private stale = true;
-
-  view(compact: boolean): Partial<View> {
-    return compact ? { top: 1.78, el: 11 } : { top: 1.83, el: 11 };
-  }
 
   async build() {
     const [kit, fonts] = await Promise.all([Kit.load(this.ctx, 'aasha'), printFonts()]);

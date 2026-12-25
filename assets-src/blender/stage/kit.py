@@ -36,6 +36,7 @@ import lib  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 FONT = os.path.join(ROOT, "assets-src", "fonts", "ArchivoBlack-Regular.ttf")
+NARROW = os.path.join(ROOT, "assets-src", "fonts", "BarlowCondensed-Black.ttf")
 # y up to Blender's z up
 TO_BLENDER = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 # what a primitive can be painted with (the runtime's PAINTS, in scenes/kit.ts, in the same order)
@@ -292,11 +293,11 @@ class Part:
                     loop[uv].uv = (0.0, 0.0)
         return self.add(bm, at, rot, tone)
 
-    def text(self, body, size, h, at=(0, 0, 0), rot=None, bevel=0.002, tone=1.0, align="CENTER", spacing=1.0, res=5):
-        """Raised lettering, facing +z; `res` is how finely its curves are cut (2 or 3 will do when it is small)."""
+    def text(self, body, size, h, at=(0, 0, 0), rot=None, bevel=0.002, tone=1.0, align="CENTER", spacing=1.0, res=5, narrow=False):
+        """Raised lettering, facing +z; `res` is how finely its curves are cut (2 or 3 will do when it is small); `narrow`: in the cut of the titles."""
         cu = bpy.data.curves.new("_text", "FONT")
         cu.body = body
-        cu.font = bpy.data.fonts.load(FONT, check_existing=True)
+        cu.font = bpy.data.fonts.load(NARROW if narrow else FONT, check_existing=True)
         cu.size = size
         cu.extrude = max(1e-5, h / 2 - bevel)
         cu.bevel_depth = bevel

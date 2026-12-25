@@ -7,7 +7,6 @@ import { clamp01, easeOut, lerp, smooth, win } from './motion';
 import { DREAD, END, HITS, LINK, PRINT, TICKETS, crank, hits, linkage, printed, taken } from './guelph.run';
 import { COUNT, HANGS, PILE, TICKET, lay } from './guelph.strip';
 import { ISSUES, SHEET, STAMP, drawTickets } from './guelph.tickets';
-import type { View } from '../camera';
 import type { EnterMode, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
@@ -170,10 +169,6 @@ class Guelph extends Sculpture {
   private idle = 0;
   private stroke = 0;
   private strokes: THREE.Mesh[] = [];
-
-  view(compact: boolean): Partial<View> {
-    return compact ? { top: 1.5, el: 16 } : { top: 1.5, el: 14.5 };
-  }
 
   async build() {
     const wood: Look = { as: 'oil', light: ['#C99A63', '#CE9F69'], dark: ['#4A2F18', '#77502C'], second: ['#DDB582', '#E0B988'], along: 'x', span: [1.1, 0.34], strokes: 0.45, gloss: 0.12 };

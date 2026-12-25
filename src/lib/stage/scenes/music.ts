@@ -9,7 +9,6 @@ import { CRATE, S, STAND, THICK, Way, inCrate, inFront } from './music.flight.ts
 import { clamp01, inOut } from './motion';
 import { createDisc, type Disc } from './music.disc';
 import { drawBack, drawMark } from './music.prints';
-import type { View } from '../camera';
 import type { EnterMode, Hand, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
@@ -160,10 +159,6 @@ class Music extends Sculpture {
 
     this.origin.set(0, 0.9, 0);
     this.settle();
-  }
-
-  view(compact: boolean): Partial<View> {
-    return compact ? { top: 1.52, el: 19 } : { top: 1.6, el: 18.5 };
   }
 
   /** where one is missing, the cover behind it shows */

@@ -5,7 +5,6 @@ import { createWire, edgesOf } from '../stipple/wire';
 import { createSugar } from './dessert.sugar';
 import { Spring } from '../../motion/spring';
 import { clamp01, easeOut, inOut, lerp, win } from './motion';
-import type { View } from '../camera';
 import type { EnterMode, Motion, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
@@ -51,10 +50,6 @@ class Website extends Sculpture {
   /** a finger has it; and since when nobody has moved it (s; below nothing, it stays where it is until then) */
   private held = false;
   private rest = 9;
-
-  view(compact: boolean): Partial<View> {
-    return compact ? { top: 1.34, el: 17 } : { top: 1.4, el: 15 };
-  }
 
   async build() {
     const { ends, glow } = this;
