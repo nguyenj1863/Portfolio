@@ -360,6 +360,8 @@ export class Labels {
   /** where they come from (platform frame, turned with the sculpture by the stage) */
   readonly origin = new THREE.Vector3(0, 0.8, 0);
   size = 1;
+  /** how much of their tilt they keep */
+  private lean = 1;
 
   private constructor(readonly kind: LabelKind) {
     this.group.name = 'labels';
@@ -424,7 +426,8 @@ export class Labels {
     const base = compact ? it.compact : it.place;
     const t = this.t;
     const k = 0.24 + ((it.i * 29) % 7) * 0.022;
-    const a = (0.034 + ((it.i * 13) % 5) * 0.006) * drift;
+    // side by side in a row they have less room to float in
+    const a = (0.034 + ((it.i * 13) % 5) * 0.006) * drift * (compact ? 0.6 : 1);
     out.set(
       base.x + Math.sin(t * k * 2 + it.phase) * a,
       base.y + Math.sin(t * k * 2.7 + it.phase * 1.3) * a * 0.9,
@@ -436,6 +439,7 @@ export class Labels {
   /** the window has a new size: `keep` moves a place until a label from x0 to x1, hh high, is in the clear there */
   fence(keep: (at: THREE.Vector3, x0: number, x1: number, hh: number) => void) {
     this.size = 1;
+    this.lean = 1;
     for (const it of this.items) {
       it.place.copy(it.at);
       // a little more than itself, because it drifts and tilts
@@ -461,8 +465,10 @@ export class Labels {
     const { size, first } = breakRows(widths, wide, gap, want, coin ? 0 : 0.86);
     this.size = size;
     const split = [items.slice(0, first), items.slice(first)].filter((row) => row.length);
+    // a long name that leans would touch the row below
+    this.lean = split.length > 1 ? 0.35 : 0.8;
     const high = 2 * items[0].hh * size;
-    const line = high + 7 * px;
+    const line = high + 10 * px;
     split.forEach((row, r) => {
       const own = row.reduce((s, it) => s + widths[it.i] * size, 0);
       // loosely, but not so far apart that they stop being a row
@@ -659,7 +665,7 @@ export class Labels {
       E.set(
         pitch + (Math.sin(t * 0.7 + it.phase) * 0.05 * drift) * calm + it.r.x,
         yaw + ((it.i % 2 ? -0.16 : 0.16) + Math.sin(t * 0.45 + it.phase * 2) * 0.13 * drift) * calm + it.r.y,
-        (it.tilt + Math.sin(t * 0.6 + it.phase) * 0.04 * drift) * calm + it.r.z,
+        (it.tilt + Math.sin(t * 0.6 + it.phase) * 0.04 * drift) * calm * this.lean + it.r.z,
         'YXZ',
       );
       g.quaternion.copy(Q.setFromEuler(E));

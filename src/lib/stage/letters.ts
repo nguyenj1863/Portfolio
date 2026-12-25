@@ -115,7 +115,7 @@ void main() {
   base = mix(base, uMatcha, wet);
   float k = max(dot(n, uKeyV), 0.0);
   float f = max(dot(n, uFillV), 0.0);
-  float light = 0.60 + 0.42 * k + 0.13 * f;
+  float light = 0.66 + 0.38 * k + 0.12 * f;
   vec3 h = normalize(uKeyV + v);
   float spec = pow(max(dot(n, h), 0.0), 42.0) * mix(0.06, 0.3, wet);
   gl_FragColor = vec4(base * light + spec, 1.0);
