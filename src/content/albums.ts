@@ -3,10 +3,10 @@ import art from './albums.art.json';
 import { slugOf } from './album-slug';
 
 /**
- * The albums in the crate. The list is John's own (albums.json); what belongs
- * to the covers is made from it by `npm run albums`. In the crate they stand
- * by colour: blue at the front, then violet, red, yellow and green, and the
- * black and white ones at the back.
+ * The albums. The list is John's own (albums.json); what belongs to the covers
+ * is made from it by `npm run albums`. Eight are marked as featured: those
+ * stand in the crate. Both the crate and the gallery go by colour: blue, then
+ * violet, red, yellow and green, and the black and white ones last.
  */
 
 export interface Album {
@@ -16,16 +16,15 @@ export interface Album {
   year: number;
   /** its page on Spotify, or a search for it there */
   href: string;
-  /** the cover as it is, 640 px */
-  cover: string;
   /** colours out of the cover: the sleeve's edges, its back and what is printed on it, the room (null: a cover without colours), all together */
   edge: string;
   back: string;
   ink: string;
   tint: string | null;
   swatches: string[];
-  /** its place on the sheet with all covers */
+  /** its place on the sheet with all covers, and on the crate's */
   cell: number;
+  slot: number;
 }
 
 interface Line {
@@ -33,6 +32,7 @@ interface Line {
   artist: string;
   year: number;
   spotify?: string;
+  featured?: boolean;
 }
 
 /** where a colour is on the wheel, from blue-green on (0..1), and after all of those the greys, light before dark */
@@ -46,7 +46,10 @@ function hue(tint: string | null, back: string) {
   return (h / 6 - 0.47 + 1) % 1;
 }
 
-export const ALBUMS: Album[] = (list as Line[]).map((a, cell) => {
+const LIST = list as Line[];
+const CRATE = LIST.filter((a) => a.featured);
+
+export const ALBUMS: Album[] = LIST.map((a, cell) => {
   const slug = slugOf(a);
   const { edge, back, ink, tint, swatches } = art[slug as keyof typeof art];
   return {
@@ -55,19 +58,23 @@ export const ALBUMS: Album[] = (list as Line[]).map((a, cell) => {
     artist: a.artist,
     year: a.year,
     href: a.spotify ? `https://open.spotify.com/album/${a.spotify}` : `https://open.spotify.com/search/${encodeURIComponent(`${a.title} ${a.artist}`)}`,
-    cover: `/images/albums/${slug}.webp`,
     edge,
     back,
     ink,
     tint,
     swatches,
     cell,
+    slot: CRATE.indexOf(a),
   };
 });
 ALBUMS.sort((a, b) => hue(a.tint, a.back) - hue(b.tint, b.back));
 
-/** the one that is out of the crate to begin with */
-export const FIRST = Math.max(0, ALBUMS.findIndex((a) => a.title === 'After Hours'));
+/** the ones in the crate, front to back */
+export const FEATURED = ALBUMS.filter((a) => a.slot >= 0);
 
-/** all covers on one sheet (scripts/albums.mjs) */
-export const SHEET = { url: '/images/albums/crate.webp', cols: 8, rows: Math.ceil(ALBUMS.length / 8), cell: 256 };
+/** the one that is out of it to begin with */
+export const FIRST = Math.max(0, FEATURED.findIndex((a) => a.title === 'After Hours'));
+
+/** the covers of the crate, and all of them, on one sheet each (scripts/albums.mjs) */
+export const SHEET = { url: '/images/albums/crate.webp', cols: 4, rows: Math.ceil(CRATE.length / 4) };
+export const WALL = { url: '/images/albums/all.webp', cols: 8, rows: Math.ceil(LIST.length / 8) };

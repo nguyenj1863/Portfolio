@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import { memo, useEffect, useRef, useState } from 'react';
-import { STOPS, STUDY, type Entry, type Stop } from '@/content/stops';
+import { STOPS, studyOf, type Entry, type Stop } from '@/content/stops';
 import { SOCIALS } from '@/content/site';
 import { TechList } from '@/content/tech';
 import { Music } from './Music';
@@ -180,10 +180,10 @@ function Body({ entry, chosen, choose }: { entry: Entry } & Choice) {
       )}
       {entry.id === 'music' && <Music i={i++} />}
       {entry.id === 'contact' && <Contact i={i++} />}
-      {(entry.study || entry.links) && (
+      {((entry.study && !entry.study.at) || entry.links) && (
         <p className="links r" style={at(i++)}>
           {entry.study && (
-            <a className="study" href={entry.path + STUDY}>
+            <a className="study" href={studyOf(entry)}>
               View case study <span aria-hidden="true">↗</span>
             </a>
           )}

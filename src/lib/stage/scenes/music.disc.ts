@@ -1,91 +1,98 @@
 import * as THREE from 'three';
 import type { Album } from '@/content/albums';
-import { createHullMaterial, createPaperMaterial, createStippleMaterial, addOutlineNormals } from '../stipple/materials';
+import { GATHER_GLSL, SHARED } from '../shared';
+import { addOutlineNormals, createHullMaterial } from '../stipple/materials';
 import { createPicture, createPrint, type Fonts, type Print } from '../stipple/picture';
-import type { Dotted } from '../stipple/dotted';
 import { drawLabel } from './music.prints';
 
 /**
- * A record. Its dots stand in rings, and the light falls on them as on
- * grooves: it comes back in two wedges, which stay where they are while the
- * record turns under them.
+ * A record, engraved: its grooves are fine rings, drawn the thicker the more
+ * light they catch. Light comes back from grooves in two wedges, which stay
+ * where they are while the record turns under them.
  */
 
-const TAU = Math.PI * 2;
-const PHI = 0.61803398875;
 const THIN = 0.0034;
+
+const VERT = /* glsl */ `
+varying vec2 vAt;
+varying vec3 vOut;
+varying vec3 vNv;
+varying vec3 vPv;
+void main() {
+  vAt = position.xy;
+  vOut = normalMatrix * vec3(position.xy, 0.0);
+  vNv = normalMatrix * normal;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vPv = mv.xyz;
+  gl_Position = projectionMatrix * mv;
+}
+`;
+
+const FRAG = /* glsl */ `
+${GATHER_GLSL}
+uniform vec3 uKeyV;
+uniform vec2 uSpan;
+varying vec2 vAt;
+varying vec3 vOut;
+varying vec3 vNv;
+varying vec3 vPv;
+void main() {
+  gather(gl_FragCoord.xy);
+  float r = length(vAt);
+  // rings, with a quiet band after every song
+  float f = (uSpan.y - r) / 0.0082;
+  float w = fwidth(f);
+  float ring = floor(f);
+  float quiet = step(8.0, mod(ring, 9.0));
+  float inside = step(uSpan.x + 0.014, r) * step(r, uSpan.y - 0.007);
+  // how the light comes back: strongest where the groove runs across it
+  vec3 n = normalize(vNv);
+  vec3 along = normalize(cross(n, vOut + 1e-5));
+  float across = dot(along, normalize(uKeyV + normalize(-vPv)));
+  float wedge = pow(max(0.0, 1.0 - across * across), 26.0);
+  float light = (0.13 + 0.8 * wedge) * (1.0 - 0.85 * quiet) * inside;
+  float line = 1.0 - smoothstep(light - w, light + w, abs(fract(f) - 0.5) * 2.0);
+  line = mix(line, light, smoothstep(0.35, 0.75, w));
+  vec3 col = mix(vec3(0.0075, 0.0085, 0.008), vec3(0.72, 0.73, 0.7), line * (0.45 + 0.55 * wedge));
+  // its edge catches the light all the way round
+  col = mix(col, vec3(0.2), smoothstep(uSpan.y - 0.0055, uSpan.y - 0.0035, r));
+  gl_FragColor = vec4(col, 1.0);
+  #include <colorspace_fragment>
+}
+`;
 
 export interface Disc {
   group: THREE.Group;
   /** turns: the vinyl and its label */
   turning: THREE.Group;
-  dots: Dotted;
-  /** what catches the pointer */
-  body: THREE.Mesh;
   label(a: Album): void;
   materials: THREE.ShaderMaterial[];
   dispose(): void;
-}
-
-/** rings of dots from one radius to another on both sides, `gap` apart, with a dot every `step` */
-function rings(from: number, to: number, gap: number, step: number, spacing: number) {
-  const pos: number[] = [];
-  const nrm: number[] = [];
-  const rank: number[] = [];
-  const tone: number[] = [];
-  const count = Math.floor((to - from) / gap);
-  for (const side of [1, -1])
-    for (let k = 0; k <= count; k++) {
-      const r = to - k * gap;
-      // the bands between two songs, and the run-out next to the label, have hardly any grooves
-      const quiet = k % 8 === 7 || k >= count - 1;
-      const n = Math.round((TAU * r) / (quiet ? step * 1.6 : step));
-      for (let i = 0; i < n; i++) {
-        const a = ((i + (k % 2) * 0.5) / n) * TAU;
-        const c = Math.cos(a);
-        const s = Math.sin(a);
-        pos.push(c * r, s * r, side * (THIN / 2));
-        nrm.push(0, 0, side);
-        // any share of a ring's dots is spread evenly round it
-        rank.push((i * PHI + k * 0.7548776662) % 1);
-        tone.push(quiet ? 0.42 : 1);
-      }
-    }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-  g.setAttribute('aRank', new THREE.Float32BufferAttribute(rank, 1));
-  g.setAttribute('aAo', new THREE.Float32BufferAttribute(new Float32Array(rank.length).fill(1), 1));
-  g.setAttribute('aTone', new THREE.Float32BufferAttribute(tone, 1));
-  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), to);
-  const material = createStippleMaterial({ spacing, rim: 0, tone: true, grooves: true, size: 0.94, density: 1.7 });
-  return { points: new THREE.Points(g, material), material, count: rank.length };
 }
 
 export function createDisc(R: number, middle: number, fonts: Fonts): Disc {
   const group = new THREE.Group();
   const turning = new THREE.Group();
   group.add(turning);
-  const flat = new THREE.CylinderGeometry(R, R, THIN, 112, 1).rotateX(Math.PI / 2);
-  const paper = createPaperMaterial({ shade: 0.05 });
-  // it is so thin that, pushed back like other bodies, it would end up behind its own outline
-  paper.polygonOffset = false;
-  const body = new THREE.Mesh(flat, paper);
+  const flat = new THREE.CylinderGeometry(R, R, THIN, 128, 1).rotateX(Math.PI / 2);
+  const vinyl = new THREE.ShaderMaterial({
+    name: 'stage:vinyl',
+    uniforms: { uKeyV: SHARED.uKeyV, uSpan: { value: new THREE.Vector2(middle, R) }, uAppear: { value: 1 } },
+    vertexShader: VERT,
+    fragmentShader: FRAG,
+  });
   addOutlineNormals(flat);
-  const hull = new THREE.Mesh(flat, createHullMaterial(1.1));
-  hull.name = 'disc:hull';
-  const { points, material, count } = rings(middle + 0.013, R - 0.008, 0.0112, 0.0056, 0.0056);
-  points.renderOrder = 2;
-  turning.add(body, hull, points);
+  const line = createHullMaterial(1);
+  turning.add(new THREE.Mesh(flat, vinyl), new THREE.Mesh(flat, line));
   const prints: Print[] = [];
   const pictures: THREE.ShaderMaterial[] = [];
   const round = new THREE.CircleGeometry(middle, 56);
-  for (const side of ['A', 'B'] as const) {
-    const print = createPrint(512, 512);
+  for (const side of [1, -1]) {
+    const print = createPrint(512, 512, 0.75);
     const m = createPicture(print.texture, { lit: 0.3 });
     const mesh = new THREE.Mesh(round, m);
-    mesh.position.z = (side === 'A' ? 1 : -1) * (THIN / 2 + 0.0009);
-    if (side === 'B') mesh.rotation.y = Math.PI;
+    mesh.position.z = side * (THIN / 2 + 0.0009);
+    if (side < 0) mesh.rotation.y = Math.PI;
     turning.add(mesh);
     prints.push(print);
     pictures.push(m);
@@ -93,19 +100,15 @@ export function createDisc(R: number, middle: number, fonts: Fonts): Disc {
   return {
     group,
     turning,
-    body,
-    dots: { mesh: body, points, material, paper, hull, count, ms: 0 },
     label(a) {
       prints.forEach((p, i) => p.draw((g) => drawLabel(g, a, i ? 'B' : 'A', fonts)));
     },
-    materials: pictures,
+    materials: [vinyl, ...pictures],
     dispose() {
       flat.dispose();
       round.dispose();
-      points.geometry.dispose();
-      material.dispose();
-      paper.dispose();
-      (hull.material as THREE.Material).dispose();
+      vinyl.dispose();
+      line.dispose();
       for (const m of pictures) m.dispose();
       for (const p of prints) p.texture.dispose();
     },

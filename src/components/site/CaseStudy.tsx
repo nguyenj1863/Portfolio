@@ -3,7 +3,7 @@
 import type { ComponentType } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { ENTRIES, STUDY, locate, type Entry, type Located, type Theme } from '@/content/stops';
+import { ENTRIES, locate, studyOf, type Entry, type Located, type Theme } from '@/content/stops';
 import { TechList } from '@/content/tech';
 
 /**
@@ -19,6 +19,7 @@ const PAGES: Record<string, ComponentType> = {
   'study-pet': dynamic(() => import('@/content/studies/study-pet')),
   aasha: dynamic(() => import('@/content/studies/aasha')),
   chromaticity: dynamic(() => import('@/content/studies/chromaticity')),
+  music: dynamic(() => import('./Albums')),
 };
 const FETCH: Record<string, () => Promise<unknown>> = {
   karbon: () => import('@/content/studies/karbon'),
@@ -26,6 +27,7 @@ const FETCH: Record<string, () => Promise<unknown>> = {
   'study-pet': () => import('@/content/studies/study-pet'),
   aasha: () => import('@/content/studies/aasha'),
   chromaticity: () => import('@/content/studies/chromaticity'),
+  music: () => import('./Albums'),
 };
 
 /** have a study ready before it is asked for */
@@ -47,6 +49,8 @@ let views = 0;
 export function CaseStudies({ at, close, go }: { at: Located; close: () => void; go: (path: string) => void }) {
   const open = at.study;
   const entry = open ? at.entry : null;
+  /** what leads here: it has the focus again afterwards */
+  const link = studyOf(at.entry);
   const { theme } = at.stop;
   const [list, setList] = useState<View[]>(() => (entry ? [{ key: 0, entry, theme, how: 'first' }] : []));
 
@@ -74,8 +78,9 @@ export function CaseStudies({ at, close, go }: { at: Located; close: () => void;
   }, [here]);
   useEffect(() => {
     const near = (e: Event) => {
-      const to = (e.target as Element).closest?.(`a[href$="${STUDY}"]`)?.getAttribute('href');
-      if (to) fetchStudy(locate(to)?.entry.id ?? '');
+      const to = (e.target as Element).closest?.('a[href^="/"]')?.getAttribute('href');
+      const there = to ? locate(to) : null;
+      if (there?.study) fetchStudy(there.entry.id);
     };
     document.addEventListener('pointerover', near, { passive: true });
     document.addEventListener('focusin', near);
@@ -99,9 +104,9 @@ export function CaseStudies({ at, close, go }: { at: Located; close: () => void;
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
-      document.querySelector<HTMLElement>('.panel[data-current] .study')?.focus({ preventScroll: true });
+      document.querySelector<HTMLElement>(`.panel[data-current] a[href="${link}"]`)?.focus({ preventScroll: true });
     };
-  }, [open]);
+  }, [open, link]);
 
   return (
     <>
@@ -126,7 +131,7 @@ function keepInside(e: KeyboardEvent) {
   all[e.shiftKey ? all.length - 1 : 0].focus();
 }
 
-const STUDIES = ENTRIES.filter((e) => e.study);
+const STUDIES = ENTRIES.filter((e) => e.study && !e.study.at);
 
 function Panel({ view, close, go }: { view: View; close: () => void; go: (path: string) => void }) {
   const { entry, theme, how } = view;
@@ -171,7 +176,7 @@ function Panel({ view, close, go }: { view: View; close: () => void; go: (path: 
       <div ref={ref} className="study-panel" tabIndex={-1}>
         <div className="study-bar">
           <p>{entry.title}</p>
-          <a className="study-close" href={entry.path} aria-label="Close case study">
+          <a className="study-close" href={entry.path} aria-label="Close">
             Close
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
@@ -184,7 +189,7 @@ function Panel({ view, close, go }: { view: View; close: () => void; go: (path: 
             <p>{entry.study!.lead}</p>
           </header>
           {Page && <Page />}
-          <footer className="study-foot">
+          {!entry.study!.at && <footer className="study-foot">
             {entry.tech && (
               <section>
                 <h2>What I used</h2>
@@ -201,7 +206,7 @@ function Panel({ view, close, go }: { view: View; close: () => void; go: (path: 
                 ))}
               </p>
             )}
-            <a className="study-next" href={next.path + STUDY}>
+            <a className="study-next" href={studyOf(next)}>
               <span>Next: {next.title}</span>
               <strong>
                 {next.study!.title}
@@ -210,7 +215,7 @@ function Panel({ view, close, go }: { view: View; close: () => void; go: (path: 
                 </svg>
               </strong>
             </a>
-          </footer>
+          </footer>}
         </article>
       </div>
     </div>

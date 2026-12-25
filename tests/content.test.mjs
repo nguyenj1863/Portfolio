@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { STOPS, ENTRIES, STUDY, locate } from '../src/content/stops.ts';
+import { STOPS, ENTRIES, STUDY, locate, studyOf } from '../src/content/stops.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -78,8 +78,9 @@ test('every entry has a unique URL that leads back to it', () => {
     assert.equal(locate(e.path)?.entry.id, e.id);
     assert.equal(locate(e.path + '/')?.entry.id, e.id);
     assert.equal(locate(e.path)?.study, false);
-    // a case study has its own address, and only the entries that have one do
-    assert.equal(locate(e.path + STUDY)?.study ?? null, e.study ? true : null, e.id);
+    // what opens over an entry has its own address, and only the entries that have one do
+    assert.equal(locate(studyOf(e))?.study ?? null, e.study ? true : null, e.id);
+    assert.equal(locate(e.path + STUDY)?.study ?? null, e.study && !e.study.at ? true : null, e.id);
   }
   assert.equal(locate('/earlier')?.entry.id, 'guelph');
   assert.equal(locate('/more')?.entry.id, 'greenshift');

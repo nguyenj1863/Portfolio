@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { STOPS, STUDY, locate, type Entry } from '@/content/stops';
+import { STOPS, locate, studyOf, type Entry } from '@/content/stops';
 import { GROUND, SITE } from '@/content/site';
 import { Drive } from '@/lib/stage/drive.ts';
 import { WheelGesture, swipeStep, touchKind, wheelPixels, wordsScroll } from '@/lib/stage/gesture';
@@ -96,7 +96,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
     const next = locate(to);
     const prev = locate(pathRef.current);
     if (!next || !prev) return;
-    const url = next.entry.path === '/' ? '/' : next.entry.path + (next.study ? STUDY : '');
+    const url = next.study ? studyOf(next.entry) : next.entry.path;
     if (url === pathRef.current) return;
     // where it was opened from, so that closing a case study goes back instead of further on
     if (how === 'push') history.pushState({ from: pathRef.current }, '', url);

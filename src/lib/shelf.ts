@@ -1,23 +1,12 @@
 import { useSyncExternalStore } from 'react';
-import { ALBUMS, FIRST } from '@/content/albums';
+import { FEATURED, FIRST } from '@/content/albums';
 
 /**
- * Which album was picked, and whether it is out of the crate. The page's words
- * and the stage share this: either changes it, both follow.
+ * Which of the featured albums is out of the crate. The page's words and the
+ * stage share this: either changes it, both follow.
  */
-export interface Shelf {
-  at: number;
-  out: boolean;
-}
-
-let now: Shelf = { at: FIRST, out: true };
+let now = FIRST;
 const listeners = new Set<() => void>();
-
-const set = (next: Shelf) => {
-  if (next.at === now.at && next.out === now.out) return;
-  now = next;
-  listeners.forEach((l) => l());
-};
 
 export const shelf = {
   get now() {
@@ -25,11 +14,11 @@ export const shelf = {
   },
   /** take this one out (the numbers go round) */
   take(i: number) {
-    const n = ALBUMS.length;
-    set({ at: ((i % n) + n) % n, out: true });
-  },
-  putBack() {
-    set({ at: now.at, out: false });
+    const n = FEATURED.length;
+    const next = ((i % n) + n) % n;
+    if (next === now) return;
+    now = next;
+    listeners.forEach((l) => l());
   },
 };
 
@@ -37,6 +26,5 @@ const subscribe = (fn: () => void) => {
   listeners.add(fn);
   return () => void listeners.delete(fn);
 };
-const START: Shelf = { at: FIRST, out: true };
 
-export const useShelf = () => useSyncExternalStore(subscribe, () => now, () => START);
+export const useShelf = () => useSyncExternalStore(subscribe, () => now, () => FIRST);

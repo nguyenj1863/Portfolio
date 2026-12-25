@@ -1,25 +1,23 @@
 'use client';
 
 import type { CSSProperties } from 'react';
-import { ALBUMS } from '@/content/albums';
+import { ALBUMS, FEATURED } from '@/content/albums';
 import { shelf, useShelf } from '@/lib/shelf';
 
 /**
  * The words beside the crate: which album is out, where to hear it, the ones
- * next to it, and a list of all of them. The stage follows what is picked
+ * next to it, and the way to all of them. The stage follows what is picked
  * here, and this follows what is picked there (lib/shelf.ts).
  */
 export function Music({ i }: { i: number }) {
-  const { at } = useShelf();
-  const a = ALBUMS[at];
-  const listed = [...ALBUMS].sort((p, q) => p.cell - q.cell);
+  const at = useShelf();
+  const a = FEATURED[at];
   return (
     <div className="music r" style={{ '--i': i } as CSSProperties}>
       <p className="album" aria-live="polite">
         <strong>{a.title}</strong>
-        <span>
-          {a.artist}, {a.year}
-        </span>
+        <span>{a.artist}</span>
+        <span>{a.year}</span>
       </p>
       <p className="album-go">
         <button type="button" className="step" onClick={() => shelf.take(at - 1)}>
@@ -35,19 +33,9 @@ export function Music({ i }: { i: number }) {
           <span className="sr-only"> (opens in a new tab)</span>
         </a>
       </p>
-      <details className="fold all-albums">
-        <summary>All {ALBUMS.length} albums</summary>
-        <ul data-scroll tabIndex={0} aria-label="All albums">
-          {listed.map((b) => (
-            <li key={b.slug}>
-              <a href={b.href} target="_blank" rel="noopener noreferrer">
-                {b.title} <span>{b.artist}</span>
-                <span className="sr-only"> (opens Spotify in a new tab)</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      </details>
+      <p className="links">
+        <a href="/music/albums">All {ALBUMS.length} albums</a>
+      </p>
     </div>
   );
 }

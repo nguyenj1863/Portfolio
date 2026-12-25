@@ -1,16 +1,18 @@
 /**
  * npm run albums [-- --again]
  *
- * Gets the covers for src/content/albums.json ready for the record crate:
+ * Gets the covers for src/content/albums.json ready:
  *
- * - public/images/albums/<slug>.webp: each cover as it is, 640 px;
- * - public/images/albums/crate.webp: all of them on one sheet, for the records
- *   that stand in the crate;
+ * - assets-src/albums/<slug>.webp: each cover as it is, 640 px;
+ * - public/images/albums/crate.webp: the featured ones on one sheet, for the
+ *   records that stand in the crate;
+ * - public/images/albums/all.webp: all of them on one sheet, for the gallery;
  * - src/content/albums.art.json: a few colours out of each cover, for the
  *   sleeve's edges and back and the room's light.
  *
  * To add an album: put a line in src/content/albums.json (title, artist, year,
- * and the id at the end of its Spotify link) and run this. A cover that is
+ * and the id at the end of its Spotify link) and run this. Eight of them have
+ * `"featured": true`: those are the ones in the crate. A cover that is
  * already there is kept; one that isn't comes from Spotify's public embed
  * service, which needs no key. `"cover": "path or address"` uses another
  * picture, and `"tint": "#rrggbb"` another colour for the room. Without an id the
@@ -22,15 +24,16 @@ import { slugOf } from '../src/content/album-slug.ts';
 
 const LIST = 'src/content/albums.json';
 const ART = 'src/content/albums.art.json';
-const DIR = 'public/images/albums';
+const COVERS = 'assets-src/albums';
+const OUT = 'public/images/albums';
 const SIZE = 640;
-/** the sheet: this many covers in a row, this big */
-const COLS = 8;
-const CELL = 256;
+/** the two sheets: this many covers in a row, each this large (src/content/albums.ts has the same numbers) */
+const CRATE = { file: 'crate.webp', cols: 4, cell: 512, quality: 86 };
+const ALL = { file: 'all.webp', cols: 8, cell: 256, quality: 84 };
 
 const again = process.argv.includes('--again');
 const albums = JSON.parse(readFileSync(LIST, 'utf8'));
-mkdirSync(DIR, { recursive: true });
+for (const d of [COVERS, OUT]) mkdirSync(d, { recursive: true });
 
 const slugs = albums.map(slugOf);
 const twice = slugs.filter((s, i) => slugs.indexOf(s) !== i);
@@ -174,7 +177,7 @@ let failed = 0;
 for (let i = 0; i < albums.length; i += 6)
   await Promise.all(
     albums.slice(i, i + 6).map(async (a, k) => {
-      const file = `${DIR}/${slugs[i + k]}.webp`;
+      const file = `${COVERS}/${slugs[i + k]}.webp`;
       if (existsSync(file) && !again) return;
       try {
         await cover(a, file);
@@ -190,21 +193,25 @@ if (failed) {
   process.exit(1);
 }
 
-for (const f of readdirSync(DIR))
-  if (f !== 'crate.webp' && !slugs.includes(f.replace(/\.webp$/, ''))) {
-    rmSync(`${DIR}/${f}`);
+for (const f of readdirSync(COVERS))
+  if (!slugs.includes(f.replace(/\.webp$/, ''))) {
+    rmSync(`${COVERS}/${f}`);
     console.log(`- ${f} (no longer in the list)`);
   }
 
-const files = slugs.map((s) => `${DIR}/${s}.webp`);
-const rows = Math.ceil(albums.length / COLS);
-const tiles = await Promise.all(files.map(async (f, i) => ({ input: await sharp(f).resize(CELL, CELL, { kernel: 'lanczos3' }).toBuffer(), left: (i % COLS) * CELL, top: Math.floor(i / COLS) * CELL })));
-const sheet = await sharp({ create: { width: COLS * CELL, height: rows * CELL, channels: 3, background: '#101211' } })
-  .composite(tiles)
-  .webp({ quality: 84, smartSubsample: true })
-  .toFile(`${DIR}/crate.webp`);
+const files = slugs.map((s) => `${COVERS}/${s}.webp`);
+
+async function sheet(list, { file, cols, cell, quality }) {
+  const tiles = await Promise.all(list.map(async (f, i) => ({ input: await sharp(f).resize(cell, cell, { kernel: 'lanczos3' }).toBuffer(), left: (i % cols) * cell, top: Math.floor(i / cols) * cell })));
+  const s = await sharp({ create: { width: cols * cell, height: Math.ceil(list.length / cols) * cell, channels: 3, background: '#101211' } })
+    .composite(tiles)
+    .webp({ quality, smartSubsample: true })
+    .toFile(`${OUT}/${file}`);
+  console.log(`${file}: ${list.length} covers, ${s.width}×${s.height}, ${Math.round(s.size / 1024)} KB`);
+}
+await sheet(files.filter((_, i) => albums[i].featured), CRATE);
+await sheet(files, ALL);
 
 const art = {};
 for (let i = 0; i < files.length; i++) art[slugs[i]] = await colours(files[i], albums[i].tint);
 writeFileSync(ART, `{\n${Object.entries(art).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n')}\n}\n`);
-console.log(`${albums.length} albums; the sheet is ${sheet.width}×${sheet.height}, ${Math.round(sheet.size / 1024)} KB`);

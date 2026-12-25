@@ -37,10 +37,12 @@ export interface Link {
   preview?: string;
 }
 
-/** a case study's headline, and the sentence that says what it is about */
+/** what opens over an entry: its headline, and the sentence that says what it is about */
 export interface Study {
   title: string;
   lead: string;
+  /** its address, after the entry's own; nothing: it is a case study (STUDY) */
+  at?: string;
 }
 
 export interface Entry {
@@ -68,7 +70,7 @@ export interface Entry {
   tech?: TechId[];
   spots?: LabelSpot[];
   links?: Link[];
-  /** it has a case study at <path>/case-study (its pages: content/studies) */
+  /** something opens over it: a case study at <path>/case-study (its pages: content/studies), or the album gallery */
   study?: Study;
   /** two short lines for the navigation: what and when, and what it was about */
   brief: [string, string];
@@ -401,7 +403,8 @@ export const STOPS: Stop[] = [
         word: 'MUSIC',
         scene: 'music',
         title: 'On repeat.',
-        brief: ['On repeat', 'The albums I keep coming back to'],
+        study: { title: 'All albums', lead: 'Each cover opens the album on Spotify.', at: '/albums' },
+        brief: ['On repeat', 'Albums, on Spotify'],
         art: 'A wooden crate of records with their covers in full colour. One stands in front with its record half out of the sleeve.',
       },
     ],
@@ -429,28 +432,28 @@ export const ENTRIES: Entry[] = STOPS.flatMap((s) => s.entries);
 
 export const STUDY = '/case-study';
 
+/** the address of what opens over an entry */
+export const studyOf = (e: Entry) => e.path + (e.study?.at ?? STUDY);
+
 export interface Located {
   stop: Stop;
   stopIndex: number;
   entry: Entry;
   entryIndex: number;
-  /** its case study is open */
+  /** its case study (or the gallery) is open */
   study: boolean;
 }
 
 /** find the stop and entry for a URL path ('/' included); null when the path is not one */
 export function locate(path: string): Located | null {
-  let p = path.replace(/\/+$/, '') || '/';
-  const study = p.endsWith(STUDY);
-  if (study) p = p.slice(0, -STUDY.length) || '/';
+  const p = path.replace(/\/+$/, '') || '/';
   for (const [stopIndex, stop] of STOPS.entries()) {
-    const entryIndex = stop.entries.findIndex((e) => e.path === p);
-    if (entryIndex >= 0) {
-      const entry = stop.entries[entryIndex];
-      return study && !entry.study ? null : { stop, stopIndex, entry, entryIndex, study };
+    for (const [entryIndex, entry] of stop.entries.entries()) {
+      const study = !!entry.study && p === studyOf(entry);
+      if (study || p === entry.path) return { stop, stopIndex, entry, entryIndex, study };
     }
     // a group's own path (e.g. /earlier) opens its first entry
-    if (!study && stop.entries.length > 1 && p === `/${stop.id}`) return { stop, stopIndex, entry: stop.entries[0], entryIndex: 0, study };
+    if (stop.entries.length > 1 && p === `/${stop.id}`) return { stop, stopIndex, entry: stop.entries[0], entryIndex: 0, study: false };
   }
   return null;
 }

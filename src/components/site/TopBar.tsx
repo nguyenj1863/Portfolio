@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { INDEXES, STUDY, type Entry, type Stop, type Theme } from '@/content/stops';
+import { INDEXES, studyOf, type Entry, type Stop, type Theme } from '@/content/stops';
 import { SOCIALS } from '@/content/site';
 
 /** the name, two indexes (everything on the site, two clicks away) and the ways to reach John */
@@ -88,7 +88,7 @@ const Row = memo(function Row({ e, name, here }: { e: Entry; name: string; here:
         <span>{e.brief[0]}</span>
       </a>
       {e.study && (
-        <a className="ix-study" href={e.path + STUDY}>
+        <a className="ix-study" href={studyOf(e)}>
           Case study<span className="sr-only">: {name}</span>
         </a>
       )}

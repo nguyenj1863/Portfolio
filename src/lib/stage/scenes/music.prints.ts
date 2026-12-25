@@ -2,7 +2,7 @@ import type { Fonts } from '../stipple/picture';
 import type { Album } from '@/content/albums';
 import { ems, setLine, setWords } from '../type.ts';
 
-/** What is printed on the things in the music scene: the back of a sleeve, a record's label, the card on the crate and the stencil under it. */
+/** What is printed on the things in the music scene: the back of a sleeve, a record's label and the stencil on the crate. */
 
 type Pen = CanvasRenderingContext2D;
 
@@ -86,23 +86,9 @@ export function drawLabel(g: Pen, a: Album, side: 'A' | 'B', fonts: Fonts) {
   g.fill();
 }
 
-/** the card in the holder on the crate says which record stands up; 564 × 132 */
-export function drawCard(g: Pen, a: Album | null, fonts: Fonts) {
-  g.fillStyle = '#F1F0EA';
-  g.fillRect(0, 0, 564, 132);
-  g.fillStyle = '#A9ADA6';
-  g.fillRect(0, 92, 564, 2);
-  if (!a) return;
-  g.fillStyle = '#151816';
-  g.textBaseline = 'alphabetic';
-  g.fillText(oneLine(g, a.title, (s) => fonts.sans(700, s), 520, 58, 34), 22, 72);
-  g.fillStyle = '#4C534E';
-  g.fillText(oneLine(g, a.artist, (s) => fonts.sans(600, s), 520, 27, 22), 22, 119);
-}
-
 /** whose crate it is, sprayed through a stencil; 680 × 136 */
 export function drawMark(g: Pen, fonts: Fonts) {
-  g.fillStyle = '#E9EAE4';
+  g.fillStyle = '#1D211E';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.font = fonts.sans(900, 118);
