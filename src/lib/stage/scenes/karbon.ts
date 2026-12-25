@@ -6,7 +6,7 @@ import { Spring } from '../../motion/spring';
 import { clamp01, easeOut, inOut, lerp, smooth, win } from './motion';
 import { CARD, PAGE, PAPERS, drawAnswer, drawCards, drawDisplay, drawExcerpt, drawNote, drawRaw, drawRead } from './karbon.papers';
 import type { View } from '../camera';
-import type { Carry, EnterMode, Motion, SceneContext, ShadowPen, StageScene } from './types';
+import type { Carry, EnterMode, Hand, Motion, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
  * Karbon Digital: a machine that reads documents.
@@ -42,6 +42,9 @@ const CARRY = 1.416;
 const UP = -0.12;
 const DOWN = -0.284;
 const SLOPE = (-35 * Math.PI) / 180;
+/** gear teeth to a metre of paper, and how far a tooth turns the crank: one turn, clockwise, reads one page */
+const TEETH = 14;
+const CRANK = -0.42;
 
 const V = new THREE.Vector3();
 const O = { x: 0, z: 0 };
@@ -94,6 +97,8 @@ class Karbon extends Sculpture {
   private held = false;
   private jammed = false;
   private jam = 0;
+  /** the run that got stuck last */
+  private stuck = -1;
   /** what has been asked of it (a field), and what is waiting to be asked */
   private field = 3;
   private queued: number | null = 3;
@@ -117,7 +122,7 @@ class Karbon extends Sculpture {
   }
 
   async build() {
-    const [kit, fonts] = await Promise.all([Kit.load(this.ctx, 'karbon', { '@shell': { albedo: 1.14 }, '@mid': { albedo: 0.86 }, body: { k: 1.15 }, cheeks: { albedo: 0.5, k: 1.15 }, pane: { body: 0.05 } }), printFonts()]);
+    const [kit, fonts] = await Promise.all([Kit.load(this.ctx, 'karbon', { '@shell': { albedo: 1.14 }, '@mid': { albedo: 0.86 }, body: { k: 1.15 }, cheeks: { albedo: 0.5, k: 1.15 }, pane: { body: 0.05 }, folders: { depth: 0.2 } }), printFonts()]);
     this.use(kit);
     this.fonts = fonts;
     PAPERS.forEach((p, i) => {
@@ -225,6 +230,56 @@ class Karbon extends Sculpture {
     this.parts.push({ meshes: [this.answerMesh, this.excerptMesh], hint: () => (this.opened ? 'Put back' : 'Read more'), click: () => this.expand() });
     this.part('hit_gears', { hint: 'Turn', tint: ['gear_a'], click: () => this.crank() });
     this.part('hit_train', { hint: 'Turn', click: () => this.crank() });
+    this.part('hit_pocket', { hint: 'Next page', tint: ['folders'], click: () => this.next() });
+    const hub = kit.get('crank').position;
+    this.part('hit_crank', {
+      hint: () => (this.jammed ? 'Clear the jam' : 'Turn'),
+      cursor: 'grab',
+      tint: ['crank'],
+      click: () => (this.jammed ? this.free() : this.crank()),
+      // round and round by hand: the paper goes as fast as the crank does, and back out the other way
+      grab: (hand) => {
+        // the hand moves on a plane that faces the viewer; seen at a slant, the crank's circle is narrower on it
+        const from = hand.at.z;
+        const angle = (h: Hand) => {
+          const z = from + (h.at.z - from) / Math.max(0.12, Math.sin(this.motion.yaw) ** 2) - hub.z;
+          const y = h.at.y - hub.y;
+          // right on the hub it has nothing to turn
+          return Math.hypot(y, z) < 0.05 ? last : Math.atan2(y, z);
+        };
+        let last = 0;
+        last = angle(hand);
+        let pull = 0;
+        let start = 0;
+        return {
+          move: (h) => {
+            const a = angle(h);
+            const d = Math.atan2(Math.sin(a - last), Math.cos(a - last));
+            last = a;
+            if (this.jammed) {
+              pull += Math.abs(d);
+              if (pull > 0.9) this.free();
+              return;
+            }
+            const by = THREE.MathUtils.clamp(-d / (CRANK * TEETH), -0.09, 0.09);
+            if (!this.running) {
+              // which way is it going to be: the next page, or this one again?
+              start += by;
+              if (Math.abs(start) < 0.012) return;
+              if (start > 0) this.next();
+              else this.stopClaw();
+              start = 0;
+            }
+            this.held = true;
+            this.roll(by);
+          },
+          release: () => {
+            this.held = false;
+            this.fv = 0.3;
+          },
+        };
+      },
+    });
     this.actions.push(
       { id: 'next', label: 'Read the next document', run: () => (this.jammed ? this.free() : this.next()) },
       { id: 'search', label: 'Ask the document something', run: () => this.search() },
@@ -243,9 +298,7 @@ class Karbon extends Sculpture {
       this.hurry = 2.1;
       return;
     }
-    if (this.tasks.has('claw')) this.dropCard();
-    this.expand(false);
-    this.tasks.stop('claw');
+    this.stopClaw();
     this.runs++;
     this.at = (this.at + 1) % PAPERS.length;
     this.f = 0;
@@ -264,18 +317,36 @@ class Karbon extends Sculpture {
     this.ctx.say(`Reading a ${PAPERS[this.at].name}.`);
   }
 
+  /** whatever it was fetching, it lets go of it and goes back up */
+  private stopClaw() {
+    this.expand(false);
+    this.tasks.stop('print');
+    if (!this.tasks.has('claw')) return;
+    this.dropCard();
+    const carriage = this.kit.get('carriage').position;
+    const claw = this.kit.get('claw');
+    const was = [carriage.x, claw.position.y, claw.rotation.y, this.grip];
+    this.tasks.run('claw', 0.45, (u) => {
+      const k = inOut(u);
+      carriage.x = lerp(was[0], REST, k);
+      claw.position.y = lerp(was[1], UP, k);
+      claw.rotation.y = lerp(was[2], 0, k);
+      this.grip = was[3] * (1 - k);
+    });
+  }
+
   /** move the sheet by hand or by motor, and everything that hangs on it */
   private roll(d: number) {
     const was = this.f;
     this.f = Math.max(0, Math.min(RUN, this.f + d));
     const moved = this.f - was;
-    this.teeth += moved * 14;
+    this.teeth += moved * TEETH;
     for (let i = 0; i < 3; i++) {
       this.kit.get(`roller_${i}`).rotation.y += moved / (i === 2 ? 0.06 : 0.05);
       this.kit.get(`wheels_${i}`).rotation.y -= moved / 0.032;
     }
-    // every few pages one gets stuck
-    if (this.runs % 4 === 3 && was < 0.6 && this.f >= 0.6 && !this.reduced) this.stick();
+    // every few pages one gets stuck, once
+    if (this.runs % 4 === 3 && this.stuck !== this.runs && was < 0.6 && this.f >= 0.6 && !this.reduced) this.stick();
     if (was < RUN && this.f >= RUN) {
       this.held = false;
       this.fv = 0;
@@ -288,6 +359,7 @@ class Karbon extends Sculpture {
 
   private stick() {
     this.jammed = true;
+    this.stuck = this.runs;
     this.fv = 0;
     this.write('Paper jam', true);
     this.ctx.say('The paper is stuck. Pull it free.');
@@ -328,6 +400,8 @@ class Karbon extends Sculpture {
     const carriage = kit.get('carriage');
     const claw = kit.get('claw');
     const from = carriage.position.x;
+    // asked again before it was done: it goes on from where it hangs
+    const [low, aside, shut] = [claw.position.y - UP, claw.rotation.y, this.grip];
     const c = this.cards[i];
     const far = Math.min(1, 0.25 + Math.abs(from - SLOTS[i]));
     const t1 = 0.1 + far * 0.34;
@@ -341,9 +415,10 @@ class Karbon extends Sculpture {
         carriage.position.x = lerp(lerp(from, SLOTS[i], go), CHUTE, over) + (REST - CHUTE) * inOut(win(t, 1.5, 2.1));
         const down = inOut(win(t, -0.06, 0.2)) - inOut(win(t, 0.32, 0.62));
         const dip = inOut(win(t, 1.0, 1.14)) * (1 - inOut(win(t, 1.26, 1.5)));
-        claw.position.y = lerp(UP, DOWN, clamp01(down) + dip * 0.45);
-        this.grip = smooth(win(t, 0.16, 0.3)) * (1 - smooth(win(t, 1.14, 1.24)));
-        claw.rotation.y = (over * Math.PI) / 2 - (inOut(win(t, 1.5, 2.1)) * Math.PI) / 2;
+        const yet = 1 - inOut(win(time, 0, 0.22));
+        claw.position.y = lerp(UP, DOWN, clamp01(down) + dip * 0.45) + low * yet;
+        this.grip = smooth(win(t, 0.16, 0.3)) * (1 - smooth(win(t, 1.14, 1.24))) + shut * yet;
+        claw.rotation.y = (over * Math.PI) / 2 - (inOut(win(t, 1.5, 2.1)) * Math.PI) / 2 + aside * yet;
         if (t > 0.27 && t < 1.18) {
           c.taken = true;
           c.mesh.position.set(carriage.position.x, CARRY + claw.position.y - 0.07, -0.13);
@@ -490,6 +565,7 @@ class Karbon extends Sculpture {
     this.moveAnswer(dt, m);
     this.train.turn(this.teeth);
     this.back.turn(this.teeth * 0.8);
+    kit.get('crank').rotation.x = this.teeth * CRANK;
 
     // the claw opens and shuts
     kit.get('cable').scale.y = Math.max(0.01, -0.098 - kit.get('claw').position.y);

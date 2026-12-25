@@ -20,6 +20,8 @@ gears that drive it are on its back.
   slope, tray             where the answer comes out
   console                 the sloping front; button and key_* move along its y
   note                    a sticky note on the back
+  pocket, folders         on the left end: what is still to be read
+  crank                   on the right end, geared to the rest (it turns about x)
 """
 import math
 import os
@@ -291,7 +293,53 @@ with k.part("note", "own") as p:
 
     p.sheet(0.17, 0.17, at=(0.34, 0.80, BACK - 0.004), nx=1, ny=8, bend=curl, rot=(0, 180, 5))
 
+# ---------------------------------------------------------------------------
+# the two ends
+# ---------------------------------------------------------------------------
+EZ = -0.18  # the middle of an end plate's upper part
+with k.part("pocket", "graphite") as p:
+    p.plate(rrect(0.42, 0.40, 0.03), 0.012, at=(-1.127, 0.53, EZ), axis="x", bevel=0.003)
+    p.plate(rrect(0.42, 0.24, 0.03), 0.012, at=(-1.222, 0.45, EZ), axis="x", bevel=0.003)
+    p.box((0.1, 0.012, 0.40), (-1.174, 0.336, EZ), r=0.003)
+    for s in (-1, 1):
+        p.plate([(-0.05, -0.1), (0.05, -0.1), (0.05, 0.19), (-0.05, 0.1)], 0.01, at=(-1.174, 0.435, EZ + s * 0.203), bevel=0.002)
+    for z in (-0.17, 0.17):
+        p.screw(0.012, (-1.134, 0.70, EZ + z), axis=(-1, 0, 0), tone=("steel", 1))
+    # what it is for
+    p.plate(rrect(0.25, 0.085, 0.012), 0.006, at=(-1.230, 0.46, EZ), axis="x", bevel=0.0015, tone="white")
+    p.text("TO READ", 0.042, 0.004, at=(-1.234, 0.46, EZ), rot=(0, -90, 0), bevel=0.0008, tone="rubber", spacing=1.08, res=3)
+with k.part("folders", "white") as p:
+    # each leans a little its own way, and its tab stands further along
+    for i, (h, lean, slip, tab) in enumerate(((0.44, 1.6, 0.006, -0.12), (0.41, -1.2, -0.01, 0.0), (0.42, 2.6, 0.012, 0.11))):
+        x = -1.146 - i * 0.026
+        p.box((0.006, h, 0.35), (x, 0.345 + h / 2, EZ + slip), r=0.002, seg=1, rot=(lean, 0, 2.5 - i * 1.5), tone=0.9 + i * 0.05)
+        p.box((0.006, 0.05, 0.085), (x, 0.345 + h + 0.018, EZ + slip + tab), r=0.002, seg=1, rot=(lean, 0, 2.5 - i * 1.5), tone="green" if i == 1 else 0.92)
+        for j in range(3):
+            p.box((0.0015, 0.007, 0.2 - 0.05 * j), (x - 0.0035, 0.345 + h - 0.035 - j * 0.022, EZ + slip - 0.04 - 0.025 * j), r=0, rot=(lean, 0, 2.5 - i * 1.5), tone=0.35)
+
+CRANK = (1.126, 0.56, EZ)
+with k.part("hub", "steel") as p:
+    p.cyl(0.10, 0.016, CRANK, axis="x", bevel=0.004, seg=48)
+    p.ring(0.076, 0.004, at=(CRANK[0] + 0.008, CRANK[1], CRANK[2]), axis="x", seg=48, rseg=6, tone="graphite")
+    for i in range(6):
+        a = math.pi * i / 3 + 0.3
+        p.bolt(0.009, (CRANK[0] + 0.009, CRANK[1] + 0.088 * math.sin(a), CRANK[2] + 0.088 * math.cos(a)), axis="x")
+with k.part("crank", "graphite", pivot=CRANK) as p:
+    p.cyl(0.032, 0.05, (0.028, 0, 0), axis="x", bevel=0.005, seg=28)
+    p.plate(rrect(0.05, 0.26, 0.024), 0.018, at=(0.046, 0.095, 0), axis="x", bevel=0.004)
+    p.cyl(0.012, 0.014, (0.058, 0, 0), axis="x", bevel=0.002, seg=18, tone="steel")
+    p.cyl(0.0085, 0.10, (0.10, 0.198, 0), axis="x", bevel=0.001, seg=14, tone="steel")
+    p.cyl(0.023, 0.082, (0.104, 0.198, 0), axis="x", bevel=0.008, seg=28, tone="green")
+with k.part("vents", "rubber") as p:
+    for s in (-1, 1):
+        for i in range(5):
+            p.box((0.006, 0.008, 0.2), (s * 1.1215, 0.165 + i * 0.02, -0.12), r=0.002, seg=1)
+
 # what the pointer meets
+with k.part("hit_pocket", "stand") as p:
+    p.box((0.15, 0.56, 0.46), (-1.185, 0.60, EZ), r=0)
+with k.part("hit_crank", "stand") as p:
+    p.box((0.17, 0.54, 0.54), (1.205, 0.56, EZ), r=0)
 with k.part("hit_stack", "stand") as p:
     p.box((0.5, 0.64, 0.17), (-0.81, 0.64, 0.12), r=0)
 with k.part("hit_button", "stand", parent="console") as p:
