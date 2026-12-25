@@ -86,6 +86,8 @@ class Aasha extends Sculpture {
   /** until something happens by itself (s) */
   private wait = 1;
   private played = false;
+  /** the pointer rests on the phone or on the message: the answer is the visitor's */
+  private near = false;
   private round = 0;
   private late = false;
 
@@ -593,9 +595,11 @@ class Aasha extends Sculpture {
       this.played = true;
       fn();
     };
+    const hover = (on: boolean) => (this.near = on);
     this.part('hit_keys', {
       hint: () => (this.phase === 'draft' ? (this.phone.pick < 0 ? 'Press 1, 2 or 3' : 'Press Send') : this.phase === 'quiet' ? 'Press Send' : ''),
       keys: true,
+      hover,
       press: (at) => {
         const i = this.keyboard.at(kit.get('keypad').worldToLocal(this.art.localToWorld(V.copy(at))));
         this.keyboard.tap(i);
@@ -603,7 +607,7 @@ class Aasha extends Sculpture {
       },
       click: () => {},
     });
-    this.part('hit_phone', { hint: '', click: () => (this.buzz = 0.4) });
+    this.part('hit_phone', { hint: '', hover, click: () => (this.buzz = 0.4) });
     this.part('hit_tower', {
       hint: 'Shake it',
       cursor: 'grab',
@@ -635,6 +639,7 @@ class Aasha extends Sculpture {
       meshes: [kit.get('msg')],
       hint: () => (this.reading ? 'Turn it back' : 'Turn it over, or throw it'),
       liftable: true,
+      hover,
       click: () => mine(() => (this.reading ? this.shut() : this.open())),
       grab: (hand) => this.take(hand),
     });
@@ -695,6 +700,8 @@ class Aasha extends Sculpture {
     if (this.here && dt > 0 && !this.reduced && !this.reading) {
       this.pt += dt;
       if (this.phase === 'quiet' || this.phase === 'draft') this.wait -= dt;
+      // and it doesn't answer for somebody whose hand is there already
+      if (this.phase === 'draft' && this.near) this.wait = Math.max(this.wait, 2.5);
       if (this.wait <= 0) {
         if (this.phase === 'quiet') {
           if (this.played && this.round) this.played = false;
