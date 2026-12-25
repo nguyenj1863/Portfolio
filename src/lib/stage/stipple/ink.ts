@@ -86,8 +86,13 @@ export interface InkOpts {
   twoSided?: boolean;
   /** GLSL with `void deform(inout vec3 p, inout vec3 n)`, for things that change their shape; the dots go with it (vBaked can be changed there too) */
   deform?: string;
-  /** GLSL with `void paint(vec3 at, float th, inout vec3 hi, inout vec3 lo, inout float soft, inout float gloss)`: colours by place (at: on the thing itself, m) */
+  /**
+   * GLSL with `void paint(vec3 at, float th, inout vec3 hi, inout vec3 lo, inout float soft, inout float gloss)`:
+   * colours by place (at: on the thing itself, m). It may also set `covered` (1: nothing between it and the light)
+   */
   paint?: string;
+  /** `paint` can read the mesh's texture coordinates (`vMap`) and which way its face looked at rest (`vFace`, z) */
+  mapped?: boolean;
   /** the thing stands this much larger than it was made: its dots don't */
   scale?: number;
 }
@@ -104,6 +109,10 @@ uniform float uUnit;
 varying vec3 vNv;
 varying vec3 vPv;
 varying vec3 vRest;
+#ifdef MAPPED
+varying vec2 vMap;
+varying float vFace;
+#endif
 #ifdef DEFORM
 DEFORM_GLSL
 #endif
@@ -111,6 +120,10 @@ void main() {
   vec3 p = position;
   vec3 n = normal;
   vRest = position * uUnit;
+  #ifdef MAPPED
+  vMap = uv;
+  vFace = normal.z;
+  #endif
   #ifdef USE_BAKED
   vBaked = color.rg;
   #endif
@@ -165,6 +178,11 @@ uniform vec3 uPaintD[PAINTED];
 uniform vec3 uPaintL[PAINTED];
 flat varying int vPaint;
 #endif
+#ifdef MAPPED
+varying vec2 vMap;
+varying float vFace;
+#endif
+float covered = 1.0;
 #ifdef PRINT
 PRINT_GLSL
 #endif
@@ -210,7 +228,7 @@ void main() {
     float window = smoothstep(0.42, 0.62, y) * smoothstep(0.34, 0.12, abs(r.x + 0.3));
     lit = mix(lit, 0.05 + 0.92 * max(room, window), uMetal);
   }
-  lit *= ao;
+  lit *= ao * covered;
   float rim = turned * turned * turned;
   lit -= rim * uEdge * th;
   lit += rim * uEdge * (1.0 - th) * (0.35 + 0.9 * max(dot(n, uRimV), 0.0));
@@ -276,6 +294,7 @@ export function createInkMaterial(o: InkOpts, own: Record<string, THREE.IUniform
   }
   if (o.deform) defines.DEFORM = '';
   if (o.paint) defines.PRINT = '';
+  if (o.mapped) defines.MAPPED = '';
   return new THREE.ShaderMaterial({
     name: 'stage:ink',
     uniforms,
@@ -284,4 +303,29 @@ export function createInkMaterial(o: InkOpts, own: Record<string, THREE.IUniform
     fragmentShader: FRAG.replace('PRINT_GLSL', o.paint ?? ''),
     side: o.twoSided ? THREE.DoubleSide : THREE.FrontSide,
   }) as InkMaterial;
+}
+
+/** white paper, on a dark page and on a light one */
+export const INK_PAPER = { light: ['#F1F0EA', '#FDFCF9'], dark: ['#101311', '#171A18'] } satisfies { light: Pair; dark: Pair };
+
+/** a sheet with something printed on its front; its back is blank, or has a print of its own */
+export function createPaperMaterial(front: THREE.Texture, o: Partial<InkOpts> & { back?: THREE.Texture } = {}, own: Record<string, THREE.IUniform> = {}) {
+  const { back, ...rest } = o;
+  return createInkMaterial(
+    {
+      ...INK_PAPER,
+      soft: 0.2,
+      mapped: true,
+      paint: /* glsl */ `
+uniform sampler2D uFront;
+${back ? 'uniform sampler2D uBack;' : ''}
+void paint(vec3 at, float th, inout vec3 hi, inout vec3 lo, inout float soft, inout float gloss) {
+  if (vFace > 0.3) hi *= texture2D(uFront, vMap).rgb;
+  ${back ? 'else if (vFace < -0.3) hi *= texture2D(uBack, vMap).rgb;' : ''}
+}
+`,
+      ...rest,
+    },
+    { uFront: { value: front }, ...(back ? { uBack: { value: back } } : {}), ...own },
+  );
 }

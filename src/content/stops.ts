@@ -128,6 +128,7 @@ export const STOPS: Stop[] = [
           'Built eight AI code review agents that cut review time by 20%.',
         ],
         tech: ['textract', 'python', 'flask', 'react', 'typescript', 'docker'],
+        spots: [{ at: [1.3, 1.56, 0] }, { at: [-1.16, 1.42, 0.1] }, { at: [1.5, 1.14, 0] }, { at: [-1.0, 1.02, 0.1] }, { at: [0.76, 1.5, -0.1] }, { at: [-1.42, 0.78, 0] }],
         study: {
           title: 'Making scanned documents answer questions',
           lead: 'Karbon Digital’s platform answers questions about scanned documents. Four answers in ten were wrong, and most of the errors began before the AI model saw the page.',
