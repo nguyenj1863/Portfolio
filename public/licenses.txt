@@ -31,7 +31,6 @@ Archivo Black: Copyright 2017 The Archivo Black Project Authors
   https://github.com/Omnibus-Type/ArchivoBlack
 IBM Plex Mono: Copyright (c) 2017 IBM Corp. with Reserved Font Name "Plex"
   https://github.com/IBM/plex
-Reenie Beanie: Copyright (c) 2010, James Grieshaber
 
 
 SOFTWARE (MIT License, below)
