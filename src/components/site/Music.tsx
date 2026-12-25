@@ -37,7 +37,6 @@ export function Music({ i }: { i: number }) {
       </p>
       <details className="fold all-albums">
         <summary>All {ALBUMS.length} albums</summary>
-        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
         <ul data-scroll data-beside="" tabIndex={0} aria-label="All albums">
           {listed.map((b) => (
             <li key={b.slug}>

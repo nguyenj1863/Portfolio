@@ -22,13 +22,13 @@ export interface Tier {
   /** multiplies every part's point spacing (more = fewer points) */
   spacing: number;
 }
-export const TIERS: Record<TierName, Tier> = {
+const TIERS: Record<TierName, Tier> = {
   low: { name: 'low', maxDpr: 1.5, antialias: false, spacing: 1.45 },
   medium: { name: 'medium', maxDpr: 1.75, antialias: true, spacing: 1.15 },
   high: { name: 'high', maxDpr: 2, antialias: true, spacing: 1 },
 };
 
-export function pickTier(): TierName {
+function pickTier(): TierName {
   if (typeof window === 'undefined') return 'medium';
   const forced = new URLSearchParams(window.location.search).get('quality');
   if (forced === 'low' || forced === 'medium' || forced === 'high') return forced;

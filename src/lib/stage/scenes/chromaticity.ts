@@ -828,7 +828,7 @@ class Chromaticity extends Sculpture {
   tech(id: string | null) {
     if (!id) return;
     if (id === 'tensorflow') this.jumped();
-    else if (id === 'nextjs') this.shown.open || this.show();
+    else if (id === 'nextjs' && !this.shown.open) this.show();
     else if (id === 'espressif') {
       // it turns round so its nose can be seen
       this.twist[0].target = TAU;

@@ -309,7 +309,6 @@ export function Preview({ where }: { where: string }) {
   const { card } = at;
   return (
     /* a copy of what the link leads to: everything in it can be read on the page or behind the link */
-    /* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */
     <div
       ref={box}
       className="pv"

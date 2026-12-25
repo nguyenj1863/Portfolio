@@ -122,11 +122,6 @@ export class Travel {
     return !this.path && !this.want && Math.abs(this.pull) < 1e-4 && Math.abs(this.pullV) < 1e-3;
   }
 
-  /** 0 at the start of the journey under way, 1 when it has arrived */
-  get progress() {
-    return this.path ? this.path.t / this.path.T : 1;
-  }
-
   update(dt: number) {
     if (dt <= 0) return;
     let v = 0;

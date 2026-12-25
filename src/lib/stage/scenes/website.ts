@@ -692,7 +692,10 @@ class Website extends Sculpture {
           const j = (-rel * 1.45) / (wa + wb);
           a.v += j * wa;
           b.v -= j * wb;
-          if (rel < -0.5) a.glow.kick(1.4), b.glow.kick(1.4);
+          if (rel < -0.5) {
+            a.glow.kick(1.4);
+            b.glow.kick(1.4);
+          }
         }
     }
   }

@@ -14,7 +14,7 @@ export interface Body {
   /** 0 hanging, 1 up */
   arms: number;
 }
-export const FPS = 30;
+const FPS = 30;
 /** every move is over by then (s) */
 export const LASTS = 3;
 

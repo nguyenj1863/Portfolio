@@ -87,7 +87,7 @@ export interface TechUse {
   how: string;
 }
 
-export function TechBadge({ id }: { id: TechId }) {
+function TechBadge({ id }: { id: TechId }) {
   const t = TECH[id];
   const icon = t.icon;
   return (

@@ -679,7 +679,6 @@ class Aasha extends Sculpture {
   }
 
   protected tick(dt: number, m: Motion) {
-    const { kit } = this;
     const now = new Date();
     if (this.here && this.phone.clock && this.phone.clock !== `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`) this.paint();
 

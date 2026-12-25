@@ -111,7 +111,7 @@ export const POPUP = { w: 324, tail: 7, most: 304 };
 
 export const DESKTOP = { w: 820, h: 492, bar: 40 };
 export const DOC: Box = [20, 16, 412, 420];
-export const LIBRARY: Box = [421, 40, 384, 372];
+const LIBRARY: Box = [421, 40, 384, 372];
 const PAD = 27;
 /** where the visitor's own typing goes */
 export const NOTE: Box = [DOC[0] + PAD - 8, DOC[1] + DOC[3] - 47, DOC[2] - 2 * PAD + 16, 33];
@@ -500,7 +500,7 @@ function caption(g: G, f: Fonts, text: string, x: number, y: number) {
 const more = (id: Question['id']) => BANK.find((q) => q.id === id)!.more;
 
 const FIGURES: Record<Question['id'], (g: G, w: number, h: number, f: Fonts) => void> = {
-  fifo(g, w, h, f) {
+  fifo(g, _w, h, f) {
     const y = Math.min(24, h * 0.2);
     ['5', '4', '3', '2', '1'].forEach((t, i) => cell(g, f, t, 62 + i * 47, y, 41, 41, i === 4));
     arrow(g, 14, y + 20, 54, y + 20, '#8D978F');

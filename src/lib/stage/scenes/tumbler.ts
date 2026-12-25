@@ -16,8 +16,8 @@ import type { Motion, SceneContext } from './types';
  */
 
 /** the bottom of the bore, and its radius at a height */
-export const FLOOR = 0.092;
-export const boreAt = (y: number) => 0.247 + (y - 0.115) * 0.0503;
+const FLOOR = 0.092;
+const boreAt = (y: number) => 0.247 + (y - 0.115) * 0.0503;
 
 /** where a cube floats (x, z), how deep, and which layer it lies in when there is nothing to float in */
 export type CubeAt = readonly [x: number, z: number, deep: number, layer: number];

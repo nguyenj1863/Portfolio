@@ -157,7 +157,7 @@ void main() {
 const MAX = 48;
 
 /** the contact shadows of one platform: written afresh each frame */
-export class Shadows {
+class Shadows {
   readonly mesh: THREE.Mesh;
   private readonly geo: THREE.InstancedBufferGeometry;
   private readonly blob: THREE.InstancedBufferAttribute;

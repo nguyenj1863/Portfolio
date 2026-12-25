@@ -446,7 +446,11 @@ class Guelph extends Sculpture {
     if (asked) this.ctx.push(V.set(PX, 0, 1.2), 0.9, 0.35);
     this.sign.kick(asked ? 2.6 : 1.1);
     this.wobble.kick(asked ? 0.9 : 0.35);
-    for (const o of this.loose) if (o.on && o.rest && Math.random() < 0.4 && asked) (o.v.y = 0.5 + Math.random() * 0.5), (o.rest = false);
+    for (const o of this.loose) {
+      if (!asked || !o.on || !o.rest || Math.random() > 0.4) continue;
+      o.v.y = 0.5 + Math.random() * 0.5;
+      o.rest = false;
+    }
     for (let i = 0; i < 12; i++) {
       const a = Math.random() * Math.PI * 2;
       this.fx.spawn({ x: PX + Math.cos(a) * 0.14, y: SLOT.y + LANDS * CO + Math.sin(a) * 0.05, z: SLOT.z - LANDS * SI + 0.03, vx: Math.cos(a) * (0.4 + Math.random() * 0.5), vy: Math.sin(a) * 0.4 + 0.2, vz: 0.2 + Math.random() * 0.3, life: 0.5, size: 0.8 + Math.random() * 0.7, g: 0.8, drag: 2 });

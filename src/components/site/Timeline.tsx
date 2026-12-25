@@ -43,7 +43,7 @@ export function Timeline({ current, remembered, paused, onPause }: { current: nu
 }
 
 /** stops and resumes the scenes' own motion (WCAG 2.2.2) */
-export function PauseSwitch({ paused, onToggle }: { paused: boolean; onToggle: () => void }) {
+function PauseSwitch({ paused, onToggle }: { paused: boolean; onToggle: () => void }) {
   return (
     <button type="button" className="pause tone" onClick={onToggle} aria-pressed={paused} aria-label="Pause animation">
       <svg viewBox="0 0 16 16" aria-hidden="true">

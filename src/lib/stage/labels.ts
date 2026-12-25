@@ -517,10 +517,6 @@ export class Labels {
     }
   }
 
-  get away() {
-    return this.items.every((it) => it.want === 0 && it.out < 0.01);
-  }
-
   idOf(o: THREE.Object3D | null): TechId | null {
     return this.items.find((it) => it.body === o)?.id ?? null;
   }

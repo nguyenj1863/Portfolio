@@ -50,7 +50,6 @@ export class CameraRig {
   /** sideways shift while a panel covers part of the window, NDC */
   aside = 0;
   parallax = 1;
-  distance = 6;
   private readonly hand = new SpringVec(2, { frequency: 1.1, damping: 0.95 });
   private readonly shake = new Spring(0, { frequency: 7.5, damping: 0.22 });
   private pointerX = 0;
@@ -107,7 +106,6 @@ export class CameraRig {
     const { distance, shift } = this.solve(v, f, radius, thick);
     // seen from higher up the platform takes more room: a step back keeps its front in the window
     const d = distance * this.back * (1 + Math.abs(this.tip) * 0.0042);
-    this.distance = d;
     const az = (v.az + this.hand.value(0) * 2.4) * DEG;
     const el = clamp(v.el + this.tip - this.hand.value(1) * 1.3, 1.2, 80) * DEG;
     const cam = this.camera;
@@ -123,13 +121,6 @@ export class CameraRig {
     e[9] -= shift + this.shake.value * 0.003;
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     cam.updateMatrixWorld();
-  }
-
-  /** half the width of what is in view at a depth `z` (room frame), left and right of the platform's axis */
-  sides(z: number, f: Frame) {
-    const t = Math.tan((this.camera.fov * DEG) / 2) * this.aspect;
-    const d = this.distance - z;
-    return { left: d * t * (1 + f.x), right: d * t * (1 - f.x) };
   }
 }
 

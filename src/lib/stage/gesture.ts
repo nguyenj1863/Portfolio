@@ -166,11 +166,6 @@ export class WheelGesture {
     this.lastT = t;
     this.acc = 0;
   }
-
-  reset() {
-    this.locked = false;
-    this.acc = 0;
-  }
 }
 
 /** wheel delta in pixels, whatever unit the browser reports */

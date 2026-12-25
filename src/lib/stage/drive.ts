@@ -26,8 +26,8 @@ export interface DriveStop {
 const FRONT_FROM = 0.08;
 const FRONT_TO = 0.78;
 /** where the words are: gone at this distance (in stops), all there at this one */
-export const WORDS_GONE = 0.21;
-export const WORDS_THERE = 0.045;
+const WORDS_GONE = 0.21;
+const WORDS_THERE = 0.045;
 
 /** which way the front runs over the window (x right, y up): from the right edge, leaning a little */
 export const FRONT_X = -0.985;

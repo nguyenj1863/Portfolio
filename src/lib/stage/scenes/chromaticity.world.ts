@@ -11,7 +11,7 @@ import { mulberry32 } from '../stipple/sample';
  * crystal gives back all of its own family at once.
  */
 
-export const WORLD = { w: 104, h: 60 };
+const WORLD = { w: 104, h: 60 };
 export type Family = 0 | 1 | 2;
 /** the three crystals, in the colours of the game's title */
 export const CRYSTAL = ['#FF5D5D', '#3FA3FF', '#35DB7A'] as const;

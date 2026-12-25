@@ -273,7 +273,7 @@ export class Stage {
     this.pointer = new Pointer(canvas, {
       // (while the opening plays there is nothing to take hold of, but a finger may still turn the page)
       find: (p) => (this.intro ? null : this.find(p)),
-      turn: (p) => (this.intro ? STILL : this.turning(p)),
+      turn: () => (this.intro ? STILL : this.turning()),
       page: opts.page,
       over: (t, p) => this.hint(t, p),
       miss: () => this.showTech(null),
@@ -1271,7 +1271,7 @@ export class Stage {
   }
 
   /** a drag nobody else wanted turns the sculpture */
-  private turning(p: PointerState): Grab {
+  private turning(): Grab {
     const c = this.current;
     const { turn } = c;
     this.showTech(null);

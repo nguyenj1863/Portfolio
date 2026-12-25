@@ -150,10 +150,6 @@ export class Kit {
     return mat;
   }
 
-  has(name: string) {
-    return this.nodes.has(name);
-  }
-
   get(name: string): THREE.Mesh {
     const o = this.nodes.get(name);
     if (!o) throw new Error(`${this.root.name}: no part ${name}`);

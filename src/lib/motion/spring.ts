@@ -107,10 +107,6 @@ export class SpringVec {
     return this.target[i] + this.state[i * 2];
   }
 
-  velocity(i: number) {
-    return this.state[i * 2 + 1];
-  }
-
   /** Retarget component i, keeping its current value and velocity. */
   setTarget(i: number, t: number) {
     const v = this.value(i);
@@ -135,11 +131,6 @@ export class SpringVec {
       }
       solve(this.state[k], this.state[k + 1], dt, frequency, damping, this.state, k);
     }
-  }
-
-  get settled() {
-    for (let i = 0; i < this.size * 2; i++) if (Math.abs(this.state[i]) > EPS * (i % 2 ? 10 : 1)) return false;
-    return true;
   }
 }
 

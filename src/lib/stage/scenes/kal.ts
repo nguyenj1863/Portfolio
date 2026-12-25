@@ -138,7 +138,6 @@ class Kal extends Sculpture {
   private fed = 0.1;
   private deck = 0;
   private belt!: THREE.ShaderMaterial;
-  private loop = 1;
   private gate = 0;
 
   // the camera
@@ -160,7 +159,6 @@ class Kal extends Sculpture {
   private spinFrom = 0;
   private gripFrom = 0;
   private held: Thing | null = null;
-  private rest = 4;
 
   // the score
   private readonly crate = new Spring(0, { frequency: 5.2, damping: 0.24 });
@@ -209,7 +207,6 @@ class Kal extends Sculpture {
     // the belt: one long sheet laid round its two pulleys
     const run = XB - XA;
     const L = run * 2 + Math.PI * R * 2;
-    this.loop = L;
     const rubber = createPrint(256, 328, 1);
     rubber.draw((g, w, h) => drawBelt(g, w, h));
     rubber.texture.wrapS = THREE.RepeatWrapping;
@@ -466,7 +463,6 @@ class Kal extends Sculpture {
 
   /** the arm takes what is nearest, whatever it is */
   private trigger() {
-    this.rest = 5;
     if (this.steps.length) return;
     const near = this.things
       .filter((a) => a.mode === 'belt' && !a.claimed && a.p.x > -0.42 && a.p.x < 0.12)

@@ -43,7 +43,7 @@ export interface World {
   posts: Post[];
 }
 
-export const GRAVITY = -7.4;
+const GRAVITY = -7.4;
 
 export function createWorld(o: Partial<World> = {}): World {
   return { radius: 1.8, thick: 0.17, floor: -0.24, gx: 0, gy: GRAVITY, gz: 0, left: -3, right: 3, back: -2, front: 2.6, top: 3.2, posts: [], ...o };

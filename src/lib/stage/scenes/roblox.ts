@@ -5,7 +5,7 @@ import { Spring } from '../../motion/spring';
 import { clamp01, easeOut, inOut, lerp, smooth, win } from './motion';
 import { SCREEN, drawDrum, drawKeys, drawScreen, drawTour, type ScreenState } from './roblox.screens';
 import type { View } from '../camera';
-import type { EnterMode, Motion, SceneContext, ShadowPen, StageScene } from './types';
+import type { EnterMode, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
  * Roblox: an obstacle course that goes round a small concert stage.
@@ -196,7 +196,7 @@ class Roblox extends Sculpture {
     this.rig();
     this.handles();
     this.pose();
-    this.tick(0, this.motion);
+    this.tick(0);
   }
 
   /** what the lights throw */
@@ -589,8 +589,7 @@ class Roblox extends Sculpture {
     }
   }
 
-  protected tick(dt: number, _m: Motion) {
-    const { kit } = this;
+  protected tick(dt: number) {
     this.mt += dt;
     if (dt > 0 && this.here && !this.reduced) {
       if (this.mode === 'wait' && this.mt > 0.6) {

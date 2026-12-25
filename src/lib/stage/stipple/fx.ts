@@ -400,14 +400,6 @@ export class Particles {
     this.live = Math.max(this.live, 1);
   }
 
-  clear() {
-    this.age.fill(1);
-    this.life.fill(1);
-    this.alpha.fill(0);
-    this.live = 0;
-    this.flag();
-  }
-
   update(dt: number) {
     if (!this.live) return;
     let any = 0;
