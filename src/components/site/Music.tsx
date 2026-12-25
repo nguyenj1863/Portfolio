@@ -30,7 +30,7 @@ export function Music({ i }: { i: number }) {
           <Arrow />
           <span className="sr-only">Next album</span>
         </button>
-        <a className="study" href={a.href} target="_blank" rel="noopener noreferrer">
+        <a className="study" href={a.href} target="_blank" rel="noopener noreferrer" data-preview={a.cover} data-beside="">
           Open on Spotify <span aria-hidden="true">↗</span>
           <span className="sr-only"> (opens in a new tab)</span>
         </a>
@@ -38,7 +38,7 @@ export function Music({ i }: { i: number }) {
       <details className="all-albums">
         <summary>All {ALBUMS.length} albums</summary>
         {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-        <ul data-scroll tabIndex={0} aria-label="All albums">
+        <ul data-scroll data-beside="" tabIndex={0} aria-label="All albums">
           {listed.map((b) => (
             <li key={b.slug}>
               <a href={b.href} target="_blank" rel="noopener noreferrer" data-preview={b.cover}>

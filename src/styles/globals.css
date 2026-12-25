@@ -157,10 +157,10 @@ html[data-grabbing] * {
   position: absolute;
   right: 0;
   top: var(--top-h);
-  width: 67%;
+  width: 72%;
   height: calc(100% - var(--top-h) - var(--nav-h));
   object-fit: contain;
-  object-position: 60% 60%;
+  object-position: 60% 50%;
 }
 html[data-gl='off'] .still,
 .site[data-still] .still {
@@ -884,47 +884,6 @@ html[data-gl='off'] .tech-list,
   color: var(--green);
 }
 
-.peek {
-  position: absolute;
-  bottom: calc(100% + 2px);
-  left: clamp(12px, calc(var(--px) - 120px), calc(100vw - 252px));
-  width: 240px;
-  padding: 8px;
-  border-radius: 8px;
-  background: var(--bg);
-  color: var(--fg);
-  border: 1px solid var(--line);
-  box-shadow: 0 18px 44px -20px rgba(0, 0, 0, 0.5);
-  pointer-events: none;
-  animation: peek 0.24s var(--ease);
-}
-@keyframes peek {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 10px, 0) scale(0.985);
-  }
-}
-.peek img {
-  width: 100%;
-  height: 132px;
-  object-fit: contain;
-  border-radius: 4px;
-}
-.peek > div {
-  padding: 6px 6px 4px;
-  font-size: 0.82rem;
-  line-height: 1.4;
-}
-.peek strong {
-  display: block;
-  font-size: 0.92rem;
-  font-weight: 660;
-}
-.peek span {
-  display: block;
-  color: var(--fg2);
-}
-
 /* ------------------------------------------------------------------------ */
 /* what belongs to the artwork                                              */
 /* ------------------------------------------------------------------------ */
@@ -983,6 +942,186 @@ html[data-gl='off'] .tech-list,
 }
 .tech-card strong {
   font-weight: 680;
+}
+@keyframes peek {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.985);
+  }
+}
+
+/* ------------------------------------------------------------------------ */
+/* what is behind a link (components/site/Preview.tsx)                      */
+/* ------------------------------------------------------------------------ */
+
+.pv {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 60;
+  width: 276px;
+  padding: 7px;
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  box-shadow: 0 26px 54px -22px rgba(0, 0, 0, 0.6), 0 6px 16px -8px rgba(0, 0, 0, 0.3);
+  font-size: 0.82rem;
+  line-height: 1.4;
+  cursor: pointer;
+  will-change: transform;
+  animation: fade 0.12s linear;
+  transition: opacity 0.14s;
+}
+.pv[data-out] {
+  opacity: 0;
+  pointer-events: none;
+}
+.pv[data-kind='several'] {
+  width: min(500px, calc(100vw - 24px));
+}
+.pv[data-kind='repo'] {
+  width: 308px;
+  padding: 13px 14px 12px;
+}
+/* an album is its sleeve */
+.pv[data-kind='cover'] {
+  width: 232px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.pv-shots {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 7px;
+}
+.pv-shot img,
+.pv-shot video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 5px;
+}
+.pv[data-kind='cover'] img {
+  border-radius: 0;
+}
+.pv-shot > span {
+  display: block;
+  padding: 6px 4px 3px;
+  font-weight: 600;
+  text-align: center;
+}
+.pv-text {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.9rem;
+  padding: 8px 5px 4px;
+}
+.pv-text > strong {
+  flex-basis: 100%;
+  font-size: 0.9rem;
+  font-weight: 640;
+}
+.pv-text > span {
+  color: var(--fg2);
+}
+.pv-text > .pv-host {
+  color: var(--fg3);
+}
+.pv-text > span + .pv-host,
+.pv-repo + .pv-text > .pv-host {
+  margin-left: auto;
+}
+.pv[data-kind='repo'] .pv-text {
+  padding: 8px 0 0;
+}
+
+.pv-repo svg {
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
+}
+.pv-repo > p:first-child {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding-bottom: 9px;
+  font-size: 0.9rem;
+  color: var(--fg2);
+}
+.pv-repo > p:first-child svg {
+  margin-right: 0.15rem;
+  color: var(--fg);
+}
+.pv-repo > p:first-child strong {
+  color: var(--fg);
+  font-weight: 680;
+}
+.pv-repo ul {
+  border: solid var(--line);
+  border-width: 1px 0;
+}
+.pv-repo li {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  align-items: center;
+  padding: 6px 0;
+}
+.pv-repo li + li {
+  border-top: 1px solid var(--line);
+}
+.pv-repo li svg {
+  color: var(--matcha);
+}
+.pv-repo li strong {
+  font-weight: 600;
+}
+.pv-repo li span {
+  grid-column: 2;
+  color: var(--fg2);
+  font-size: 0.78rem;
+}
+/* what it is written in, in the three ways things are drawn here: solid, dotted, outlined */
+.pv-langs {
+  display: flex;
+  gap: 2px;
+  height: 11px;
+  margin-top: 12px;
+}
+.pv-langs span {
+  min-width: 7px;
+  border-radius: 1.5px;
+}
+.pv-langs span:nth-child(1),
+.pv-key span:nth-child(1) i {
+  background: var(--acc);
+}
+.pv-langs span:nth-child(2),
+.pv-key span:nth-child(2) i {
+  background: radial-gradient(circle, var(--fg) 0.95px, transparent 1.25px) 0 0 / 3.4px 3.4px;
+  box-shadow: inset 0 0 0 1px var(--fg);
+}
+.pv-langs span:nth-child(3),
+.pv-key span:nth-child(3) i {
+  box-shadow: inset 0 0 0 1px var(--fg2);
+}
+.pv-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.6rem;
+  margin-top: 6px;
+  font-size: 0.78rem;
+  color: var(--fg2);
+}
+.pv-key i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 0.22rem;
+  border-radius: 1.5px;
 }
 
 /* buttons for what the pointer does on the stage: seen when a keyboard gets to them */

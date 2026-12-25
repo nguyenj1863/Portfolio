@@ -16,6 +16,7 @@ import { Dock, Timeline } from './Timeline';
 import { Controls, Hint, TechCard } from './Artwork';
 import { Receipt } from './Receipt';
 import { CaseStudies } from './CaseStudy';
+import { Preview } from './Preview';
 
 /**
  * The whole site: one 3D stage behind plain HTML. Each stop is a full-screen
@@ -492,7 +493,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
         data-fresh={announce ? '' : undefined}
         src={`/images/stills/${loc.entry.scene}-1200.webp`}
         srcSet={`/images/stills/${loc.entry.scene}-700.webp 700w, /images/stills/${loc.entry.scene}-1200.webp 1200w`}
-        sizes="(max-aspect-ratio: 21/20) 100vw, 67vw"
+        sizes="(max-aspect-ratio: 21/20) 100vw, 72vw"
         alt=""
         loading="lazy"
         decoding="async"
@@ -512,6 +513,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
     </div>
     <Receipt say={setSaid} />
     <CaseStudies at={loc} close={closeStudy} go={go} />
+    <Preview where={loc.entry.id + loc.study} />
     <p className="sr-only" aria-live="polite">
       {said}
     </p>

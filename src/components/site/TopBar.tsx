@@ -43,7 +43,7 @@ export function TopBar({ entry, theme }: { entry: Entry; theme: Theme }) {
             <button type="button" className="tone" aria-expanded={open === k} aria-controls={`ix-${k}`} onClick={() => setOpen(open === k ? null : k)}>
               {k === 'work' ? 'Work' : 'Projects'}
             </button>
-            <div id={`ix-${k}`} className="ix-panel" data-theme={theme} data-overlay="" data-open={open === k ? '' : undefined} inert={open !== k}>
+            <div id={`ix-${k}`} className="ix-panel" data-theme={theme} data-overlay="" data-beside="" data-open={open === k ? '' : undefined} inert={open !== k}>
               <Index stops={INDEXES[k]} entry={entry} />
             </div>
           </div>
@@ -83,7 +83,7 @@ function Index({ stops, entry }: { stops: Stop[]; entry: Entry }) {
 function Row({ e, name, entry }: { e: Entry; name: string; entry: Entry }) {
   return (
     <li className="ix-row">
-      <a className="ix-main" href={e.path} aria-current={e === entry ? 'page' : undefined}>
+      <a className="ix-main" href={e.path} aria-current={e === entry ? 'page' : undefined} data-preview={`entry:${e.id}`}>
         <strong>{name}</strong>
         <span>{e.brief[0]}</span>
       </a>

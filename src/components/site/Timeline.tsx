@@ -17,36 +17,16 @@ const entryOf = (stop: Stop, i: number, remembered: Map<number, number>) => stop
  * sequence also works as a plain list of pages.
  */
 export function Timeline({ current, remembered, paused, onPause }: { current: number; remembered: Map<number, number>; paused: boolean; onPause: () => void }) {
-  /** the name whose card is up, and where its middle is */
-  const [peek, setPeek] = useState<{ i: number; x: number } | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const show = (i: number, el: Element, wait: number) => {
-    clearTimeout(timer.current);
-    const b = el.getBoundingClientRect();
-    timer.current = setTimeout(() => setPeek({ i, x: b.x + b.width / 2 }), wait);
-  };
-  const hide = () => {
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setPeek(null), 90);
-  };
   return (
     <nav className="timeline settle" aria-label="Sections">
       <span className="tl-line tone" aria-hidden="true">
         <span className="tl-done" />
         <span className="tl-mark" />
       </span>
-      <ol onPointerLeave={hide}>
+      <ol>
         {STOPS.map((s, i) => (
           <li key={s.id} className="tl-item tone" data-on={i === current ? '' : undefined}>
-            <a
-              href={entryOf(s, i, remembered).path}
-              aria-current={i === current ? 'page' : undefined}
-              onPointerEnter={(e) => e.pointerType === 'mouse' && show(i, e.currentTarget, peek ? 40 : 140)}
-              onFocus={(e) => e.currentTarget.matches(':focus-visible') && show(i, e.currentTarget, 0)}
-              onBlur={hide}
-              onClick={hide}
-            >
+            <a href={entryOf(s, i, remembered).path} aria-current={i === current ? 'page' : undefined} data-preview={`stop:${s.id}`}>
               <span className="tl-n" aria-hidden="true">
                 {s.n}
               </span>
@@ -58,23 +38,7 @@ export function Timeline({ current, remembered, paused, onPause }: { current: nu
         ))}
       </ol>
       <PauseSwitch paused={paused} onToggle={onPause} />
-      {peek && <Peek key={peek.i} stop={STOPS[peek.i]} entry={entryOf(STOPS[peek.i], peek.i, remembered)} x={peek.x} />}
     </nav>
-  );
-}
-
-/** what a stop holds, before going there (everything in it is on the page itself too) */
-function Peek({ stop, entry, x }: { stop: Stop; entry: Entry; x: number }) {
-  const several = stop.entries.length > 1;
-  return (
-    <div className="peek" data-theme={stop.theme} aria-hidden="true" style={{ '--px': `${x}px` } as React.CSSProperties}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={`/images/stills/${entry.scene}-700.webp`} alt="" width={224} height={140} decoding="async" />
-      <div>
-        <strong>{stop.label}</strong>
-        {several ? <span>{stop.entries.map((e) => e.tab).join(', ')}</span> : stop.entries[0].brief.map((b) => <span key={b}>{b}</span>)}
-      </div>
-    </div>
   );
 }
 

@@ -33,7 +33,7 @@ export type SceneKey =
 export interface Link {
   label: string;
   href: string;
-  /** a picture for the preview beside the pointer (lib: components/site/Preview.tsx) */
+  /** what comes up beside it before it is followed (content/previews.ts) */
   preview?: string;
 }
 
@@ -259,7 +259,7 @@ export const STOPS: Stop[] = [
           { id: 'blender', how: 'Modelled my own 3D assets.' },
         ],
         spots: [{ at: [1.5, 1.42, 0] }, { at: [-1.3, 1.42, 0] }, { at: [1.74, 1.06, 0.1] }],
-        links: [{ label: 'Play Gorillaz on Roblox', href: 'https://www.roblox.com/games/832108181/Gorillaz' }],
+        links: [{ label: 'Play Gorillaz on Roblox', href: 'https://www.roblox.com/games/832108181/Gorillaz', preview: 'roblox-game' }],
         brief: ['Game Developer · 2017 to 2019', '4,500+ visits on a solo RPG'],
         art: 'A floating obstacle course that turns round a tiny concert stage. A small block figure with headphones jumps from platform to platform, falls apart when it misses and comes back at the last checkpoint. Every checkpoint wakes another part of the band.',
       },
@@ -344,9 +344,9 @@ export const STOPS: Stop[] = [
           { at: [1.68, 0.7, 0.2], compact: [0.72, 1.76, -0.1] },
         ],
         links: [
-          { label: 'Devpost', href: 'https://devpost.com/software/aasha-ez5c4u', preview: '/images/projects/aasha/dashboard.webp' },
-          { label: 'GitHub', href: 'https://github.com/arjunmenon17/Aasha' },
-          { label: 'Demo video', href: 'https://www.youtube.com/watch?v=6VcOOIesIVM' },
+          { label: 'Devpost', href: 'https://devpost.com/software/aasha-ez5c4u', preview: 'aasha-devpost' },
+          { label: 'GitHub', href: 'https://github.com/arjunmenon17/Aasha', preview: 'repo-aasha' },
+          { label: 'Demo video', href: 'https://www.youtube.com/watch?v=6VcOOIesIVM', preview: 'aasha-video' },
         ],
         study: {
           title: 'A check-in that works on any phone',
@@ -393,8 +393,8 @@ export const STOPS: Stop[] = [
           { at: [1.62, 0.44, 0.1], compact: [0, 1.75, -0.1] },
         ],
         links: [
-          { label: 'Devpost', href: 'https://devpost.com/software/chromaticity-zh8tyc' },
-          { label: 'GitHub', href: 'https://github.com/nguyenj1863/Chromaticity' },
+          { label: 'Devpost', href: 'https://devpost.com/software/chromaticity-zh8tyc', preview: 'chromaticity-devpost' },
+          { label: 'GitHub', href: 'https://github.com/nguyenj1863/Chromaticity', preview: 'repo-chromaticity' },
         ],
         study: {
           title: 'Teaching a webcam what a jump looks like',
@@ -441,8 +441,8 @@ export const STOPS: Stop[] = [
           { at: [1.36, 0.62, 0.1], compact: [0, 1.72, -0.1] },
         ],
         links: [
-          { label: 'Devpost', href: 'https://devpost.com/software/greenshift-kxpn9v', preview: '/images/projects/greenshift.png' },
-          { label: 'GitHub', href: 'https://github.com/ZainNizami/GreenShift' },
+          { label: 'Devpost', href: 'https://devpost.com/software/greenshift-kxpn9v', preview: 'greenshift-devpost' },
+          { label: 'GitHub', href: 'https://github.com/ZainNizami/GreenShift', preview: 'repo-greenshift' },
         ],
         brief: ['Hack the 6ix · 2025', 'Scoring Toronto’s neighbourhoods'],
         art: 'A small Toronto standing in a round lake, made of the real outlines of its 158 neighbourhoods, each a column that can rise and fall. Three buttons float on the water: a tree, a house for rent and a crane. They lift the city by its green space, its rents and its new development. The CN Tower, a streetcar, a ferry and a stadium with a roof that opens stand among the houses and trees.',
@@ -474,7 +474,7 @@ export const STOPS: Stop[] = [
           { at: [-1.68, 0.96, 0.15], compact: [1.14, 1.8, 0] },
           { at: [1.74, 0.86, 0.15], compact: [-1.18, 1.8, 0] },
         ],
-        links: [{ label: 'GitHub', href: 'https://github.com/nguyenj1863/john-website', preview: '/images/projects/website.png' }],
+        links: [{ label: 'GitHub', href: 'https://github.com/nguyenj1863/john-website', preview: 'repo-website' }],
         brief: ['Personal project · 2026', 'How its sculptures are drawn'],
         art: 'A framed picture of an iced matcha that is really six frames in a row: the camera’s viewfinder, the shape that is touched, the mesh, the ink outline, the dots, and the light and colour. Seen from the side it comes apart, and every layer can be taken out, slid along its rods or lit from another side.',
       },
