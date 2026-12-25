@@ -3,6 +3,7 @@ import { SHARED, ENV_GLSL, envUniforms } from './shared';
 import { ENV } from './palette';
 import { Rigid, Steps, STEP, fall, haul, knock, sane, type World } from './physics';
 import { boxEdges, createWire, edgesOf, type Wire } from './stipple/wire';
+import { tuck, type Outline } from './kern';
 
 /**
  * A title made of loose letters: heavy extruded glyphs (Archivo Black, built
@@ -24,6 +25,7 @@ import { boxEdges, createWire, edgesOf, type Wire } from './stipple/wire';
 export interface GlyphSet {
   geo: Map<string, THREE.BufferGeometry>;
   advance: Map<string, number>;
+  outline: Map<string, Outline>;
 }
 
 const NAMES: Record<string, string> = { '-': 'dash', '&': 'amp', "'": 'apos', '.': 'dot', '!': 'excl', '?': 'quest' };
@@ -31,6 +33,7 @@ const NAMES: Record<string, string> = { '-': 'dash', '&': 'amp', "'": 'apos', '.
 export function glyphsFrom(root: THREE.Object3D): GlyphSet {
   const geo = new Map<string, THREE.BufferGeometry>();
   const advance = new Map<string, number>();
+  const outline = new Map<string, Outline>();
   root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh || !m.name.startsWith('G_')) return;
@@ -38,8 +41,9 @@ export function glyphsFrom(root: THREE.Object3D): GlyphSet {
     const ch = (m.userData.char as string) ?? Object.keys(NAMES).find((k) => NAMES[k] === key) ?? key;
     geo.set(ch, m.geometry);
     advance.set(ch, (m.userData.advance as number) ?? 0.7);
+    if (m.userData.left && m.userData.right) outline.set(ch, m.userData as unknown as Outline);
   });
-  return { geo, advance };
+  return { geo, advance, outline };
 }
 
 // ---------------------------------------------------------------------------
@@ -216,6 +220,7 @@ export interface Basin {
   dip(l: Letter, speed: number): void;
 }
 
+/** between two letters whose sides are straight, and between two words (cap heights) */
 const TRACK = 0.062;
 const SPACE = 0.34;
 /** the hinge: Hz and damping ratio as rates */
@@ -297,14 +302,16 @@ export class Word {
   place(o: WordLayout) {
     const chars = [...this.text.toUpperCase()].filter((c) => c === ' ' || this.glyphs.geo.has(c));
     const adv = (c: string) => (c === ' ' ? SPACE : (this.glyphs.advance.get(c) ?? 0.7));
+    // open shapes stand closer to their neighbour (kern.ts)
+    const inWord = chars.map((c, i) => i < chars.length - 1 && c !== ' ' && chars[i + 1] !== ' ');
+    const kern = chars.map((c, i) => (inWord[i] ? tuck(this.glyphs.outline.get(c), this.glyphs.outline.get(chars[i + 1])) : 0));
     let width = 0;
-    chars.forEach((c, i) => (width += adv(c) + (i < chars.length - 1 && c !== ' ' && chars[i + 1] !== ' ' ? TRACK : 0)));
+    chars.forEach((c, i) => (width += adv(c) + (inWord[i] ? TRACK - kern[i] : 0)));
     const cap = Math.min(o.cap, (o.arc * o.radius) / width);
     this.cap = cap;
     this.forget();
     let at = -width / 2;
     let n = 0;
-    const ends: [number, number][] = [];
     chars.forEach((c, i) => {
       const w = adv(c);
       if (c !== ' ') {
@@ -316,15 +323,15 @@ export class Word {
         l.hx = (w / 2) * cap;
         l.hy = cap / 2;
         l.hz = 0.18 * cap;
-        l.body = new Rigid(l.hx, l.hy, l.hz);
+        // the boxes they knock into each other with stand as far apart as those of straight letters
+        l.body = new Rigid(l.hx - (Math.max(kern[i], kern[i - 1] ?? 0) * cap) / 2, l.hy, l.hz);
         l.mesh.scale.setScalar(cap);
         l.mesh.position.set(-l.hx, -l.hy, -l.hz);
-        ends.push([at * cap, (at + w) * cap]);
+        l.gap = i === chars.length - 1 ? 9 : Math.asin((inWord[i] ? TRACK : SPACE) / 0.8);
         this.settle(l);
       }
-      at += w + (i < chars.length - 1 && c !== ' ' && chars[i + 1] !== ' ' ? TRACK : 0);
+      at += w + (inWord[i] ? TRACK - kern[i] : 0);
     });
-    this.letters.forEach((l, i) => (l.gap = i + 1 < ends.length ? Math.asin(Math.min(1, (ends[i + 1][0] - ends[i][1]) / (cap * 0.8))) : 9));
     this.pose();
   }
 

@@ -23,7 +23,8 @@
  *
  * The lettering has a file of the whole alphabet beside the Blender scripts.
  * Visitors get the letters that the stops' words are made of, without the
- * colours and texture coordinates that no letter's material reads.
+ * colours and texture coordinates that no letter's material reads, and with
+ * the outline each of them is spaced by (src/lib/stage/kern.ts).
  */
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
@@ -79,6 +80,36 @@ async function write(doc, file) {
   fs.writeFileSync(file, gzipSync(await io.writeBinary(doc), { level: 9, memLevel: 9 }));
 }
 
+/**
+ * How far a glyph stays behind its own left and right edge, in bands from the
+ * foot up to the cap height (what is round or bevelled goes a little beyond
+ * those, and counts with the first and the last). A band without ink (above and below a dash) counts
+ * as a little way back, or a dash would slide all the way over an L's foot.
+ */
+function outline(node, bands = 16, nothing = 0.12) {
+  const { advance } = node.getExtras();
+  const lo = Array(bands).fill(Infinity), hi = Array(bands).fill(-Infinity);
+  for (const p of node.getMesh().listPrimitives()) {
+    const at = p.getAttribute('POSITION').getArray(), idx = p.getIndices().getArray();
+    for (let t = 0; t < idx.length; t += 3) {
+      const tri = [0, 1, 2].map((k) => [at[idx[t + k] * 3], at[idx[t + k] * 3 + 1]]);
+      const ys = tri.map((q) => q[1]);
+      const from = Math.max(0, Math.floor(Math.min(...ys) * bands)), to = Math.min(bands - 1, Math.floor(Math.max(...ys) * bands));
+      for (let b = from; b <= to; b++) {
+        const y0 = b ? b / bands : -9, y1 = b < bands - 1 ? (b + 1) / bands : 9;
+        const see = (x) => ((lo[b] = Math.min(lo[b], x)), (hi[b] = Math.max(hi[b], x)));
+        tri.forEach(([x, y], k) => {
+          const [u, v] = tri[(k + 1) % 3];
+          if (y >= y0 && y <= y1) see(x);
+          for (const e of [y0, y1]) if ((y < e && v > e) || (y > e && v < e)) see(x + ((u - x) * (e - y)) / (v - y));
+        });
+      }
+    }
+  }
+  const round = (v) => Math.round(Math.max(0, v) * 1000) / 1000;
+  return { left: lo.map((x) => (x === Infinity ? nothing : round(x))), right: hi.map((x) => (x === -Infinity ? nothing : round(advance - x))) };
+}
+
 /** the letters the stops' words need, out of the whole alphabet */
 async function letters() {
   const doc = await io.readBinary(new Uint8Array(gunzipSync(fs.readFileSync(ALPHABET))));
@@ -88,6 +119,7 @@ async function letters() {
     const c = n.getExtras().char;
     if (used.has(c)) {
       have.add(c);
+      n.setExtras({ ...n.getExtras(), ...outline(n) });
       continue;
     }
     for (const p of n.getMesh().listPrimitives()) p.dispose();
