@@ -77,7 +77,7 @@ class CodeNinjas extends Sculpture {
   private drawn = -1;
 
   async build() {
-    const fonts = await printFonts('--font-archivo');
+    const fonts = await printFonts();
     const print = createPrint(QUARTER.w * 2 * PX, QUARTER.h * 2 * PX, this.ctx.compact() ? 0.6 : 1);
     print.draw((g) => drawSheet(g, fonts));
     this.sheet = print.texture;

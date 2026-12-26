@@ -150,11 +150,11 @@ export function createPrint(w: number, h: number, scale = 1): Print {
   };
 }
 
-/** the page's fonts, for canvases (resolved once they are loaded); `face`: another one than the page's own for the headings and the text */
-export async function printFonts(face: '--font-text' | '--font-archivo' = '--font-text') {
+/** the page's fonts, for canvases (resolved once they are loaded) */
+export async function printFonts() {
   const cs = getComputedStyle(document.documentElement);
-  const sans = cs.getPropertyValue(face).trim() || 'sans-serif';
-  const mono = cs.getPropertyValue('--font-plex-mono').trim() || 'monospace';
+  const sans = cs.getPropertyValue('--font-text').trim() || 'sans-serif';
+  const mono = cs.getPropertyValue('--font-label').trim() || 'monospace';
   try {
     await Promise.race([
       Promise.all([`800 40px ${sans}`, `600 40px ${sans}`, `400 40px ${mono}`, `600 40px ${mono}`].map((f) => document.fonts.load(f))),

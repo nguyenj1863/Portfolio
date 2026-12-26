@@ -33,7 +33,7 @@ test('the links on the paper are the links of the site', () => {
 });
 
 test('everything is on the paper, and nothing runs into something else', () => {
-  // IBM Plex Mono: every letter is 0.6 em wide
+  // JetBrains Mono: every letter is 0.6 em wide
   const room = RECEIPT.w - 2 * MARGIN;
   for (const l of LINES) assert.ok([...l.text].length * l.px * 0.6 <= room, l.text);
   const rows = Map.groupBy(LINES, (l) => l.y);

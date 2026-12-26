@@ -77,7 +77,7 @@ class StudyPet extends Sculpture {
   async build() {
     // (`case` as it was when this was made: the housing's own quiet shading)
     const looks = { '@case': { from: 0.48, to: 0.02, soft: 0.26, pale: 0, scale: 1 }, low_pages: { ao: 0.35, from: 0.42 }, high_pages: { ao: 0.35, from: 0.42 } } as Record<string, Partial<Look>>;
-    const [kit, fonts, sheet] = await Promise.all([Kit.load(this.ctx, 'studypet', looks), printFonts('--font-archivo'), loadPicture('/images/stage/study-pet/pet.webp')]);
+    const [kit, fonts, sheet] = await Promise.all([Kit.load(this.ctx, 'studypet', looks), printFonts(), loadPicture('/images/stage/study-pet/pet.webp')]);
     kit.root.updateMatrixWorld(true);
     this.glass.copy(kit.get('screen').matrixWorld);
     this.glass.decompose(V, this.flat, W);

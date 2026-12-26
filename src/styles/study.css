@@ -95,7 +95,7 @@ html[data-theme='light'] .study-shade {
   padding: 0 var(--gut);
   background: var(--bg);
   font-size: 0.9rem;
-  font-weight: 620;
+  font-weight: 600;
 }
 .study-bar,
 .study-page {
@@ -145,17 +145,17 @@ html[data-theme='light'] .study-shade {
 
 .study-page {
   padding: clamp(12px, 2.4cqi, 28px) var(--gut) 0;
-  font-size: clamp(1.02rem, 1.85cqi, 1.1rem);
-  line-height: 1.56;
+  font-size: clamp(1rem, 1.8cqi, 1.06rem);
+  line-height: 1.5;
 }
 .study-head h1 {
   max-width: 13em;
-  margin-left: -0.045em;
-  font-size: clamp(2.3rem, 7.4cqi, 4.7rem);
-  font-weight: 690;
-  font-stretch: 106%;
-  line-height: 0.98;
-  letter-spacing: -0.038em;
+  margin-left: -0.02em;
+  font-size: clamp(2.6rem, 8.4cqi, 5.1rem);
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 0.94;
+  letter-spacing: -0.01em;
   text-wrap: balance;
 }
 .by {
@@ -167,16 +167,16 @@ html[data-theme='light'] .study-shade {
   color: var(--fg2);
 }
 .by li:first-child {
-  font-weight: 640;
+  font-weight: 600;
   color: var(--fg);
 }
 .study-lead {
   max-width: 29em;
   margin-top: clamp(1.4rem, 3.4cqi, 2.2rem);
-  font-size: clamp(1.18rem, 2.65cqi, 1.5rem);
-  font-weight: 460;
-  line-height: 1.36;
-  letter-spacing: -0.012em;
+  font-size: clamp(1.14rem, 2.5cqi, 1.42rem);
+  font-weight: 450;
+  line-height: 1.3;
+  letter-spacing: -0.005em;
   text-wrap: pretty;
 }
 /* the strongest result: the only thing on the page that is this large */
@@ -191,11 +191,11 @@ html[data-theme='light'] .study-shade {
   display: flex;
   align-items: center;
   gap: 0.16em;
-  font-size: clamp(3.1rem, 9.8cqi, 5.6rem);
-  font-weight: 720;
-  font-stretch: 104%;
+  font-size: clamp(3.4rem, 10.8cqi, 6.1rem);
+  font-weight: 800;
+  font-stretch: 75%;
   line-height: 0.8;
-  letter-spacing: -0.05em;
+  letter-spacing: -0.01em;
   color: var(--acc);
   white-space: nowrap;
 }
@@ -212,9 +212,9 @@ html[data-theme='light'] .study-shade {
 .best > span {
   flex: 1 1 10.4em;
   max-width: 19em;
-  font-size: clamp(1.02rem, 2.05cqi, 1.2rem);
-  font-weight: 560;
-  line-height: 1.28;
+  font-size: clamp(1rem, 1.95cqi, 1.14rem);
+  font-weight: 500;
+  line-height: 1.3;
   text-wrap: balance;
 }
 
@@ -229,10 +229,10 @@ html[data-theme='light'] .study-shade {
   border-top: 1px solid var(--line);
 }
 .part h2 {
-  font-size: 1.42rem;
-  font-weight: 690;
+  font-size: 1.36rem;
+  font-weight: 650;
   line-height: 1.2;
-  letter-spacing: -0.024em;
+  letter-spacing: -0.01em;
 }
 .part > div {
   max-width: 35em;
@@ -249,10 +249,9 @@ html[data-theme='light'] .study-shade {
   }
   /* beside its text a heading is a label, and what it is about is what stands out */
   .part h2 {
-    font-size: clamp(1.14rem, 2.15cqi, 1.28rem);
-    font-weight: 680;
+    font-size: clamp(1.08rem, 2.05cqi, 1.22rem);
     line-height: 1.22;
-    letter-spacing: -0.016em;
+    letter-spacing: -0.005em;
   }
   .part > div {
     margin-top: -0.1rem;
@@ -269,10 +268,9 @@ html[data-theme='light'] .study-shade {
   margin-top: 1.35rem;
 }
 .decision h3 {
-  font-size: 1.13em;
-  font-weight: 670;
+  font-size: 1.08em;
+  font-weight: 650;
   line-height: 1.3;
-  letter-spacing: -0.012em;
 }
 .decision p {
   margin-top: 0.2rem;
@@ -290,7 +288,7 @@ html[data-theme='light'] .study-shade {
   align-items: center;
   justify-content: space-between;
   min-height: 50px;
-  font-weight: 620;
+  font-weight: 600;
   list-style: none;
   cursor: pointer;
 }
@@ -339,9 +337,8 @@ html[data-theme='light'] .study-shade {
 }
 .notes h4 {
   font-size: 1em;
-  font-weight: 640;
+  font-weight: 650;
   line-height: 1.35;
-  letter-spacing: -0.006em;
 }
 .notes p {
   margin-top: 0.15rem;
@@ -381,11 +378,11 @@ html[data-theme='light'] .study-shade {
   color: var(--fg2);
 }
 .results [data-happened] dt {
-  font-weight: 620;
+  font-weight: 600;
   color: var(--acc);
 }
 .results dd {
-  font-weight: 540;
+  font-weight: 500;
   text-wrap: pretty;
 }
 
@@ -435,10 +432,11 @@ html[data-theme='light'] .study-shade {
 }
 .study-next strong {
   flex: 1;
-  font-size: clamp(1.3rem, 3cqi, 1.75rem);
-  font-weight: 680;
-  line-height: 1.2;
-  letter-spacing: -0.024em;
+  font-size: clamp(1.6rem, 3.7cqi, 2.2rem);
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
 }
 .study-next svg {
   width: 26px;
@@ -516,7 +514,7 @@ html[data-theme='light'] .study-shade {
   background: var(--fg);
   color: var(--bg);
   font-size: 0.92rem;
-  font-weight: 630;
+  font-weight: 600;
   line-height: 1.2;
   cursor: pointer;
   transition: background-color 0.16s, color 0.16s;
@@ -560,10 +558,9 @@ html[data-theme='light'] .study-shade {
 }
 .colours h3 {
   margin-top: clamp(1.8rem, 4.6cqi, 2.7rem);
-  font-size: 1.05rem;
-  font-weight: 660;
+  font-size: 1.02rem;
+  font-weight: 650;
   line-height: 1.3;
-  letter-spacing: -0.01em;
 }
 .cl-row {
   display: grid;
@@ -601,10 +598,9 @@ html[data-theme='light'] .study-shade {
   height: auto;
 }
 .versions h3 {
-  font-size: 1.02rem;
-  font-weight: 660;
+  font-size: 1rem;
+  font-weight: 650;
   line-height: 1.28;
-  letter-spacing: -0.01em;
 }
 .versions p {
   margin-top: 0.25rem;
@@ -791,10 +787,10 @@ html[data-theme='light'] .study-shade {
   stroke-linejoin: round;
 }
 .scan-ask > p:first-child {
-  font-size: clamp(1.12rem, 2.3cqi, 1.36rem);
-  font-weight: 620;
+  font-size: clamp(1.08rem, 2.2cqi, 1.3rem);
+  font-weight: 600;
   line-height: 1.22;
-  letter-spacing: -0.014em;
+  letter-spacing: -0.005em;
   text-wrap: balance;
 }
 .scan-says {
@@ -811,10 +807,11 @@ html[data-theme='light'] .study-shade {
   }
 }
 .scan-says b {
-  font-size: clamp(3.4rem, 9.6cqi, 5.6rem);
-  font-weight: 730;
+  font-size: clamp(3.6rem, 10.4cqi, 6rem);
+  font-weight: 800;
+  font-stretch: 75%;
   line-height: 0.76;
-  letter-spacing: -0.055em;
+  letter-spacing: -0.01em;
 }
 .scan-says span {
   margin-bottom: 0.1rem;
@@ -1191,7 +1188,6 @@ html[data-theme='light'] .study-shade {
 .jump .jl-count {
   font-size: 21px;
   font-weight: 700;
-  letter-spacing: -0.02em;
   fill: var(--fg);
 }
 

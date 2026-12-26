@@ -154,7 +154,7 @@ class Karbon extends Sculpture {
       Kit.load(this.ctx, 'karbon', looks, (k) => {
         for (const n of ['body', 'scanner', 'cheeks', 'hopper']) k.line(n, 0.7);
       }),
-      printFonts('--font-archivo'),
+      printFonts(),
     ]);
     this.use(kit);
     this.fonts = fonts;

@@ -56,7 +56,7 @@ function svgImage(svg: string) {
 }
 
 /** the monospaced family next/font registered for the page */
-const family = () => getComputedStyle(document.documentElement).getPropertyValue('--font-plex-mono').trim() || 'ui-monospace, monospace';
+const family = () => getComputedStyle(document.documentElement).getPropertyValue('--font-label').trim() || 'ui-monospace, monospace';
 
 async function fontsReady(font: string) {
   try {

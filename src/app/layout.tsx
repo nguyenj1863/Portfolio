@@ -1,33 +1,29 @@
 import type { Metadata, Viewport } from 'next';
-import { Archivo, IBM_Plex_Mono, Instrument_Sans } from 'next/font/google';
+import { Archivo, JetBrains_Mono } from 'next/font/google';
 import '../styles/globals.css';
 import '../styles/study.css';
 import { GROUND, SITE } from '@/content/site';
 import { ENTRIES, SECTIONS, studyOf } from '@/content/stops';
 import { PATIENCE } from '@/lib/stage/models';
 
-const text = Instrument_Sans({
+/** the text, and in its narrow cut the names (globals.css); what is printed on the sculptures too (stipple/picture.ts) */
+const text = Archivo({
   subsets: ['latin'],
+  axes: ['wdth'],
   variable: '--font-text',
   display: 'swap',
+  // the automatic stand-in is Arial for both cuts: a name in it would be a third too wide
+  adjustFontFallback: false,
+  fallback: ['Arial Fitted', 'Arial', 'sans-serif'],
 });
-const plexMono = IBM_Plex_Mono({
+/** the labels, and what is printed on the technologies */
+const label = JetBrains_Mono({
   subsets: ['latin'],
-  weight: ['400', '500'],
-  variable: '--font-plex-mono',
+  variable: '--font-label',
   display: 'swap',
   // the automatic stand-in is Arial at 135%, far wider in capitals: lines jumped when the font arrived
   adjustFontFallback: false,
   fallback: ['Consolas Fitted', 'Menlo', 'monospace'],
-});
-
-/** what is printed on some of the sculptures (stipple/picture.ts): fetched when the first of them is made */
-const archivo = Archivo({
-  subsets: ['latin'],
-  axes: ['wdth'],
-  variable: '--font-archivo',
-  display: 'swap',
-  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -69,7 +65,7 @@ const PREPAINT = `try{var h=document.documentElement,q=location.search,c=navigat
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${text.variable} ${plexMono.variable} ${archivo.variable}`} data-theme="dark" suppressHydrationWarning>
+    <html lang="en" className={`${text.variable} ${label.variable}`} data-theme="dark" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: PREPAINT }} />
       </head>

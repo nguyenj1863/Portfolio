@@ -35,11 +35,6 @@ export class LetterGuide {
     private readonly ring: HTMLElement,
   ) {}
 
-  /** the letter it has in its hand, if it has one */
-  get holding() {
-    return this.held;
-  }
-
   /** once a frame, before the letters move; false: it is over */
   update(dt: number, camera: THREE.PerspectiveCamera, size: { w: number; h: number }): boolean {
     const { word, letter, ring } = this;

@@ -180,7 +180,7 @@ class Kal extends Sculpture {
       Kit.load(this.ctx, 'kal', looks, (k) => {
         for (const n of ['still_board', 'cam', 'upper', 'crate', 'reject', 'plate']) k.line(n, 0.55);
       }),
-      printFonts('--font-archivo'),
+      printFonts(),
     ]);
     this.use(kit);
     this.fonts = fonts;
