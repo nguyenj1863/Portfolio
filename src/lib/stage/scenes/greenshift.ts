@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Spring } from '../../motion/spring';
-import { INK, Kit, Sculpture, type Look } from './kit';
+import { Kit, Sculpture, type Look } from './kit';
+import { TECH_ACTIVE } from '../palette';
 import { backOut, clamp01, easeOut, inOut, lerp, smooth, win } from './motion';
 import { COACHES, LOOP, Track, Train } from './greenshift.track';
 import type { EnterMode, Motion, SceneContext, ShadowPen, StageScene } from './types';
@@ -19,6 +20,8 @@ import type { EnterMode, Motion, SceneContext, ShadowPen, StageScene } from './t
 const LAYERS = ['green', 'rent', 'new'] as const;
 type Layer = (typeof LAYERS)[number];
 
+/** the model stands on a base, so that its shore and its railway are seen over the title (m) */
+const BASE = 0.14;
 /** the ground, and the ground of a block (m; build_greenshift.py) */
 const LAND = 0.112;
 const TOP = 0.128;
@@ -45,7 +48,6 @@ const BLOCKS = [
 ] as const;
 const rise = (rent: number) => 0.05 + ((rent - 1376) / (2088 - 1376)) * 0.12;
 const signs = (rent: number) => (rent > 2000 ? 3 : rent > 1600 ? 2 : 1);
-const SHADES = ['#A9C981', '#55A56C', '#16834C'];
 /** how far inside the railway the blocks end */
 const INSIDE = 0.094;
 
@@ -77,17 +79,18 @@ void paint(vec3 at, float th, inout vec3 hi, inout vec3 lo, inout float soft, in
 }
 `;
 
-/** a block's walls take the colour of what it costs to live there */
+/** a block that has risen shows what it stands on: one sheet for every step of the rent, their edges side by side */
+const SHEET = 0.0165;
 const WALLS = /* glsl */ `
 uniform vec3 uShade;
 uniform float uRise;
 void paint(vec3 at, float th, inout vec3 hi, inout vec3 lo, inout float soft, inout float gloss) {
-  float wall = 1.0 - smoothstep(0.1245, 0.1265, at.y);
-  hi = mix(hi, uShade, uRise * mix(0.16, 1.0, wall));
+  float s = (${(0.128).toFixed(3)} - at.y) / ${SHEET.toFixed(4)};
+  float w = fwidth(s);
+  float line = 1.0 - smoothstep(0.1 - w * 0.5, 0.1 + w * 0.7, abs(fract(s - 0.12) - 0.5) * -1.0 + 0.5);
+  hi = mix(hi, uShade, uRise * line * step(0.004, ${(0.128).toFixed(3)} - at.y) * 0.9);
 }
 `;
-
-const LEAF: Look = { as: 'ink', light: ['#86B05C', '#86B05C'], dark: ['#26421B', '#26421B'], from: 0.72, to: 0.12, soft: 0.3, edge: 0.3, ao: 0.5 };
 
 const V = new THREE.Vector3();
 const Q = new THREE.Quaternion();
@@ -121,6 +124,7 @@ export async function createGreenShift(ctx: SceneContext): Promise<StageScene> {
 }
 
 class GreenShift extends Sculpture {
+  readonly tall = 1.62;
   private readonly track = new Track();
   private readonly train = new Train(this.track);
   private readonly cars: THREE.Object3D[] = [];
@@ -145,26 +149,34 @@ class GreenShift extends Sculpture {
 
   async build() {
     const shore = { value: null as THREE.Texture | null };
-    const levels = BLOCKS.map((b) => ({ uRise: { value: 0 }, uShade: { value: new THREE.Color(SHADES[signs(b.rent) - 1]) } }));
-    const shell = INK.shell;
+    const levels = BLOCKS.map(() => ({ uRise: { value: 0 }, uShade: { value: new THREE.Color(TECH_ACTIVE) } }));
+    // an architect's model: white card and porcelain, their shadows a warm grey, glass and roofs in graphite
+    const white = { light: ['#ECEDE8', '#FFFFFD'], dark: ['#2B302D', '#6B726D'] } satisfies Partial<Look>;
+    const calm = { soft: 0.9, pale: 0.7, edge: 0.14, scale: 1.8 } satisfies Partial<Look>;
+    // window bands and such: rubber, graphite, steel, white, green, matcha (kit.ts)
+    const bands = (glass: string): [string, string][] => [['#2A2E2B', '#2F3431'], [glass, glass], ['#A2A8A4', '#A9AFAB'], ['#E2E4DF', '#FBFBF8'], [TECH_ACTIVE, TECH_ACTIVE], ['#8DB05F', '#8DB05F']];
     const over: Record<string, Partial<Look>> = {
-      '@lake': { as: 'ink', light: ['#B4C0BA', '#C2CCC7'], dark: ['#26332D', '#4E5F56'], from: 0.4, to: 0, ao: 0.3, edge: 0.15, paint: WAVES, uniforms: { uShore: shore, uTide: this.tide } },
-      '@land': { as: 'ink', light: ['#DCDCD5', '#ECEBE6'], dark: shell.dark, from: 0.5, to: 0.02, ao: 0.7, edge: 0 },
-      '@tile': { as: 'ink', ...shell, from: 0.5, to: 0.02, ao: 0.7, edge: 0, paint: WALLS },
-      '@lawn': { as: 'ink', light: ['#BFD29F', '#C6D8A9'], dark: ['#3E5A2C', '#4B6A36'], from: 0.5, to: 0.02, ao: 0.6, edge: 0 },
-      '@tower': { as: 'ink', ...shell, from: 0.7, to: 0, soft: 0.5, edge: 0.1, ao: 0 },
-      '@mast': { as: 'ink', ...shell, from: 0.5, to: 0, soft: 0.6, edge: 0.12, ao: 0 },
-      '@roof': { as: 'ink', ...shell, from: 0.76, to: 0.1, soft: 0.4, edge: 0.22, ao: 0.4 },
-      '@city': { as: 'ink', ...shell, from: 0.9, to: 0, edge: 0, ao: 0, plain: true },
-      '@stone': { as: 'ink', light: ['#B8B2A6', '#CFC9BD'], dark: shell.dark, from: 0.9, to: 0, edge: 0, ao: 0, plain: true },
-      '@slab': { as: 'ink', light: ['#8FCBA6', '#8CC7A2'], dark: ['#0B3A20', '#0B3A20'], from: 0.8, to: 0.02, soft: 0.2, edge: 0, ao: 0.5 },
-      '@crown': LEAF,
-      '@sign': { as: 'ink', ...shell, from: 0.4, to: 0, edge: 0, ao: 0, plain: true },
-      '@coach': { as: 'ink', ...shell, from: 0.48, to: 0.02, soft: 0.26, ao: 0.3, edge: 0.2 },
+      '@lake': { as: 'ink', light: ['#A9B6B4', '#BECBC9'], dark: ['#26332F', '#6F807C'], from: 0.4, to: 0, ao: 0.3, edge: 0.1, soft: 0.5, paint: WAVES, uniforms: { uShore: shore, uTide: this.tide } },
+      '@land': { as: 'ink', ...white, light: ['#DCDCD5', '#F3F2EE'], from: 0.5, to: 0.02, soft: 0.7, pale: 0.7, ao: 0.8, edge: 0 },
+      '@tile': { as: 'ink', ...white, from: 0.5, to: 0.02, soft: 0.6, pale: 0.7, ao: 0.7, edge: 0, plain: true, paint: WALLS },
+      '@lawn': { as: 'ink', light: ['#C3D0BC', '#D2DDCB'], dark: ['#4C6350', '#7F9A83'], from: 0.5, to: 0.02, soft: 0.6, pale: 0.6, ao: 0.6, edge: 0 },
+      '@tower': { as: 'ink', ...white, ...calm, from: 0.7, to: -0.25, ao: 0 },
+      '@mast': { as: 'ink', ...white, ...calm, from: 0.6, to: -0.3, ao: 0, plain: true },
+      '@roof': { as: 'ink', ...white, ...calm, from: 0.76, to: -0.25, ao: 0.3, paints: bands('#7E8580') },
+      '@city': { as: 'ink', ...white, from: 0.9, to: -0.2, soft: 0.8, edge: 0, ao: 0, plain: true, paints: bands('#767D78') },
+      '@stone': { as: 'ink', light: ['#9DA49F', '#C2C7C3'], dark: ['#2B302D', '#5D645F'], from: 0.9, to: -0.1, soft: 0.8, edge: 0, ao: 0, plain: true, paints: bands('#6A716C') },
+      '@coal': { as: 'ink', night: false, light: ['#4B514E', '#4A504C'], dark: ['#121513', '#1B1F1D'], from: 0.8, to: -0.1, soft: 0.9, edge: 0, ao: 0.2, gloss: 0, plain: true, paints: bands('#767D78') },
+      '@slab': { as: 'ink', light: ['#1F9660', '#1C8956'], dark: ['#0A3321', '#0E462D'], from: 0.8, to: -0.1, soft: 0.8, edge: 0, ao: 0.4, plain: true, paints: bands('#24372D') },
+      '@crown': { as: 'ink', light: ['#6E9474', '#779C7B'], dark: ['#1F3526', '#2F4C38'], from: 0.78, to: -0.12, soft: 0.8, pale: 0.6, edge: 0.12, ao: 0.4, scale: 1.8, paints: bands('#5B625D') },
+      '@sign': { as: 'ink', light: [TECH_ACTIVE, TECH_ACTIVE], dark: ['#0E4F31', '#0E4F31'], from: 0.4, to: -0.4, soft: 0.6, edge: 0, ao: 0, plain: true },
+      '@coach': { as: 'ink', ...white, ...calm, light: ['#ECEDE8', '#FBFBF8'], from: 0.6, to: -0.2, ao: 0.3, gloss: 0.3, plain: true, paints: bands('#535953') },
+      ferry: { paints: bands('#767D78') } as Partial<Look>,
     };
     for (const [i, b] of BLOCKS.entries()) over[`tile_${b.id}`] = { uniforms: levels[i] } as Partial<Look>;
     const kit = await Kit.load(this.ctx, 'greenshift', over);
     this.use(kit);
+    kit.root.position.y = BASE;
+    this.base();
     shore.value = this.shore = shoreMap(kit.get('land').userData.shore as number[]);
 
     for (const [i, b] of BLOCKS.entries()) {
@@ -183,6 +195,29 @@ class GreenShift extends Sculpture {
     this.found();
 
     this.pose();
+  }
+
+  /** what all of it stands on: a slab with the outline of the model, and a narrow joint under it that lies in shade */
+  private base() {
+    const { kit } = this;
+    const slab = (a: number, b: number, from: number, to: number, bevel: number, look: Look) => {
+      const shape = new THREE.Shape();
+      for (let i = 0; i < 160; i++) {
+        const t = (i / 160) * Math.PI * 2;
+        const [c, s] = [Math.cos(t), Math.sin(t)];
+        const r = (Math.abs(c / a) ** 2.5 + Math.abs(s / b) ** 2.5) ** (-1 / 2.5);
+        // the middle of the model lies 0.2 m back; an outline in x and -z
+        shape[i ? 'lineTo' : 'moveTo'](r * c, r * s + 0.2);
+      }
+      const g = new THREE.ExtrudeGeometry(shape, { depth: to - from - 2 * bevel, bevelEnabled: bevel > 0, bevelSize: bevel, bevelOffset: -bevel, bevelThickness: bevel, bevelSegments: 3, curveSegments: 1 });
+      g.rotateX(-Math.PI / 2).translate(0, from + bevel, 0);
+      const m = new THREE.Mesh(g);
+      kit.dress(m, look);
+      m.position.y = -BASE;
+      kit.root.add(m);
+    };
+    slab(1.1, 0.69, 0, BASE - 0.011, 0.005, { as: 'ink', light: ['#DCDED9', '#F4F4F0'], dark: ['#3A403D', '#8B928D'], from: 0.62, to: -0.3, soft: 0.8, pale: 0.7, edge: 0.12, scale: 1.8 });
+    slab(1.075, 0.665, BASE - 0.012, BASE + 0.002, 0, { as: 'ink', light: ['#4A504C', '#6B716C'], dark: ['#1B1F1D', '#3A403D'], plain: true, edge: 0 });
   }
 
   /** dollar signs on a block's outer wall, just below its top: under the ground until it rises */
@@ -215,7 +250,7 @@ class GreenShift extends Sculpture {
       kit.root.add(m);
       return m;
     };
-    lay(band(track, 0, 0.084, LAND - 0.002, LAND + BED), { as: 'ink', light: ['#B9BAB4', '#CDCDC7'], dark: INK.shell.dark, from: 0.4, to: 0, edge: 0 });
+    lay(band(track, 0, 0.084, LAND - 0.002, LAND + BED), { as: 'ink', light: ['#B4B8B3', '#D3D5D0'], dark: ['#2B302D', '#6B726D'], from: 0.4, to: 0, soft: 0.8, plain: true, edge: 0 });
     for (const side of [-1, 1]) lay(band(track, side * 0.017, 0.0046, LAND + BED, ON_RAILS), { as: 'ink', light: ['#4A514D', '#3C423F'], dark: ['#1B1F1D', '#1B1F1D'], from: 0.3, to: 0, edge: 0 });
     const n = Math.round(track.length / 0.034);
     const ties = new THREE.InstancedMesh(new THREE.BoxGeometry(0.056, TIE, 0.0115), undefined, n);
@@ -242,7 +277,7 @@ class GreenShift extends Sculpture {
     const places = kit.get('trees').userData.places as number[];
     const kinds = [kit.get('tree_round'), kit.get('tree_tall')];
     this.crowns = kinds.map((m) => (m.material as THREE.ShaderMaterial).uniforms.uTint as { value: number });
-    for (const m of kinds) ((m.material as THREE.ShaderMaterial).uniforms.uTintColor.value as THREE.Color).set('#C5CCB8');
+    for (const m of kinds) ((m.material as THREE.ShaderMaterial).uniforms.uTintColor.value as THREE.Color).set('#C3CCC2');
     const rows = Array.from({ length: places.length / 7 }, (_, i) => places.slice(i * 7, i * 7 + 7));
     const far = Math.max(...rows.map((r) => r[6]));
     for (let block = -1; block < BLOCKS.length; block++)
@@ -276,7 +311,7 @@ class GreenShift extends Sculpture {
       this.sites.push({ floors, crane, mast: kit.get(`mast_${i}`), jib, hook });
     }
     floor.visible = false;
-    kit.uniforms('floor').uTintColor.value.set('#D3D2CB');
+    kit.uniforms('floor').uTintColor.value.set('#D9DAD5');
   }
 
   choose(id: string) {
@@ -388,7 +423,7 @@ class GreenShift extends Sculpture {
   }
 
   shadows(pen: ShadowPen) {
-    pen(0, -0.2, 1.13, 0.72, 0, 0.85, 0.5);
+    pen(0, -0.2, 1.12, 0.71, 0, 0.95, 0.5);
   }
 
   dispose() {
