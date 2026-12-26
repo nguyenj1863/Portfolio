@@ -1907,6 +1907,13 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
   }
 }
 
+/* a tablet held upright: the words need a little less than half of it */
+@media (max-aspect-ratio: 21/20) and (min-height: 1000px) {
+  :root {
+    --stage-share: 0.52;
+  }
+}
+
 /* portrait: the exhibition above, the words below */
 @media (max-aspect-ratio: 21/20) {
   .panel {
