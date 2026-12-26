@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PASS, Passage, STAGES, after } from '../src/lib/stage/scenes/website.stages.ts';
+import { ASKED, PASS, Passage, STAGES, after } from '../src/lib/stage/scenes/website.stages.ts';
 
 /** lets it run until it stands still (at most ten seconds); every step of the way goes to `see` */
 function run(p, see = () => {}) {
@@ -105,4 +105,26 @@ test('a stage that is asked for while it is already there is no way to go', () =
   assert.equal(p.moving, false);
   p.set('shading');
   assert.deepEqual([p.left, p.right, p.x, p.whole], ['shading', 'shading', 1, 'shading']);
+});
+
+test('a stage somebody asks for is there at once, from wherever the frame is', () => {
+  for (const from of STAGES)
+    for (const to of STAGES) {
+      if (from === to) continue;
+      const p = new Passage(from, 1);
+      p.go(to, ASKED);
+      let t = 0;
+      while (p.moving) p.step(1 / 120), (t += 1 / 120);
+      assert.equal(p.whole, to);
+      assert.ok(p.done && t > 0.25 && t < 0.4, `${from} to ${to}: ${t.toFixed(2)} s`);
+    }
+  // half way through a pass, and for a third one
+  const p = new Passage('drawing', -1);
+  p.go('wireframe');
+  for (let i = 0; i < 30; i++) p.step(1 / 60);
+  p.go('finished', ASKED);
+  let t = 0;
+  while (p.moving) p.step(1 / 120), (t += 1 / 120);
+  assert.equal(p.whole, 'finished');
+  assert.ok(t < 0.75, `${t.toFixed(2)} s`);
 });

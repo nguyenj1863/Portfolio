@@ -7,7 +7,7 @@ import { createSugar } from './dessert.sugar';
 import { FEELS, Seal, createMouth } from './seal';
 import { SHARED } from '../shared';
 import { TECH_ACTIVE } from '../palette';
-import { LOOKED, Passage, STAGES, after, type Stage } from './website.stages';
+import { ASKED, LOOKED, PASS, Passage, STAGES, after, type Stage } from './website.stages';
 import type { EnterMode, Motion, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
@@ -345,9 +345,9 @@ class Website extends Sculpture {
     this.toward(after(this.pass.aim));
   }
 
-  private toward(s: Stage) {
+  private toward(s: Stage, pass = ASKED) {
     if (this.reduced) this.pass.set(s);
-    else this.pass.go(s);
+    else this.pass.go(s, pass);
     this.ctx.say(SAYS[s]);
     this.tell();
   }
@@ -361,7 +361,7 @@ class Website extends Sculpture {
     const on = (s: Stage) => {
       if (s === 'finished') return;
       this.tasks.after('on', LOOKED[s], () => {
-        this.toward(after(s));
+        this.toward(after(s), PASS);
         this.tasks.run('until', 60, () => {
           if (!this.pass.done) return;
           this.tasks.stop('until');

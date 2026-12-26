@@ -15,20 +15,21 @@ export type Stage = (typeof STAGES)[number];
 /** the one after it; after the last it begins again */
 export const after = (s: Stage): Stage => STAGES[(STAGES.indexOf(s) + 1) % STAGES.length];
 
-/** how long the frame takes from one end to the other (s) */
-export const PASS = 1.4;
+/** how long the frame takes from one end to the other (s): while it shows them all, and when somebody has asked for one */
+export const PASS = 1;
+export const ASKED = 0.34;
 /** this close to an end it is there */
 const THERE = 0.985;
 
 /** the first visit: how long each stage is looked at before the frame goes on (s) */
-export const LOOKED: Record<Exclude<Stage, 'finished'>, number> = { drawing: 1.75, wireframe: 0.8, shading: 1.5 };
+export const LOOKED: Record<Exclude<Stage, 'finished'>, number> = { drawing: 1.6, wireframe: 1.6, shading: 1.7 };
 
 export class Passage {
   left: Stage;
   right: Stage;
   /** where the frame stands: 1 at the right end (all is `left`), -1 at the left one (all is `right`) */
   x: number;
-  private way: { from: number; to: number; t: number; dur: number; then?: Stage } | null = null;
+  private way: { from: number; to: number; t: number; dur: number; pass: number; then?: Stage } | null = null;
 
   constructor(whole: Stage = 'drawing', x: 1 | -1 = -1) {
     this.left = this.right = whole;
@@ -79,22 +80,22 @@ export class Passage {
     this.x = x;
   }
 
-  /** the frame turns all of it into this stage */
-  go(to: Stage) {
+  /** the frame turns all of it into this stage; `pass`: how long all of the way takes it */
+  go(to: Stage, pass = PASS) {
     if (this.done) {
       if (to === this.whole) return;
       if (this.x > 0) this.right = to;
       else this.left = to;
-      this.run(this.x > 0 ? -1 : 1);
-    } else if (to === this.right) this.run(-1);
-    else if (to === this.left) this.run(1);
+      this.run(this.x > 0 ? -1 : 1, pass);
+    } else if (to === this.right) this.run(-1, pass);
+    else if (to === this.left) this.run(1, pass);
     // it stands between two others: first to the nearer end, and from there on
-    else this.run(this.x > 0 ? 1 : -1, to);
+    else this.run(this.x > 0 ? 1 : -1, pass, to);
   }
 
-  private run(to: 1 | -1, then?: Stage) {
+  private run(to: 1 | -1, pass: number, then?: Stage) {
     const long = Math.abs(to - this.x) / 2;
-    this.way = { from: this.x, to, t: 0, dur: PASS * Math.max(0.3, Math.pow(long, 0.6)), then };
+    this.way = { from: this.x, to, t: 0, dur: pass * Math.max(0.3, Math.pow(long, 0.6)), pass, then };
   }
 
   /** somebody takes the frame: from an end it brings the next stage along */
@@ -111,7 +112,7 @@ export class Passage {
 
   /** and lets go of it: it stays where it is, or closes the last bit of the way */
   drop() {
-    if (!this.done && Math.abs(this.x) > 0.9) this.run(this.x > 0 ? 1 : -1);
+    if (!this.done && Math.abs(this.x) > 0.9) this.run(this.x > 0 ? 1 : -1, ASKED);
   }
 
   step(dt: number) {
@@ -124,6 +125,6 @@ export class Passage {
     }
     this.x = w.to;
     this.way = null;
-    if (w.then) this.go(w.then);
+    if (w.then) this.go(w.then, w.pass);
   }
 }
