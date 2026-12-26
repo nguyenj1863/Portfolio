@@ -262,7 +262,7 @@ export const SITE: Chapter[] = [
     points: [
       {
         what: 'Every object answers',
-        why: 'If something has a job, a click starts it. If it doesn’t, it still dips and settles, as anything with weight would.',
+        why: 'If something has a job, a click starts it. Anywhere else, a ripple runs through the sculpture from the point you touched.',
       },
       {
         what: 'Things stay where you put them',

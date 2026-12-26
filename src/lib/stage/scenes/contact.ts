@@ -249,6 +249,7 @@ class Contact extends Sculpture {
     this.parts.push({
       meshes: [this.seal.body, this.sweet.get('helm'), ...BERRY.map((n) => this.sweet.get(n))],
       cursor: 'pointer',
+      rings: true,
       click: () => {
         if (this.reduced) return;
         // it has had enough, and it was very good

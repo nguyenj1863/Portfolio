@@ -141,7 +141,7 @@ class Chromaticity extends Sculpture {
     this.view3.position.set(0, CY, 0);
     set.add(this.view3);
     // (it is seen through the screen: its size says nothing about the sculpture's)
-    this.view3.userData.behind = true;
+    this.view3.userData.behind = this.view3.userData.apart = true;
     this.cave = new Cave(OPEN.w, OPEN.h, DEEP, 0.036);
     this.cave.mesh.position.z = -0.03;
     this.readout = new Readout(fonts);

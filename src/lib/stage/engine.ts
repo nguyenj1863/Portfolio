@@ -24,11 +24,13 @@ export interface Tier {
   wool: number;
   /** how many entries on either side of the visitor are built ahead of time: a phone has less memory, and its data costs more */
   ahead: number;
+  /** how long the side of a triangle may be while a ring runs through a sculpture (swell.ts; m) */
+  fine: number;
 }
 const TIERS: Record<TierName, Tier> = {
-  low: { name: 'low', maxDpr: 1.5, antialias: false, wool: 4, ahead: 2 },
-  medium: { name: 'medium', maxDpr: 1.75, antialias: true, wool: 6, ahead: Infinity },
-  high: { name: 'high', maxDpr: 2, antialias: true, wool: 7, ahead: Infinity },
+  low: { name: 'low', maxDpr: 1.5, antialias: false, wool: 4, ahead: 2, fine: 0.09 },
+  medium: { name: 'medium', maxDpr: 1.75, antialias: true, wool: 6, ahead: Infinity, fine: 0.06 },
+  high: { name: 'high', maxDpr: 2, antialias: true, wool: 7, ahead: Infinity, fine: 0.045 },
 };
 
 function pickTier(): TierName {

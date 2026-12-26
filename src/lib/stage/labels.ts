@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import type { TechId } from '@/content/tech';
-import { Spring } from '../motion/spring.ts';
 import { PRINT_AT, createChipMaterial, createLabelMaterial, drawPlate, type Active, type LabelMaterial } from './label';
 import { CHIP, STANDS_OUT, chipGeometry } from './chip';
 import { drift, shareOut, type Area, type Drift } from './areas.ts';
 import { breakRows } from './rows.ts';
+import { BACK, LEANS, LARGER, TIPPED, again, tip } from './tip.ts';
 
 /**
  * The technologies behind a piece of work: small components that float round
@@ -18,8 +18,9 @@ import { breakRows } from './rows.ts';
  * - Each goes round on a small orbit of its own, in a space that belongs to it
  *   alone (areas.ts).
  * - Under the pointer one tilts a little. Pressed it gives way and turns green
- *   (palette.ts: TECH_ACTIVE). Clicked it goes over once, all the way round its
- *   long axis. It stays green for as long as it is turning or away from its
+ *   (palette.ts: TECH_ACTIVE). Clicked it tips back until its upper contacts
+ *   point at the viewer, leaning to one side, and comes back the way it went
+ *   (tip.ts). It stays green for as long as it is turning or away from its
  *   place: in the hand, let go, and all the way home. Once it has settled it
  *   has its own colours again.
  */
@@ -33,7 +34,7 @@ interface Item {
   i: number;
   id: TechId;
   group: THREE.Group;
-  /** all that is seen of it: this goes over when it is clicked, the group and what the pointer hits stay as they are */
+  /** all that is seen of it: this tips when it is clicked, the group and what the pointer hits stay as they are */
   body: THREE.Group;
   /** a little larger than the piece: it is easier to hit than it is big */
   hit: THREE.Mesh;
@@ -61,12 +62,12 @@ interface Item {
   pressed: boolean;
   glow: number;
   on: Active;
-  /** 1 while it is away from its place: it is in front of everything then */
+  /** 1 while it is away from its place or tipping: it is in front of everything then */
   near: Active;
   push: number;
   pushV: number;
-  /** how far it has gone over since it was clicked (rad) */
-  over: Spring;
+  /** how long ago it was clicked (s) */
+  since: number;
   /** turned about its own axes (pitch, yaw, roll), where to, and how fast */
   r: THREE.Vector3;
   to: THREE.Vector3;
@@ -108,12 +109,6 @@ const TURN_BACK = 0.24;
 /** how much smaller it gets under a finger, and how it springs back (Hz, damping) */
 const PUSH = 0.05;
 const PUSHES = [9, 0.55] as const;
-/** the way over: round once within some 0.6 s, quick at first and slower and slower (Hz, damping), a little askew in the middle of it (rad) */
-const ONCE = Math.PI * 2;
-const OVER = { frequency: 1.7, damping: 0.9 };
-const WOBBLE = 0.07;
-/** so near to the end of it, it has arrived (rad) */
-const ROUND = 0.02;
 /** px of margin round its contacts that still count as the piece */
 const EASY = 3;
 
@@ -190,6 +185,8 @@ export class Labels {
     front.position.z = PRINT_AT;
     front.renderOrder = 4;
     const body = new THREE.Group();
+    // (it leans the way it is seen, however far it is tipped)
+    body.rotation.order = 'ZYX';
     body.add(new THREE.Mesh(chipGeometry(w), solid), front);
     const hit = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), UNSEEN);
     hit.name = `tech:${id}`;
@@ -199,7 +196,7 @@ export class Labels {
     const at = new THREE.Vector3(...spot.at, 0);
     return {
       i, id, group, body, hit, solid, print: words, hw: w / 2, at, place: at.clone(), area: { x0: at.x, x1: at.x, y0: at.y, y1: at.y },
-      over: new Spring(0, OVER), out: 0, want: 0, delay: 0, loose: false, held: false,
+      since: TIPPED, out: 0, want: 0, delay: 0, loose: false, held: false,
       p: new THREE.Vector3(), v: new THREE.Vector3(), aim: new THREE.Vector3(), home: new THREE.Vector3(),
       pressed: false, glow: 0, on, near, push: 0, pushV: 0,
       r: new THREE.Vector3(), to: new THREE.Vector3(), w: new THREE.Vector3(),
@@ -342,7 +339,7 @@ export class Labels {
   private calm(it: Item) {
     it.held = it.loose = it.pressed = false;
     it.glow = it.push = it.pushV = it.on.value = 0;
-    it.over.snap(0);
+    it.since = TIPPED;
   }
 
   /** on their way out or back */
@@ -373,20 +370,16 @@ export class Labels {
     it.to.set(-THREE.MathUtils.clamp(V.y / (HIGH / 2), -1, 1) * 0.16, THREE.MathUtils.clamp(V.x / it.hw, -1, 1) * 0.17, 0);
   }
 
-  /** it was clicked at this point of the room: it goes over once, the way it was pushed. With reduced motion its colour is the answer */
-  flip(o: THREE.Object3D, at: THREE.Vector3, reduced = false) {
+  /** it was clicked: it tips back and comes up again. With reduced motion its colour is the answer */
+  flip(o: THREE.Object3D, reduced = false) {
     const it = this.items.find((x) => x.hit === o);
     if (!it || it.out < 1 || it.loose) return;
     if (reduced) {
       it.glow = SHOWN;
       return;
     }
-    const { over } = it;
-    // one that is still going round has another round added to it, but never more than that
-    const left = over.target - over.value;
-    if (Math.abs(left) > ONCE * 0.6) return;
-    const way = over.settled ? (V.copy(at).applyMatrix4(INV.copy(it.group.matrixWorld).invert()).y > 0 ? -1 : 1) : Math.sign(over.target);
-    over.target += way * ONCE;
+    // (one that is on its way up goes back from there, and never further than the first time)
+    it.since = again(it.since);
   }
 
   /** a finger or a button goes down on one, or comes up again */
@@ -477,12 +470,9 @@ export class Labels {
         it.v.set(0, 0, 0);
       }
 
-      it.near.value = it.loose ? 1 : 0;
-
-      // round it goes. Where it ends is where it began
-      it.over.step(dt);
-      const going = Math.abs(it.over.target - it.over.value) > ROUND || Math.abs(it.over.velocity) > ROUND * 20;
-      if (it.over.settled) it.over.snap(0);
+      it.since = Math.min(TIPPED, it.since + dt);
+      const going = it.since < TIPPED;
+      it.near.value = it.loose || going ? 1 : 0;
 
       // green from the moment it is pressed until it has settled in its place again
       const active = it.pressed || it.loose || going || (it.glow -= dt) > 0;
@@ -521,7 +511,10 @@ export class Labels {
         'YXZ',
       );
       g.quaternion.copy(Q.setFromEuler(E));
-      it.body.rotation.set(it.over.value, 0, Math.sin(it.over.value) * WOBBLE);
+      const over = tip(it.since);
+      // (its outer end goes down)
+      it.body.rotation.set(over * BACK, 0, over * LEANS * (it.place.x > 0 ? -1 : 1));
+      it.body.scale.setScalar(1 + over * LARGER);
       g.scale.setScalar(this.size * Math.min(1, 0.2 + 0.8 * glide(Math.min(1, it.out * 1.5))) * (1 - PUSH * it.push));
       it.print.uniforms.uOpacity.value = Math.min(1, it.out * 2.5);
     }

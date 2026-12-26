@@ -145,6 +145,7 @@ export class Treats implements Exhibit {
     this.parts.push({
       meshes: ['shell', 'rim', 'piping', 'belly', 'layers', 'limbs', 'face'].map((n) => kit.get(n)),
       cursor: 'pointer',
+      rings: true,
       hover: (on) => (this.near = on),
       click: () => this.poke(),
     });

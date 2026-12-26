@@ -1,6 +1,5 @@
 import type * as THREE from 'three';
 import type { Grab, PointerState } from '../pointer';
-import type { Bounce } from '../knock.ts';
 
 /**
  * What every scene on the stage provides. A scene stands in the middle of the
@@ -76,8 +75,10 @@ export interface Part {
   /** the meshes that catch the pointer (they may be invisible stand-ins, never hidden ones) */
   meshes: THREE.Object3D[];
   cursor?: string;
-  /** (without one, a click on it is a knock on the sculpture) */
+  /** (without one, a click on it sends a ring through the sculpture) */
   click?(at: THREE.Vector3): void;
+  /** what it does itself is only a look on a face: a click sends the ring as well */
+  rings?: boolean;
   hover?(on: boolean): void;
   /** take a drag that began on it; null leaves it to the turntable */
   grab?(hand: Hand, p: PointerState): { move(hand: Hand, p: PointerState): void; release(hand: Hand, p: PointerState): void } | null;
@@ -111,8 +112,6 @@ export interface StageScene {
   choose?(id: string): void;
   /** it has shown what it shows by itself, and nothing of it is going on: something else may have the visitor's attention (homepage only) */
   readonly performed?: boolean;
-  /** what it does when it is clicked where none of its parts has an answer, if that changes (knock.ts) */
-  readonly bounce?: Bounce;
   /** how much of it is there: 1 whole, 0 nothing yet (it arrived late, or the opening puts it together) */
   assemble(k: number): void;
   /** it stands under the dome of the opening: how it is to be found there (homepage only; then comes enter('intro')) */

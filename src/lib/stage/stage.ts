@@ -12,9 +12,10 @@ import { Labels, type LabelSpot } from './labels';
 import { Outline } from './outline.ts';
 import { SWEEPS } from './sweeps.ts';
 import { solids } from './solid.ts';
+import { Swell } from './swell';
 import { Turn } from './turn';
 import { Follow } from './follow.ts';
-import { BOUNCES, Knock, RIGID } from './knock.ts';
+import { Ripple } from './ripple.ts';
 import { LetterGuide } from './guide';
 import { Pointer, rayAt, shown, type Grab, type PointerState, type Target } from './pointer';
 import { FAN_SOFT, type Drive } from './drive.ts';
@@ -52,9 +53,10 @@ import type { TechId } from '@/content/tech';
  *
  * Whatever moves a sculpture has a layer of its own, one inside the other, so
  * that none of them undoes what another has done: it turns a little towards
- * the pointer (Cell.look), hops when it is knocked (Cell.hop), and stands on
- * the turntable (Cell.table), which goes round with the plate from entry to
- * entry and as the visitor turns it. What the scene itself does is inside.
+ * the pointer (Cell.look), and stands on the turntable (Cell.table), which
+ * goes round with the plate from entry to entry and as the visitor turns it.
+ * What the scene itself does is inside. The ring that runs through it when it
+ * is touched (Cell.ripple) moves none of them: it only shows in the drawing.
  */
 
 export interface StageEntry {
@@ -147,6 +149,10 @@ const CALM = 0.9;
 const A = new THREE.Vector3();
 const B = new THREE.Vector3();
 const N = new THREE.Vector3();
+/** how far inside the sculpture a ring begins (m) */
+const INSIDE = 0.12;
+/** for how long in a frame its finer surfaces are worked out ahead (ms) */
+const FINER_MS = 2;
 const PLANE = new THREE.Plane();
 const INV = new THREE.Matrix4();
 const UNSEEN = new THREE.MeshBasicMaterial({ visible: false });
@@ -170,12 +176,13 @@ const mapsOf = (m: THREE.Material | THREE.Material[]) =>
 
 class Cell {
   readonly root = new THREE.Group();
-  /** the layers round the sculpture, from the outermost: what the pointer does to it, a knock, and the turntable */
+  /** the layers round the sculpture, from the outermost: what the pointer does to it, and the turntable */
   readonly look = new THREE.Group();
-  readonly hop = new THREE.Group();
   readonly table = new THREE.Group();
   readonly follow = new Follow();
-  readonly knock = new Knock();
+  /** the rings that run through it when it is touched, and how they do */
+  readonly ripple = new Ripple();
+  readonly swell: Swell;
   readonly turn = new Turn();
   /** stands in for the sculpture under the pointer */
   readonly hull: THREE.Mesh;
@@ -212,12 +219,13 @@ class Cell {
   constructor(
     readonly index: number,
     readonly entry: StageEntry,
+    fine: number,
   ) {
+    this.swell = new Swell(fine);
     this.root.name = `cell:${entry.id}`;
     this.hull = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 20), UNSEEN);
     this.root.add(this.look, this.hull);
-    this.look.add(this.hop);
-    this.hop.add(this.table);
+    this.look.add(this.table);
     this.root.visible = false;
     restful(this.root);
     restful(this.table);
@@ -237,12 +245,7 @@ class Cell {
 
   /** put the layers where they are now; `yaw`: the turntable (rad) */
   pose(yaw: number) {
-    const { look, hop, follow, knock } = this;
-    const { press, hop: high, rock, dip = 0 } = this.scene?.bounce ?? BOUNCES[this.entry.scene] ?? RIGID;
-    look.rotation.set(follow.pitch, follow.yaw, 0);
-    hop.position.y = knock.height * high - knock.press * dip;
-    hop.rotation.set(knock.forward * rock * DEG, 0, -knock.aside * rock * DEG);
-    hop.scale.set(1 + (knock.press * press) / 2, 1 - knock.press * press, 1 + (knock.press * press) / 2);
+    this.look.rotation.set(this.follow.pitch, this.follow.yaw, 0);
     this.table.rotation.y = yaw;
     this.table.updateWorldMatrix(true, false);
   }
@@ -331,7 +334,7 @@ export class Stage {
     this.engine = new Engine(canvas, undefined, opts.beats);
     this.engine.scene.add(this.room.mesh, this.plate.group);
     this.compact = this.isCompact();
-    this.cells = opts.entries.map((e, i) => new Cell(i, e));
+    this.cells = opts.entries.map((e, i) => new Cell(i, e, this.engine.tier.fine));
     for (const c of this.cells) this.engine.scene.add(c.root);
     this.layout();
     this.pointer = new Pointer(canvas, {
@@ -683,6 +686,7 @@ export class Stage {
       }
       let built = true;
       try {
+        c.swell.let(scene.art);
         const parts = [scene.art, ...(labels ? [labels.group] : [])];
         if (labels) labels.group.visible = true;
         built = await this.engine.precompile(parts);
@@ -802,7 +806,10 @@ export class Stage {
     return {
       reduced: () => this.reduced,
       compact: () => this.compact,
-      prepare: (o) => void this.engine.precompile([o]).catch(() => {}),
+      prepare: (o) => {
+        c.swell.let(o);
+        void this.engine.precompile([o]).catch(() => {});
+      },
       camera: this.engine.cam.camera,
       pointer: () => (c === this.current && !this.pointer.at.touch && (this.pointer.inside || this.pointer.holding) ? this.pointer.at : null),
       tint: (color) => {
@@ -969,6 +976,8 @@ export class Stage {
     this.feel();
     this.pointer.frame();
     if (!this.busy) {
+      const { scene, swell, here } = this.current;
+      if (scene && here && !this.loading && !this.warming && !this.reduced) swell.ahead(scene.art, FINER_MS);
       this.warmSome();
       if (!this.loading && this.queue.length && !this.warming) this.pump();
     }
@@ -1057,7 +1066,7 @@ export class Stage {
     else if (c.made < 1 && scene) c.made = Math.min(1, c.made + this.engine.wall / GATHER);
     c.dress();
     turn.update(real);
-    c.knock.update(real);
+    c.ripple.update(real);
     const { pointer: hand } = this;
     const watched = wanted && c.here && hand.there && !this.intro && !this.share && !this.reduced;
     c.follow.update(real, watched ? hand.at : null, !hand.inside, hand.holding);
@@ -1079,15 +1088,16 @@ export class Stage {
       m.az = sy * push;
       m.near = clamp01(1 - c.far * 2);
       scene.update(dt, this.engine.time, m);
+      c.swell.update(c.ripple, scene.art, c.table.matrixWorld);
     }
     // (they finish their way out even while a panel slides over them)
     labels?.update(this.engine.wall, dt, c.root.matrixWorld, this.engine.cam.camera, this.reduced ? 0 : 1);
 
     // contact shadows
     const { shadows, under } = this.plate;
-    const there = c.made * c.part.k * (1 - 0.3 * c.knock.height);
+    const there = c.made * c.part.k;
     if (scene && there > 0.02) {
-      const k = c.table.scale.x * (1 + 0.03 * c.knock.height);
+      const k = c.table.scale.x;
       const cy = Math.cos(yaw);
       const sy = Math.sin(yaw);
       scene.shadows((px, pz, rx, rz, turnedBy = 0, strength = 0.6, box = 0) =>
@@ -1117,7 +1127,8 @@ export class Stage {
     // next time it shows its front again
     c.turn.snap();
     c.follow.reset();
-    c.knock.stop();
+    c.ripple.stop();
+    c.swell.forget();
     // its labels may still be on their way in
     if (c.labels?.group.visible) c.labels.update(real, 0, c.root.matrixWorld, this.engine.cam.camera, 0);
   }
@@ -1278,15 +1289,22 @@ export class Stage {
     // the rest: a drag turns the sculpture wherever it begins, and shows so where the sculpture and the plate are.
     // (whether a click has landed on the sculpture is only looked at then: its shapes are too fine to ask in every frame)
     const on = ray.intersectObjects([this.plate.mesh, c.hull], false).length > 0;
-    return { key: on ? c : null, cursor: on ? 'grab' : '', click: () => this.knockOn(c) };
+    return { key: on ? c : null, cursor: on ? 'grab' : '', click: () => this.touch(c) };
   }
 
-  /** a click that nothing else has an answer to: if it landed on the sculpture, that feels it */
-  private knockOn(c: Cell) {
+  /** a click that nothing else has an answer to: if it landed on the sculpture, a ring runs through that from there */
+  private touch(c: Cell) {
     if (!c.scene || !c.here || this.reduced) return;
     const { x, y } = this.pointer.at;
-    const hit = rayAt(x, y, this.engine.cam.camera).intersectObjects(solids(c.scene.art), false).find((h) => shown(h.object));
-    if (hit) c.knock.hit(hit.point.x / PLATE.table / 0.7, hit.point.y);
+    const ray = rayAt(x, y, this.engine.cam.camera);
+    const hit = ray.intersectObjects(solids(c.scene.art), false).find((h) => shown(h.object));
+    if (!hit) return;
+    // (it begins a little inside, so what is in front of it swells toward the viewer)
+    const { x: X, y: Y, z: Z } = A.copy(hit.point).addScaledVector(ray.ray.direction, INSIDE);
+    const { scale, position } = c.hull;
+    const far = Math.hypot(Math.hypot(X, Z) + scale.x, Math.max(Y, position.y + scale.y / 2 - Y));
+    const at = c.table.worldToLocal(A);
+    c.ripple.hit(at.x, at.y, at.z, far);
   }
 
   /** a letter: it can be carried off, and nothing else happens to it (what it does under the pointer: feel) */
@@ -1323,7 +1341,7 @@ export class Stage {
       rest: () => labels.hover(body, at),
       hover: (on) => labels.hover(on ? body : null, at),
       press: (on) => labels.press(body, on),
-      click: () => labels.flip(body, at, this.reduced),
+      click: () => labels.flip(body, this.reduced),
       grab: () => {
         const g = labels.grab(body, at);
         if (!g) return null;
@@ -1350,7 +1368,10 @@ export class Stage {
       cursor: part.cursor ?? 'pointer',
       liftable: part.liftable,
       hover: (on) => part.hover?.(on),
-      click: () => (part.click ? part.click(local) : this.knockOn(c)),
+      click: () => {
+        part.click?.(local);
+        if (!part.click || part.rings) this.touch(c);
+      },
       grab: part.grab
         ? (p) => {
             const g = part.grab!(read(p), p);
@@ -1385,6 +1406,7 @@ export class Stage {
     this.disposers.forEach((d) => d());
     this.canvas.style.opacity = '';
     for (const c of this.cells) {
+      c.swell.forget();
       if (c.scene) release(c.scene);
       c.labels?.dispose();
       c.word?.dispose();

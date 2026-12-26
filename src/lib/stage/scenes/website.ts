@@ -247,7 +247,7 @@ class Website extends Sculpture {
         };
       },
     });
-    this.parts.push({ meshes: ['ramekin', 'caramel', 'seal', 'helm', 'berry', 'leaves'].map((n) => kit.get(n)), cursor: 'pointer', click: () => (this.pass.done && this.pass.whole === 'finished' ? this.greet() : this.onward()) });
+    this.parts.push({ meshes: ['ramekin', 'caramel', 'seal', 'helm', 'berry', 'leaves'].map((n) => kit.get(n)), cursor: 'pointer', rings: true, click: () => (this.pass.done && this.pass.whole === 'finished' ? this.greet() : this.onward()) });
     this.actions.push({ id: 'story', label: 'Show how it was made, from the drawing to the finished sculpture', run: () => this.story() });
     // until somebody stops here it is the drawing: that is where its story begins
     this.pass.set('drawing', -1);
