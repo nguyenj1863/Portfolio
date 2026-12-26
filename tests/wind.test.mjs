@@ -17,6 +17,24 @@ test('without a push the island is at rest, with its blades turning slowly', () 
   assert.equal(w.hero.mood, 'stands');
 });
 
+test('for a visitor who wants less motion the blades stand still, until somebody sets them going', () => {
+  const w = new Wind();
+  w.hush(true);
+  run(w, 3, () => w.hush(true));
+  assert.equal(w.angle, 0);
+  w.blow();
+  let most = 0;
+  run(w, 24, () => {
+    w.hush(true);
+    most = Math.max(most, w.spin);
+  });
+  assert.ok(most > SPIN.full * 0.85, `spin ${most}`);
+  assert.ok(w.spin < 0.001, `and they stand again: ${w.spin}`);
+  w.hush(false);
+  run(w, 12);
+  assert.ok(Math.abs(w.spin - SPIN.calm) < 0.01, `with motion again they turn as before: ${w.spin}`);
+});
+
 test('a push: the blades speed up, everything answers, and all of it comes back', () => {
   const w = new Wind();
   w.blow();

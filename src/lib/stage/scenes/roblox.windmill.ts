@@ -103,6 +103,7 @@ export class Windmill implements World {
 
   step(dt: number, t: number, calm: boolean, ax: number, az: number) {
     const { wind, kit, root } = this;
+    wind.hush(calm);
     // (the sculpture is turned by hand: what hangs from it stays behind)
     if (dt) wind.step(dt, (ax * ALONG.x + az * ALONG.z) * 0.5, (ax * ACROSS.x + az * ACROSS.z) * 0.5);
     const w = wind.wind;

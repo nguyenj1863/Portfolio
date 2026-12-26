@@ -133,6 +133,15 @@ export class Wind {
   private v = { lift: 0, tip: 0, s: 0, t: 0, hang: 0 };
   private left = 0;
   private gust = 0;
+  /** how fast the blades turn by themselves (rad/s) */
+  private idle = SPIN.calm;
+
+  /** by themselves the blades don't turn for a visitor who wants less motion; a push still sets them going */
+  hush(on: boolean) {
+    const idle = on ? 0 : SPIN.calm;
+    if (this.spin === this.idle) this.spin = idle;
+    this.idle = idle;
+  }
 
   /** how hard it blows, 0..1 */
   get wind() {
@@ -151,7 +160,7 @@ export class Wind {
   }
 
   rest() {
-    Object.assign(this, { spin: SPIN.calm, push: 0, lift: 0, tip: 0, hang: 0, left: 0, gust: 0 });
+    Object.assign(this, { spin: this.idle, push: 0, lift: 0, tip: 0, hang: 0, left: 0, gust: 0 });
     this.line = { s: 0, t: 0 };
     this.v = { lift: 0, tip: 0, s: 0, t: 0, hang: 0 };
     this.hero.rest();
@@ -169,7 +178,7 @@ export class Wind {
   private tick(h: number, as: number, at: number) {
     const { v, line } = this;
     this.push = Math.max(0, this.push - h);
-    this.spin += this.push > 0 ? ((SPIN.full - this.spin) / SPIN.up) * h : ((SPIN.calm - this.spin) / SPIN.down) * h;
+    this.spin += this.push > 0 ? ((SPIN.full - this.spin) / SPIN.up) * h : ((this.idle - this.spin) / SPIN.down) * h;
     this.angle += this.spin * h;
     const w = this.wind;
 

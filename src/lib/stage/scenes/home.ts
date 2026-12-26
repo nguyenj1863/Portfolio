@@ -237,7 +237,6 @@ class Home extends Sculpture {
     const { arm, seal, cable, plan, hand, q } = this;
     const t = Math.min(this.clock, plan.path.end);
     const open = this.clock < Infinity ? plan.path.at(t, q) : (unfold(this.up, plan.rest, q), plan.idle);
-    // (somebody is about to touch it: its fingers know)
     arm.set(q, open);
     handAt(q, hand);
     if (!this.tasks.has('fresh')) this.carry(this.clock < Infinity ? t : this.berry.bitten ? Infinity : 0);

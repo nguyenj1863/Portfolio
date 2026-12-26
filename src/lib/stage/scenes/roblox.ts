@@ -140,7 +140,14 @@ class Roblox extends Sculpture {
     this.holders[id] = holder;
     this.worlds[id] = w;
     this.art.add(holder);
-    this.parts.push({ meshes: w.names.map((n) => w.kit.get(n)), cursor: 'pointer', click: () => this.act() });
+    const { ctx } = this;
+    this.parts.push({
+      meshes: w.names.map((n) => w.kit.get(n)),
+      get cursor() {
+        return ctx.reduced() ? 'grab' : 'pointer';
+      },
+      click: () => this.act(),
+    });
   }
 
   /** the portal and the player stand on the island */
@@ -155,7 +162,9 @@ class Roblox extends Sculpture {
   }
 
   private offer() {
-    this.actions.splice(0, 9, { id: 'act', label: this.id === 'windmill' ? 'Set the windmill going' : 'Light the lighthouse', run: () => this.act() }, { id: 'portal', label: `Take the portal to ${NAMES[other(this.id)]}`, run: () => this.choose(other(this.id)) });
+    const act = { id: 'act', label: this.id === 'windmill' ? 'Set the windmill going' : 'Light the lighthouse', run: () => this.act() };
+    // (it is nothing but motion, so whoever wants less of that isn't offered it)
+    this.actions.splice(0, 9, ...(this.reduced ? [] : [act]), { id: 'portal', label: `Take the portal to ${NAMES[other(this.id)]}`, run: () => this.choose(other(this.id)) });
   }
 
   private act() {
@@ -251,6 +260,9 @@ class Roblox extends Sculpture {
     this.going = null;
     this.next = null;
     this.round = 0;
+    const offered = this.actions.length;
+    this.offer();
+    if (this.actions.length !== offered) this.ctx.changed();
     for (const w of Object.values(this.worlds)) w.rest();
     for (const c of this.clouds) {
       c.off.set(0, 0, 0);
