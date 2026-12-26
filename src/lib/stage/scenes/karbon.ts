@@ -1,89 +1,101 @@
 import * as THREE from 'three';
 import { Kit, Sculpture, toward, type Look } from './kit';
-import { createPicture, createPrint, printFonts } from '../stipple/picture';
-import { createPaperMaterial, type InkOpts } from '../stipple/ink';
+import { Train } from './gears';
+import { createPicture, createPrint, printFonts, type Fonts, type Print } from '../stipple/picture';
+import { createInkMaterial } from '../stipple/ink';
+import { Sheet } from '../stipple/sheet';
+import { TECH_ACTIVE } from '../palette';
 import { Spring } from '../../motion/spring';
-import { backOut, clamp01, easeIn, easeOut, inOut, lerp, smooth, win } from './motion';
-import { MARK, PAGE, STAMP, SUPPORT, drawInvoice, drawMark, drawSupport } from './karbon.page';
-import type { EnterMode, SceneContext, ShadowPen, StageScene } from './types';
+import { clamp01, easeOut, inOut, lerp, smooth, win } from './motion';
+import { CARD, PAGE, PAPERS, drawAnswer, drawCards, drawRaw, drawRead, drawTerminal } from './karbon.papers';
+import type { EnterMode, Hand, Motion, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
- * Karbon Digital: a typesetting machine that puts an invoice right.
+ * Karbon Digital: a machine that reads documents.
  *
- * Every amount on the invoice stands one row too low: the lamps are charged
- * for the brackets, and the total says 114. That is what a table looks like to
- * a program that reads it as loose text. Pull the lever and the strips of the
- * page come apart, a comb takes hold of all the amounts at once, lifts them
- * one row and pushes them home; the total turns green and a stamp confirms it.
+ * A sheet leaves the pile on the left, is pulled past the green light, and
+ * what the light finds pops up as cards. Ask it something and the claw takes
+ * the right card to the chute: the terminal shows the answer, and the sentence
+ * it comes from slides out on the right with the marker already through it.
  *
- * The machine is a function of one time, s (seconds into the job), so any
- * moment of it can be shown, and it can run backwards.
+ * One number, `f`, says how far the current sheet has come; the rollers, the
+ * gears, the split between scanned and read, and the cards all follow it, so
+ * a visitor who pulls the paper by hand drives the whole machine.
  */
 
-/** the job (s): what moves from when to when */
-const JOB = {
-  apart: [0.1, 0.44],
-  reach: [0.36, 0.62],
-  pull: [0.66, 0.9],
-  lift: [0.94, 1.3],
-  push: [1.34, 1.58],
-  leave: [1.62, 1.86],
-  together: [1.56, 1.84],
-  flip: [1.9, 2.42],
-  stamp: [2.26, 2.62],
-  back: [2.76, 3.3],
-} as const;
-const HIT = JOB.stamp[1];
-const END = JOB.back[1];
-/** the lever goes down in this time, and comes back up by itself while the machine works (s; rad) */
-const PULL = 0.4;
-const DOWN = 1.42;
-const REST = -0.2;
-/** it runs backwards this much faster, from here on (what comes after it has only to fade) */
-const REWIND = 3.4;
-/** the comb's bar: in the amounts, and out of the way (m, across the page) */
-const IN = 0.57;
-const AWAY = 0.79;
-/** the stamp's arm when it is swung out (rad) */
-const OPEN = 2.0;
-/** how each amount lies before it is put right: turned (rad), and off its place (m) */
-const CROOKED = [
-  [-0.058, -0.012, 0.01],
-  [0.041, 0.004, -0.008],
-  [-0.026, -0.022, 0.011],
-  [0.062, 0.008, -0.005],
-  [-0.036, -0.004, 0.006],
-] as const;
-/** it shows what the lever does after this long without a hand on it (s) */
-const PATIENCE = 9;
+/** it stands a little askew, so that one sees it is deep (rad) */
+const TILT = 0.14;
+const HOPPER = -0.8;
+const DONE = 0.26;
+const RUN = DONE - HOPPER;
+const SCAN = -0.2;
+const W = 0.46;
+const H = 0.6;
+const MID = 0.312 + H / 2;
+/** the plane sheets travel in, and the roller they leave round */
+const TZ = 0.1;
+const TURN = 0.5;
+const R = 0.063;
+const PILE = 0.073;
+const TOP = 0.98;
+const SLOTS = [0.115, 0.35, 0.585, 0.82];
+const CHUTE = 1.0;
+const REST = 0.82;
+const CARRY = 1.416;
+/** the claw's height below its carriage: up, and at a card's edge */
+const UP = -0.12;
+const DOWN = -0.284;
+const SLOPE = (-35 * Math.PI) / 180;
+/** gear teeth to a metre of paper, and how far a tooth turns the crank: one turn, clockwise, reads one page */
+const TEETH = 14;
+const CRANK = -0.42;
+/** how fast a sheet travels, and how fast past the light (m/s) */
+const QUICK = 1.15;
+const READING = 0.36;
+/** seconds between two things it does by itself */
+const PAUSE = 7;
 
-/** paper is still paper when the light is behind it */
-const SHEET = { light: ['#F4F1E8', '#FDFCF8'], dark: ['#4A463E', '#7F796C'], from: 0.52, to: -0.34, soft: 0.8, pale: 0.75, edge: 0.15 } satisfies Partial<InkOpts>;
+const O = { x: 0, z: 0 };
+const V = new THREE.Vector3();
+const Y = new THREE.Vector3(0, 1, 0);
 
-const PAPER = /* glsl */ `
-uniform sampler2D uFront;
-uniform vec4 uType[5];
-uniform vec4 uHead;
-uniform vec3 uStrip;
-// what stands in front of the page takes its light: the further out, the softer and the further off
-float under(vec2 p, vec2 c, vec2 half_, float out_) {
-  vec2 d = abs(p - c - vec2(0.42, -0.62) * out_) - half_;
-  float s = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
-  float soft_ = 0.006 + out_ * 0.42;
-  return (1.0 - smoothstep(-soft_, soft_, s)) / (1.0 + out_ * 5.0);
+/** where a point of a sheet is, d metres along the way */
+function way(d: number, out: { x: number; z: number }) {
+  if (d <= TURN) {
+    out.x = d;
+    out.z = TZ + PILE * (1 - smooth(clamp01((d + 0.64) / 0.2)));
+  } else {
+    const a = Math.min((d - TURN) / R, Math.PI / 2);
+    out.x = TURN + R * Math.sin(a);
+    out.z = TZ - R + R * Math.cos(a) - Math.max(0, d - TURN - (R * Math.PI) / 2);
+  }
 }
+
+/** a sheet: as it was scanned on one side of the light, read on the other */
+const PASSING = /* glsl */ `
+uniform sampler2D uRaw;
+uniform sampler2D uRead;
+uniform float uSplit;
+uniform float uScan;
+uniform vec3 uGreen;
 void paint(vec3 at, float th, inout vec3 hi, inout vec3 lo, inout float soft, inout float gloss) {
-  if (vFace < 0.3) return;
-  hi *= texture2D(uFront, vMap).rgb;
-  float c = cos(uStrip.z), s = sin(uStrip.z);
-  vec2 p = mat2(c, s, -s, c) * at.xy + uStrip.xy;
-  float k = 0.0;
-  for (int i = 0; i < 5; i++) k = max(k, under(p, vec2(uType[i].x - uType[i].z * 0.5, uType[i].y), vec2(uType[i].z * 0.5, 0.05), uType[i].w));
-  k = max(k, under(p, uHead.xy, vec2(0.052), uHead.z) * uHead.w);
-  covered = 1.0 - 0.72 * k;
-  hi *= 1.0 - 0.13 * k;
+  if (!gl_FrontFacing) return;
+  float d = vMap.x - uSplit;
+  vec3 print = mix(texture2D(uRaw, vMap).rgb, texture2D(uRead, vMap).rgb, smoothstep(-0.004, 0.004, d));
+  hi *= print;
+  lo *= print;
+  float line = 1.0 - smoothstep(0.006, 0.016, abs(d));
+  float halo = 1.0 - smoothstep(0.0, 0.17, abs(d));
+  hi = mix(hi * mix(vec3(1.0), vec3(0.62, 0.92, 0.75), halo * uScan), uGreen, line * uScan);
 }
 `;
+
+interface Page {
+  sheet: Sheet;
+  read: Print;
+  asked: number | null;
+  mat: THREE.ShaderMaterial;
+}
 
 export async function createKarbon(ctx: SceneContext): Promise<StageScene> {
   const s = new Karbon(ctx);
@@ -91,287 +103,563 @@ export async function createKarbon(ctx: SceneContext): Promise<StageScene> {
   return s;
 }
 
-const V = new THREE.Vector3();
-
 class Karbon extends Sculpture {
-  private readonly type = Array.from({ length: 5 }, () => new THREE.Vector4());
-  private readonly head = new THREE.Vector4();
-  /** the strips and the amounts, and where each belongs */
-  private strips: { o: THREE.Mesh; y: number; at: THREE.Vector3 }[] = [];
-  private amounts: { o: THREE.Object3D; y: number; wide: number }[] = [];
-  private mark!: THREE.Mesh;
-  private pitch = 0.15;
-  private right = 0.44;
-  /** how far into its job the machine is, and which way it runs: 1, 0 or backwards */
-  private s = 0;
-  private runs: 1 | 0 | -1 = 0;
-  /** how far the lever is down (0..1), by whom, and how much of it was there when a hand let go */
-  private down = 0;
-  private hand = false;
-  private hovered = false;
-  private glow = 0;
-  /** the visitor has pulled it; seconds without anybody doing anything */
-  private known = false;
-  private idle = 0;
-  /** the whole machine gives a little when the stamp comes down */
-  private readonly jolt = new Spring(0, { frequency: 7, damping: 0.28 });
+  readonly scale = 0.93;
+  readonly tall = 1.36;
+  private fonts!: Fonts;
+  private readonly pages: Page[] = [];
+  private readonly atlases: THREE.Texture[] = [];
+  private readonly cards: { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; up: Spring; hover: boolean; taken: boolean; paper: number }[] = [];
+  private readonly train = new Train();
+  private readonly back = new Train();
+  private readonly fingers: THREE.Object3D[] = [];
+  private terminal!: Print;
+  private slip!: Print;
+  private slipMesh!: THREE.Mesh;
+  private glow!: THREE.ShaderMaterial;
+
+  /** the paper on the right (or on its way there), and how far it has come */
+  private at = 0;
+  private f = RUN;
+  private fv = 0;
+  private hurry = 1;
+  private held = false;
+  /** what has been asked of it (a field of that paper), and what is waiting to be asked */
+  private field = 0;
+  private queued: number | null = null;
+  /** how far the slip with the answer is out */
+  private out = 1;
+  private teeth = 0;
+  private idle = PAUSE;
+  private turns = 0;
+  private said = '';
+  private grip = 0;
+  private light = 0;
+  private readonly press = new Spring(0, { frequency: 7, damping: 0.6 });
+  private readonly keys = [0, 1, 2, 3].map(() => new Spring(0, { frequency: 7, damping: 0.6 }));
+
+  private get running() {
+    return this.f < RUN;
+  }
 
   async build() {
-    const wood: Look = { as: 'oil', light: ['#E9CFA4', '#E9CFA4'], dark: ['#6B4A2B', '#7A5734'], second: ['#F3DFBC', '#F3DFBC'], along: 'x', span: [0.7, 0.3], strokes: 0.35, gloss: 0.16 };
-    const ink: Look = { as: 'solid', tone: ['#26221D', '#26221D'], spec: 0.12 };
-    const green: Look = { as: 'oil', light: ['#1F8A58', '#1A8252'], dark: ['#07351F', '#0B3F26'], along: 'x', span: [0.7, 0.3], strokes: 0.3, gloss: 0.2 };
-    const cream: Look = { as: 'solid', tone: ['#FBF4E4', '#FBF4E4'], spec: 0.1 };
-    const looks: Record<string, Look> = {
-      board: { as: 'oil', light: ['#7A5138', '#8A5E42'], dark: ['#22140C', '#3A2417'], second: ['#8F6246', '#9C6E50'], along: 'y', span: [0.95, 0.4], strokes: 0.6, gloss: 0.12 },
-      copy_0: { as: 'solid', tone: ['#CDC4AC', '#D9D0B8'], spec: 0 },
-      copy_1: { as: 'solid', tone: ['#B9C2B8', '#C6CFC4'], spec: 0 },
-      knob: { as: 'oil', light: ['#D9553B', '#D2502F'], dark: ['#4E130A', '#6B1C0E'], second: ['#E8745A', '#E26A4C'], along: 'y', span: [0.4, 0.3], strokes: 0.4, gloss: 0.45 },
-      grip: { as: 'oil', light: ['#C89560', '#C08C57'], dark: ['#3B2414', '#5A3B22'], second: ['#DDB07C', '#D6A872'], along: 'z', span: [0.5, 0.25], strokes: 0.4, gloss: 0.3 },
-      rubber: green,
-    };
-    for (let i = 0; i < 4; i++) {
-      looks[`value_${i}`] = looks[`sort_${i}`] = wood;
-      looks[`digits_${i}`] = looks[`face_${i}`] = ink;
-      looks[`back_${i}`] = green;
-      looks[`green_${i}`] = cream;
-    }
-    const fonts = await printFonts();
-    const page = createPrint(PAGE.w, PAGE.h, this.ctx.compact() ? 1.1 : 1.5);
-    page.draw((g) => drawInvoice(g, fonts));
-    const support = createPrint(SUPPORT.w, SUPPORT.h, 0.8);
-    support.draw((g) => drawSupport(g, fonts));
-    const mark = createPrint(MARK.w, MARK.h, 1);
-    mark.draw(drawMark);
-    const kit = await Kit.load(this.ctx, 'karbon', looks, (k) => {
-      k.all('strip').forEach((o) => {
-        const { top, bottom } = o.userData as { top: number; bottom: number };
-        crop(o, 0, 1, top, bottom);
-        const at = new THREE.Vector3(o.position.x, o.position.y, 0);
-        this.strips.push({ o, y: o.position.y, at });
-        o.material = k.own(createPaperMaterial(page.texture, { ...SHEET, paint: PAPER }, { uType: { value: this.type }, uHead: { value: this.head }, uStrip: { value: at } }));
-      });
-      k.all('support').forEach((o, i) => {
-        crop(o, (i * SUPPORT.each) / SUPPORT.w, ((i + 1) * SUPPORT.each) / SUPPORT.w, 0, SUPPORT.tall[i] / SUPPORT.h);
-        o.material = k.own(createPaperMaterial(support.texture, SHEET));
-      });
-      // the mark the stamp leaves
-      const decal = k.own(createPicture(mark.texture, { transparent: true, lit: 1 }));
-      decal.depthWrite = false;
-      this.mark = new THREE.Mesh(new THREE.PlaneGeometry(0.175, 0.175), decal);
-      this.mark.name = 'mark';
-      const foot = k.get('strip_6');
-      this.mark.position.set(STAMP.x / PAGE.w - 0.5, 1.11 - STAMP.y / PAGE.w - foot.position.y, 0.0075);
-      this.mark.raycast = () => {};
-      foot.add(this.mark);
-    });
+    // porcelain, satin silver and graphite; the dots are small and gather only toward the edges and the ground
+    const porcelain: Partial<Look> = { light: ['#F1F2EE', '#FFFFFD'], dark: ['#101311', '#1B1E1C'], from: 0.6, to: -0.16, soft: 0.2, pale: 0.5, ao: 0.8, gloss: 0.3, edge: 0.35, scale: 1.7 };
+    const silver: Look = { as: 'ink', tone: 1, light: ['#C4C9C5', '#D9DCD9'], dark: ['#1A1F1C', '#3A403C'], metal: 0.22, from: 0.74, to: -0.3, soft: 0.72, pale: 0.6, gloss: 0.5, edge: 0.3, ao: 0.8, scale: 1.75 };
+    const looks: Record<string, Partial<Look>> = { '@body': porcelain };
+    for (const n of ['cheeks', 'hopper', 'tray', 'rack', 'works']) looks[n] = silver;
+    for (const n of ['gantry', 'shafts', 'gear_b', 'hub', 'train_1', 'train_3', 'train_5', 'finger_0', 'finger_1', 'finger_2']) looks[n] = { ...silver, light: ['#CDD2CE', '#C9CECA'], metal: 0.4, ...(n.startsWith('train') ? {} : { plain: true, ao: 0 }) };
+    looks.folders = { ao: 0.2, plain: true, soft: 0.5, edge: 0 };
+    const [kit, fonts] = await Promise.all([
+      Kit.load(this.ctx, 'karbon', looks, (k) => {
+        for (const n of ['body', 'scanner', 'cheeks', 'hopper']) k.line(n, 0.7);
+      }),
+      printFonts('--font-archivo'),
+    ]);
     this.use(kit);
-    const bed = kit.get('bed').userData as { pitch: number; right: number };
-    this.pitch = bed.pitch;
-    this.right = bed.right;
-    for (let i = 0; i < 4; i++) this.amounts.push({ o: kit.get(`value_${i}`), y: kit.get(`value_${i}`).position.y, wide: 0.249 });
-    const sum = kit.get('sum');
-    this.amounts.push({ o: sum, y: sum.position.y, wide: 0.33 });
-    for (let i = 0; i < 7; i++) kit.line(`strip_${i}`, 0.6);
+    this.fonts = fonts;
+    const { root } = kit;
+    root.rotation.y = TILT;
+    const fine = this.ctx.compact() ? 1 : 1.4;
+    PAPERS.forEach((p, i) => {
+      const raw = createPrint(PAGE.w, PAGE.h, fine);
+      raw.draw((g) => drawRaw(g, p, fonts, i));
+      const read = createPrint(PAGE.w, PAGE.h, fine);
+      const mat = kit.own(
+        createInkMaterial(
+          { light: ['#F3F2EC', '#FFFFFF'], dark: ['#B4B8B3', '#D6D9D5'], plain: true, soft: 1, ao: 0, edge: 0, mapped: true, twoSided: true, paint: PASSING },
+          { uRaw: { value: raw.texture }, uRead: { value: read.texture }, uSplit: { value: 1 }, uScan: { value: 0 }, uGreen: { value: new THREE.Color(TECH_ACTIVE) } },
+        ),
+      );
+      const sheet = new Sheet(W, H, mat, 36);
+      sheet.mesh.name = `page_${i}`;
+      root.add(sheet.mesh);
+      const page: Page = { sheet, read, asked: null, mat };
+      this.pages.push(page);
+      this.mark(page, p.first);
+      const cards = createPrint(CARD.w * 4, CARD.h, fine);
+      cards.draw((g) => drawCards(g, p, fonts));
+      this.atlases.push(cards.texture);
+    });
+    SLOTS.forEach((x, i) => {
+      const mat = kit.own(createPicture(this.atlases[0], { lit: 0.35, twoSided: true }));
+      (mat.uniforms.uCrop.value as THREE.Vector4).set(i / 4, 0, 1 / 4, 1);
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.205, 0.151), mat);
+      mesh.name = `card_${i}`;
+      mesh.position.set(x, TOP, -0.13);
+      root.add(mesh);
+      this.cards.push({ mesh, mat, up: new Spring(1, { frequency: 3.4, damping: 0.5 }), hover: false, taken: false, paper: 0 });
+    });
 
-    this.part(['lever', 'knob'], {
+    this.terminal = createPrint(430, 145, 1.6 * fine);
+    kit.get('screen').material = kit.own(createPicture(this.terminal.texture, { gloss: 0.35 }));
+    this.slip = createPrint(480, 220, 1.2 * fine);
+    this.slipMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.22), kit.own(createPicture(this.slip.texture, { lit: 0.25, twoSided: true })));
+    this.slipMesh.name = 'slip';
+    this.slipMesh.rotation.x = SLOPE;
+    root.add(this.slipMesh);
+    this.lamp();
+
+    this.train.add(kit.get('gear_a')).add(kit.get('gear_b'), kit.get('gear_a'));
+    const back = [0, 1, 2, 3, 4, 5, 6].map((i) => kit.get(`train_${i}`));
+    back.forEach((g, i) => this.back.add(g, back[i - 1]));
+    this.fingers.push(...[0, 1, 2].map((i) => kit.get(`finger_${i}`)));
+
+    this.handles();
+    this.settle();
+    this.tick(0, this.motion);
+  }
+
+  /** the green light behind the window: a line, and what it does to the glass beside it */
+  private lamp() {
+    this.glow = new THREE.ShaderMaterial({
+      name: 'stage:beam',
+      transparent: true,
+      depthWrite: false,
+      uniforms: { uK: { value: 0 }, uAppear: { value: 1 }, uGreen: { value: new THREE.Color(TECH_ACTIVE) } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `
+        varying vec2 vUv; uniform float uK; uniform float uAppear; uniform vec3 uGreen;
+        void main() {
+          float x = abs(vUv.x - 0.5) * 2.0;
+          float core = 1.0 - smoothstep(0.02, 0.09, x);
+          float halo = pow(1.0 - x, 2.6) * 0.55;
+          float ends = smoothstep(0.0, 0.06, vUv.y) * smoothstep(1.0, 0.94, vUv.y);
+          gl_FragColor = vec4(mix(uGreen * 1.5, vec3(0.72, 0.96, 0.84), core), max(core * 0.92, halo) * ends * uK * uAppear);
+          #include <colorspace_fragment>
+        }`,
+    });
+    const o = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.61), this.kit.own(this.glow));
+    o.name = 'light';
+    o.position.set(SCAN, 0.645, TZ + 0.03);
+    o.renderOrder = 2;
+    this.kit.root.add(o);
+  }
+
+  /** the place on a page that holds what was asked for stands out from the others that were found */
+  private mark(p: Page, field: number) {
+    if (p.asked === field) return;
+    p.asked = field;
+    p.read.draw((g) => drawRead(g, PAPERS[this.pages.indexOf(p)], this.fonts, field));
+  }
+
+  private handles() {
+    const kit = this.kit;
+    this.parts.push({
+      meshes: [...this.pages.map((p) => p.sheet.mesh), kit.get('hit_stack')],
       cursor: 'grab',
       liftable: true,
-      hover: (on) => (this.hovered = on),
-      click: () => this.pull(),
-      grab: (hand, p) => {
-        if (this.runs || this.tasks.has('pull')) return null;
-        this.hand = true;
-        this.known = true;
-        const from = this.down;
-        const y0 = p.py;
-        // (as far down as the knob goes on the window)
-        const far = Math.max(60, innerHeight * 0.16);
+      click: () => this.next(),
+      grab: (hand) => {
+        if (!this.running) this.next();
+        if (!this.running) return null;
+        this.held = true;
+        let x = this.into(hand.at).x;
         return {
-          move: (_h, q) => {
-            if (!this.hand) return;
-            this.down = clamp01(from + (q.py - y0) / far);
-            if (this.down > 0.93) this.let();
+          move: (h) => {
+            const to = this.into(h.at).x;
+            this.roll(Math.max(-0.05, Math.min(0.09, to - x)));
+            x = to;
           },
-          release: () => this.hand && this.let(),
+          release: (h) => {
+            this.held = false;
+            this.fv = THREE.MathUtils.clamp(this.into(h.v).x, 0, 2.4);
+          },
         };
       },
     });
-    this.part(['strip_1', 'strip_2', 'strip_3', 'strip_4', 'strip_5', 'comb', 'wheel', 'pinion', 'housing', ...[0, 1, 2, 3].flatMap((i) => [`value_${i}`, `sort_${i}`])], {
+    this.part('hit_button', {
       cursor: 'pointer',
-      hover: (on) => (this.hovered = on),
-      click: () => this.pull(),
+      click: () => {
+        this.press.kick(-26);
+        this.next();
+      },
     });
-    this.actions.push({ id: 'pull', label: 'Pull the lever', run: () => this.pull() });
-    this.pose();
+    for (let i = 0; i < 4; i++) {
+      this.part(`hit_key_${i}`, {
+        cursor: 'pointer',
+        click: () => {
+          this.keys[i].kick(-24);
+          this.search(i);
+        },
+      });
+      const c = this.cards[i];
+      this.parts.push({ meshes: [c.mesh], cursor: 'pointer', hover: (on) => (c.hover = on), click: () => this.search(i) });
+    }
+    this.part('hit_claw', { cursor: 'pointer', click: () => this.search() });
+    this.part(['hit_gears', 'hit_train'], { cursor: 'pointer', click: () => this.crank() });
+    this.part('hit_pocket', { cursor: 'pointer', click: () => this.next() });
+    const hub = kit.get('crank').position;
+    this.part('hit_crank', {
+      cursor: 'grab',
+      click: () => this.crank(),
+      // round and round by hand: the paper goes as fast as the crank does, and back out the other way
+      grab: (hand) => {
+        // the hand moves on a plane that faces the viewer; seen at a slant, the crank's circle is narrower on it
+        const from = this.into(hand.at).z;
+        let last = 0;
+        const angle = (h: Hand) => {
+          const at = this.into(h.at);
+          const z = from + (at.z - from) / Math.max(0.12, Math.sin(this.motion.yaw + TILT) ** 2) - hub.z;
+          const y = at.y - hub.y;
+          // right on the hub it has nothing to turn
+          return Math.hypot(y, z) < 0.05 ? last : Math.atan2(y, z);
+        };
+        last = angle(hand);
+        let start = 0;
+        return {
+          move: (h) => {
+            const a = angle(h);
+            const d = Math.atan2(Math.sin(a - last), Math.cos(a - last));
+            last = a;
+            const by = THREE.MathUtils.clamp(-d / (CRANK * TEETH), -0.09, 0.09);
+            if (!this.running) {
+              // which way is it going to be: the next page, or this one again?
+              start += by;
+              if (Math.abs(start) < 0.012) return;
+              if (start > 0) this.next();
+              else this.stopClaw();
+              start = 0;
+            }
+            this.held = true;
+            this.roll(by);
+          },
+          release: () => {
+            this.held = false;
+            this.fv = 0.3;
+          },
+        };
+      },
+    });
+    this.actions.push({ id: 'next', label: 'Read the next document', run: () => this.next() }, { id: 'search', label: 'Ask the document something', run: () => this.search() });
   }
 
-  /** the lever comes down by itself, and the machine starts */
-  private pull() {
-    this.known = true;
+  /** from the turntable's frame to the machine's (a copy) */
+  private into(v: THREE.Vector3) {
+    return V.copy(v).applyAxisAngle(Y, -TILT);
+  }
+
+  // -------------------------------------------------------------------------
+  // what it can do
+  // -------------------------------------------------------------------------
+
+  /** the next sheet, please; a second press while one is running makes it hurry */
+  private next() {
+    this.idle = PAUSE;
     if (this.reduced) {
-      this.runs = 0;
-      this.s = this.s >= END ? 0 : END;
+      this.at = (this.at + 1) % PAPERS.length;
+      this.settle();
       this.tell();
-      return this.pose();
-    }
-    if (this.runs || this.tasks.has('pull')) return;
-    const from = this.down;
-    this.tasks.run('pull', PULL * (1 - from) + 0.05, (u) => (this.down = lerp(from, 1, u * u * (2.2 - 1.2 * u))), () => this.start());
-  }
-
-  /** a hand lets go of it: far enough down it does its work, otherwise it springs back */
-  private let() {
-    this.hand = false;
-    if (this.down > 0.6) this.pull();
-    else {
-      const from = this.down;
-      this.tasks.run('spring', 0.42, (u) => (this.down = from * (1 - backOut(u, 1.2))));
-    }
-  }
-
-  private start() {
-    this.jolt.kick(6);
-    this.idle = 0;
-    if (this.s >= END) {
-      // once more: first everything goes back to how it was read
-      this.runs = -1;
       return;
     }
-    this.runs = 1;
+    if (this.running) {
+      this.hurry = 2.1;
+      return;
+    }
+    this.stopClaw();
+    this.at = (this.at + 1) % PAPERS.length;
+    const paper = PAPERS[this.at];
+    this.f = 0;
+    this.fv = 0.1;
+    this.hurry = 1;
+    this.queued = paper.first;
+    this.mark(this.pages[this.at], paper.first);
+    this.away();
+    this.cards.forEach((c, i) => {
+      c.up.target = 0;
+      this.tasks.after(`swap${i}`, 0.3, () => {
+        c.mat.uniforms.uMap.value = this.atlases[this.at];
+        c.paper = this.at;
+      });
+    });
+    this.write(paper.name, '', true);
+    this.ctx.say(`Reading a ${paper.name.toLowerCase()}.`);
+  }
+
+  /** the last answer goes back in */
+  private away() {
+    this.tasks.run('in', 0.22, (u) => (this.out = Math.min(this.out, 1 - inOut(u))));
+  }
+
+  /** whatever it was fetching, it lets go of it and goes back up */
+  private stopClaw() {
+    this.tasks.stop('print');
+    if (!this.tasks.has('claw')) return;
+    this.dropCard();
+    const carriage = this.kit.get('carriage').position;
+    const claw = this.kit.get('claw');
+    const was = [carriage.x, claw.position.y, claw.rotation.y, this.grip];
+    this.tasks.run('claw', 0.45, (u) => {
+      const k = inOut(u);
+      carriage.x = lerp(was[0], REST, k);
+      claw.position.y = lerp(was[1], UP, k);
+      claw.rotation.y = lerp(was[2], 0, k);
+      this.grip = was[3] * (1 - k);
+    });
+  }
+
+  /** move the sheet by hand or by motor, and everything that hangs on it */
+  private roll(d: number) {
+    const was = this.f;
+    this.f = Math.max(0, Math.min(RUN, this.f + d));
+    const moved = this.f - was;
+    this.teeth += moved * TEETH;
+    for (let i = 0; i < 3; i++) {
+      this.kit.get(`roller_${i}`).rotation.y += moved / (i === 2 ? 0.06 : 0.05);
+      this.kit.get(`wheels_${i}`).rotation.y -= moved / 0.032;
+    }
+    if (was < RUN && this.f >= RUN) {
+      this.held = false;
+      this.fv = 0;
+      this.idle = PAUSE;
+      const q = this.queued;
+      this.queued = null;
+      if (q !== null) this.tasks.after('ask', 0.15, () => this.search(q));
+    }
+  }
+
+  /** ask about one thing; without saying which, the one after the last */
+  private search(i = (this.field + 1) % 4) {
+    this.idle = PAUSE;
+    if (this.running) {
+      this.queued = i;
+      this.hurry = 1.8;
+      return;
+    }
+    const q = PAPERS[this.at].fields[i];
+    this.field = i;
+    this.mark(this.pages[this.at], i);
+    if (this.reduced) {
+      this.settle(i);
+      this.tell();
+      return;
+    }
+    if (this.tasks.has('claw')) this.dropCard();
+    this.write(q.ask, '');
+    this.away();
+    const { kit } = this;
+    const carriage = kit.get('carriage');
+    const claw = kit.get('claw');
+    const from = carriage.position.x;
+    // asked again before it was done: it goes on from where it hangs
+    const [low, aside, shut] = [claw.position.y - UP, claw.rotation.y, this.grip];
+    const c = this.cards[i];
+    const far = Math.min(1, 0.25 + Math.abs(from - SLOTS[i]));
+    const t1 = 0.1 + far * 0.34;
+    this.tasks.run(
+      'claw',
+      t1 + 2.15,
+      (_u, time) => {
+        const t = time - t1;
+        const go = inOut(win(time, 0.05, t1));
+        const over = inOut(win(t, 0.55, 1.05));
+        carriage.position.x = lerp(lerp(from, SLOTS[i], go), CHUTE, over) + (REST - CHUTE) * inOut(win(t, 1.5, 2.1));
+        const down = inOut(win(t, -0.06, 0.2)) - inOut(win(t, 0.32, 0.62));
+        const dip = inOut(win(t, 1.0, 1.14)) * (1 - inOut(win(t, 1.26, 1.5)));
+        const yet = 1 - inOut(win(time, 0, 0.22));
+        claw.position.y = lerp(UP, DOWN, clamp01(down) + dip * 0.45) + low * yet;
+        this.grip = smooth(win(t, 0.16, 0.3)) * (1 - smooth(win(t, 1.14, 1.24))) + shut * yet;
+        claw.rotation.y = (over * Math.PI) / 2 - (inOut(win(t, 1.5, 2.1)) * Math.PI) / 2 + aside * yet;
+        if (t > 0.27 && t < 1.18) {
+          c.taken = true;
+          c.mesh.position.set(carriage.position.x, CARRY + claw.position.y - 0.07, -0.13);
+          c.mesh.rotation.set(0, claw.rotation.y, Math.sin(over * Math.PI * 2) * -0.16 * (1 - over));
+        } else if (t >= 1.18 && c.taken) {
+          // it lets go, and the card is swallowed
+          const g = t - 1.18;
+          c.mesh.position.y = CARRY + lerp(UP, DOWN, 0.45) - 0.07 - 6 * g * g;
+          c.mesh.rotation.z = 0;
+          if (c.mesh.position.y < TOP - 0.1) this.dropCard();
+        }
+        if (t > 1.3) this.teeth += 0.12;
+      },
+      () => (this.grip = 0),
+    );
+    this.tasks.after('print', t1 + 1.42, () => {
+      this.write(q.ask, q.says);
+      this.slip.draw((g, w, h) => drawAnswer(g, w, h, q, this.fonts));
+      this.tasks.stop('in');
+      this.tasks.run('in', 0.55, (u) => (this.out = easeOut(u)));
+      this.tell();
+    });
   }
 
   private tell() {
-    this.ctx.say(this.s >= END ? 'Every amount is back in its own row. Desk lamps: $456. Total: $1,185, stamped as checked.' : 'The amounts stand one row too low. The total reads $114.');
+    const q = PAPERS[this.at].fields[this.field];
+    this.ctx.say(`${q.ask} ${q.answer}`);
   }
+
+  /** the card that was carried is back in its slot */
+  private dropCard() {
+    for (const c of this.cards) {
+      if (!c.taken) continue;
+      c.taken = false;
+      c.up.value = 0;
+      c.up.velocity = 0;
+      c.mesh.rotation.set(0, 0, 0);
+      c.up.target = this.running ? 0 : 1;
+    }
+  }
+
+  private crank() {
+    this.tasks.run('crank', 1.1, (u, _t, dt) => (this.teeth += dt * 34 * (1 - u)));
+    this.next();
+  }
+
+  /** a line on the terminal, letter by letter: the question first, then what came of it */
+  private write(ask: string, says: string, busy = false) {
+    const line = `${ask}|${says}|${busy}`;
+    if (this.said === line) return;
+    const old = this.said.split('|')[0] === ask;
+    this.said = line;
+    const show = (a: string, b: string) => this.terminal.draw((g, w, h) => drawTerminal(g, w, h, { ask: a, says: b, busy }, this.fonts));
+    if (this.reduced || busy) {
+      this.tasks.stop('type');
+      show(ask, says);
+      return;
+    }
+    const typed = old ? says : ask;
+    let n = -1;
+    this.tasks.run('type', 0.06 + typed.length * 0.02, (u) => {
+      const k = Math.ceil(u * typed.length);
+      if (k === n) return;
+      n = k;
+      if (old) show(ask, says.slice(0, k));
+      else show(ask.slice(0, k), says);
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // the story
+  // -------------------------------------------------------------------------
 
   protected begin(mode: EnterMode) {
+    this.turns = 0;
+    if (mode === 'still') this.settle();
+    else if (mode === 'first') this.tasks.after('start', 0.12, () => this.next());
+    else this.idle = Math.min(this.idle, 1.2);
+  }
+
+  /** a page that has been read, with its answer out */
+  private settle(field = PAPERS[this.at].first) {
     this.tasks.clear();
-    this.runs = 0;
-    this.hand = false;
-    this.down = 0;
-    this.idle = 0;
-    this.known = false;
-    this.jolt.snap(0);
-    // whoever comes for the first time sees what is wrong; later, and without motion, the finished page
-    this.s = mode === 'first' ? 0 : END;
-    this.pose();
+    this.dropCard();
+    const q = PAPERS[this.at].fields[field];
+    this.f = RUN;
+    this.fv = 0;
+    this.held = false;
+    this.out = 1;
+    this.grip = 0;
+    this.field = field;
+    this.queued = null;
+    this.said = `${q.ask}|${q.says}|false`;
+    this.mark(this.pages[this.at], field);
+    this.terminal.draw((g, w, h) => drawTerminal(g, w, h, q, this.fonts));
+    this.slip.draw((g, w, h) => drawAnswer(g, w, h, q, this.fonts));
+    for (const c of this.cards) {
+      c.up.snap(1);
+      c.mat.uniforms.uMap.value = this.atlases[this.at];
+      c.paper = this.at;
+    }
+    this.kit.get('carriage').position.x = REST;
+    this.kit.get('claw').position.y = UP;
+    this.kit.get('claw').rotation.y = 0;
   }
 
-  protected tick(dt: number) {
-    const was = this.s;
-    if (this.runs > 0) {
-      this.s = Math.min(END, this.s + dt);
-      if (was < HIT && this.s >= HIT) this.jolt.kick(-18);
-      if (this.s >= END) {
-        this.runs = 0;
-        this.tell();
-      }
-      // the clockwork takes the lever back up
-      if (!this.hand) this.down = Math.min(this.down, 1 - smooth(win(this.s, 0.35, 2.5)));
-    } else if (this.runs < 0) {
-      this.s = Math.max(0, Math.min(this.s, 2.5) - dt * REWIND);
-      if (this.s <= 0) this.runs = 1;
+  // -------------------------------------------------------------------------
+  // the frame
+  // -------------------------------------------------------------------------
+
+  protected tick(dt: number, m: Motion) {
+    const { kit } = this;
+    if (this.running && !this.held && dt > 0) {
+      const lead = HOPPER + W / 2 + this.f;
+      const tail = HOPPER - W / 2 + this.f;
+      const under = lead > SCAN - 0.03 && tail < SCAN + 0.02;
+      const want = Math.min((under ? READING : QUICK) * this.hurry, (RUN - this.f) * 7 + 0.08);
+      this.fv = toward(this.fv, want, 8, dt);
+      this.roll(this.fv * dt);
     }
-    if (this.here && !this.known && !this.runs && !this.reduced && dt) {
-      this.idle += dt;
-      // the lever stirs, and in the end it goes by itself
-      if (this.idle > PATIENCE && !this.motion.held) this.pull();
-      else if (!this.tasks.has('pull')) {
-        const k = (this.idle - 2.4) % 3.4;
-        this.down = this.idle > 2.4 && k < 0.9 ? 0.13 * Math.sin(Math.PI * clamp01(k / 0.9)) ** 2 * (1 - 0.4 * k) : 0;
+    if (this.here && dt > 0 && !this.reduced && !this.running && this.tasks.idle && !m.held) {
+      this.idle -= dt;
+      // it asks something else about the same page first
+      if (this.idle <= 0) {
+        if (this.turns++ % 2 === 0) this.search();
+        else this.next();
       }
     }
-    this.glow = toward(this.glow, this.hovered && !this.runs ? 1 : 0, 12, dt);
-    this.jolt.step(dt);
-    this.pose();
+    // the light is on while there is paper under it
+    const scanning = this.running && HOPPER + W / 2 + this.f > SCAN - 0.06 && HOPPER - W / 2 + this.f < SCAN + 0.04;
+    this.light = toward(this.light, scanning ? 1 : 0, 9, Math.max(dt, this.reduced ? 1 : 0));
+    this.glow.uniforms.uK.value = 0.16 + 0.84 * this.light;
+    this.layPages();
+    this.moveCards(dt);
+    const back = (1 - this.out) * 0.35;
+    this.slipMesh.position.set(0.83, 0.507 + back * Math.cos(SLOPE), 0.158 + back * Math.sin(SLOPE));
+    this.slipMesh.visible = this.out > 0.02;
+    this.train.turn(this.teeth);
+    this.back.turn(this.teeth * 0.8);
+    kit.get('crank').rotation.x = this.teeth * CRANK;
+
+    // the claw opens and shuts
+    kit.get('cable').scale.y = Math.max(0.01, -0.098 - kit.get('claw').position.y);
+    for (const f of this.fingers) f.rotation.x = lerp(-0.42, 0.12, this.grip);
+
+    // the button and the keys
+    this.press.step(dt);
+    kit.get('button').position.y = 0.012 + Math.min(0.004, this.press.value * 0.012 + (this.running ? -0.007 : 0));
+    this.keys.forEach((k, i) => {
+      k.step(dt);
+      kit.get(`key_${i}`).position.y = 0.014 + Math.min(0.003, k.value * 0.012 - (this.field === i && !this.running ? 0.007 : 0));
+    });
   }
 
-  /** everything as it is at this moment of the job */
-  private pose() {
-    const { kit, s } = this;
-    const { apart, reach, pull, lift, push, leave, together, flip, stamp, back } = JOB;
-    kit.get('bed').rotation.x = -0.349 + this.jolt.value * 0.045;
-    const lever = lerp(REST, DOWN, this.down) + this.glow * 0.05;
-    kit.get('lever').rotation.x = lever;
-
-    // the strips of the page come apart, and close again round the right amounts
-    const open = easeOut(win(s, ...apart)) * (1 - inOut(win(s, ...together)));
-    const clap = s > together[1] ? Math.exp(-(s - together[1]) * 13) * Math.sin((s - together[1]) * 34) * 0.5 : 0;
-    this.strips.forEach(({ o, y, at }, i) => {
-      const k = open * (1 + 0.1 * Math.sin(s * 9 + i));
-      const side = i % 2 ? 1 : -1;
-      o.position.set(side * 0.017 * k, y + (3 - i) * (0.0135 * k + 0.002 * clap), (0.012 + 0.022 * (i % 2)) * k);
-      o.rotation.z = side * 0.009 * k;
-      at.set(o.position.x, o.position.y, o.rotation.z);
-    });
-
-    // the comb: in, out with everything it holds, one row up, in again, and away without them
-    const held = smooth(win(s, reach[1] - 0.12, reach[1]));
-    const x = s < pull[0] ? lerp(AWAY, IN, inOut(win(s, ...reach))) : s < push[0] ? lerp(IN, AWAY, inOut(win(s, ...pull))) : s < leave[0] ? lerp(AWAY, IN, smooth(win(s, ...push))) : lerp(IN, AWAY, inOut(win(s, ...leave)));
-    const l = win(s, ...lift);
-    const up = l < 1 ? backOut(inOut(l) * 0.25 + smooth(l) * 0.75, 0.5) : 1;
-    const row = (up - 1) * this.pitch;
-    const comb = kit.get('comb');
-    comb.position.set(x, row, 0.05 + 0.02 * open);
-    kit.get('carriage').position.y = row;
-    const turned = (row + this.pitch) / 0.05;
-    kit.get('pinion').rotation.z = turned + 0.1;
-    kit.get('wheel').rotation.z = -(turned * 10) / 23;
-
-    const taken = s > reach[1] && s < leave[0];
-    this.amounts.forEach(({ o, y, wide }, i) => {
-      const [a, dx, dy] = CROOKED[i];
-      const k = 1 - held;
-      const off = taken ? x - IN : 0;
-      o.position.set(this.right + off + dx * k, y + (s >= push[1] ? 0 : row) + dy * k, 0.036 + 0.02 * open);
-      o.rotation.z = a * k;
-      this.type[i].set(o.position.x, o.position.y, wide, 0.012 + 0.02 * open);
-    });
-
-    // the total turns over, one figure after another, and is green
-    for (let j = 0; j < 4; j++) {
-      const from = flip[0] + j * 0.085;
-      const u = win(s, from, from + (flip[1] - flip[0] - 0.255));
-      const o = kit.get(`sort_${j}`);
-      o.rotation.x = Math.PI * (u < 1 ? inOut(u) : 1 + 0.06 * Math.exp(-(s - from - 0.265) * 16) * Math.sin((s - from - 0.265) * 40));
-      o.position.z = 0.034 * Math.sin(Math.PI * u);
+  private layPages() {
+    const n = this.pages.length;
+    for (let i = 0; i < n; i++) {
+      const p = this.pages[i];
+      // 0: on its way or there; 1: waiting at the front of the pile (or just leaving on the right); 2: behind it
+      const role = (i - this.at + n) % n;
+      let centre = HOPPER + this.f;
+      let deep = 0;
+      if (role === n - 1 && this.f < 0.86) centre = DONE + this.f;
+      else if (role) {
+        centre = HOPPER;
+        // the pile moves up as the front sheet leaves
+        const front = smooth(clamp01((this.f - 0.3) / 0.4));
+        deep = role === 1 ? 1 - front : 2 - front;
+      }
+      const u = p.mat.uniforms;
+      u.uSplit.value = role === 0 ? clamp01((SCAN - (centre - W / 2)) / W) : role === n - 1 && this.f < 0.86 ? 0 : 1.1;
+      u.uScan.value = role === 0 ? this.light * win(u.uSplit.value, 0, 0.02) * (1 - win(u.uSplit.value, 0.98, 1)) : 0;
+      p.sheet.bend((x, y, out) => {
+        way(centre + x, O);
+        out.set(O.x, MID + y, O.z - deep * 0.006);
+      });
     }
+  }
 
-    // the stamp swings in, bites, and swings out again
-    const come = win(s, ...stamp);
-    const gone = inOut(win(s, ...back));
-    const swing = OPEN * (1 - easeIn(come) * 0.35 - smooth(come) * 0.65 + gone);
-    const arm = kit.get('stamp');
-    arm.rotation.y = -swing;
-    const press = smooth(win(s, HIT - 0.06, HIT)) * (1 - smooth(win(s, back[0] - 0.1, back[0])));
-    arm.position.z = 0.085 - 0.033 * press;
-    // where its head is over the page
-    const reachOut = 0.36;
-    this.head.set(-0.6 + reachOut * Math.cos(swing), 0.085, Math.max(0.004, reachOut * Math.sin(swing) + 0.03 * (1 - press)), swing < 1.5 ? 1 : 0);
-    const mark = (this.mark.material as THREE.ShaderMaterial).uniforms.uFade;
-    mark.value = s >= HIT ? 1 : this.runs < 0 ? Math.max(0, mark.value - 0.12) : 0;
-    this.mark.visible = mark.value > 0.01;
+  private moveCards(dt: number) {
+    const scan = clamp01((SCAN - (HOPPER + this.f - W / 2)) / W);
+    this.cards.forEach((c, i) => {
+      const q = PAPERS[this.at].fields[i];
+      if (this.running && c.paper === this.at && !this.tasks.has(`swap${i}`)) c.up.target = q.u > scan ? 1 : 0;
+      if (c.taken) return;
+      if (!this.running && !this.tasks.has(`swap${i}`)) c.up.target = 1;
+      c.up.step(dt);
+      const up = c.up.value + (c.hover ? 0.12 : 0);
+      c.mesh.position.set(SLOTS[i], TOP - 0.086 + up * 0.17, -0.13);
+      c.mesh.rotation.set(-0.05, 0, 0);
+      c.mesh.visible = up > 0.03;
+    });
   }
 
   shadows(pen: ShadowPen) {
-    pen(0.02, -0.07, 0.84, 0.44, 0, 0.62);
-    for (const x of [-0.775, 0.815]) pen(x, -0.07, 0.05, 0.5, 0, 0.9, 1);
-    pen(-1.135, 0.05, 0.21, 0.19, 0, 0.9, 1);
-    const knob = this.kit.get('knob').getWorldPosition(V);
-    this.art.worldToLocal(knob);
-    pen(knob.x, knob.z, 0.09, 0.09, 0, 0.3 * clamp01(1.3 - knob.y));
+    pen(0, 0, 1.12, 0.44, TILT, 0.7, 1);
   }
-}
 
-/** a sheet shows only this part of the picture: from the left, from the top (0..1) */
-function crop(m: THREE.Mesh, left: number, right: number, top: number, bottom: number) {
-  // (scenes share what they are made of)
-  m.geometry = m.geometry.clone();
-  const uv = m.geometry.getAttribute('uv');
-  const own = new Float32Array(uv.count * 2);
-  for (let i = 0; i < uv.count; i++) {
-    own[i * 2] = lerp(left, right, uv.getX(i));
-    own[i * 2 + 1] = 1 - lerp(top, bottom, 1 - uv.getY(i));
+  dispose() {
+    super.dispose();
+    for (const t of this.atlases) t.dispose();
   }
-  m.geometry.setAttribute('uv', new THREE.BufferAttribute(own, 2));
 }
