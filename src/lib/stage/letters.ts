@@ -408,14 +408,26 @@ export class Word {
    * way it is pushed; `at` is where it touches it.
    */
   touch(l: Letter | null, at: THREE.Vector3 | null, way: number) {
-    if (l && at && (l.mode === 'home' || l.mode === 'loose')) {
-      V.copy(at);
-      this.group.worldToLocal(V);
-      const spot = this.rail.at(l.mode === 'home' ? l.s : l.body.x, SPOT);
-      const u = ((V.x - spot.x) * Math.cos(spot.yaw) - (V.z - spot.z) * Math.sin(spot.yaw)) / l.hw;
-      l.tilt.touch(u, V.y / this.cap, way, l !== this.hovered);
-    }
+    if (l && at) this.lean(l, at, way, l !== this.hovered);
     this.hovered = l;
+  }
+
+  /** the same for one letter that something else than the pointer touches (guide.ts); it counts for a moment */
+  lean(l: Letter, at: THREE.Vector3, way: number, first = false) {
+    if (l.mode !== 'home' && l.mode !== 'loose') return;
+    V.copy(at);
+    this.group.worldToLocal(V);
+    const spot = this.rail.at(l.mode === 'home' ? l.s : l.body.x, SPOT);
+    const u = ((V.x - spot.x) * Math.cos(spot.yaw) - (V.z - spot.z) * Math.sin(spot.yaw)) / l.hw;
+    l.tilt.touch(u, V.y / this.cap, way, first);
+  }
+
+  /** a point in the plane of a letter's face as it stands on its spot: across from the middle of its ink and up from its foot (m), in the room */
+  front(l: Letter, u: number, v: number, out: THREE.Vector3) {
+    const { x, z, yaw } = this.rail.at(l.s, SPOT);
+    const d = (DEPTH / 2) * this.size.z;
+    out.set(x + Math.cos(yaw) * u + Math.sin(yaw) * d, v, z - Math.sin(yaw) * u + Math.cos(yaw) * d);
+    return this.group.localToWorld(out);
   }
 
   /** take a letter by a point of it (in the room); null: it can't be taken now */
@@ -494,6 +506,15 @@ export class Word {
     b.vy *= k;
     b.w = Math.max(-9, Math.min(9, b.w));
     this.settleIn(l);
+    this.sheet.wake();
+    this.tell();
+  }
+
+  /** let go of one that isn't meant to stay where it is: it goes back to its spot */
+  bring(l: Letter) {
+    if (l.mode !== 'held' && l.mode !== 'loose') return;
+    if (this.sheet.hold?.body === l.body) this.sheet.hold = null;
+    this.goHome(l, 0);
     this.sheet.wake();
     this.tell();
   }

@@ -15,6 +15,7 @@ import { solids } from './solid.ts';
 import { Turn } from './turn';
 import { Follow } from './follow.ts';
 import { BOUNCES, Knock, RIGID } from './knock.ts';
+import { LetterGuide } from './guide';
 import { Pointer, rayAt, shown, type Grab, type PointerState, type Target } from './pointer';
 import { FAN_SOFT, type Drive } from './drive.ts';
 import { loadGlyphs } from './assets';
@@ -83,8 +84,8 @@ export interface StageOptions {
   page: { start(): void; move(dy: number): void; end(dy: number, v: number): void };
   /** letters lie about where the visitor has left them, or all of them are home again */
   onStray?: (stray: boolean) => void;
-  /** the visitor has taken a letter by the hand, or has turned the sculpture (the hints know then) */
-  onDid?: (what: 'letter' | 'turn') => void;
+  /** the visitor has taken a letter by the hand, or has been shown that it can be done: that is known now */
+  onLetter?: () => void;
   /** something happened that a visitor who can't see the stage should hear */
   onSay?: (text: string) => void;
   /** what can be done with the current artwork changed */
@@ -139,6 +140,9 @@ const THUMB = 0.14;
 
 /** a drag that takes hold of nothing */
 const STILL: Grab = { move() {}, release() {} };
+/** the letter that shows what can be done with all of them: the N of JOHN, which has the gap beside it and the bare plate behind; and how long nothing must have been going on before (s) */
+const SHOWN = 3;
+const CALM = 0.9;
 
 const A = new THREE.Vector3();
 const B = new THREE.Vector3();
@@ -305,6 +309,10 @@ export class Stage {
   private fade: { phase: 'out' | 'wait' | 'in'; alpha: number; waited: number; limit: number; then: (() => void) | null } | null = null;
   /** the letter in the visitor's hand */
   private carrying: Letter | null = null;
+  /** what shows how that is done, while it does; and before: the element it waits with, and for how long nothing has been going on (s) */
+  private guide: LetterGuide | null = null;
+  private ring: HTMLElement | null = null;
+  private calm = 0;
   /** where the pointer was when it was last asked what it touches (CSS px) */
   private last: { x: number; y: number } | null = null;
   /** the share of the window a panel covers from the right, and how far the picture has moved over for it (0..1) */
@@ -328,6 +336,7 @@ export class Stage {
     this.layout();
     this.pointer = new Pointer(canvas, {
       // (while the opening plays there is nothing to take hold of, but a finger may still turn the page)
+      down: () => this.guide?.stop(),
       find: (p) => (this.intro ? null : this.find(p)),
       turn: () => (this.intro ? STILL : this.turning()),
       page: opts.page,
@@ -377,6 +386,7 @@ export class Stage {
   went() {
     this.engine.resting = false;
     if (this.intro) this.endIntro();
+    this.guide?.stop();
     this.pointer.cancel();
     // letters that lie about are home before the title has got anywhere
     for (const c of this.cells) if (c.word?.busy) c.word.gather();
@@ -401,6 +411,7 @@ export class Stage {
     if (share === this.share) return;
     this.share = share;
     this.setBeside();
+    this.guide?.stop();
     this.pointer.cancel();
     this.pointer.enabled = !share;
   }
@@ -433,20 +444,13 @@ export class Stage {
     this.current.word?.tidy();
   }
 
-  /** where on the window (CSS px) things are that the page points at: the end of the title, the plate's edge to the right of it, a place beside the sculpture that is free */
-  anchor(what: 'letter' | 'edge' | 'side') {
-    const { w, h } = this.engine.size;
-    const word = this.current.word;
-    let at = h <= SHORT ? { x: 0, y: 1.8, z: 0 } : { x: 1.66, y: 0.62, z: 0 };
-    if (what !== 'side' && word) {
-      const l = word.letters[word.letters.length - 1];
-      const { x, z } = word.spot(l.s + l.hw);
-      at = { x: what === 'letter' ? x : Math.sqrt(PLATE.radius ** 2 - z * z), y: word.cap * 0.42, z };
-    }
-    const p = this.project(at);
-    // (below the words that stand on that side)
-    const words = what === 'side' && h > SHORT ? document.querySelector('.panel[data-current] .col-right')?.lastElementChild?.getBoundingClientRect().bottom : 0;
-    return { x: ((p.x + 1) / 2) * w, y: Math.max(((1 - p.y) / 2) * h, (words || 0) + 46) };
+  /**
+   * Show once, and without a word, that the letters can be picked up: as soon
+   * as the homepage has shown what it shows by itself and the visitor's hands
+   * are free (guide.ts). `ring` is the element that goes with it.
+   */
+  showLetters(ring: HTMLElement) {
+    if (!this.guide) this.ring = ring;
   }
 
   setReduced(r: boolean) {
@@ -651,7 +655,7 @@ export class Stage {
   }
 
   private get busy() {
-    return !!this.intro || !this.drive.still || this.pointer.dragging || this.engine.veil.on;
+    return !!this.intro || !!this.guide || !this.drive.still || this.pointer.dragging || this.engine.veil.on;
   }
 
   private pump() {
@@ -943,6 +947,7 @@ export class Stage {
     const step = STEP + (TIGHT - STEP) * smooth(clamp01((Math.abs(row.v) - FAST[0]) / (FAST[1] - FAST[0])));
     const late = this.intro ? coming(this.intro.t) : 0;
 
+    this.guiding(real);
     const { shadows, under } = this.plate;
     shadows.begin();
     under.begin();
@@ -967,6 +972,26 @@ export class Stage {
       if (!this.loading && this.queue.length && !this.warming) this.pump();
     }
     this.engine.cam.camera.updateMatrixWorld();
+  }
+
+  /** the letter guide: when it may begin, and what puts an end to it */
+  private guiding(real: number) {
+    if (!this.guide && !this.ring) return;
+    const { current: c, engine, pointer } = this;
+    const { word, scene } = c;
+    const html = document.documentElement;
+    // (nothing lies over the page, and nobody asked for less motion)
+    const free = c.here && this.drive.still && !this.share && !this.reduced && !engine.paused && !pointer.pressed && !('overlay' in html.dataset || 'menu' in html.dataset || 'card' in html.dataset);
+    if (this.guide) {
+      if (!free) this.guide.stop();
+      if (!this.guide.update(real, engine.cam.camera, engine.size)) this.guide = null;
+      return;
+    }
+    this.calm = free && !this.intro && !this.fade && !!scene?.performed && !!word && !word.busy ? this.calm + real : 0;
+    if (this.calm < CALM) return;
+    this.guide = new LetterGuide(word!, word!.letters[SHOWN], this.ring!);
+    this.ring = null;
+    this.opts.onLetter?.();
   }
 
   /**
@@ -1274,7 +1299,8 @@ export class Stage {
       grab: () => {
         word.grab(l, at);
         this.carrying = l;
-        this.opts.onDid?.('letter');
+        this.ring = null;
+        this.opts.onLetter?.();
         return {
           // (it follows in feel(), once a frame)
           move() {},
@@ -1341,13 +1367,8 @@ export class Stage {
     // dragging across the plate is half a turn
     const wide = this.pixels(A.set(0, 0.4, 0)) * PLATE.radius * 2;
     const k = Math.PI / Math.max(120, wide * 0.75);
-    let way = 0;
     return {
-      move: (q) => {
-        turn.move(q.dx * k, q.touch ? 0 : q.dy * 0.13);
-        way += Math.abs(q.dx);
-        if (way > 60) this.opts.onDid?.('turn');
-      },
+      move: (q) => turn.move(q.dx * k, q.touch ? 0 : q.dy * 0.13),
       release: (q) => {
         // (what the pointer had turned it by is part of what the visitor sees, and keeps)
         turn.yaw += c.follow.hand(q);
@@ -1358,6 +1379,7 @@ export class Stage {
 
   dispose() {
     this.alive = false;
+    this.guide?.end();
     this.pointer.dispose();
     this.disposers.forEach((d) => d());
     this.canvas.style.opacity = '';

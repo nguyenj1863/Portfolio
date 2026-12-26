@@ -109,6 +109,8 @@ export interface StageScene {
   /** the way it is looked at now, where the page offers several (an entry's `choices`), and another one */
   readonly chosen?: string;
   choose?(id: string): void;
+  /** it has shown what it shows by itself, and nothing of it is going on: something else may have the visitor's attention (homepage only) */
+  readonly performed?: boolean;
   /** what it does when it is clicked where none of its parts has an answer, if that changes (knock.ts) */
   readonly bounce?: Bounce;
   /** how much of it is there: 1 whole, 0 nothing yet (it arrived late, or the opening puts it together) */

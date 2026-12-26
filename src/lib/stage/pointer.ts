@@ -54,6 +54,8 @@ export interface Target {
 }
 
 export interface PointerHost {
+  /** something of the stage is pressed: before anything is asked whether it wants it */
+  down?(): void;
   /** what is at this point of the canvas */
   find(p: PointerState): Target | null;
   /** the turntable takes a drag that nothing else wanted */
@@ -106,6 +108,11 @@ export class Pointer {
     this.off.push(() => document.documentElement.removeEventListener('pointerleave', leave));
   }
 
+  /** a button or a finger is down on the stage */
+  get pressed() {
+    return !!this.press;
+  }
+
   /** something has hold of the pointer */
   get dragging() {
     return !!this.press && (!!this.press.grab || this.press.paging);
@@ -148,6 +155,7 @@ export class Pointer {
     this.trail.length = 0;
     this.read(e);
     this.inside = true;
+    this.host.down?.();
     this.press = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, target: this.host.find(this.at), grab: null, paging: false, lx: e.clientX, ly: e.clientY };
     this.press.target?.press?.(true);
     try {

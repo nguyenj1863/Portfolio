@@ -73,6 +73,7 @@ export function Experience({ initialPath, photo }: { initialPath: string; photo:
   const stageRef = useRef<Stage | null>(null);
   const pathRef = useRef(initialPath);
   const hints = useRef<HintsHandle>(null);
+  const ringRef = useRef<HTMLElement>(null);
   const syncRef = useRef<Sync | null>(null);
   /** a name that was clicked while the opening played: that is where it goes afterwards */
   const next = useRef<string | null>(null);
@@ -242,7 +243,7 @@ export function Experience({ initialPath, photo }: { initialPath: string; photo:
               },
             },
             onStray: setStray,
-            onDid: (what) => hints.current?.done(what),
+            onLetter: () => hints.current?.done('letter'),
             onSay: (text) => setSaid(text),
             onActions: () => {
               setActions([...(stageRef.current?.actions ?? [])]);
@@ -454,10 +455,12 @@ export function Experience({ initialPath, photo }: { initialPath: string; photo:
         loading="lazy"
         decoding="async"
       />
+      {/* a hand that isn't there (Hints.tsx) */}
+      <i ref={ringRef} className="finger" aria-hidden="true" />
       <TopBar entry={loc.entry} />
       <main id="main" className="stage-main">
         <Panels current={loc.at} all={all} chosen={chosen} choose={choose} />
-        <Hints ref={hints} stage={stageRef} home={loc.at === 0 && !loc.study} />
+        <Hints ref={hints} stage={stageRef} ring={ringRef} home={loc.at === 0 && !loc.study} />
         <Controls stage={stageRef} actions={actions} />
         <button type="button" className="tidy" data-theme={loc.entry.theme} data-on={stray ? '' : undefined} inert={!stray} onClick={() => stageRef.current?.tidy()}>
           Reset letters

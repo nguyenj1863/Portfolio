@@ -1031,7 +1031,7 @@ html:not([data-gl='on']) .pause {
 /* what belongs to the artwork                                              */
 /* ------------------------------------------------------------------------ */
 
-/* three notes for a first visit (Hints.tsx); each hangs from a point of the stage */
+/* for a first visit (Hints.tsx): the way on, under the plate in the middle */
 .hints {
   position: absolute;
   inset: 0;
@@ -1044,86 +1044,46 @@ html:not([data-stage='on']) .hints,
 .hints:not([data-on]) {
   visibility: hidden;
 }
-/* back on the homepage they wait until everything has arrived */
+/* back on the homepage it waits until everything has arrived */
 .hints[data-on] {
   transition: visibility 0s 1s;
 }
-.hint {
+.onward {
   position: absolute;
-  left: 0;
-  top: 0;
-}
-.hint p {
-  position: absolute;
+  left: 50%;
+  bottom: calc(var(--nav-h) + 4px);
   display: flex;
+  align-items: center;
+  gap: 11px;
   white-space: nowrap;
   opacity: 0;
+  transform: translateX(-50%);
   transition: opacity 0.35s;
 }
-.hint[data-on] p {
+.onward[data-on] {
   opacity: 1;
   transition: opacity 0.5s 0.12s;
 }
-.hint svg {
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+/* and a hand that isn't there: it shows once that a letter can be picked up (lib/stage/guide.ts). It closes
+   when it presses. Whatever it passes over, it is that much lighter or darker */
+.finger {
+  --d: calc(30px - 9px * var(--shut, 0));
+  position: absolute;
+  left: calc(var(--d) / -2);
+  top: calc(var(--d) / -2);
+  width: var(--d);
+  height: var(--d);
+  border: calc(1.25px + 1.25px * var(--shut, 0)) solid #fff;
+  border-radius: 50%;
+  background: rgb(255 255 255 / calc(0.36 * var(--shut, 0)));
+  mix-blend-mode: difference;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
-/* the arrows are drawn as the note appears */
-.hint path {
-  stroke-dasharray: 1 1;
-  stroke-dashoffset: 1;
-}
-.hint[data-on] path {
-  animation: draw 0.6s var(--ease) 0.2s forwards;
-}
-.hint[data-on] path + path {
-  animation-delay: 0.62s;
-  animation-duration: 0.3s;
-}
-@keyframes draw {
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-.hint[data-hint='letter'] p {
-  left: 9px;
-  top: -4px;
-  align-items: flex-end;
-  gap: 8px;
-}
-.hint[data-hint='letter'] p > span > span {
-  display: block;
-}
-.hint[data-hint='letter'] svg {
-  width: calc(var(--far, 100px) + 27px);
-  height: auto;
-}
-.hint[data-hint='turn'] p {
-  flex-direction: column;
-  align-items: center;
-  gap: 7px;
-  transform: translate(-50%, -50%);
-}
-.hint[data-hint='turn'] svg {
-  width: 54px;
-  height: 26px;
-}
-/* the way on stands under the plate, in the middle */
-.hint[data-hint='scroll'] {
-  left: 50%;
-  top: auto;
-  bottom: calc(var(--nav-h) + 4px);
-  transform: none !important;
-}
-.hint[data-hint='scroll'] p {
-  bottom: 0;
-  align-items: center;
-  gap: 11px;
-  transform: translateX(-50%);
+.finger[data-on] {
+  visibility: visible;
+  will-change: transform;
 }
 .mouse {
   position: relative;
@@ -1142,7 +1102,7 @@ html:not([data-stage='on']) .hints,
   border-radius: 1px;
   background: currentColor;
 }
-.hint[data-on] .mouse i {
+.onward[data-on] .mouse i {
   animation: wheel 1.9s var(--ease) infinite;
 }
 html[data-paused] .mouse i {
@@ -2225,36 +2185,12 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
     bottom: auto;
     max-width: calc(100vw - 2 * var(--pad));
   }
-  /* the dock already shows the way on; the other two notes have the gap between the plate and the words */
-  .hint[data-hint='scroll'] {
+  /* the dock already shows the way on */
+  .onward {
     display: none;
   }
-  .hint:is([data-hint='letter'], [data-hint='turn']) {
-    left: 50%;
-    top: calc(var(--stage-share) * 100svh - 21px);
-    transform: none !important;
-  }
-  .hint:is([data-hint='letter'], [data-hint='turn']) p {
-    left: 0;
-    bottom: auto;
-    flex-direction: row;
-    align-items: center;
-    gap: 9px;
-    transform: translateX(-50%);
-  }
-  .hint[data-hint='letter'] p > span > span {
-    display: inline;
-  }
-  .hint[data-hint='letter'] svg {
-    width: 21px;
-    height: 14px;
-    transform: rotate(48deg);
-    stroke-width: 3.6;
-  }
-  .hint[data-hint='turn'] svg {
-    width: 34px;
-    height: 16px;
-    stroke-width: 2.4;
+  .finger {
+    --d: calc(26px - 8px * var(--shut, 0));
   }
 }
 
@@ -2309,8 +2245,7 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
     max-width: 48vw;
     transform: none;
   }
-  .hint[data-hint='scroll'],
-  .hint[data-hint='letter'] {
+  .onward {
     display: none;
   }
 }
@@ -2354,7 +2289,7 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
     transition-duration: 0.01ms !important;
     transition-delay: 0s !important;
   }
-  .hint[data-on] .mouse i {
+  .onward[data-on] .mouse i {
     animation: none;
   }
   /* a change of page is a fade, on the stage and for the words */

@@ -120,6 +120,10 @@ class Home extends Sculpture {
 
   // --- the feeding ------------------------------------------------------------
 
+  get performed() {
+    return this.done && this.clock === Infinity && !this.tasks.has('fresh');
+  }
+
   private cue(c: Cue) {
     const { seal } = this;
     if (c.feel) seal.feel(c.feel);
