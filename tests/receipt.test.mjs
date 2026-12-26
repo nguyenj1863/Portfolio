@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BARS, EMAIL, LINES, MARGIN, RECEIPT, RULES, SPOTS, openAt, printed } from '../src/content/receipt.ts';
+import { EMAIL } from '../src/content/mail.ts';
+import { BARS, LINES, MARGIN, RECEIPT, RULES, SPOTS, openAt, printed } from '../src/content/receipt.ts';
 import { SOCIALS } from '../src/content/site.ts';
 
 /** Code 128: the widths of the bars and gaps of every symbol, by its value */
