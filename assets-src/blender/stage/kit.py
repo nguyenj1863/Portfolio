@@ -424,6 +424,9 @@ class Kit:
 
     def export(self, out=None, **bake):
         self.bake(**bake)
+        self.save(out)
+
+    def save(self, out=None):
         sizes = {n: len(self.objs[n].data.vertices) for n in self.order if self.objs[n].type == "MESH"}
         verts = sum(sizes.values())
         if "--sizes" in sys.argv:

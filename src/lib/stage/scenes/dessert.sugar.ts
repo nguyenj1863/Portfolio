@@ -42,6 +42,7 @@ uniform float uCrack;
 uniform float uHeal;
 uniform float uAppear;
 uniform float uUnit;
+uniform vec4 uOver;
 varying vec3 vP;
 varying vec3 vNv;
 varying vec3 vPv;
@@ -85,7 +86,9 @@ void main() {
   vec2 slope = vec2(n2((p + e) * 46.0) + 0.6 * n2((p + e) * 21.0 + 2.0) - b0, n2((p + e.yx) * 46.0) + 0.6 * n2((p + e.yx) * 21.0 + 2.0) - b0);
   vec3 bump = normalize(n - (mat3(viewMatrix) * vec3(slope.x, 0.0, slope.y)) * 1.1);
   float key = clamp((dot(bump, uSunV) + 0.3) / 1.3, 0.0, 1.0);
-  float shade = clamp(burn * burn * 0.92 + spot * 0.9 + (1.0 - vAo) * 1.05 + (0.62 - key) * 0.5, 0.0, 1.0);
+  // what stands or hangs over it: where (xz), how wide its shadow is, how dark
+  float over = uOver.w * (1.0 - smoothstep(0.15, 1.0, length(p - uOver.xy) / uOver.z));
+  float shade = clamp(over * 0.55 + burn * burn * 0.92 + spot * 0.9 + (1.0 - vAo) * 1.05 + (0.62 - key) * 0.5, 0.0, 1.0);
 
   // cracks: r how close to one, g how far along it from where the spoon hit, b the piece's own tilt
   vec4 k = texture2D(uCracks, p / ${(SUGAR_R * 2).toFixed(3)} + 0.5);
@@ -95,6 +98,7 @@ void main() {
   float lip = smoothstep(0.16, 0.44, k.r) * (1.0 - gap) * there;
 
   col = mix(col * (0.86 + 0.24 * key), uBurnt, inkedAt(shade * 0.97, t, vP * uUnit));
+  col *= 1.0 - 0.5 * over;
   // the pale custard shows between the pieces, whose edges are dark
   col = mix(col, uBurnt * 0.7, lip * 0.75);
   col = mix(col, uCustard, gap);
@@ -107,7 +111,7 @@ void main() {
   float lamp = dot(ref, normalize(vec3(-0.3, 0.52, -0.8)));
   glint = max(glint, smoothstep(0.962, 0.985, lamp) * 0.8);
   float sheen = smoothstep(0.6, 1.0, lamp) * 0.07;
-  col += vec3(1.0, 0.9, 0.74) * (glint + sheen) * vAo * vAo * (1.0 - gap);
+  col += vec3(1.0, 0.9, 0.74) * (glint + sheen) * vAo * vAo * (1.0 - gap) * (1.0 - over);
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
 }
@@ -193,6 +197,7 @@ export function createSugar(tap: THREE.Vector2, unit: number) {
       uHeal: { value: 1 },
       uAppear: { value: 1 },
       uUnit: { value: unit },
+      uOver: { value: new THREE.Vector4(0, 0, 0.1, 0) },
     },
     vertexShader: VERT,
     fragmentShader: FRAG,

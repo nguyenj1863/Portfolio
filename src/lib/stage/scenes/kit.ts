@@ -89,6 +89,10 @@ const LOOKS: Record<string, Look> = {
   grip: { as: 'ink', ...INK.coal, night: true, from: 1.2, to: 0.78, soft: 0.34, edge: 0.3, gloss: 0.35, ao: 0.3 },
   bronze: { as: 'ink', light: ['#D0935A', '#C07F42'], dark: ['#4A2811', '#4A2A12'], gloss: 0.6, metal: 0.18, from: 0.5, to: 0.02, soft: 0.5, edge: 0.45, ao: 0.6 },
   leaf: { as: 'ink', light: ['#7FA45A', '#7FA45A'], dark: ['#23381A', '#23381A'], edge: 0.2 },
+  // instruments: satin silver, dark metal and matt porcelain, with fine dots that gather slowly
+  silver: { as: 'ink', light: ['#D6DAD7', '#E4E7E4'], dark: ['#1D2220', '#3E4440'], metal: 0.5, from: 0.62, to: -0.3, soft: 0.92, pale: 0.6, gloss: 0.5, edge: 0.34, ao: 0.8, scale: 1.75 },
+  slate: { as: 'ink', light: ['#5E6460', '#767C78'], dark: ['#101312', '#1E2220'], metal: 0.26, from: 0.68, to: -0.3, soft: 0.86, pale: 0.6, gloss: 0.3, edge: 0.42, ao: 0.75, scale: 1.75 },
+  porcelain: { as: 'ink', light: ['#ECEDE8', '#FFFFFD'], dark: ['#101311', '#1B1E1C'], from: 0.6, to: -0.16, soft: 0.26, pale: 0.5, ao: 0.8, gloss: 0.35, edge: 0.35, scale: 1.7 },
   // solid
   rubber: { as: 'solid', tone: TONE.rubber, spec: 0.1 },
   graphite: { as: 'solid', tone: TONE.graphite, spec: 0.14 },

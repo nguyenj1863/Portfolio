@@ -25,7 +25,7 @@ const SIZE = 1.02;
 const REACH = 0.79;
 const HOME = 0.04;
 /** the parts of the homepage's model that aren't here */
-const LEFT_OUT = ['spoon', 'stand', 'dish'];
+const LEFT_OUT = ['stand', 'dish'];
 const BARE = ['cage_ramekin', 'cage_caramel', 'cage_seal', 'cage_berry', 'cage_leaves'];
 
 const V = new THREE.Vector3();

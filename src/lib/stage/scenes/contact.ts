@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { INK, Kit, Sculpture, Tasks, type Look } from './kit';
-import { AWAKE, DOZE, Seal } from './seal';
+import { Seal } from './seal';
 import { Tumbler, type CubeAt } from './tumbler';
 import { FLAT, PH, PW, Paper, type Bend } from './contact.paper';
 import { STAMP, drawBack, drawReceipt, drawStamp } from './contact.prints';
@@ -37,7 +37,6 @@ const LEVEL = 0.2;
 const GLASS = { x: -0.9, z: -0.36, s: 0.8 };
 const SEAL = { x: 0.0, z: 0.43, s: 0.5, turn: 0.1 };
 /** the spoon leans in the ramekin: where to (rad about it, 0: to the right), how steep, how large */
-const SPOON = { way: 0.7, rise: 0.66, s: 0.7 };
 
 /** what the oven did to its top is on whatever is left of it */
 const CUSTARD = /* glsl */ `
@@ -137,38 +136,18 @@ class Contact extends Sculpture {
     glass.group.position.set(GLASS.x, 0, GLASS.z);
     glass.group.scale.setScalar(GLASS.s);
 
-    // from the homepage: the seal, and the spoon
+    // from the homepage: the seal
     const cream = this.seal.body;
     cream.position.set(SEAL.x, 0.004, SEAL.z);
     cream.rotation.y = SEAL.turn;
     cream.scale.setScalar(SEAL.s);
     sweet.scaled(SEAL.s);
-    this.art.add(glass.group, cream, this.laySpoon());
+    this.art.add(glass.group, cream);
 
     this.print(fonts);
     this.handles();
     this.ctx.veil(0);
     this.tick(0, this.motion);
-  }
-
-  /** its bowl on the bottom of the ramekin, its handle over the rim */
-  private laySpoon() {
-    const spoon = this.sweet.get('spoon');
-    const dish = this.kit.get('dish');
-    const { r, h, floor } = dish.userData as { r: number; h: number; floor: number };
-    const { way, rise, s } = SPOON;
-    const along = V.set(Math.cos(way) * Math.cos(rise), Math.sin(rise), -Math.sin(way) * Math.cos(rise));
-    const side = W.crossVectors(along, new THREE.Vector3(0, 1, 0)).normalize();
-    M.makeBasis(along, new THREE.Vector3().crossVectors(side, along), side);
-    spoon.quaternion.setFromRotationMatrix(M);
-    spoon.scale.setScalar(s);
-    // the model's middle is 0.43 behind the tip of its bowl; the handle lies on the rim
-    const low = floor + 0.02;
-    const inward = (h - low) / Math.tan(rise);
-    const tip = r * 0.93 - inward;
-    spoon.position.set(Math.cos(way) * tip, low, -Math.sin(way) * tip).addScaledVector(along, 0.43 * s).add(dish.position);
-    (spoon.material as THREE.ShaderMaterial).uniforms.uUnit.value = s;
-    return spoon;
   }
 
   private print(fonts: Awaited<ReturnType<typeof printFonts>>) {
@@ -234,10 +213,10 @@ class Contact extends Sculpture {
       meshes: [this.seal.body],
       cursor: 'pointer',
       click: () => {
-        this.seal.want = AWAKE;
+        this.seal.feel('curious');
         this.seal.tall.kick(-0.9);
         this.seal.blink();
-        this.tasks.after('doze', 2.2, () => (this.seal.want = DOZE));
+        this.tasks.after('doze', 2.2, () => this.seal.feel('dozing'));
       },
     });
     this.actions.push({ id: 'receipt', label: 'Read the receipt', run: () => this.take() });
@@ -348,7 +327,7 @@ class Contact extends Sculpture {
     }
     // the first time it is printed while the seal looks on
     this.out = REST * 0.42;
-    this.seal.want = AWAKE;
+    this.seal.feel('curious');
     this.seal.nextBlink = 3;
     this.tasks.after('start', 0.3, () => {
       this.feed(REST * 0.42, 1.15);
@@ -359,7 +338,7 @@ class Contact extends Sculpture {
     this.tasks.after('back', 2.5, () => {
       this.seal.turn.target = this.seal.nod.target = 0;
     });
-    this.tasks.after('doze', 4.2, () => (this.seal.want = DOZE));
+    this.tasks.after('doze', 4.2, () => this.seal.feel('dozing'));
   }
 
   leave() {

@@ -1,78 +1,47 @@
 import * as THREE from 'three';
-import { Kit, Sculpture, toward } from './kit';
-import { Seal } from '../cast/seal';
-import { Arm, type Move, type Pose } from '../cast/arm';
-import { createSugar } from '../cast/sugar';
+import { Kit, Sculpture, type Look } from './kit';
+import { Arm } from './arm';
+import { Seal } from './seal';
+import { createSugar } from './dessert.sugar';
+import { ARM, DISH, FRUIT, SIZE, STANDS, STORY, SUGAR, TAKE, WHEN, feeding, handAt, handed, type Cue } from './home.feeding';
 import { Cable } from '../stipple/cable';
-import { createOil } from '../stipple/oil';
-import { createLamp } from '../stipple/lamp';
-import { clamp01, smooth, win } from './motion';
+import { toward } from './kit';
+import { clamp01, easeOut, smooth, win } from './motion';
+import type { Joints } from './arm.reach';
 import type { EnterMode, Motion, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
- * The homepage: a small seal of felt with a headset that reads its mind, and
- * the industrial robot the headset steers. Between them they put one
- * strawberry on one crème brûlée.
+ * The homepage: a crème brûlée, on it a small seal of whipped cream, and on
+ * its head far too much engineering. The helmet steers a robot arm, and the
+ * arm feeds the seal a strawberry.
  *
- * At rest it looks at the visitor and smiles. When somebody touches the arm or
- * the berry it goes to work: the lamp on the headset lights, it frowns with
- * effort, a signal runs down the cable, and the arm takes the berry, turns it
- * over in thought and sets it down to the millimetre. The seal inspects that,
- * and is very pleased. Asked again, it finds something to improve. Left alone,
- * it sometimes does so by itself.
+ * It does so once, by itself, when a visitor comes to this page for the first
+ * time (home.feeding.ts has the way of it and the times). After that the seal
+ * sits there and is content, until somebody touches the strawberry or the arm.
  */
 
-/** where they stand on the plate, and which way (rad) */
-const SEAL = { x: -0.56, z: -0.2, yaw: 0.36, size: 1 };
-const ARM = { x: 0.92, z: 0.08, yaw: -Math.PI / 2 + 0.06, size: 1.12 };
-const TABLE = { x: 0.25, z: 0.2 };
-/** on the table (its own frame) */
-const DISH = { x: -0.12, z: 0.0 };
-const CUP = { x: 0.2, z: 0.05 };
-const TOP = 0.26;
-/** how deep the berry's tip stands in the cup and in the cream, and where the pads take it above that */
-const IN_CUP = 0.036;
-const IN_CREAM = TOP + 0.138 + 0.01;
-const GRIP = 0.102;
-/** pads: apart, and round the fruit */
-const OPEN = 0.19;
-const SHUT = 0.123;
-/** folded, ready, over the cup */
-const REST: Pose = { round: 0, out: 0.5, high: 0.74, tilt: 0.42, roll: 0.35, grip: 0.14 };
+/** nobody who has just arrived should miss the beginning (s) */
+const SOON = 0.7;
+
+/** what is left of a strawberry where somebody has bitten into it */
+const FLESH = /* glsl */ `
+void paint(vec3 at, float th, inout vec3 hi, inout vec3 lo, inout float soft, inout float gloss) {
+  float r = length(at.xz) / 0.098;
+  float a = atan(at.z, at.x);
+  // pale in the middle, with fine pale threads out to the red under the skin
+  float thread = 0.5 + 0.5 * sin(a * 23.0 + 2.0 * sin(a * 5.0));
+  vec3 pale = vec3(0.93, 0.62, 0.47);
+  vec3 pink = vec3(0.80, 0.2, 0.13);
+  vec3 col = mix(pale, pink, smoothstep(0.25, 0.92, r + 0.16 * (thread - 0.5) * smoothstep(0.15, 0.5, r)));
+  col = mix(col, vec3(0.96, 0.78, 0.64), (1.0 - smoothstep(0.1, 0.2, r)) * 0.7);
+  hi = col;
+  lo = col * vec3(0.42, 0.24, 0.2);
+}
+`;
 
 const V = new THREE.Vector3();
 const W = new THREE.Vector3();
 const Q = new THREE.Quaternion();
-const UP = new THREE.Vector3(0, 1, 0);
-
-/** what the engineers drew on the table: where the dish goes, where the berry waits, and the way between */
-const PLAN = /* glsl */ `
-uniform vec4 uSpots[3];
-float line(float d, float w) { float a = fwidth(d) * 0.8; return 1.0 - smoothstep(w - a, w + a, abs(d)); }
-void paint(vec3 at, inout vec3 hi, inout vec3 lo) {
-  if (at.y > ${(TOP - 0.004).toFixed(4)}) {
-    vec2 d = at.xz - vec2(${DISH.x.toFixed(4)}, ${DISH.z.toFixed(4)});
-    vec2 c = at.xz - vec2(${CUP.x.toFixed(4)}, ${CUP.z.toFixed(4)});
-    float r = length(d), q = length(c);
-    float ink = line(r - 0.212, 0.0011);
-    float turn = atan(d.y, d.x) / 6.2831853 * 72.0;
-    ink = max(ink, line(fract(turn + 0.5) - 0.5, 0.06) * step(0.216, r) * step(r, mod(floor(turn + 0.5), 6.0) < 0.5 ? 0.232 : 0.224));
-    // the axes of both, with a gap where something stands
-    float ends = step(r, 0.262) + step(q, 0.092);
-    ink = max(ink, line(at.z - 0.0, 0.0008) * step(0.2, r) * step(0.054, q) * step(-0.36, at.x) * step(at.x, 0.33) * step(0.35, fract(at.x * 26.0)));
-    ink = max(ink, (line(d.x, 0.0008) * step(r, 0.25) + line(c.x, 0.0008) * step(q, 0.085)) * clamp(ends, 0.0, 1.0));
-    ink = max(ink, line(q - 0.066, 0.001));
-    hi = mix(hi, hi * 0.36, ink * 0.75);
-    float dim = 0.0;
-    for (int i = 0; i < 3; i++) {
-      vec4 s = uSpots[i];
-      dim = max(dim, s.w * (1.0 - smoothstep(0.35, 1.0, length(at.xz - s.xy) / s.z)));
-    }
-    hi *= 1.0 - 0.62 * dim;
-    lo *= 1.0 - 0.4 * dim;
-  }
-}
-`;
 
 export async function createHome(ctx: SceneContext): Promise<StageScene> {
   const s = new Home(ctx);
@@ -80,385 +49,258 @@ export async function createHome(ctx: SceneContext): Promise<StageScene> {
   return s;
 }
 
-type Look = 'viewer' | 'berry' | 'dish';
-
 class Home extends Sculpture {
-  readonly scale = 1.17;
+  readonly tall = 1.4;
   private seal!: Seal;
   private arm!: Arm;
+  private tools!: Kit;
   private cable!: Cable;
+  private sugar!: THREE.ShaderMaterial;
   private berry!: THREE.Object3D;
-  private lamp!: THREE.ShaderMaterial;
-  private readonly spots = [new THREE.Vector4(DISH.x, DISH.z, 0.25, 0.75), new THREE.Vector4(CUP.x, CUP.z, 0.075, 0.6), new THREE.Vector4(0, 0, 0.1, 0)];
-  private over!: THREE.Vector4;
-  /** what the seal has its eyes on */
-  private look: Look = 'viewer';
-  /** the berry is on the dessert */
-  private served = false;
-  private working = false;
-  /** a mouse is on something that can be touched */
+  private bites!: { value: number };
+  private readonly dish = new THREE.Group();
+  private readonly plan = feeding();
+  /** seconds into the feeding; nothing: it isn't going on */
+  private clock = Infinity;
+  private next = 0;
+  /** it has happened (or had begun when the visitor left), so it won't again by itself */
+  private done = false;
+  /** the strawberry has been bitten into */
+  private bitten = false;
   private near = false;
-  /** how brightly the headset's lamp is lit, and where that is going */
+  /** how brightly the lamps are lit, and where that is going */
   private glow = 0;
-  private lit = 0.16;
-  /** seconds of peace, and how often it has improved its work without being asked */
-  private calm = 0;
-  private fuss = 0;
-  /** which way the berry was left facing */
-  private facing = 0;
-  private arrive = Infinity;
+  private lit = 0;
+  private readonly q: Joints = [0, 0, 0, 0, 0, 0];
+  private readonly hand = { at: new THREE.Vector3(), way: new THREE.Vector3(), side: new THREE.Vector3() };
 
   async build() {
-    const [kit, seal] = await Promise.all([
-      Kit.load(this.ctx, 'home', {}, (k) => {
-        const sugar = createSugar(k.get('caramel').userData.inner as number);
-        k.get('caramel').material = k.own(sugar);
-        this.over = sugar.uniforms.uOver.value as THREE.Vector4;
-        this.lamp = createLamp('#22C46B', '#123A26');
-        k.get('lamp').material = k.own(this.lamp);
-        k.get('top').material = k.own(
-          createOil(
-            { light: ['#C89560', '#C08C57'], dark: ['#3B2414', '#5A3B22'], second: ['#DDB07C', '#D6A872'], along: 'x', span: [0.8, 0.42], strokes: 0.5, gloss: 0.18, baked: true, paint: PLAN },
-            { uSpots: { value: this.spots } },
-          ),
-        );
+    const fruit: Partial<Look> = {};
+    const [kit, tools] = await Promise.all([
+      Kit.load(this.ctx, 'dessert', { bitten: fruit }, (k) => {
+        this.sugar = createSugar(new THREE.Vector2(0, 0), SIZE);
+        k.get('caramel').material = k.own(this.sugar);
+        this.seal = new Seal(k, SIZE);
+        k.dress(k.get('flesh'), { as: 'ink', light: ['#F0A58A', '#F0A58A'], dark: ['#7A2A1C', '#7A2A1C'], from: 0.5, to: -0.3, soft: 0.8, pale: 0.8, edge: 0, ao: 0.5, gloss: 0.12, paint: FLESH });
+        this.seeds(k);
       }),
-      Seal.load(this.ctx),
+      Kit.load(this.ctx, 'arm', {}, (k) => (this.arm = new Arm(k))),
     ]);
     this.use(kit);
-    this.seal = seal;
-    seal.group.position.set(SEAL.x, 0, SEAL.z);
-    seal.group.rotation.y = SEAL.yaw;
-    seal.group.scale.setScalar(SEAL.size);
-    this.art.add(seal.group);
-    // the headset is the seal's from now on
-    const headset = kit.get('headset');
-    seal.wear(headset);
-    const arm = kit.get('arm');
-    arm.position.set(ARM.x, 0, ARM.z);
-    arm.rotation.y = ARM.yaw;
-    arm.scale.setScalar(ARM.size);
-    kit.get('table').position.set(TABLE.x, 0, TABLE.z);
-    kit.get('dish').position.set(DISH.x, TOP, DISH.z);
-    kit.get('cup').position.set(CUP.x, TOP, CUP.z);
-    this.arm = new Arm(kit);
+    this.tools = tools;
+    this.art.add(this.dish, tools.root);
+    this.dish.position.copy(DISH);
+    this.dish.scale.setScalar(SIZE);
+    kit.scaled(SIZE);
+    for (const n of ['ramekin', 'caramel', 'seal', 'stand', 'dish']) this.dish.add(kit.get(n));
     this.berry = kit.get('berry');
-    this.cable = new Cable({ thick: 0.0125, length: 1.9, light: ['#B9C1BB', '#7F8983'], dark: ['#2B322E', '#2C332F'], floor: 0.014 });
+    this.art.add(this.berry);
+    this.berry.scale.setScalar(FRUIT);
+    tools.root.position.copy(ARM);
+    this.cable = new Cable({ thick: 0.0115, length: 1.7, light: ['#7C827E', '#5C625E'], dark: ['#161917', '#151816'], floor: 0.0125 });
     kit.own(this.cable.material);
     this.art.add(this.cable.mesh);
     this.ctx.prepare(this.cable.mesh);
 
-    const touch = { cursor: 'pointer', hover: (on: boolean) => this.notice(on) };
-    this.part(['base', 'turret', 'upper', 'fore', 'fork', 'wrist', 'hand', 'finger_l', 'finger_r', 'berry', 'leaves', 'cup'], { ...touch, click: () => this.serve() });
-    this.parts.push({ meshes: [seal.body, seal.left as THREE.Mesh, seal.right as THREE.Mesh], ...touch, click: () => this.greet() });
-    this.actions.push({ id: 'serve', label: 'Place the strawberry', run: () => this.serve() }, { id: 'greet', label: 'Say hello to the seal', run: () => this.greet() });
-    this.ready();
+    const again = { cursor: 'pointer', hover: (on: boolean) => (this.near = on), click: () => this.again() };
+    this.parts.push({ ...again, meshes: Arm.MESHES.map((n) => tools.get(n)) });
+    this.part(['berry', 'bitten', 'flesh', 'leaves'], again);
+    this.part(['seal', 'helm'], { click: () => this.seal.blink() });
+    this.actions.push({ id: 'feed', label: 'Feed the seal the strawberry', run: () => this.again() });
+    this.whole(true);
     this.settle();
   }
 
-  // --- places -----------------------------------------------------------------
-
-  /** where the berry stands (its tip), in the art's frame */
-  private spot(served: boolean, out = new THREE.Vector3()) {
-    const s = served ? DISH : CUP;
-    return out.set(TABLE.x + s.x, served ? IN_CREAM : TOP + IN_CUP, TABLE.z + s.z);
+  /** the seeds that were on what it has eaten go with it */
+  private seeds(k: Kit) {
+    const m = k.get('seeds');
+    const at = m.userData.bites as number[];
+    const balls = Array.from({ length: at.length / 4 }, (_, i) => new THREE.Vector4(...(at.slice(i * 4, i * 4 + 4) as [number, number, number, number])));
+    this.bites = { value: 0 };
+    k.dress(m, {
+      as: 'ink',
+      light: ['#E2BE6B', '#E2BE6B'],
+      dark: ['#7A5520', '#7A5520'],
+      edge: 0,
+      deform: /* glsl */ `
+uniform vec4 uBalls[${balls.length}];
+uniform float uBitten;
+void deform(inout vec3 p, inout vec3 n) {
+  for (int i = 0; i < ${balls.length}; i++) if (uBitten > 0.5 && length(p - uBalls[i].xyz) < uBalls[i].w + 0.004) p = vec3(0.0, 0.2, 0.0);
+}
+`,
+      uniforms: { uBalls: { value: balls }, uBitten: this.bites },
+    });
   }
 
-  /** the pads round the berry there, `up` above its place */
-  private at(served: boolean, up = 0) {
-    this.spot(served, V);
-    V.y += GRIP;
-    return this.arm.over(V, up);
+  // --- the strawberry ---------------------------------------------------------
+
+  private whole(yes: boolean) {
+    const { kit } = this;
+    this.bitten = !yes;
+    (kit.get('berry').material as THREE.Material).visible = yes;
+    for (const n of ['bitten', 'flesh']) kit.get(n).visible = !yes;
+    this.bites.value = yes ? 0 : 1;
   }
 
-  /** the berry stands on its own again */
-  private put(served: boolean, facing: number) {
-    this.art.attach(this.berry);
-    this.spot(served, this.berry.position);
-    this.berry.quaternion.setFromAxisAngle(UP, facing);
-    this.berry.scale.setScalar(1);
-    this.served = served;
-    this.facing = facing;
+  /** it is there (1), or gone to dots (0) */
+  private fruit(k: number) {
+    for (const n of ['berry', 'bitten', 'flesh', 'seeds', 'leaves']) this.kit.uniforms(n).uAppear.value = k;
+    this.berry.visible = k > 0;
   }
 
-  // --- the work ---------------------------------------------------------------
-
-  /** somebody touched the arm or the strawberry */
-  private serve() {
-    if (this.working || this.arrive < 2.2) return;
-    const again = this.served;
-    if (this.reduced) {
-      this.put(true, this.facing + (again ? 0.6 : 0));
-      this.seal.feels('proud', true);
-      this.look = 'dish';
-      this.lit = 1;
-      this.tasks.after('calm', 2.4, () => this.relax());
-      this.ctx.say('The robot arm has placed the strawberry on the crème brûlée. The seal is proud.');
-      return;
+  /** where it is at this moment of the feeding */
+  private carry(t: number) {
+    const { berry, hand, plan } = this;
+    if (t < WHEN.takes) {
+      berry.position.copy(STANDS.at);
+      berry.quaternion.copy(STANDS.q);
+    } else if (t < WHEN.lies) {
+      handed(hand, Q);
+      berry.position.copy(plan.inHand.at).applyQuaternion(Q).add(hand.at);
+      berry.quaternion.copy(Q).multiply(plan.inHand.q);
+    } else {
+      berry.position.copy(plan.rests.at);
+      berry.quaternion.copy(plan.rests.q);
     }
-    this.job(again, again ? 1.9 : Math.PI, 1);
-    this.ctx.say(
-      again
-        ? 'The seal frowns with concentration. The robot arm lifts the strawberry, turns it and puts it back a little better. The seal is proud.'
-        : 'The seal frowns with concentration. The robot arm picks up the strawberry, turns it carefully and places it on the crème brûlée. The seal inspects it and is proud.',
-    );
   }
 
-  /** the arm takes the berry from where it is, turns it, and sets it on the dessert */
-  private job(again: boolean, turn: number, care: number) {
-    const { arm, seal } = this;
-    this.working = true;
-    this.calm = 0;
+  // --- the feeding ------------------------------------------------------------
+
+  private cue(c: Cue) {
+    const { seal } = this;
+    if (c.feel) seal.feel(c.feel);
+    if (c.eyes) [seal.gaze.x, seal.gaze.y] = c.eyes;
+    if (c.head) [seal.turn.target, seal.nod.target] = c.head;
+    if (c.lit !== undefined) this.lit = c.lit ? 1 : 0;
+    if (c.push) seal.tall.velocity += c.push;
+    if (c.bite) this.whole(false);
+  }
+
+  private play(from: number) {
+    this.done = true;
     this.tasks.clear();
-    this.lit = 1;
-    // one signal down the cable, and another every now and then while it works
-    const send = (n: number) =>
-      this.tasks.run(
-        'signal',
-        0.55,
-        (u) => this.cable.signal(smooth(u), Math.sin(Math.PI * clamp01(u * 1.02)) ** 0.5),
-        () => (this.cable.signal(0, 0), n > 0 && this.tasks.after('again', 0.62, () => send(n - 1))),
-        0.12,
-      );
-    send(again ? 3 : 5);
-    this.tasks.after('focus', 0.08, () => {
-      seal.feels('focus');
-      this.look = 'berry';
-    });
-    // its two fingers to the left and right of the berry, as the visitor sees it
-    const roll = (Math.round(arm.pose.roll / Math.PI - 0.5) + 0.5) * Math.PI + (again ? 0.15 : 0.1);
-    const lift = again ? 0.17 : 0.27;
-    const moves: Move[] = [
-      // it draws back a little before it goes: something heavy is about to move
-      { dur: 0.42, to: { high: arm.pose.high + 0.035, tilt: 0.24, grip: OPEN } },
-      { dur: 0.78, to: { ...this.at(again, 0.15), tilt: 0, roll, grip: OPEN } },
-      { dur: 0.52, to: { ...this.at(again) } },
-      { dur: 0.1 },
-      { dur: 0.3, to: { grip: SHUT }, then: () => this.take() },
-      { dur: 0.62, to: { ...this.at(again, lift) } },
-      // over there, and turned on the way: the best side goes to the front
-      { dur: again ? 0.85 : 1.25, to: { ...this.at(true, again ? 0.15 : 0.23), roll: roll + turn }, over: again ? 0 : 0.03, first: () => (this.look = 'dish') },
-      { dur: 0.16 },
-      { dur: 0.72 + 0.1 * care, to: { ...this.at(true, 0.012) } },
-      { dur: 0.36, to: { ...this.at(true), roll: roll + turn - 0.07 } },
-      { dur: 0.14 },
-      { dur: 0.24, to: { grip: OPEN }, first: () => this.leaveIt(), then: () => this.inspect() },
-      { dur: 0.62, to: { ...this.at(true, 0.24), grip: OPEN } },
-      { dur: 0.95, to: { ...REST, roll: roll + turn + 0.4 }, over: 0.02 },
-    ];
-    arm.play(moves);
+    this.clock = from;
+    this.next = STORY.findIndex(({ t }) => t >= from);
   }
 
-  /** the pads close on it */
-  private take() {
-    this.arm.hand.attach(this.berry);
-  }
-
-  /** and let it go where it belongs */
-  private leaveIt() {
-    this.berry.getWorldQuaternion(Q);
-    this.art.getWorldQuaternion(this.berry.quaternion).invert().multiply(Q);
-    W.set(0, 0, 1).applyQuaternion(this.berry.quaternion);
-    this.put(true, Math.atan2(W.x, W.z));
-  }
-
-  /** the seal looks at what it has done */
-  private inspect() {
-    const { seal } = this;
-    this.lit = 0.4;
-    this.tasks.stop('again');
-    this.tasks.stop('signal');
-    this.cable.signal(0, 0);
-    seal.feels('curious');
-    seal.lean.target = 0.13;
-    this.look = 'dish';
-    this.tasks.after('glad', 0.85, () => {
-      seal.feels('glad');
-      seal.bounce(1);
-      seal.arms.r[1].velocity += 6;
-      seal.arms.l[1].velocity += 6;
-    });
-    this.tasks.after('proud', 2.15, () => seal.feels('proud'));
-    this.tasks.after('calm', 4.1, () => this.relax());
-  }
-
-  /** back to smiling at the visitor */
-  private relax() {
-    this.working = false;
-    this.look = 'viewer';
-    this.lit = 0.16;
-    this.calm = 0;
-    this.seal.feels(this.near ? 'curious' : 'rest', this.reduced);
-  }
-
-  /** somebody points at something */
-  private notice(on: boolean) {
-    this.near = on;
-    if (this.working || this.arrive < 2.2) return;
-    this.tasks.stop('greet');
-    this.seal.feels(on ? 'curious' : 'rest', this.reduced);
-    if (!this.arm.busy) this.arm.play([{ dur: 0.35, to: { grip: on ? 0.175 : REST.grip } }]);
-  }
-
-  /** the seal itself is touched */
-  private greet() {
-    if (this.working || this.arrive < 2.2) return;
-    const { seal } = this;
+  /** a visitor would like to see it (again) */
+  private again() {
+    if (this.clock < Infinity || this.tasks.has('fresh')) return;
     if (this.reduced) {
-      seal.feels('glad', true);
-      this.tasks.after('greet', 1.6, () => seal.feels('rest', true));
-      this.ctx.say('The seal beams at you.');
+      this.finish();
+      this.seal.feel('proud', true);
+      this.tasks.after('happy', 1.8, () => this.seal.feel('happy', true));
+      this.ctx.say('The seal has had a bite of the strawberry and is delighted.');
       return;
     }
-    this.calm = 0;
-    seal.feels('surprised');
-    seal.tall.velocity += 0.7;
-    this.tasks.after('greet', 0.55, () => {
-      seal.feels('glad');
-      seal.bounce(0.9);
-      // a wave with the flipper that is free
-      this.tasks.run('wave', 1.15, (u) => (seal.arms.l[1].target = SIT.l[1] + Math.sin(Math.PI * smooth(u)) * (1.15 + 0.28 * Math.sin(u * 19))), () => (seal.arms.l[1].target = SIT.l[1]));
-      this.tasks.after('greet', 1.5, () => seal.feels(this.near ? 'curious' : 'rest'));
-    });
-    this.ctx.say('The seal looks up, beams at you and waves a flipper.');
+    this.ctx.say('The seal concentrates. The robot arm picks up the strawberry, misses its mouth by a little, tries again and feeds it a bite. The seal is delighted.');
+    if (!this.bitten) return this.play(WHEN.sees - 0.05);
+    // a new strawberry first
+    this.done = true;
+    this.tasks.clear();
+    this.cue({ t: 0, feel: 'curious', eyes: [-1, -0.3], head: [-0.36, 0.05] });
+    this.tasks.run('fresh', 0.95, (u) => {
+      if (u > 0.45 && this.bitten) {
+        this.whole(true);
+        this.carry(0);
+      }
+      this.fruit(u < 0.4 ? 1 - smooth(u / 0.4) : easeOut(win(u, 0.5, 1)));
+    }, () => (this.fruit(1), this.play(WHEN.asks - 0.05)));
+  }
+
+  /** as it is when it has eaten */
+  private finish() {
+    this.tasks.clear();
+    this.clock = Infinity;
+    this.done = true;
+    this.fruit(1);
+    this.whole(false);
+    this.carry(Infinity);
+    this.lit = this.glow = 0;
+    this.seal.rest('happy');
+    this.seal.nextBlink = 2;
+    this.settle();
   }
 
   // --- coming and going ---------------------------------------------------------
 
-  /** everything where it was left for the next visitor */
-  private ready() {
-    this.tasks.clear();
-    this.working = false;
-    this.look = 'viewer';
-    this.calm = this.fuss = 0;
-    this.lit = this.glow = 0.16;
-    this.cable.signal(0, 0);
-    this.seal.rest();
-    this.seal.nextBlink = 1.4;
-    for (const side of ['l', 'r'] as const) SIT[side].forEach((v, i) => this.seal.arms[side][i].snap(v));
-    this.put(false, 0);
-    this.arm.stand(REST);
-  }
-
   protected begin(mode: EnterMode) {
-    this.ready();
-    this.arrive = Infinity;
-    if (mode === 'intro') {
-      // the arm unfolds while the seal looks up
-      this.arrive = 0;
-      this.arm.stand({ round: 0.42, out: 0.27, high: 0.52, tilt: 0.9, roll: -0.6, grip: 0.02 });
-      this.arm.play([{ dur: 0.1 }, { dur: 1.35, to: REST, over: 0.05 }]);
-      this.seal.nod.snap(0.2);
-      this.seal.nextBlink = 0.55;
-    }
+    if (mode === 'still') return this.finish();
+    if (this.done) return;
+    this.tasks.after('soon', mode === 'intro' ? 0.1 : SOON, () => this.play(0));
   }
 
   leave() {
     super.leave();
     this.near = false;
+    // half way through: the rest of it has happened when they come back
+    if (this.clock < Infinity || this.tasks.has('fresh') || this.tasks.has('soon')) this.finish();
   }
 
-  protected tick(dt: number, m: Motion) {
-    if (this.arrive < 2.2) this.arrive += dt;
-    const { seal, arm } = this;
-    this.calm += dt;
-    // left alone, it finds that the berry could stand a touch better
-    if (this.here && this.served && !this.working && !this.near && !this.reduced && this.fuss < 2 && this.calm > (this.fuss ? 38 : 17)) {
-      this.fuss++;
-      this.nudge();
+  protected tick(dt: number, _m: Motion) {
+    const { seal } = this;
+    if (this.clock < Infinity) {
+      this.clock += dt;
+      while (this.next < STORY.length && STORY[this.next].t <= this.clock) this.cue(STORY[this.next++]);
+      if (this.next === STORY.length) {
+        this.clock = Infinity;
+        seal.nextBlink = 2.4;
+      }
     }
-    this.attend();
-    seal.lids(dt, this.t, this.here && !this.reduced);
+    seal.lid(dt, this.t, this.here && !this.reduced);
     seal.step(dt, this.t);
-    arm.step(dt);
-    this.glow = toward(this.glow, this.lit, this.lit > this.glow ? 14 : 4, dt);
+    this.glow = toward(this.glow, this.lit, this.lit > this.glow ? 12 : 4, dt);
     this.settle();
   }
 
-  /** a correction of less than anybody could see */
-  private nudge() {
-    const { arm, seal } = this;
-    this.working = true;
-    this.lit = 0.8;
-    seal.feels('focus');
-    this.look = 'dish';
-    const roll = arm.pose.roll;
-    arm.play([
-      { dur: 0.95, to: { ...this.at(true, 0.13), tilt: 0, grip: OPEN } },
-      { dur: 0.5, to: this.at(true) },
-      { dur: 0.35, to: { grip: SHUT }, then: () => this.take() },
-      { dur: 0.3 },
-      { dur: 0.5, to: { roll: roll + 0.12 } },
-      { dur: 0.35 },
-      { dur: 0.24, to: { grip: OPEN }, first: () => this.leaveIt(), then: () => (seal.feels('proud'), (this.lit = 0.3)) },
-      { dur: 0.55, to: { ...this.at(true, 0.22) } },
-      { dur: 0.9, to: { ...REST, roll: roll + 0.12 }, then: () => this.relax() },
-    ]);
-  }
-
-  /** the seal turns to what it has its eyes on */
-  private attend() {
-    const { seal } = this;
-    const { group } = seal;
-    if (this.look === 'viewer') {
-      // it keeps looking at the visitor while they turn the plate, as far as a neck allows
-      V.copy(this.ctx.camera?.position ?? W.set(0, 1.1, 6));
-      group.worldToLocal(V);
-      const yaw = Math.atan2(V.x, V.z);
-      const far = Math.abs(yaw);
-      seal.look(Math.sign(yaw) * Math.min(far, 0.95) * (1 - smooth(win(far, 1.7, 2.3))), this.working ? 0.05 : 0.02);
-      return;
-    }
-    if (this.look === 'berry') this.berry.getWorldPosition(V);
-    else V.copy(this.spot(true, V)).setY(IN_CREAM + 0.07).applyMatrix4(this.art.matrixWorld);
-    group.worldToLocal(V);
-    // (not quite all the way: its face is half of the story)
-    seal.lookAt(V, 0.72);
-  }
-
-  /** cable, lamp and shadows follow what moves */
+  /** arm, strawberry, lamps, cable and shadows, as they are now */
   private settle() {
-    const { cable, seal, berry } = this;
-    this.lamp.uniforms.uOn.value = this.glow;
-    // from the cushion over its ear, down behind it, along the floor and up into the arm's foot
-    V.set(0.388, 0.655, 0.0);
-    seal.place(V, W);
-    this.art.worldToLocal(cable.a.copy(W));
-    V.set(0.62, 0.56, -0.2);
-    seal.place(V, W);
-    this.art.worldToLocal(cable.b.copy(W));
-    cable.d.set(ARM.x - 0.04, 0.03, ARM.z - 0.2);
-    cable.c.set(ARM.x - 0.42, -0.1, ARM.z - 0.44);
-    // under the berry it is darker, the nearer the darker
-    berry.getWorldPosition(V);
-    this.art.worldToLocal(V);
-    const x = V.x - TABLE.x;
-    const z = V.z - TABLE.z;
-    const above = Math.max(0, V.y - IN_CREAM);
-    const dish = Math.hypot(x - DISH.x, z - DISH.z);
-    this.over.set(x - DISH.x, z - DISH.z, 0.062 + above * 0.3, 0.95 * clamp01(1 - above / 0.42) * (dish < 0.3 ? 1 : 0));
-    const table = Math.max(0, V.y - TOP - IN_CUP);
-    this.spots[2].set(x, z, 0.075 + table * 0.35, 0.5 * clamp01(1 - table / 0.5) * clamp01((dish - 0.19) / 0.05));
+    const { arm, seal, cable, plan, hand, q } = this;
+    const t = Math.min(this.clock, plan.path.end);
+    const open = this.clock < Infinity ? plan.path.at(t, q) : (q.splice(0, 6, ...plan.rest), plan.idle);
+    // (somebody is about to touch it: its fingers know)
+    arm.set(q, open);
+    handAt(q, hand);
+    if (!this.tasks.has('fresh')) this.carry(this.clock < Infinity ? t : this.bitten ? Infinity : 0);
+    if (seal.lamp) seal.lamp.uniforms.uOn.value = this.glow;
+    arm.lamp.uniforms.uOn.value = this.glow;
+    // from the helmet it goes up a little and over behind the strawberry, and falls to the foot of the arm
+    this.art.updateMatrixWorld();
+    this.art.worldToLocal(seal.plug.getWorldPosition(cable.a));
+    V.set(...(seal.plug.userData.out as [number, number, number])).transformDirection(seal.plug.parent!.matrixWorld);
+    this.art.worldToLocal(seal.plug.getWorldPosition(cable.b).addScaledVector(V, 0.3));
+    cable.b.x -= 0.4;
+    cable.b.y += 0.12;
+    this.art.worldToLocal(arm.socket.getWorldPosition(cable.d));
+    cable.c.copy(cable.d).add(V.set(...(arm.socket.userData.out as [number, number, number])).multiplyScalar(0.62));
+    this.shade();
+  }
+
+  /** under the strawberry the sugar is darker, the nearer the darker */
+  private shade() {
+    const { berry } = this;
+    V.set(0, TAKE * 0.62, 0).applyQuaternion(berry.quaternion).add(berry.position);
+    const up = Math.max(0, V.y - SUGAR - 0.1);
+    const flat = 1 - Math.abs(W.set(0, 1, 0).applyQuaternion(berry.quaternion).y);
+    const over = this.sugar.uniforms.uOver.value as THREE.Vector4;
+    over.set((V.x - DISH.x) / SIZE, (V.z - DISH.z) / SIZE, (0.11 + 0.07 * flat + up * 0.35) / SIZE, 0.85 * clamp01(1 - up / 0.45) * (berry.visible ? 1 : 0));
   }
 
   assemble(k: number) {
     super.assemble(k);
-    this.seal.assemble(k);
+    this.tools.assemble(k);
   }
 
   shadows(pen: ShadowPen) {
-    this.seal.shadows(pen, SEAL.x, SEAL.z, SEAL.yaw, SEAL.size);
-    pen(TABLE.x, TABLE.z, 0.46, 0.28, 0, 0.62);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) pen(TABLE.x + sx * 0.368, TABLE.z + sz * 0.198, 0.032, 0.032, 0, 0.85);
-    pen(ARM.x, ARM.z, 0.2, 0.2, 0, 0.95);
+    pen(DISH.x, DISH.z, 0.56 * SIZE, 0.56 * SIZE, 0, 0.95);
+    pen(ARM.x, ARM.z, 0.135, 0.135, 0, 0.95);
   }
 
   dispose() {
     this.cable.dispose();
-    this.seal.dispose();
+    this.tools.dispose();
     super.dispose();
   }
 }
 
-/** how it holds its flippers: [forward, out]; the one next to the table lies on it */
-const SIT = { l: [0.1, 0.12], r: [0.75, 0.42] } as const;

@@ -430,6 +430,7 @@ html:not([data-gl='on']) .still,
 }
 .best-of b {
   color: var(--fg);
+  white-space: nowrap;
 }
 .best-of a:hover strong,
 .together a:hover strong {

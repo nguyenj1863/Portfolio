@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { ENV_GLSL, SHARED, envUniforms } from '../shared';
 import { GRAIN_GLSL, grainUniforms } from './ink';
-import { WOOL_GLSL, type Pair } from './felt';
+
+type Pair = [THREE.ColorRepresentation, THREE.ColorRepresentation];
 
 /**
- * A flexible cable with a woven cover between two things that move: one curve
- * with four points, laid out by the graphics card. A signal can run along it
- * (`pulse`: where it is, 0 at the beginning and 1 at the end).
+ * A flexible black cable between two things that move: one curve with four
+ * points, laid out by the graphics card.
  */
 
 const LONG = 72;
@@ -47,14 +47,13 @@ void main() {
 const FRAG = /* glsl */ `
 ${ENV_GLSL}
 ${GRAIN_GLSL}
-${WOOL_GLSL}
 uniform vec3 uHiD;
 uniform vec3 uHiL;
 uniform vec3 uLoD;
 uniform vec3 uLoL;
+uniform vec3 uSunV;
+uniform vec3 uRimV;
 uniform float uLength;
-uniform float uPulse;
-uniform float uGlow;
 uniform float uAppear;
 varying vec3 vNv;
 varying vec3 vPv;
@@ -63,15 +62,12 @@ void main() {
   if (uAppear < 1.0 && grainOf(vec3(vAt.x * uLength, vAt.y * 0.01, 0.3)) > uAppear * 1.02 - 0.01) discard;
   float th = envAt(gl_FragCoord.xy);
   vec3 n = normalize(vNv);
-  float lit = woolLight(n, 1.0) + pow(1.0 - clamp(dot(n, normalize(-vPv)), 0.0, 1.0), 2.0) * mix(0.3, -0.1, th);
-  // two threads wound round each other
-  float w = vAt.x * uLength * 210.0;
-  float k = 1.0 - smoothstep(0.5, 1.6, fwidth(w));
-  lit += 0.16 * k * sin(w + vAt.y * 2.0) * sin(w - vAt.y * 2.0);
-  vec3 col = mix(mix(uLoD, uLoL, th), mix(uHiD, uHiL, th), clamp(lit, 0.0, 1.0));
-  float d = (vAt.x - uPulse) * uLength;
-  float on = uGlow * exp(-d * d * 260.0);
-  col = mix(col, vec3(0.16, 0.86, 0.42), clamp(on * 1.2, 0.0, 1.0));
+  vec3 v = normalize(-vPv);
+  // smooth rubber: dark, with one soft line of light along it, and on a dark page a little at its edge
+  float key = max(dot(n, uSunV), 0.0);
+  float edge = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 2.0) * (0.4 + 0.6 * max(dot(n, uRimV), 0.0));
+  float line = pow(max(dot(n, normalize(uSunV + v)), 0.0), 24.0);
+  vec3 col = mix(mix(uLoD, uLoL, th), mix(uHiD, uHiL, th), clamp(0.32 * key + 0.8 * line + edge * 0.55 * (1.0 - th), 0.0, 1.0));
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
 }
@@ -85,7 +81,6 @@ export class Cable {
   readonly b: THREE.Vector3;
   readonly c: THREE.Vector3;
   readonly d: THREE.Vector3;
-  private readonly u;
 
   constructor(o: { thick: number; length: number; light: Pair; dark: Pair; floor?: number }) {
     const at: number[] = [];
@@ -103,7 +98,7 @@ export class Cable {
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(at), 3));
     g.setIndex(index);
     const color = (c: THREE.ColorRepresentation) => ({ value: new THREE.Color(c) });
-    this.u = {
+    const u = {
       uA: { value: new THREE.Vector3() },
       uB: { value: new THREE.Vector3() },
       uC: { value: new THREE.Vector3() },
@@ -115,17 +110,15 @@ export class Cable {
       uHiL: color(o.light[1]),
       uLoD: color(o.dark[0]),
       uLoL: color(o.dark[1]),
-      uPulse: { value: 0 },
-      uGlow: { value: 0 },
       uAppear: { value: 1 },
     };
-    this.a = this.u.uA.value;
-    this.b = this.u.uB.value;
-    this.c = this.u.uC.value;
-    this.d = this.u.uD.value;
+    this.a = u.uA.value;
+    this.b = u.uB.value;
+    this.c = u.uC.value;
+    this.d = u.uD.value;
     this.material = new THREE.ShaderMaterial({
       name: 'stage:cable',
-      uniforms: { ...envUniforms(), ...grainUniforms(), uSunV: SHARED.uSunV, uFillV: SHARED.uFillV, uRimV: SHARED.uRimV, ...this.u },
+      uniforms: { ...envUniforms(), ...grainUniforms(), uSunV: SHARED.uSunV, uRimV: SHARED.uRimV, ...u },
       vertexShader: VERT,
       fragmentShader: FRAG,
       side: THREE.DoubleSide,
@@ -134,12 +127,6 @@ export class Cable {
     this.mesh.name = 'cable';
     this.mesh.frustumCulled = false;
     this.mesh.raycast = () => {};
-  }
-
-  /** a signal on it: where (0..1), and how bright */
-  signal(at: number, k: number) {
-    this.u.uPulse.value = at;
-    this.u.uGlow.value = k;
   }
 
   dispose() {

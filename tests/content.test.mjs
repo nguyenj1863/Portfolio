@@ -145,7 +145,7 @@ test('the dates John corrected are the ones that are shown', () => {
 
 test('the homepage says how it began, and nothing about an age, a birthday or years in a job', () => {
   const home = ENTRIES.find((e) => e.id === 'home');
-  assert.match(home.lead, /at around 12/);
+  assert.match(home.lead, /before I was a teenager/);
   assert.ok(!/years of (professional )?experience|years old|born in|birthday/i.test(copy));
 });
 

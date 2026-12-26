@@ -8,7 +8,7 @@ import type { SceneKey } from '@/content/stops';
 
 /** what each scene is made of */
 export const MODELS: Record<SceneKey, string[]> = {
-  home: ['home', 'seal'],
+  home: ['dessert', 'arm'],
   karbon: ['karbon'],
   kal: ['kal'],
   guelph: ['guelph'],

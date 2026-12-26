@@ -218,9 +218,9 @@ function Right({ entry: e }: { entry: Entry }) {
 
 /** the homepage's right side: the strongest things there are to say, each with the way to it */
 const BEST: [id: string, what: string][] = [
-  ['karbon', 'AI answers from *60% to 85%* correct'],
-  ['kal', 'Live dashboards for *200+* factory workers'],
-  ['chromaticity', '*3rd place* at DandyHacks 2025'],
+  ['karbon', 'Improved AI answer accuracy from *60% to 85%*.'],
+  ['kal', 'Built live dashboards for *200+* factory workers.'],
+  ['chromaticity', 'Won *3rd place* in Interactive & Entertainment Game Design at DandyHacks.'],
 ];
 
 function Best({ i }: { i: number }) {
