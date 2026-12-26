@@ -17,8 +17,10 @@ export const PALETTE = {
   leaf: '#A9C981',
 } as const;
 
-/** a technology label in the visitor's hand, and on its way home: this green and no other, on dark and on light */
+/** a technology piece in the visitor's hand, on its way home, or turning after a click: this green and no other, on dark and on light */
 export const TECH_ACTIVE = '#16794B';
+/** its contacts, which keep their colour */
+export const TECH_METAL = '#9DA09C';
 
 /**
  * What each environment is made of: `bg` the room's walls, `grid` its lines,

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { solids } from './solid.ts';
+import type { Box } from './sweeps.ts';
 
 /**
  * A coarse picture of a sculpture as it is seen from the front: which places
@@ -9,7 +10,8 @@ import { solids } from './solid.ts';
  *
  * It is taken once, when the sculpture has been made, on the plane through the
  * middle of the plate and from where the camera usually stands. That is a
- * little different in every window, but not by as much as a cell.
+ * little different in every window, but not by as much as a cell. What moves
+ * over other places later is added by hand (sweeps.ts).
  */
 const CELL = 0.04;
 const LEFT = -2;
@@ -29,8 +31,8 @@ const BOX = new THREE.Box3();
 export class Outline {
   private readonly cells = new Uint8Array(COLS * ROWS);
 
-  /** `frame`: what the sculpture is turned and scaled by; how far it is turned doesn't count */
-  constructor(art: THREE.Object3D, frame: THREE.Object3D) {
+  /** `frame`: what the sculpture is turned and scaled by; how far it is turned doesn't count. `later`: where else something of it will be */
+  constructor(art: THREE.Object3D, frame: THREE.Object3D, later: readonly Box[] = []) {
     frame.updateWorldMatrix(true, false);
     art.updateMatrixWorld(true);
     INV.copy(frame.matrixWorld).invert().premultiply(COPY.makeScale(frame.scale.x, frame.scale.y, frame.scale.z));
@@ -40,6 +42,7 @@ export class Outline {
       if (many.isInstancedMesh) this.copies(many);
       else this.faces(m.geometry);
     }
+    for (const [x0, x1, y0, y1] of later) for (let x = x0; x < x1; x += CELL / 2) for (let y = y0; y < y1; y += CELL / 2) this.mark(x, y);
   }
 
   private copies(mesh: THREE.InstancedMesh) {

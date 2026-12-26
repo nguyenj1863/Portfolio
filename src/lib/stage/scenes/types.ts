@@ -1,5 +1,4 @@
 import type * as THREE from 'three';
-import type { TechId } from '@/content/tech';
 import type { Grab, PointerState } from '../pointer';
 import type { Bounce } from '../knock.ts';
 
@@ -110,9 +109,6 @@ export interface StageScene {
   /** the way it is looked at now, where the page offers several (an entry's `choices`), and another one */
   readonly chosen?: string;
   choose?(id: string): void;
-  /** the technology that is at work in it right now (its label has the green of what is active), and a label that was pressed */
-  readonly active?: TechId | null;
-  tech?(id: TechId): void;
   /** what it does when it is clicked where none of its parts has an answer, if that changes (knock.ts) */
   readonly bounce?: Bounce;
   /** how much of it is there: 1 whole, 0 nothing yet (it arrived late, or the opening puts it together) */

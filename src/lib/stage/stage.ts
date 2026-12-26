@@ -10,6 +10,7 @@ import { Word, type GlyphSet, type Letter } from './letters';
 import { grainTexture, setGrain } from './stipple/ink';
 import { Labels, type LabelSpot } from './labels';
 import { Outline } from './outline.ts';
+import { SWEEPS } from './sweeps.ts';
 import { solids } from './solid.ts';
 import { Turn } from './turn';
 import { Follow } from './follow.ts';
@@ -627,8 +628,8 @@ export class Stage {
         const lo = (left - f.x) * d * wide + hw;
         const hi = (right - f.x) * d * wide - hw;
         at.x = lo > hi ? (lo + hi) / 2 : THREE.MathUtils.clamp(at.x, lo, hi);
-        // under the bar, and under the room's ceiling
-        at.y = Math.min(at.y, (f.high - shift) * d * tall + height - hh, ROOM.ceil - hh - 0.02);
+        // under the bar (they may come nearer to it than the sculpture), and not much higher than the room
+        at.y = Math.min(at.y, (f.high + 20 / h - shift) * d * tall + height - hh, ROOM.ceil + 0.16 - hh);
       },
       (x, y, hw, hh) => c.outline?.taken(x, y, hw, hh) ?? 0,
     );
@@ -698,7 +699,7 @@ export class Stage {
       c.table.scale.setScalar(scene.scale ?? 1);
       c.confine();
       if (labels) {
-        c.outline = new Outline(scene.art, c.table);
+        c.outline = new Outline(scene.art, c.table, SWEEPS[c.entry.scene]);
         labels.origin.copy(scene.origin);
         restful(labels.group);
         this.engine.scene.add(labels.group);
@@ -1054,7 +1055,6 @@ export class Stage {
       scene.update(dt, this.engine.time, m);
     }
     // (they finish their way out even while a panel slides over them)
-    if (labels) labels.active = c.scene?.active ?? null;
     labels?.update(this.engine.wall, dt, c.root.matrixWorld, this.engine.cam.camera, this.reduced ? 0 : 1);
 
     // contact shadows
@@ -1296,10 +1296,7 @@ export class Stage {
       rest: () => labels.hover(body, at),
       hover: (on) => labels.hover(on ? body : null, at),
       press: (on) => labels.press(body, on),
-      click: () => {
-        const id = labels.tech(body);
-        if (id) c.scene?.tech?.(id);
-      },
+      click: () => labels.flip(body, at),
       grab: () => {
         const g = labels.grab(body, at);
         if (!g) return null;
