@@ -1,9 +1,9 @@
 /**
- * The words of the case studies. Every one has the same parts in the same
- * order (components/study/Study.tsx) and can be skimmed in half a minute; what
- * only an engineer would want to know is in `detail`, which stays closed until
- * somebody opens it. Who, when, where and the strongest result are with the
- * entry itself (stops.ts).
+ * The words of the case studies. The ones about projects have the same parts in
+ * the same order (components/study/Study.tsx) and can be skimmed in half a
+ * minute; what only an engineer would want to know is in `detail`, which stays
+ * closed until somebody opens it. The one about this website is at the end.
+ * Who, when, where and the strongest result are with the entry (stops.ts).
  *
  * Every result says what kind of result it is. A prototype is called a
  * prototype and a projection a projection, here and everywhere else.
@@ -29,8 +29,6 @@ export interface Words {
   built: string;
   /** two or three that mattered, each with its reason */
   decisions: { what: string; why: string }[];
-  /** this site only, which is a design as well: how it was made, after why it is the way it is */
-  made?: { what: string; why: string }[];
   /** for those who want to know more */
   detail: Note[];
   results: [Kind, string][];
@@ -187,50 +185,126 @@ export const STUDIES: Record<string, Words> = {
       ['Built', 'A complete game in one weekend, by two people.'],
     ],
   },
+};
 
-  process: {
-    problem:
-      'A list of projects says what I used, not what any of it does. Some visitors have a minute and others want to see how things work. I wanted one site for both.',
-    built:
-      'Thirteen sculptures on one stage. Each represents something I worked on, and I used movement to explain the project wherever it made the idea easier to understand. The words beside them are ordinary text, so the facts are there before anything moves.',
-    decisions: [
+// ---------------------------------------------------------------------------
+// this website
+// ---------------------------------------------------------------------------
+
+/**
+ * The case study about the site itself is about its design, so it goes from
+ * one design question to the next and has no problem and no results. How it is
+ * built comes last. The reasons are John's own; what it says about the site is
+ * checked in tests/study.test.mjs.
+ */
+export interface Chapter {
+  title: string;
+  says: string[];
+  /** what it came down to, each with its reason */
+  points?: { what: string; why: string }[];
+  /** what is shown after it (components/study/Site.tsx) */
+  shows?: 'shade' | 'colour' | 'versions';
+  detail?: Note[];
+}
+
+export const SITE: Chapter[] = [
+  {
+    title: 'Finding a visual identity',
+    says: ['I was drawn to illustrations that look almost two-dimensional until you start moving them around. I experimented with stippled shading, solid lettering and physical objects to bring that feeling into the browser.'],
+    points: [
       {
-        what: 'The title is part of the exhibit',
-        why: 'I made the letters physical objects so visitors could discover that the typography was part of the experience. They tilt when you point at them and you can pick them up. A title nobody touches is still a title.',
+        what: 'A drawing with a back',
+        why: 'From the front, a sculpture could be ink on paper: a clear silhouette, very few greys, and dots where the light doesn’t reach. Then you turn it, and the drawing has a back.',
       },
       {
-        what: 'Everything stands on one platform',
-        why: 'There is only one thing to learn: scroll to go on, drag to look around. The words keep their place and only the exhibit changes, so it is hard to get lost.',
+        what: 'Soft things next to machines',
+        why: 'Cream, paper and ceramic are drawn with dots. Silver is smooth and exact. Side by side, the cream looks softer and the machine more precise.',
       },
       {
-        what: 'Black, white, silver and one green',
-        why: 'With so few colours, a document scanner and a factory line look like parts of one collection. Green is kept for what is switched on or picked up, so it always means something.',
-      },
-      {
-        what: 'Personal projects keep their own colours',
-        why: 'Roblox, the Study Pet’s artwork, album covers and screenshots have colours that belong to them, so I left them alone. The sculptures about my jobs were made for this site and stay quiet.',
-      },
-      {
-        what: 'A recruiter never has to play',
-        why: 'My role, the dates and the strongest result come first. The opening takes two and a half seconds, nothing has to be solved to read on, and every project has its own address.',
+        what: 'Titles that stand on the platform',
+        why: 'Every title is made of solid letters that share the platform with the sculpture, so the typography belongs to the scene instead of lying on top of it.',
       },
     ],
-    made: [
+    shows: 'shade',
+  },
+  {
+    title: 'Using colour to guide attention',
+    says: ['I kept most of the website monochromatic so that colour could have a purpose. Green draws attention to active controls, moving parts and details I want people to notice.'],
+    points: [
+      {
+        what: 'Why green',
+        why: 'An early homepage was a matcha set, and green was the only colour in it. The matcha went and the green stayed. I made it darker, so white text can be read on it and it sits quietly beside black and silver.',
+      },
+      {
+        what: 'Why some things keep their own colours',
+        why: 'The Roblox islands, the album covers and the game footage existed before this site, and their colours are part of them. The strawberry stays red because it is all the seal is thinking about.',
+      },
+    ],
+    shows: 'colour',
+  },
+  {
+    title: 'Making it personal',
+    says: ['I started building games on Roblox before I was a teenager. Recreating those floating islands gave me a way to bring some of my earliest programming projects into the website I have today.'],
+    points: [
+      {
+        what: 'Baking and engineering on one plate',
+        why: 'I like baking, so the homepage is a crème brûlée. A seal made of whipped cream wears a helmet that reads its thoughts, and a robot arm follows them to a strawberry.',
+      },
+      {
+        what: 'Music, lattes and old games',
+        why: 'Both islands come from a game inspired by Gorillaz, so music was part of my work early on. Off the Clock has the rest: a crate of records, a latte, and a turtle cake that is pleased with neither.',
+      },
+    ],
+  },
+  {
+    title: 'Designing for curiosity',
+    says: ['I wanted people to discover interactions naturally. A letter tilts when you move over it, a technology piece changes colour when you pick it up, and the models respond when you touch them.'],
+    points: [
+      {
+        what: 'Every object answers',
+        why: 'If something has a job, a click starts it. If it doesn’t, it still dips and settles, as anything with weight would.',
+      },
+      {
+        what: 'Things stay where you put them',
+        why: 'You can turn a sculpture all the way round and it stays as you left it. A letter can be thrown, and stays where it lands.',
+      },
+      {
+        what: 'Shown once, without a word',
+        why: 'There used to be labels telling people what to drag. Now a thin ring lifts one letter of my name, lets go of it and disappears.',
+      },
+      {
+        what: 'Moving on is physical too',
+        why: 'Each project has its own platform. When you scroll, one swings away with its title and the next one turns in, so you feel that you have moved.',
+      },
+    ],
+  },
+  {
+    title: 'How the design changed',
+    says: [
+      'Early versions had more moving parts, more colours and more instructions. I gradually removed distractions so the main idea behind each scene was easier to understand.',
+      'One of them had wooden furniture, orange roofs, red levers and yellow switches. It looked like a box of toys, so I went back to black, white and silver and left the humour to the ideas.',
+    ],
+    shows: 'versions',
+  },
+  {
+    title: 'How it is made',
+    says: ['The design came first. These are the decisions that made it work in a browser.'],
+    points: [
       {
         what: 'The models are scripts',
-        why: 'Each sculpture is a Python script that Blender runs in the background. Sizes are numbers in that file, so changing a model means editing it and building it again. The shade where parts touch is worked out there and saved with the model.',
+        why: 'Each sculpture is a Python script that Blender runs in the background. That is slower to start with than modelling by hand, but sizes are numbers in a file, so a change is an edit and not a new model.',
       },
       {
         what: 'The shading is a pen drawing',
         why: 'Custom shaders turn light into dots: few where it is bright, more and larger ones where it is dark. The dots belong to the object, so they turn with it instead of sliding over the screen.',
       },
       {
-        what: 'One number moves everything',
-        why: 'It says how far along the row of projects you are. Sculptures, letters, colours and timeline all follow it, so scrolling back undoes exactly what scrolling did.',
+        what: 'The letters have weight',
+        why: 'A letter hangs from the point where you took it and falls when you let go. The simulation only has to know about letters, so there is no physics engine to download.',
       },
       {
-        what: 'Touching something feels physical',
-        why: 'A letter hangs from the point where you took it, falls when you let go and stays where it lands. The robot arm works out the angle of every joint from where the strawberry is.',
+        what: 'One number moves everything',
+        why: 'It says how far along the row of projects you are. Sculptures, letters, colours and timeline all follow it, so scrolling back undoes exactly what scrolling did.',
       },
       {
         what: 'It works without 3D',
@@ -238,14 +312,30 @@ export const STUDIES: Record<string, Words> = {
       },
     ],
     detail: [
-      'On a phone the words move below the sculpture, and the camera, the labels and the letters have positions of their own.',
+      'One ray decides what you touch. It goes from the pointer into the scene, and the nearest thing it meets answers: a letter, a technology piece or a part of the sculpture. Only when there is none of these does a drag turn the whole model, so pulling a letter never moves what is behind it.',
+      'On a phone the words move below the sculpture, and the camera, the technology pieces and the letters have positions of their own.',
       'The sculpture in view loads first. The others follow while nothing is moving, and a phone fetches only the ones nearby.',
       'All models together are compressed to under 3 MB. The drawing resolution drops by itself on a slow graphics card.',
-      'The wireframe on this page shows the real mesh of the homepage’s seal, with every fourth line drawn.',
-    ],
-    results: [
-      ['Built', 'Thirteen sculptures, and the same content without any of them.'],
-      ['Tested', 'Automated tests check the words, the movement and the size of every model.'],
+      'The wireframe on this page shows the real mesh of the homepage’s seal, with every fourth line drawn. Automated tests check the words, the movement and the size of every model.',
     ],
   },
-};
+];
+
+/** what stood on the homepage, one version after the other */
+export const VERSIONS: { what: string; why: string }[] = [
+  { what: 'The original site', why: 'A dark page with a drawing of me and a record player. My projects were cards in a list.' },
+  { what: 'A record player in 3D', why: 'The drawing became a figure that stood in every scene, and the projects were small props on its turntable.' },
+  { what: 'A matcha set', why: 'Each project got an object of its own. The homepage had a whisk, a bowl, a tin and a glass, and began to look like an advert for matcha.' },
+  { what: 'A seal made of whipped cream', why: 'One dessert instead of a table full of things. It was more personal, and harder to forget.' },
+  { what: 'The seal goes to work', why: 'A helmet and a robot arm made the dessert about engineering too. The glass of matcha had to go, so one idea was left.' },
+];
+
+/** the four colours of the site, and where the last one is */
+export const COLOURS = [
+  { name: 'Ink', hex: '#0B0D0C' },
+  { name: 'Paper', hex: '#F4F3EF' },
+  { name: 'Silver', hex: '#A6A8A3' },
+  { name: 'Green', hex: '#16794B' },
+];
+export const GREEN_ON = ['The light on the seal’s helmet', 'A technology you pick up', 'The factory line being counted', 'A message on its way', 'The page you are on'];
+export const OWN_COLOURS = ['A Roblox island', 'Album covers', 'Footage of Chromaticity', 'The strawberry'];

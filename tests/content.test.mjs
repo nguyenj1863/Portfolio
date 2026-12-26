@@ -49,6 +49,10 @@ test('no résumé is offered for download', () => {
   for (const [f, text] of sources) assert.ok(!/r[ée]sum[ée][^"'\n]{0,40}\.pdf/i.test(text), `a résumé link in ${f}`);
 });
 
+test('nothing on the site talks about recruiters or hiring', () => {
+  for (const [f, text] of sources) assert.ok(!/recruit|hiring manager/i.test(text), f);
+});
+
 test('the projected saving is always called a projection from a proposal', () => {
   // (how the case study says it: tests/study.test.mjs)
   for (const e of ENTRIES) {
@@ -113,7 +117,7 @@ test('leads and points stay short', () => {
       const words = text.split(/\s+/).length;
       assert.ok(words <= most, `${e.id}: ${words} words: ${text}`);
     }
-    assert.ok(points.length <= 3, e.id);
+    assert.ok(points.length <= (e.id === 'process' ? 4 : 3), e.id);
   }
 });
 

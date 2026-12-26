@@ -462,7 +462,7 @@ export const SECTIONS: Section[] = [
         title: 'Behind the Site',
         role: 'Design and engineering',
         period: '2026',
-        lead: 'I wanted a portfolio someone could skim in a minute or spend ten minutes playing with.',
+        lead: 'I wanted my portfolio to feel like something you could play with. Each project became a miniature world, with its own movement, materials and little details to discover.',
         choices: {
           label: 'Stage',
           of: [
@@ -474,17 +474,22 @@ export const SECTIONS: Section[] = [
         },
         built: {
           head: 'Design choices',
-          points: ['The letters are physical objects, so visitors can discover that the typography is part of the experience.', 'Each sculpture represents something I worked on, and moves to explain it.', 'Everything is readable as plain text, so nothing depends on the 3D.'],
+          points: [
+            'Used monochrome materials and green accents to guide attention.',
+            'Turned typography into physical objects visitors could manipulate.',
+            'Built individual scenes around the stories behind my projects.',
+            'Combined personal interests with interactive design.',
+          ],
         },
         tech: ['threejs', 'blender', 'typescript', 'nextjs'],
         spots: [{ at: [-1.16, 1.5, 0] }, { at: [-0.44, 1.6, 0] }, { at: [1.16, 1.5, 0] }, { at: [0.44, 1.6, 0] }],
         links: [{ label: 'GitHub', href: 'https://github.com/nguyenj1863/john-website', preview: 'repo-website' }],
         study: {
           by: ['Design and engineering', '2026', 'This website'],
-          lead: 'Why my portfolio is a row of small sculptures, and how they are made.',
-          best: { value: '13', says: 'sculptures share one platform, one camera and one light.' },
+          lead: 'I wanted people to be able to explore the site at their own pace. They could move through the projects quickly or spend a few minutes playing with the objects and discovering the smaller details.',
+          best: { value: '13', says: 'miniature worlds share one platform, one camera and one accent colour.' },
         },
-        brief: ['Design and engineering, 2026', 'Why the site is built the way it is'],
+        brief: ['Design and engineering, 2026', 'The ideas and decisions behind the design'],
         art: 'The dessert from the homepage in the four stages of its making: a line drawing, a wireframe, a shaded model and the finished sculpture. A slim silver frame passes over it and turns one into the next.',
       },
     ],

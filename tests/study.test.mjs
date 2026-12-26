@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { HAPPENED, NOT_YET, STUDIES } from '../src/content/studies.ts';
+import { COLOURS, GREEN_ON, HAPPENED, NOT_YET, OWN_COLOURS, SITE, STUDIES, VERSIONS } from '../src/content/studies.ts';
 import { ENTRIES, STUDIED } from '../src/content/stops.ts';
-import { WHEN } from '../src/lib/stage/opening.times.ts';
+import { ENV, PALETTE, TECH_ACTIVE } from '../src/lib/stage/palette.ts';
 import { LASTS, body, judge } from '../src/lib/study/jump.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -14,7 +14,7 @@ const PAGES = fs
   .map((f) => [f, fs.readFileSync(path.join(ROOT, 'src/components/study', f), 'utf8')]);
 const words = (t) => t.split(/\s+/).length;
 const sentences = (t) => t.split(/(?<=[.?!])\s/).length;
-const all = (s) => [s.problem, s.built, ...[...s.decisions, ...(s.made ?? [])].flatMap((d) => [d.what, d.why]), ...s.detail.flatMap((n) => (typeof n === 'string' ? [n] : [n.what, n.why])), ...s.results.map((r) => r.join(': '))];
+const all = (s) => [s.problem, s.built, ...s.decisions.flatMap((d) => [d.what, d.why]), ...s.detail.flatMap((n) => (typeof n === 'string' ? [n] : [n.what, n.why])), ...s.results.map((r) => r.join(': '))];
 
 // a picture that was a link to its own file took the whole window with it: back in the browser started the site over
 test('pictures in a case study are only pictures', () => {
@@ -29,9 +29,9 @@ test('pictures in a case study are only pictures', () => {
 
 test('the pictures of a case study are there, at the size the page is told', async () => {
   const { default: sharp } = await import('sharp');
-  const text = PAGES.find(([f]) => f === 'Shot.tsx')[1];
+  const text = PAGES.filter(([f]) => f === 'Shot.tsx' || f === 'Site.tsx').map(([, t]) => t).join('');
   const shots = [...text.matchAll(/src(?:=\{|: )`\$\{DIR\}([\w-]+\.webp)`\}?,?\s*w(?:=\{|: )(\d+)\}?,?\s*h(?:=\{|: )(\d+)/g)];
-  assert.equal(shots.length, 4);
+  assert.equal(shots.length, 4 + GREEN_ON.length + OWN_COLOURS.length + VERSIONS.length);
   const dir = path.join(ROOT, 'public/images/studies');
   for (const [, file, w, h] of shots) {
     const m = await sharp(path.join(dir, file)).metadata();
@@ -41,10 +41,11 @@ test('the pictures of a case study are there, at the size the page is told', asy
   assert.deepEqual(fs.readdirSync(dir).sort(), shots.map((s) => s[1]).sort());
 });
 
-test('every case study says the same things in the same order, and can be skimmed', () => {
-  assert.deepEqual(Object.keys(STUDIES), STUDIED.map((e) => e.id));
+test('every case study of a project says the same things in the same order, and can be skimmed', () => {
+  assert.deepEqual([...Object.keys(STUDIES), 'process'], STUDIED.map((e) => e.id));
   for (const e of STUDIED) {
     const s = STUDIES[e.id];
+    if (!s) continue;
     // what it is, in a sentence or two, then who, when and where, and the strongest result
     assert.ok(sentences(e.study.lead) <= 2, e.id);
     assert.ok(words(e.study.lead) <= 25, e.id);
@@ -52,31 +53,55 @@ test('every case study says the same things in the same order, and can be skimme
     assert.ok(e.study.best.value.length <= 11 && words(e.study.best.says) <= 14, e.id);
     assert.ok(sentences(s.problem) <= 4 && words(s.problem) <= 45, `${e.id}: the problem, ${words(s.problem)} words`);
     assert.ok(words(s.built) <= 55, `${e.id}: what was built, ${words(s.built)} words`);
-    // (this site is the one that is about its own design: it says why it is this way, and then how it is made)
-    const site = e.id === 'process';
-    assert.equal(!!s.made, site, e.id);
-    assert.ok(s.decisions.length >= 2 && s.decisions.length <= (site ? 5 : 3), e.id);
-    for (const d of [...s.decisions, ...(s.made ?? [])]) assert.ok(words(d.what) <= 9 && words(d.why) <= 50, `${e.id}: ${d.what}`);
+    assert.ok(s.decisions.length >= 2 && s.decisions.length <= 3, e.id);
+    for (const d of s.decisions) assert.ok(words(d.what) <= 9 && words(d.why) <= 50, `${e.id}: ${d.what}`);
     assert.ok(s.detail.length >= 2 && s.detail.length <= 5, e.id);
     assert.ok(s.results.length >= 2 && s.results.length <= 4, e.id);
     const shown = all({ ...s, detail: [] }).reduce((n, t) => n + words(t), 0);
-    assert.ok(shown <= (site ? 520 : 260), `${e.id}: ${shown} words without the technical detail`);
+    assert.ok(shown <= 260, `${e.id}: ${shown} words without the technical detail`);
   }
 });
 
+test('the one about this site goes through its design first, and how it is built comes last', () => {
+  assert.deepEqual(
+    SITE.map((c) => c.title),
+    ['Finding a visual identity', 'Using colour to guide attention', 'Making it personal', 'Designing for curiosity', 'How the design changed', 'How it is made'],
+  );
+  assert.deepEqual(SITE.map((c) => c.shows).filter(Boolean), ['shade', 'colour', 'versions']);
+  let shown = 0;
+  for (const c of SITE) {
+    for (const p of c.points ?? []) assert.ok(words(p.what) <= 9 && words(p.why) <= 42, `${c.title}: ${p.what}, ${words(p.why)} words`);
+    shown += [c.title, ...c.says, ...(c.points ?? []).flatMap((p) => [p.what, p.why])].reduce((n, t) => n + words(t), 0);
+    assert.equal(!!c.detail, c === SITE.at(-1), 'only the last one has technical detail');
+  }
+  for (const v of VERSIONS) {
+    assert.ok(words(v.what) <= 6 && words(v.why) <= 30, v.what);
+    shown += words(v.what) + words(v.why);
+  }
+  assert.ok(shown <= 940, `${shown} words`);
+});
+
 test('what the site says about itself is so', () => {
-  const s = STUDIES.process;
-  const said = all(s).join(' ');
+  const said = SITE.flatMap((c) => [...c.says, ...(c.points ?? []).map((p) => p.why), ...(c.detail ?? [])]).join(' ');
   const entry = STUDIED.find((e) => e.id === 'process');
   // thirteen of them, each with a page and a scene of its own
   assert.equal(ENTRIES.length, 13);
   assert.equal(new Set(ENTRIES.map((e) => e.scene)).size, 13);
   assert.equal(entry.study.best.value, '13');
-  assert.match(s.built, /^Thirteen sculptures/);
-  assert.match(s.results[0][1], /^Thirteen sculptures/);
-  // the opening
-  assert.match(said, /opening takes two and a half seconds/);
-  assert.equal(WHEN.done, 2.5);
+  // the four colours are the ones it is made of, and white can be read on the green
+  assert.deepEqual(COLOURS.map((c) => c.hex), [PALETTE.nearBlack, PALETTE.offWhite, ENV.dark.letterSide, TECH_ACTIVE]);
+  const light = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0);
+  assert.match(said, /white text can be read on it/);
+  assert.ok(1.05 / (light(TECH_ACTIVE) + 0.05) > 4.5);
+  // no physics engine
+  assert.match(said, /no physics engine to download/);
+  const { dependencies } = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  assert.ok(!Object.keys(dependencies).some((d) => /cannon|rapier|ammo|matter|planck|oimo|physx|box2d/i.test(d)));
+  // what a pointer finds: the nearest, and the sculpture as a whole only when there is nothing else
+  assert.match(said, /the nearest thing it meets answers: a letter, a technology piece or a part of the sculpture/);
+  const stage = fs.readFileSync(path.join(ROOT, 'src/lib/stage/stage.ts'), 'utf8');
+  const find = stage.slice(stage.indexOf('private find('), stage.indexOf('private letterTarget('));
+  assert.match(find, /l\.distance <= hit\.distance\)\) return this\.letterTarget[^]*return this\.partTarget[^]*return this\.labelTarget[^]*return ray\.intersectObjects\(\[this\.plate\.mesh, c\.hull\]/);
   // the models
   const dir = path.join(ROOT, 'public/models/stage');
   assert.match(said, /under 3 MB/);

@@ -1,17 +1,19 @@
 'use client';
 
 import type { ComponentType } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { HAPPENED, STUDIES, type Note } from '@/content/studies';
+import { HAPPENED, SITE, STUDIES, type Note } from '@/content/studies';
 import { Part } from './Part';
 import { Gameplay, VisitMap } from './Shot';
+import { Colours, Versions } from './Site';
 import { still } from './hooks';
 
 /**
  * A case study, after its first few lines and before its links (both are in
- * site/CaseStudy.tsx). All of them have the same parts, so that somebody who
- * has read one knows where to look in the next. Each has one figure.
+ * site/CaseStudy.tsx). The ones about projects have the same parts, so that
+ * somebody who has read one knows where to look in the next. Each has one
+ * figure. The one about this website goes from one design question to the next.
  */
 const FIGURES: Record<string, ComponentType> = {
   karbon: dynamic(() => import('./ScanTable')),
@@ -19,7 +21,12 @@ const FIGURES: Record<string, ComponentType> = {
   'study-pet': dynamic(() => import('./PetDesk')),
   aasha: VisitMap,
   chromaticity: Gameplay,
-  process: dynamic(() => import('./Stipple')),
+};
+/** what the one about this website shows */
+const SHOWN: Record<string, ComponentType> = {
+  shade: dynamic(() => import('./Stipple')),
+  colour: Colours,
+  versions: Versions,
 };
 /** a second one, for those who want to know more */
 const MORE: Record<string, ComponentType> = {
@@ -39,27 +46,43 @@ const FETCH_MORE: Record<string, () => Promise<unknown>> = {
 export const fetchFigure = (id: string) => FETCH[id]?.();
 
 export default function Study({ id }: { id: string }) {
-  const { problem, built, decisions, made, detail, results } = STUDIES[id];
+  return id === 'process' ? <Site id={id} /> : <Project id={id} />;
+}
+
+function Site({ id }: { id: string }) {
+  return SITE.map(({ title, says, points, shows, detail }) => {
+    const Shown = shows && SHOWN[shows];
+    return (
+      <Fragment key={title}>
+        <Part title={title}>
+          {says.map((text) => (
+            <p key={text}>{text}</p>
+          ))}
+          {points && <Decisions of={points} />}
+          {detail && <Detail id={id} of={detail} />}
+        </Part>
+        {Shown && <Shown />}
+      </Fragment>
+    );
+  });
+}
+
+function Project({ id }: { id: string }) {
+  const { problem, built, decisions, detail, results } = STUDIES[id];
   const Figure = FIGURES[id];
   return (
     <>
-      <Part title={made ? 'Why I built it this way' : 'The problem'}>
+      <Part title="The problem">
         <p>{problem}</p>
       </Part>
       <Part title="What I built">
         <p>{built}</p>
       </Part>
       <Figure />
-      <Part title={made ? 'Design decisions' : 'Engineering decisions'}>
+      <Part title="Engineering decisions">
         <Decisions of={decisions} />
-        {!made && <Detail id={id} of={detail} />}
+        <Detail id={id} of={detail} />
       </Part>
-      {made && (
-        <Part title="How it is made">
-          <Decisions of={made} />
-          <Detail id={id} of={detail} />
-        </Part>
-      )}
       <Part title="Results">
         <dl className="results">
           {results.map(([kind, what]) => (
