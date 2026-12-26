@@ -236,7 +236,7 @@ export const STUDIES: Record<string, Words> = {
     ],
     detail: [
       'On a phone the words move below the sculpture, and the camera, the labels and the letters have positions of their own.',
-      'The sculpture in view loads first, then its neighbours. The rest waits until nothing is moving.',
+      'The sculpture in view loads first. The others follow while nothing is moving, and a phone fetches only the ones nearby.',
       'All models together are compressed to under 3 MB. The drawing resolution drops by itself on a slow graphics card.',
       'The wireframe on this page shows the real mesh of the homepage’s seal, with every fourth line drawn.',
     ],

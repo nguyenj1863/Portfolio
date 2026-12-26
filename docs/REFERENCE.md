@@ -1,6 +1,6 @@
 # Reference analysis
 
-What was studied before the interactive site was built and again before it was refined, what it showed, and what this site made of it.
+What was studied before the interactive site was built, what it showed, and what this site made of it.
 
 ## What was examined
 
@@ -17,7 +17,9 @@ The reference site's scripts were not read, and nothing was taken from it: no mo
 
 **One place.** A single disc works as a carousel with every title on its rim. The visitor never changes pages, the world turns.
 
-**One thing at a time.** Each stop is a single sculpture on a lot of empty ground. Little moves unless somebody makes it.
+**One thing at a time.** Each entry is a single sculpture on a lot of empty ground. Little moves unless somebody makes it.
+
+**A funny thing, seriously drawn.** The objects are absurd and the rendering is not. Two or three tones carry everything.
 
 **Dots are shade.** Lit surfaces are clean and almost free of dots. The dots thicken toward edges, creases and shadow until they close up to black. That is what makes the shapes read as solid.
 
@@ -31,23 +33,27 @@ The reference site's scripts were not read, and nothing was taken from it: no mo
 
 ## What went wrong on the way here
 
-The first interactive version of this site followed the list above and missed its point. It had a machine or a game at every stop, labels that explained themselves, hints at the pointer, objects that flew from one stop to the next, and letters that all leaned and then walked home. Dots covered every surface at the same strength, which looked like static. Each part worked, and together they were too much.
+**Too much.** The first interactive version followed the list above and missed its point. It had a machine or a game everywhere, labels that explained themselves, hints at the pointer, and letters that all leaned and then walked home. Dots covered every surface at the same strength, which looked like static. Each part worked, and together they were too much.
 
-The refinement took most of that out: one object per stop, a plain nameplate, no instructions, and dots that only say how much light there is.
+**Too sweet.** A later version put soft wool, rounded toys and cheerful colours on everything. Each scene was charming, and the site looked as if it had been made for children. The professional sculptures went back to porcelain, silver and graphite, two of them to the machines they had been before, and the seal to its original shape. Only the Roblox islands kept their colours, because there they are the subject.
+
+What stayed from both: the plate in the middle, words on either side of it, full names for every employer, and labels small enough to ignore.
 
 ## What this site made of it
 
 | Quality to reach | Here |
 | --- | --- |
-| One place | A row of platforms in one long room. Everything follows one number, so a journey can stop, turn round or be overtaken anywhere |
-| A scroll is a gesture | One notch or one swipe is one stop, in 0.68 s. A smaller movement leans the row and springs back |
-| Visible distance | A jump from Home to Contact passes all eight stops between them in 1.14 s |
+| One place | One plate that never leaves the middle of the window. Everything follows one number, so a journey can stop, turn round or be overtaken anywhere |
+| Titles that travel | They stand on a circle and turn with the plate. One leaves as the next arrives, and both can be read for part of the way |
+| A change of ground | The room turns over with the plate, along an edge that runs between the two titles and never covers them |
+| A scroll is a gesture | One notch or one swipe is one step, in less than a second. A smaller movement turns the plate a little and springs back |
+| Visible distance | A jump from Home to Contact passes all eleven entries between them in about a second |
 | Dots as shade | Every drawn surface gets its dots from the light alone, and is plain where the light falls |
-| Physical letters | The one under the pointer tilts. One that is let go falls, lands on the others or the floor, and stays. Unlike the reference's they can't leave the window |
-| Labels | One kind of nameplate everywhere, with an icon and a name |
+| Physical letters | The one under the pointer tilts. One that is let go falls, lands on the others or the plate, and stays |
+| Labels | One kind everywhere, with an icon and a name |
 | Handling the artwork | All thirteen sculptures turn all the way round and have a finished back |
-| Links and depth | Preview cards for projects and repositories, five case studies of one shape |
+| Links and depth | Preview cards for projects and repositories, six case studies of one shape |
 
 ## What is this site's own
 
-The subjects and what happens in them, every model, the printed matter, the physics and the drawing code, the seal and the matcha that open the site and end it, the receipt that is the contact page, and the green.
+The subjects and what happens in them, every model, the printed matter, the physics and the drawing code, the seal and its helmet, the dome that opens the site and the receipt that ends it, and the green.

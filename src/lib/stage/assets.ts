@@ -6,7 +6,7 @@ import { LETTERS, modelFile } from './models';
 /**
  * Model loading for the stage. Each file is fetched once and shared: scenes
  * clone what they take, so a model can serve several (the dessert stands on the
- * homepage, at Contact and, half of it, at This Website).
+ * homepage, at Contact and at Behind the Site).
  */
 
 const cache = new Map<string, Promise<GLTF>>();

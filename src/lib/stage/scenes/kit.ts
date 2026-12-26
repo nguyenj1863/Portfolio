@@ -18,7 +18,7 @@ import type { Action, EnterMode, Motion, Part, SceneContext, ShadowPen, StageSce
  * - drawn ones for machines and anything exact: calm in the light, dots in the shade (stipple/ink.ts);
  * - felt for everything soft and alive (stipple/felt.ts), paint for wood, houses and ground (stipple/oil.ts);
  * - solid ones for what carries weight or is pressed: rubber, steel, buttons;
- * - glass and ice;
+ * - glass;
  * - pictures in their own colours for screens, covers and print.
  */
 
