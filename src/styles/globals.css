@@ -434,6 +434,8 @@ html:not([data-gl='on']) .still,
   letter-spacing: -0.014em;
 }
 .best-of a > span {
+  display: block;
+  text-wrap: balance;
   font-size: clamp(0.95rem, 1.04vw, 1.06rem);
   font-weight: 460;
   color: var(--fg2);

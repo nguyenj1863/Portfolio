@@ -615,7 +615,8 @@ export class Stage {
       for (let i = 0; i < 3; i++) {
         const { distance } = cam.solve({ ...view, top: c.tall }, f, PLATE.radius, PLATE.height);
         const room = 2 * wide * distance;
-        c.tall = c.labels.rows(room * (this.compact ? 1 - 36 / w : (1 - f.x) * 0.96), room / w, from);
+        // (18 px from the edge of the window; sideways the artwork stands on the right, and they are as wide as its side is)
+        c.tall = c.labels.rows(room * ((this.compact ? 1 : 1 - f.x) - 36 / w), room / w, from);
       }
       return;
     }
@@ -1322,7 +1323,7 @@ export class Stage {
       rest: () => labels.hover(body, at),
       hover: (on) => labels.hover(on ? body : null, at),
       press: (on) => labels.press(body, on),
-      click: () => labels.flip(body, at),
+      click: () => labels.flip(body, at, this.reduced),
       grab: () => {
         const g = labels.grab(body, at);
         if (!g) return null;

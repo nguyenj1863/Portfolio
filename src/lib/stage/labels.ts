@@ -100,8 +100,9 @@ const ROOMY = [[16, 0], [9, 0.012], [4, 0.04]] as const;
 const OUT = 0.62;
 const AFTER = 0.035;
 const IN = 0.2;
-/** seconds until one that was only touched has its own colours again, and how long either change of colour takes */
+/** seconds until one that was only touched has its own colours again (one that answers without moving is green a little longer), and how long either change of colour takes */
 const TAP = 0.1;
+const SHOWN = 0.45;
 const TURN_GREEN = 0.06;
 const TURN_BACK = 0.24;
 /** how much smaller it gets under a finger, and how it springs back (Hz, damping) */
@@ -372,10 +373,14 @@ export class Labels {
     it.to.set(-THREE.MathUtils.clamp(V.y / (HIGH / 2), -1, 1) * 0.16, THREE.MathUtils.clamp(V.x / it.hw, -1, 1) * 0.17, 0);
   }
 
-  /** it was clicked at this point of the room: it goes over once, the way it was pushed */
-  flip(o: THREE.Object3D, at: THREE.Vector3) {
+  /** it was clicked at this point of the room: it goes over once, the way it was pushed. With reduced motion its colour is the answer */
+  flip(o: THREE.Object3D, at: THREE.Vector3, reduced = false) {
     const it = this.items.find((x) => x.hit === o);
     if (!it || it.out < 1 || it.loose) return;
+    if (reduced) {
+      it.glow = SHOWN;
+      return;
+    }
     const { over } = it;
     // one that is still going round has another round added to it, but never more than that
     const left = over.target - over.value;
@@ -389,7 +394,7 @@ export class Labels {
     const it = this.items.find((x) => x.hit === o);
     if (!it || it.pressed === on) return;
     it.pressed = on;
-    it.glow = TAP;
+    it.glow = Math.max(it.glow, TAP);
   }
 
   /** take one by the hand; the returned grab moves it, and lets it glide back */
