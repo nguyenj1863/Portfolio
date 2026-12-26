@@ -84,19 +84,20 @@ void paint(vec3 at, float th, inout vec3 hi, inout vec3 lo, inout float soft, in
 }
 `;
 
-/** the mouth: one line on a skin just over the cream. It bends up or lies flat, and it can open */
-function createMouth(mid: THREE.Vector3, pose: THREE.IUniform, unit: number) {
+/** the mouth: one line on a skin just over the cream. It bends up or lies flat, and it can open. `ink`: what it is drawn with */
+export function createMouth(mid: THREE.Vector3, pose: THREE.IUniform, unit: number, ink = new THREE.Color().setRGB(0.036, 0.024, 0.017)) {
   return new THREE.ShaderMaterial({
     name: 'stage:mouth',
     transparent: true,
     depthWrite: false,
-    uniforms: { ...envUniforms(), ...grainUniforms(), uPose: pose, uMid: { value: mid }, uUnit: { value: unit }, uSmile: { value: 0 }, uAsk: { value: 0 }, uAja: { value: 0 }, uAppear: { value: 1 } },
+    uniforms: { ...envUniforms(), ...grainUniforms(), uPose: pose, uMid: { value: mid }, uUnit: { value: unit }, uSmile: { value: 0 }, uAsk: { value: 0 }, uAja: { value: 0 }, uAppear: { value: 1 }, uInk: { value: ink } },
     vertexShader: /* glsl */ `
 ${GIVE}
 uniform vec3 uMid;
 uniform float uUnit;
 varying vec2 vAt;
 varying vec3 vRest;
+varying vec3 vPv;
 varying float vFront;
 void main() {
   vec3 p = position;
@@ -105,6 +106,7 @@ void main() {
   vRest = position * uUnit;
   give(p, n);
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  vPv = mv.xyz;
   vFront = dot(normalize(normalMatrix * n), normalize(-mv.xyz));
   gl_Position = projectionMatrix * mv;
 }
@@ -116,10 +118,18 @@ uniform float uSmile;
 uniform float uAsk;
 uniform float uAja;
 uniform float uAppear;
+uniform vec3 uInk;
 varying vec2 vAt;
 varying vec3 vRest;
+varying vec3 vPv;
 varying float vFront;
+#ifdef CUT
+uniform vec4 uCut;
+#endif
 void main() {
+  #ifdef CUT
+  if (dot(vPv, uCut.xyz) + uCut.w > 0.0) discard;
+  #endif
   if (uAppear < 1.0 && grainOf(vRest) > uAppear * 1.02 - 0.01) discard;
   // half as wide as this; the more it smiles, the wider
   float w = 0.0325 + 0.0065 * abs(uSmile) - 0.012 * uAja;
@@ -135,7 +145,7 @@ void main() {
   float ab = fwidth(in_) * 0.8;
   float hole = (1.0 - smoothstep(1.0 - ab, 1.0 + ab, in_)) * step(0.02, uAja);
   float a = max(line, hole);
-  vec3 col = mix(vec3(0.036, 0.024, 0.017), vec3(0.082, 0.016, 0.012), hole);
+  vec3 col = mix(uInk, vec3(0.082, 0.016, 0.012), hole);
   float tongue = hole * (1.0 - smoothstep(0.5, 0.62, length(vec2(vAt.x, vAt.y + r.y * 1.02) / (r * vec2(0.92, 0.86)))));
   col = mix(col, vec3(0.42, 0.085, 0.065), tongue);
   gl_FragColor = vec4(col, a * smoothstep(0.02, 0.2, vFront));

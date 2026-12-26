@@ -1044,3 +1044,56 @@ html[data-theme='light'] .study-shade {
   letter-spacing: -0.02em;
   fill: var(--fg);
 }
+
+/* how light becomes dots: two balls, and the light on them */
+.stipple canvas {
+  display: block;
+  width: 100%;
+  height: clamp(9.5rem, 34cqi, 18rem);
+  touch-action: pan-y;
+}
+.stipple-light {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  max-width: 24rem;
+  margin: clamp(1rem, 3cqi, 1.7rem) auto 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+.stipple-light input {
+  flex: 1;
+  height: 1.8rem;
+  appearance: none;
+  background: none;
+  cursor: ew-resize;
+}
+.stipple-light input::-webkit-slider-runnable-track {
+  height: 1px;
+  background: var(--fg2);
+}
+.stipple-light input::-moz-range-track {
+  height: 1px;
+  background: var(--fg2);
+}
+.stipple-light input::-webkit-slider-thumb {
+  width: 1.05rem;
+  height: 1.05rem;
+  margin-top: -0.5rem;
+  border: 0;
+  border-radius: 50%;
+  appearance: none;
+  background: var(--fg);
+}
+.stipple-light input::-moz-range-thumb {
+  width: 1.05rem;
+  height: 1.05rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fg);
+}
+.stipple-light input:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 3px;
+  border-radius: 4px;
+}

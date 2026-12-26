@@ -10,7 +10,8 @@
  *
  * Sources: John's résumé and what he has written about the jobs; the code and
  * documentation of the Study Pet (a private repository, described here and
- * never quoted); the public repositories of Aasha and Chromaticity.
+ * never quoted); the public repositories of Aasha and Chromaticity; this
+ * repository.
  */
 
 /** what has happened, and what has not (yet) */
@@ -25,6 +26,8 @@ export interface Words {
   built: string;
   /** two or three that mattered, each with its reason */
   decisions: { what: string; why: string }[];
+  /** this site only, which is a design as well: how it was made, after why it is the way it is */
+  made?: { what: string; why: string }[];
   /** for those who want to know more */
   detail: string[];
   results: [Kind, string][];
@@ -179,6 +182,67 @@ export const STUDIES: Record<string, Words> = {
     results: [
       ['Award', '3rd place at DandyHacks 2025.'],
       ['Built', 'A complete game in one weekend, by two people.'],
+    ],
+  },
+
+  process: {
+    problem:
+      'A list of projects says what I used, not what any of it does. Some visitors have a minute and others want to see how things work. I wanted one site for both.',
+    built:
+      'Thirteen sculptures on one stage. Each represents something I worked on, and I used movement to explain the project wherever it made the idea easier to understand. The words beside them are ordinary text, so the facts are there before anything moves.',
+    decisions: [
+      {
+        what: 'The title is part of the exhibit',
+        why: 'I made the letters physical objects so visitors could discover that the typography was part of the experience. They tilt when you point at them and you can pick them up. A title nobody touches is still a title.',
+      },
+      {
+        what: 'Everything stands on one platform',
+        why: 'There is only one thing to learn: scroll to go on, drag to look around. The words keep their place and only the exhibit changes, so it is hard to get lost.',
+      },
+      {
+        what: 'Black, white, silver and one green',
+        why: 'With so few colours, a document scanner and a factory line look like parts of one collection. Green is kept for what is switched on or picked up, so it always means something.',
+      },
+      {
+        what: 'Personal projects keep their own colours',
+        why: 'Roblox, the Study Pet’s artwork, album covers and screenshots have colours that belong to them, so I left them alone. The sculptures about my jobs were made for this site and stay quiet.',
+      },
+      {
+        what: 'A recruiter never has to play',
+        why: 'My role, the dates and the strongest result come first. The opening takes two and a half seconds, nothing has to be solved to read on, and every project has its own address.',
+      },
+    ],
+    made: [
+      {
+        what: 'The models are scripts',
+        why: 'Each sculpture is a Python script that Blender runs in the background. Sizes are numbers in that file, so changing a model means editing it and building it again. The shade where parts touch is worked out there and saved with the model.',
+      },
+      {
+        what: 'The shading is a pen drawing',
+        why: 'Custom shaders turn light into dots: few where it is bright, more and larger ones where it is dark. The dots belong to the object, so they turn with it instead of sliding over the screen.',
+      },
+      {
+        what: 'One number moves everything',
+        why: 'It says how far along the row of projects you are. Sculptures, letters, colours and timeline all follow it, so scrolling back undoes exactly what scrolling did.',
+      },
+      {
+        what: 'Touching something feels physical',
+        why: 'A letter hangs from the point where you took it, falls when you let go and stays where it lands. The robot arm works out the angle of every joint from where the strawberry is.',
+      },
+      {
+        what: 'It works without 3D',
+        why: 'Pages are rendered on the server. Without WebGL a still picture takes the sculpture’s place, and anyone who asked for less motion sees everything at rest. Links, menus and case studies work with a keyboard.',
+      },
+    ],
+    detail: [
+      'On a phone the words move below the sculpture, and the camera, the labels and the letters have positions of their own.',
+      'The sculpture in view loads first, then its neighbours. The rest waits until nothing is moving.',
+      'All models together are compressed to under 3 MB. The drawing resolution drops by itself on a slow graphics card.',
+      'The wireframe on this page shows the real mesh of the homepage’s seal, with every fourth line drawn.',
+    ],
+    results: [
+      ['Built', 'Thirteen sculptures, and the same content without any of them.'],
+      ['Tested', 'Automated tests check the words, the movement and the size of every model.'],
     ],
   },
 };

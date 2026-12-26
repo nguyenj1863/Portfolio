@@ -517,6 +517,16 @@ html:not([data-gl='on']) .still,
   cursor: pointer;
   transition: background-color 0.16s, color 0.16s, box-shadow 0.16s;
 }
+/* four of them share a line where there is room for it, and stand two by two where there isn't */
+.choices:has(> :nth-child(4)) button {
+  padding-inline: 0.72rem;
+  font-size: 0.85rem;
+}
+@media (min-width: 861px) and (max-width: 1340px) {
+  .choices:has(> :nth-child(4)) {
+    max-width: 12.4rem;
+  }
+}
 /* a door, as in the game's lobby */
 .choices i {
   display: inline-block;

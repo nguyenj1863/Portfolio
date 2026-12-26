@@ -130,8 +130,9 @@ test('a sculpture has six technologies round it at most, each a name with an ico
 test('the ways to look at an artwork that a page offers are the ones its scene knows, in the same order', () => {
   for (const e of ENTRIES) {
     if (!e.choices) continue;
-    const code = ['', '.world'].map((part) => path.join(ROOT, `src/lib/stage/scenes/${e.scene}${part}.ts`)).filter((f) => fs.existsSync(f)).map((f) => fs.readFileSync(f, 'utf8'));
-    const known = code.join('').match(/const (?:LAYERS|WORLDS) = \[([^\]]+)\]/)?.[1].match(/'(\w+)'/g).map((x) => x.slice(1, -1));
+    const file = e.scene === 'process' ? 'website' : e.scene;
+    const code = ['', '.world', '.stages'].map((part) => path.join(ROOT, `src/lib/stage/scenes/${file}${part}.ts`)).filter((f) => fs.existsSync(f)).map((f) => fs.readFileSync(f, 'utf8'));
+    const known = code.join('').match(/const (?:LAYERS|WORLDS|STAGES) = \[([^\]]+)\]/)?.[1].match(/'(\w+)'/g).map((x) => x.slice(1, -1));
     assert.deepEqual(known, e.choices.of.map((c) => c.id), e.id);
   }
 });

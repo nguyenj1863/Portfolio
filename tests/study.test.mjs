@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { HAPPENED, NOT_YET, STUDIES } from '../src/content/studies.ts';
-import { STUDIED } from '../src/content/stops.ts';
+import { ENTRIES, STUDIED } from '../src/content/stops.ts';
+import { WHEN } from '../src/lib/stage/opening.times.ts';
 import { LASTS, body, judge } from '../src/lib/study/jump.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -13,7 +14,7 @@ const PAGES = fs
   .map((f) => [f, fs.readFileSync(path.join(ROOT, 'src/components/study', f), 'utf8')]);
 const words = (t) => t.split(/\s+/).length;
 const sentences = (t) => t.split(/(?<=[.?!])\s/).length;
-const all = (s) => [s.problem, s.built, ...s.decisions.flatMap((d) => [d.what, d.why]), ...s.detail, ...s.results.map((r) => r.join(': '))];
+const all = (s) => [s.problem, s.built, ...[...s.decisions, ...(s.made ?? [])].flatMap((d) => [d.what, d.why]), ...s.detail, ...s.results.map((r) => r.join(': '))];
 
 // a picture that was a link to its own file took the whole window with it: back in the browser started the site over
 test('pictures in a case study are only pictures', () => {
@@ -51,13 +52,40 @@ test('every case study says the same things in the same order, and can be skimme
     assert.ok(e.study.best.value.length <= 11 && words(e.study.best.says) <= 14, e.id);
     assert.ok(sentences(s.problem) <= 4 && words(s.problem) <= 45, `${e.id}: the problem, ${words(s.problem)} words`);
     assert.ok(words(s.built) <= 55, `${e.id}: what was built, ${words(s.built)} words`);
-    assert.ok(s.decisions.length === 2 || s.decisions.length === 3, e.id);
-    for (const d of s.decisions) assert.ok(words(d.what) <= 9 && words(d.why) <= 50, `${e.id}: ${d.what}`);
+    // (this site is the one that is about its own design: it says why it is this way, and then how it is made)
+    const site = e.id === 'process';
+    assert.equal(!!s.made, site, e.id);
+    assert.ok(s.decisions.length >= 2 && s.decisions.length <= (site ? 5 : 3), e.id);
+    for (const d of [...s.decisions, ...(s.made ?? [])]) assert.ok(words(d.what) <= 9 && words(d.why) <= 50, `${e.id}: ${d.what}`);
     assert.ok(s.detail.length >= 2 && s.detail.length <= 5, e.id);
     assert.ok(s.results.length >= 2 && s.results.length <= 4, e.id);
     const shown = all({ ...s, detail: [] }).reduce((n, t) => n + words(t), 0);
-    assert.ok(shown <= 260, `${e.id}: ${shown} words without the technical detail`);
+    assert.ok(shown <= (site ? 520 : 260), `${e.id}: ${shown} words without the technical detail`);
   }
+});
+
+test('what the site says about itself is so', () => {
+  const s = STUDIES.process;
+  const said = all(s).join(' ');
+  const entry = STUDIED.find((e) => e.id === 'process');
+  // thirteen of them, each with a page and a scene of its own
+  assert.equal(ENTRIES.length, 13);
+  assert.equal(new Set(ENTRIES.map((e) => e.scene)).size, 13);
+  assert.equal(entry.study.best.value, '13');
+  assert.match(s.built, /^Thirteen sculptures/);
+  assert.match(s.results[0][1], /^Thirteen sculptures/);
+  // the opening
+  assert.match(said, /opening takes two and a half seconds/);
+  assert.equal(WHEN.done, 2.5);
+  // the models
+  const dir = path.join(ROOT, 'public/models/stage');
+  assert.match(said, /under 3 MB/);
+  assert.ok(fs.readdirSync(dir).reduce((n, f) => n + fs.statSync(path.join(dir, f)).size, 0) < 3e6);
+  // the mesh in the wireframe: the cream was found along the squares of a cube, and every fourth line of those is drawn
+  const cuts = +fs.readFileSync(path.join(ROOT, 'assets-src/blender/stage/build_dessert.py'), 'utf8').match(/subdivide_edges\(bm, edges=bm\.edges\[:\], cuts=(\d+)/)[1];
+  const drawn = +fs.readFileSync(path.join(ROOT, 'src/lib/stage/scenes/website.ts'), 'utf8').match(/g = atan\(q\) \* ([\d.]+)/)[1];
+  assert.match(said, /every fourth line/);
+  assert.ok(Math.abs((drawn * Math.PI) / 4 - (cuts + 1) / 2 / 4) < 0.001);
 });
 
 test('a result says what kind of result it is, and the kind is the right one', () => {
