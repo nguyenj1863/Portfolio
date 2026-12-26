@@ -600,11 +600,11 @@ export class Stage {
   // loading
   // -------------------------------------------------------------------------
 
-  /** what to build next: here, then next door, then the rest while nothing is happening */
+  /** what to build next: here, then next door, then the rest while nothing is happening (on a small device only what is near) */
   private enqueue() {
     const { at } = this.drive.row;
     this.queue = this.cells
-      .filter((c) => c.state === 'empty')
+      .filter((c) => c.state === 'empty' && Math.abs(c.index - at) <= this.engine.tier.ahead)
       .map((c) => ({ c, cost: Math.abs(c.index - at) * 2 + (c.index < at ? 1 : 0) }))
       .sort((a, b) => a.cost - b.cost)
       .map((o) => o.c);
