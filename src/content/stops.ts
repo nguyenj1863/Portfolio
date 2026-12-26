@@ -339,7 +339,7 @@ export const SECTIONS: Section[] = [
           ],
         },
         tech: ['twilio', 'fastapi', 'claude', 'postgresql', 'react'],
-        spots: [{ at: [-1.18, 1.42, 0] }, { at: [1.2, 1.42, 0] }, { at: [-1.4, 0.98, 0] }, { at: [1.4, 1.02, 0] }, { at: [1.3, 0.56, 0] }],
+        spots: [{ at: [-1.16, 1.56, 0] }, { at: [0.98, 1.66, 0] }, { at: [-1.36, 1.14, 0] }, { at: [1.3, 1.36, 0] }, { at: [1.3, 0.52, 0] }],
         links: [
           { label: 'Devpost', href: 'https://devpost.com/software/aasha-ez5c4u', preview: 'aasha-devpost' },
           { label: 'GitHub', href: 'https://github.com/arjunmenon17/Aasha', preview: 'repo-aasha' },
@@ -351,7 +351,7 @@ export const SECTIONS: Section[] = [
           best: { value: 'One weekend', says: 'from an empty repository to a working prototype, leading a team of four' },
         },
         brief: ['Team Lead, 2026', 'Maternal health check-ins over SMS'],
-        art: 'A large mobile phone with real buttons beside a small clinical dashboard. A message sent from the phone updates a row on the dashboard.',
+        art: 'A large phone rests on a slim stand, tilted toward the viewer, and a landscape of layered white card rises out of its black glass: a few houses on one side of a river, a small clinic on the other, and a road that goes the long way round. A green thread carries a message from a house across the river, the windows of the clinic light up, and an answer comes back.',
       },
     ],
   },
