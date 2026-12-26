@@ -156,6 +156,9 @@ function Left({ entry: e, chosen, choose }: { entry: Entry } & Choice) {
   );
 }
 
+/** '2023–2024': the words above the list have the months */
+const years = (period = '') => [...new Set(period.match(/\d{4}/g))].join('–');
+
 /** the entries that share a section, for whoever is at one of them */
 function Together({ entry, i }: { entry: Entry; i: number }) {
   const { label, entries } = SECTIONS[SECTION_OF[ENTRIES.indexOf(entry)]];
@@ -168,7 +171,7 @@ function Together({ entry, i }: { entry: Entry; i: number }) {
           <li key={e.id}>
             <a href={e.path} aria-current={e === entry ? 'page' : undefined}>
               <strong>{e.name}</strong>
-              <span>{e.period}</span>
+              <span>{years(e.period)}</span>
             </a>
           </li>
         ))}
