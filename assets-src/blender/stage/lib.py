@@ -30,7 +30,6 @@ from mathutils.bvhtree import BVHTree
 PALETTE = {
     "GlassMat": (0.72, 0.78, 0.8),
     "Milk": (0.95, 0.95, 0.92),
-    "Matcha": (0.25, 0.62, 0.3),
     "Ice": (0.85, 0.92, 0.95),
     "Ceramic": (0.42, 0.43, 0.4),
     "Glaze": (0.82, 0.8, 0.74),

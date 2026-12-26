@@ -153,7 +153,7 @@ class GreenShift extends Sculpture {
     // an architect's model: white card and porcelain, their shadows a warm grey, glass and roofs in graphite
     const white = { light: ['#ECEDE8', '#FFFFFD'], dark: ['#2B302D', '#6B726D'] } satisfies Partial<Look>;
     const calm = { soft: 0.9, pale: 0.7, edge: 0.14, scale: 1.8 } satisfies Partial<Look>;
-    // window bands and such: rubber, graphite, steel, white, green, matcha (kit.ts)
+    // window bands and such: rubber, graphite, steel, white, green, leaf (kit.ts)
     const bands = (glass: string): [string, string][] => [['#2A2E2B', '#2F3431'], [glass, glass], ['#A2A8A4', '#A9AFAB'], ['#E2E4DF', '#FBFBF8'], [TECH_ACTIVE, TECH_ACTIVE], ['#8DB05F', '#8DB05F']];
     const over: Record<string, Partial<Look>> = {
       '@lake': { as: 'ink', light: ['#A9B6B4', '#BECBC9'], dark: ['#26332F', '#6F807C'], from: 0.4, to: 0, ao: 0.3, edge: 0.1, soft: 0.5, paint: WAVES, uniforms: { uShore: shore, uTide: this.tide } },

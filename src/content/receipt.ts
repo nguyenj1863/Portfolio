@@ -35,7 +35,7 @@ export const LINES: readonly Line[] = [
   { y: 307, px: 17, bold: true, at: 'right', text: '@nguyenj1863 ↗' },
   { y: 345, px: 14, bold: true, text: 'LINKEDIN' },
   { y: 345, px: 17, bold: true, at: 'right', text: 'John Nguyen ↗' },
-  { y: 401, px: 15, text: '1 × Iced Matcha Latte' },
+  { y: 401, px: 15, text: '1 × Crème brûlée' },
   { y: 401, px: 15, at: 'right', text: '$0.00' },
   { y: 432, px: 21, bold: true, text: 'TOTAL' },
   { y: 432, px: 21, bold: true, at: 'right', text: '$0.00' },

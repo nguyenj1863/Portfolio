@@ -189,7 +189,7 @@ function Open({ say }: { say: (text: string) => void }) {
               </button>
             ),
           )}
-          <p style={{ top: 386 * k }}>1 × Iced Matcha Latte. Total: $0.00.</p>
+          <p style={{ top: 386 * k }}>1 × Crème brûlée. Total: $0.00.</p>
           <p style={{ top: 530 * k }}>Thanks for stopping by :)</p>
         </div>
       </div>

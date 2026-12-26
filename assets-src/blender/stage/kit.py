@@ -40,7 +40,7 @@ NARROW = os.path.join(ROOT, "assets-src", "fonts", "BarlowCondensed-Black.ttf")
 # y up to Blender's z up
 TO_BLENDER = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 # what a primitive can be painted with (the runtime's PAINTS, in scenes/kit.ts, in the same order)
-PAINTS = ("", "rubber", "graphite", "steel", "white", "green", "matcha")
+PAINTS = ("", "rubber", "graphite", "steel", "white", "green", "leaf")
 AXES = {"x": Vector((1, 0, 0)), "y": Vector((0, 1, 0)), "z": Vector((0, 0, 1))}
 
 

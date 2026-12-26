@@ -20,7 +20,7 @@ export const MODELS: Record<SceneKey, string[]> = {
   greenshift: ['greenshift'],
   process: ['dessert', 'website'],
   shelf: ['shelf', 'windmill'],
-  contact: ['contact', 'glass', 'dessert'],
+  contact: ['contact', 'dessert', 'arm'],
 };
 
 /** what a scene fetches itself, once it stands on the plate */

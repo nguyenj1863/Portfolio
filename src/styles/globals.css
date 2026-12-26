@@ -23,7 +23,6 @@
   --chalk: #f7f7f3;
   --graphite: #151715;
   --bright: #65d994;
-  --matcha: #a9c981;
   /* the green of the nameplates while they are held (palette.ts: TECH_ACTIVE) */
   --deep: #16794b;
   --pad: clamp(20px, 1.95vw, 44px);
@@ -1469,7 +1468,7 @@ html[data-paused] .mouse i {
   border-top: 1px solid var(--line);
 }
 .pv-repo li svg {
-  color: var(--matcha);
+  color: var(--fg2);
 }
 .pv-repo li strong {
   font-weight: 600;

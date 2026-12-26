@@ -1,9 +1,15 @@
 import * as THREE from 'three';
-import { INK, Kit, Sculpture, Tasks, type Look } from './kit';
+import { Kit, Sculpture, Tasks, toward, type Look } from './kit';
+import { Arm } from './arm';
+import { BERRY, Berry } from './berry';
 import { Seal } from './seal';
-import { Tumbler, type CubeAt } from './tumbler';
-import { FLAT, PH, PW, Paper, type Bend } from './contact.paper';
+import { Cracks } from './dessert.cracks.ts';
+import { crackTexture, createSugar } from './dessert.sugar';
+import { Paper } from './contact.paper';
+import { FLAT, PH, PW, Strip, type Bend } from './contact.strip.ts';
+import { ARM, BACK, BEGUN, DISH, IDLE, OPEN, PRINTER, RELAXED, REST, SEAL, SHUT, SIZE, START, WHEN, berryAt, between, hang, holding, pose, type Hang } from './contact.offer.ts';
 import { STAMP, drawBack, drawReceipt, drawStamp } from './contact.prints';
+import { Cable } from '../stipple/cable';
 import { createInkMaterial } from '../stipple/ink';
 import { createPrint, printFonts, type Print } from '../stipple/picture';
 import { FRONT } from '../veil';
@@ -11,49 +17,25 @@ import { Spring } from '../../motion/spring';
 import { clamp01, easeIn, easeOut, lerp, smooth, win } from './motion';
 import { hand, receipt } from '@/lib/receipt';
 import { RECEIPT, SPOTS, openAt } from '@/content/receipt';
+import type { Grasp, Joints } from './arm.reach';
 import type { EnterMode, Hand, Motion, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
- * Contact: a receipt printer, and what is left of the homepage's dessert. The
- * ramekin is nearly empty, the matcha nearly finished, and the seal has moved
- * over to the warm printer.
+ * Contact: what is left of the homepage's dessert, and the bill. The seal has
+ * eaten a good part of its crème brûlée; the strawberry lies where the arm put
+ * it down. A small printer prints a receipt with John's address on it, and the
+ * arm, which has nothing else to do any more, holds it out to the visitor.
  *
- * The receipt is the way in. Clicked or pulled, it tears off along the bar,
- * comes to the front and lies flat there while the room behind it blurs. The
- * page puts its links exactly over the print (components/site/Receipt.tsx) and
- * passes on what the hand does to the paper (lib/receipt.ts). Closed, it goes
- * back into the printer.
+ * The receipt is the way in. Clicked or pulled, the hand lets go of it, it
+ * tears off along the bar, comes to the front and lies flat there while the
+ * room behind it blurs. The page puts its links exactly over the print
+ * (components/site/Receipt.tsx) and passes on what the hand does to the paper
+ * (lib/receipt.ts). Closed, it goes back into the printer, and the arm takes
+ * it again. Where everything stands is in contact.offer.ts.
  */
 
-/** how much of it hangs out of the printer (m) */
-const REST = PH - 0.088;
-/** the ice that is left, and how high the matcha still stands */
-const ICE: CubeAt[] = [
-  [0.09, 0.07, 0.05, 0],
-  [-0.1, 0.02, 0.05, 0],
-  [0.03, -0.11, 0.06, 0],
-];
-const LEVEL = 0.2;
-const GLASS = { x: -0.9, z: -0.36, s: 0.8 };
-const SEAL = { x: 0.0, z: 0.43, s: 0.5, turn: 0.1 };
-/** the spoon leans in the ramekin: where to (rad about it, 0: to the right), how steep, how large */
-
-/** what the oven did to its top is on whatever is left of it */
-const CUSTARD = /* glsl */ `
-uniform float uTop;
-void paint(vec3 at, float th, inout vec3 hi, inout vec3 lo, inout float soft, inout float gloss) {
-  // a few dark patches, none of them a stripe
-  vec2 q = at.xz * 23.0;
-  q += 0.9 * vec2(sin(q.y * 1.3 + 1.0), sin(q.x * 1.1 + 4.0));
-  float burnt = 0.5 * sin(q.x + 0.6 * q.y) + 0.5 * sin(1.7 * q.y - 0.7 * q.x + 2.0);
-  float top = smoothstep(uTop - 0.012, uTop - 0.004, at.y);
-  hi = mix(hi, mix(vec3(0.53, 0.225, 0.052), vec3(0.24, 0.075, 0.016), smoothstep(-0.1, 0.9, burnt)), top);
-  lo = mix(lo, vec3(0.05, 0.014, 0.004), top);
-  gloss = mix(gloss, 0.7, top);
-}
-`;
-
-const NIGHT: Look = { as: 'ink', ...INK.coal, light: ['#8E948F', '#6E746F'], dark: ['#202421', '#1D211F'], night: true, from: 1.2, to: 0.78, soft: 0.34, edge: 0.3, gloss: 0.3, ao: 0 };
+/** a strip of black glass */
+const ONYX: Look = { as: 'ink', light: ['#262A28', '#262A28'], dark: ['#0A0C0B', '#0A0C0B'], plain: true, soft: 1, edge: 0.3, gloss: 0.9, ao: 0 };
 
 const V = new THREE.Vector3();
 const W = new THREE.Vector3();
@@ -63,6 +45,7 @@ const Q = new THREE.Quaternion();
 const R = new THREE.Quaternion();
 const M = new THREE.Matrix4();
 const ONE = new THREE.Vector3(1, 1, 1);
+const grasp = (): Grasp => ({ at: new THREE.Vector3(), way: new THREE.Vector3(), side: new THREE.Vector3() });
 
 export async function createContact(ctx: SceneContext): Promise<StageScene> {
   const s = new Contact(ctx);
@@ -71,19 +54,26 @@ export async function createContact(ctx: SceneContext): Promise<StageScene> {
 }
 
 class Contact extends Sculpture {
+  readonly tall = 1.36;
   private sweet!: Kit;
+  private tools!: Kit;
   private seal!: Seal;
-  private glass!: Tumbler;
+  private berry!: Berry;
+  private arm!: Arm;
+  private cable!: Cable;
+  private sugar!: THREE.ShaderMaterial;
   private printer!: THREE.Object3D;
-  private readonly home = new THREE.Vector3();
   private slotAt!: [number, number, number];
   private paper!: Paper;
+  /** what catches the pointer for it, wherever it is: in front it is drawn on a layer where nobody looks for it */
+  private readonly catcher = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({ visible: false }));
   private readonly prints: Print[] = [];
   private shade!: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
-  private readonly lamp = { value: 0 };
+  private readonly led = { value: 0 };
   /** what the visitor started runs on when the scene's own motion is paused */
   private readonly mine = new Tasks();
   private readonly bend: Bend = { ...FLAT };
+  private readonly hung: Hang = { out: REST, offer: 0, lean: 0, tip: 0, twist: 0 };
 
   /** how much of the receipt is out of the printer (m), whether it has come off, and how far the tear has run */
   private out = REST;
@@ -93,6 +83,27 @@ class Contact extends Sculpture {
   private held = false;
   private readonly open = new Spring(0, { frequency: 2.3, damping: 0.94 });
   private phase = 0;
+  /** everything has happened once */
+  private told = false;
+
+  // the arm: how far it has come from its rest to the paper, how far its hand is drawn back from it, and its pads apart
+  private go = 0;
+  private back = BACK;
+  private gap = IDLE;
+  /** 1: the hand goes where the paper goes; 0: it waits where that will hang again */
+  private follows = 0;
+  /** it has hold of the paper, and how far it holds that out */
+  private has = false;
+  private readonly offer = new Spring(0, { frequency: 0.85, damping: 1 });
+  private readonly q: Joints = [...START];
+  private readonly live = grasp();
+  private readonly waits = grasp();
+  private readonly to = grasp();
+  private readonly at = grasp();
+  private readonly nominal = new Strip();
+  /** how brightly the lamps of the helmet and the arm are lit, and where that is going */
+  private glow = 0;
+  private lit = 0;
 
   // while it hangs in the printer
   private readonly lean = new Spring(0, { frequency: 1.5, damping: 0.3 });
@@ -115,38 +126,60 @@ class Contact extends Sculpture {
   private veiled = false;
 
   async build() {
-    const top = { value: 0 };
-    const [kit, sweet, glass, fonts] = await Promise.all([
-      Kit.load(this.ctx, 'contact', { '@night': NIGHT }, (k) => {
-        top.value = k.get('custard').userData.top as number;
-        k.get('custard').material = k.own(createInkMaterial({ light: ['#EFDCA6', '#F3E3B6'], dark: ['#8A6630', '#8F6C38'], from: 0.52, to: -0.05, soft: 0.5, edge: 0.15, gloss: 0.12, baked: true, paint: CUSTARD, uniforms: { uTop: top } }));
-        k.get('pr_led').material = k.own(createInkMaterial({ light: ['#3ddc8a', '#2fd07c'], dark: ['#0b3d23', '#0b3d23'], soft: 0, edge: 0 }, { uTint: this.lamp, uTintColor: { value: new THREE.Color('#baffd9') } }));
+    const [kit, sweet, tools, fonts] = await Promise.all([
+      Kit.load(this.ctx, 'contact', { '@onyx': ONYX }, (k) => {
+        // where the spoon went in the sugar has run into pieces
+        const cracks = new Cracks();
+        cracks.shatter(0.44, 0.1, 23);
+        cracks.work();
+        this.sugar = createSugar(crackTexture(cracks), SIZE);
+        this.sugar.uniforms.uCrack.value = 1;
+        k.get('crust').material = k.own(this.sugar);
+        k.get('custard').material = k.own(createInkMaterial({ light: ['#EFDCA6', '#F3E3B6'], dark: ['#8F6C38', '#8F6C38'], from: 0.62, to: -0.3, soft: 0.9, pale: 0.7, edge: 0, gloss: 0.14, ao: 0.7, scale: 1.6, baked: true }));
+        k.get('pr_led').material = k.own(createInkMaterial({ light: ['#1F8F5A', '#1F8F5A'], dark: ['#0D3D26', '#0D3D26'], soft: 0, edge: 0 }, { uTint: this.led, uTintColor: { value: new THREE.Color('#BDF0D4') } }));
       }),
-      Kit.load(this.ctx, 'dessert', {}, (k) => (this.seal = new Seal(k))),
-      Tumbler.load(this.ctx, LEVEL, ICE, 0.72, 0.8),
+      Kit.load(this.ctx, 'dessert', {}, (k) => ((this.seal = new Seal(k, SIZE)), (this.berry = new Berry(k)))),
+      Kit.load(this.ctx, 'arm', {}, (k) => (this.arm = new Arm(k))),
       printFonts(),
     ]);
     this.use(kit);
     this.sweet = sweet;
-    this.glass = glass;
+    this.tools = tools;
     this.printer = kit.get('printer');
-    this.home.copy(this.printer.position);
+    this.printer.position.copy(PRINTER.at);
+    this.printer.rotation.y = PRINTER.yaw;
     this.slotAt = this.printer.userData.slot as [number, number, number];
 
-    glass.group.position.set(GLASS.x, 0, GLASS.z);
-    glass.group.scale.setScalar(GLASS.s);
+    const dish = kit.get('dish');
+    dish.position.copy(DISH);
+    dish.scale.setScalar(SIZE);
+    this.seal.body.position.copy(SEAL.at);
+    this.seal.body.rotation.y = SEAL.yaw;
+    dish.add(this.seal.body);
+    kit.get('spoon').rotation.set(-0.16, 0.35, -0.3);
+    const { root } = this.berry;
+    const lies = berryAt();
+    root.position.copy(lies.at);
+    root.quaternion.copy(lies.q);
+    root.scale.setScalar(lies.size);
+    this.berry.whole(false);
+    tools.root.position.copy(ARM);
+    this.art.add(root, tools.root);
+    // the strawberry's shadow on the sugar
+    V.set(0, 0.19, 0).applyQuaternion(lies.q).multiplyScalar(lies.size).add(lies.at).sub(DISH).divideScalar(SIZE);
+    this.sugar.uniforms.uOver.value.set(V.x, V.z, 0.2, 0.8);
 
-    // from the homepage: the seal
-    const cream = this.seal.body;
-    cream.position.set(SEAL.x, 0.004, SEAL.z);
-    cream.rotation.y = SEAL.turn;
-    cream.scale.setScalar(SEAL.s);
-    sweet.scaled(SEAL.s);
-    this.art.add(glass.group, cream);
+    this.cable = new Cable({ thick: 0.0115, length: 2.2, light: ['#7C827E', '#5C625E'], dark: ['#161917', '#151816'], floor: 0.0125 });
+    kit.own(this.cable.material);
+    this.art.add(this.cable.mesh);
+    this.ctx.prepare(this.cable.mesh);
 
     this.print(fonts);
     this.handles();
+    this.nominal.bend(hang({ out: REST, offer: 0, lean: 0, tip: 1.7, twist: 0 }, { ...FLAT }));
+    holding(this.nominal, 0, this.live);
     this.ctx.veil(0);
+    this.before();
     this.tick(0, this.motion);
   }
 
@@ -165,7 +198,9 @@ class Contact extends Sculpture {
     const { mesh } = this.paper;
     this.kit.own(mesh.material as THREE.ShaderMaterial);
     mesh.matrixAutoUpdate = false;
-    this.art.add(mesh);
+    this.catcher.geometry = mesh.geometry;
+    this.catcher.matrixAutoUpdate = false;
+    this.art.add(mesh, this.catcher);
 
     // what the open receipt throws on the room behind it
     this.shade = new THREE.Mesh(
@@ -190,7 +225,7 @@ class Contact extends Sculpture {
   private handles() {
     const hover = (on: boolean) => (this.touched = on);
     this.parts.push({
-      meshes: [this.paper.mesh],
+      meshes: [this.catcher],
       cursor: 'pointer',
       hover,
       click: () => this.take(),
@@ -208,15 +243,18 @@ class Contact extends Sculpture {
         };
       },
     });
-    this.part(['hit_printer', 'pr_body', 'pr_lid', 'pr_key'], { cursor: 'pointer', hover, click: () => this.take() });
+    const same = { cursor: 'pointer', hover, click: () => this.take() };
+    this.part(['hit_printer', 'pr_body', 'pr_lid', 'pr_glass', 'pr_key'], same);
+    this.parts.push({ ...same, meshes: Arm.MESHES.map((n) => this.tools.get(n)) });
     this.parts.push({
-      meshes: [this.seal.body],
+      meshes: [this.seal.body, this.sweet.get('helm'), ...BERRY.map((n) => this.sweet.get(n))],
       cursor: 'pointer',
       click: () => {
-        this.seal.feel('curious');
+        if (this.reduced) return;
+        // it has had enough, and it was very good
+        this.seal.feel('proud');
         this.seal.tall.kick(-0.9);
-        this.seal.blink();
-        this.tasks.after('doze', 2.2, () => this.seal.feel('dozing'));
+        this.tasks.after('content', 1.9, () => this.seal.feel('happy'));
       },
     });
     this.actions.push({ id: 'receipt', label: 'Read the receipt', run: () => this.take() });
@@ -230,11 +268,12 @@ class Contact extends Sculpture {
   private take() {
     if (this.held && this.open.target === 1) return;
     this.pull.set(0, 0);
-    this.tasks.stop('print');
+    if (!this.told) this.interrupt();
     this.printing = false;
     this.stamps = 0;
     this.paper.u.uStampK.value = 0;
     this.mine.clear();
+    this.letGo();
     receipt.open();
     const again = this.held;
     this.held = true;
@@ -285,12 +324,13 @@ class Contact extends Sculpture {
     } else if (this.reduced) this.open.snap(0);
   }
 
-  /** it is in the printer again */
+  /** it is in the printer again, and the arm takes it once more */
   private landed() {
     this.held = this.torn = false;
     this.tear = 0;
     this.out = REST;
     this.tip.kick(-6);
+    if (this.here) this.takeHold();
   }
 
   /** line by line, the way these machines do */
@@ -314,53 +354,157 @@ class Contact extends Sculpture {
   }
 
   // -------------------------------------------------------------------------
+  // the hand
+  // -------------------------------------------------------------------------
+
+  /** the visitor takes it: the hand opens, draws back and waits there */
+  private letGo() {
+    this.has = false;
+    this.lit = 0;
+    this.offer.target = 0;
+    const { go, back, gap, follows } = this;
+    if (this.reduced) {
+      Object.assign(this, { go: 1, back: BACK, gap: OPEN, follows: 0 });
+      return;
+    }
+    this.mine.run('hand', 0.42, (u) => {
+      this.gap = lerp(gap, OPEN, easeOut(win(u, 0, 0.45)));
+      this.back = lerp(back, BACK, smooth(win(u, 0.12, 1)));
+      this.follows = lerp(follows, 0, smooth(u));
+    });
+    // (it was still on its way)
+    if (go < 1) this.mine.run('go', 0.3 + 0.7 * (1 - go), (u) => (this.go = lerp(go, 1, smooth(u))));
+  }
+
+  /** the paper hangs there again: it takes it as before */
+  private takeHold() {
+    if (this.reduced) return this.offered();
+    const { go } = this;
+    this.lit = 1;
+    if (go < 1) this.mine.run('go', 0.3 + 0.7 * (1 - go), (u) => (this.go = lerp(go, 1, smooth(u))));
+    this.mine.run(
+      'hand',
+      0.72,
+      (u) => {
+        this.follows = smooth(win(u, 0, 0.4));
+        this.back = BACK * (1 - smooth(win(u, 0.1, 0.72)));
+        this.gap = lerp(OPEN, SHUT, smooth(win(u, 0.7, 1)));
+      },
+      () => (this.has = true),
+      go < 1 ? 0.6 : 0.12,
+    );
+    this.mine.after('rest', 1.8, () => (this.lit = 0));
+  }
+
+  /** it holds it out */
+  private offered() {
+    Object.assign(this, { go: 1, back: 0, gap: SHUT, follows: 1, has: true });
+    this.offer.snap(1);
+  }
+
+  // -------------------------------------------------------------------------
   // a visit
   // -------------------------------------------------------------------------
 
-  protected begin(mode: EnterMode) {
+  /** before anybody has been here: a bit of the receipt is out, the arm rests, and the seal has closed its eyes */
+  private before() {
+    this.out = REST * BEGUN;
+    Object.assign(this, { go: 0, back: BACK, gap: IDLE, follows: 0, has: false });
+    this.offer.snap(0);
+    this.seal.rest('content');
+  }
+
+  /** after it */
+  private finish() {
     this.tasks.clear();
-    this.seal.rest();
-    if (mode === 'still' || mode === 'again') {
-      this.out = REST;
-      if (mode === 'again') this.tip.kick(-5);
+    this.told = true;
+    this.printing = false;
+    this.lit = this.glow = 0;
+    this.out = REST;
+    this.offered();
+    this.seal.rest('happy');
+    this.seal.turn.snap(-0.05);
+    this.seal.nextBlink = 2;
+  }
+
+  /** the visitor didn't wait for the end of it */
+  private interrupt() {
+    this.tasks.clear();
+    this.told = true;
+    this.seal.feel('happy');
+    this.seal.turn.target = -0.05;
+    this.seal.nod.target = 0;
+  }
+
+  protected begin(mode: EnterMode) {
+    if (mode === 'still' || this.told) {
+      this.finish();
+      if (mode !== 'still') this.tip.kick(-3);
       return;
     }
-    // the first time it is printed while the seal looks on
-    this.out = REST * 0.42;
-    this.seal.feel('curious');
-    this.seal.nextBlink = 3;
-    this.tasks.after('start', 0.3, () => {
-      this.feed(REST * 0.42, 1.15);
-      this.seal.turn.target = 0.55;
-      this.seal.nod.target = -0.24;
+    // the first time it is printed while the seal looks on, and then the arm holds it out
+    const { tasks, seal } = this;
+    this.before();
+    seal.nextBlink = 3;
+    tasks.after('sees', WHEN.prints, () => {
+      this.feed(this.out, WHEN.printed - WHEN.prints);
+      seal.feel('curious');
+      seal.gaze.x = -0.9;
+      seal.turn.target = -0.5;
+      seal.nod.target = -0.03;
     });
-    this.tasks.after('look', 1.9, () => this.seal.blink());
-    this.tasks.after('back', 2.5, () => {
-      this.seal.turn.target = this.seal.nod.target = 0;
+    tasks.after('thinks', WHEN.thinks, () => {
+      this.lit = 1;
+      seal.feel('focused');
+      seal.gaze.x = -0.5;
+      seal.nod.target = -0.1;
     });
-    this.tasks.after('doze', 4.2, () => this.seal.feel('dozing'));
+    tasks.run('go', WHEN.there - WHEN.goes, (u) => {
+      this.go = u * u * u * (10 - 15 * u + 6 * u * u);
+      this.gap = lerp(IDLE, OPEN, smooth(win(u, 0.35, 0.9)));
+      this.follows = 1;
+    }, undefined, WHEN.goes);
+    tasks.run('near', WHEN.shuts - WHEN.there + 0.1, (u) => (this.back = BACK * (1 - smooth(u))), undefined, WHEN.there - 0.1);
+    tasks.run('shuts', WHEN.has - WHEN.shuts, (u) => (this.gap = lerp(OPEN, SHUT, smooth(u))), () => (this.has = true), WHEN.shuts);
+    tasks.after('offers', WHEN.offers + 0.45, () => {
+      seal.feel('proud');
+      seal.gaze.x = 0;
+      seal.turn.target = 0.12;
+      seal.nod.target = 0.02;
+      seal.tall.kick(-0.5);
+    });
+    tasks.after('done', WHEN.done, () => {
+      this.lit = 0;
+      this.told = true;
+    });
+    tasks.after('happy', WHEN.done + 1, () => {
+      seal.feel('happy');
+      seal.turn.target = -0.05;
+      seal.nod.target = 0;
+      seal.nextBlink = 1.6;
+    });
   }
 
   leave() {
     super.leave();
     receipt.close();
-    this.tasks.clear();
     this.mine.clear();
-    this.printing = this.touched = false;
+    this.touched = false;
     this.pull.set(0, 0);
     this.open.snap(0);
     this.paper.u.uTaken.value = 0;
     this.paper.mesh.layers.set(0);
     this.landed();
     this.tip.snap(1.5);
-    this.seal.rest();
+    // (what they didn't stay for has happened when they come back)
+    this.finish();
     this.veil(0, false);
   }
 
   assemble(k: number) {
     super.assemble(k);
     this.sweet?.assemble(k);
-    this.glass?.kit.assemble(k);
+    this.tools?.assemble(k);
   }
 
   // -------------------------------------------------------------------------
@@ -375,22 +519,22 @@ class Contact extends Sculpture {
     if (this.held && !receipt.now.open && (this.open.target === 1 || this.mine.has('tear'))) this.putBack();
     // while somebody reads, the room behind slows down
     const slow = dt * (1 - 0.8 * clamp01(this.open.value));
-    this.glass.step(slow, this.t, m);
     this.seal.lid(slow, this.t, this.here && !this.reduced);
     this.seal.step(slow, this.t);
 
     this.buzz.step(own);
-    if (this.printing && !this.reduced) this.buzz.kick((Math.random() - 0.5) * 1.4);
-    this.printer.position.set(this.home.x + this.buzz.value * 0.0035, this.home.y + Math.abs(this.buzz.value) * 0.0025, this.home.z);
-    this.lamp.value = this.printing ? (Math.sin(this.now * 38) > 0 ? 1 : 0) : 0.35;
+    if (this.printing && !this.reduced) this.buzz.kick((Math.random() - 0.5) * 1.2);
+    this.printer.position.set(PRINTER.at.x + this.buzz.value * 0.003, PRINTER.at.y + Math.abs(this.buzz.value) * 0.002, PRINTER.at.z);
+    this.led.value = this.printing ? (Math.sin(this.now * 38) > 0 ? 1 : 0) : 0.2;
 
-    this.hang(own, dt, m);
+    this.sway(own, dt, m);
     this.read(own);
     this.place(own);
+    this.reachOut(own);
   }
 
   /** the paper that hangs in the printer: it sways a little, looks up when it is pointed at, and leans to the pointer */
-  private hang(own: number, dt: number, m: Motion) {
+  private sway(own: number, dt: number, m: Motion) {
     const p = this.ctx.pointer();
     let near = 0;
     let dx = 0;
@@ -399,13 +543,40 @@ class Contact extends Sculpture {
       dx = p.x - V.x;
       near = Math.exp(-(dx * dx) / 0.05 - (p.y - V.y - 0.1) ** 2 / 0.3);
     }
+    // in the arm's hand it is quiet
+    const free = this.has ? 0.22 : 1 - 0.7 * smooth(clamp01(1 - this.back / BACK)) * this.go;
     const breeze = Math.sin(this.t * 0.83) * 0.01;
-    this.lean.target = breeze - near * 0.04 + THREE.MathUtils.clamp(-m.az * 0.012, -0.3, 0.3) - this.pull.y * 0.35;
-    this.tip.target = this.touched && !this.reduced ? -2.4 : 1.7 + breeze * 6;
-    this.twist.target = near * THREE.MathUtils.clamp(dx * 2.2, -0.35, 0.35) + THREE.MathUtils.clamp(-m.ax * 0.014 - m.yawV * 0.05, -0.4, 0.4) + this.pull.x * 1.6;
+    this.lean.target = (breeze - near * 0.04 + THREE.MathUtils.clamp(-m.az * 0.012, -0.3, 0.3)) * free - this.pull.y * 0.35;
+    this.tip.target = this.touched && !this.reduced ? -2.4 * free : 1.7 + breeze * 6;
+    this.twist.target = (near * THREE.MathUtils.clamp(dx * 2.2, -0.35, 0.35) + THREE.MathUtils.clamp(-m.ax * 0.014 - m.yawV * 0.05, -0.4, 0.4)) * free + this.pull.x * 1.6;
     // each line it prints gives the paper a push
     if (this.printing && dt > 0) this.tip.kick(Math.sin(this.now * 60) * 2.2);
     for (const q of [this.lean, this.tip, this.twist]) q.step(own);
+    // it is held out, and a little further to somebody who reaches for it
+    this.offer.target = this.has ? (this.touched && !this.reduced ? 1.3 : 1) : 0;
+    this.offer.step(own);
+  }
+
+  /** the arm goes where its hand should be */
+  private reachOut(own: number) {
+    if (!this.torn) holding(this.paper.strip, this.back, this.live);
+    holding(this.nominal, this.back, this.waits);
+    between(this.waits, this.live, this.follows, this.to);
+    pose(between(RELAXED, this.to, this.go, this.at, 0.05), this.q, this.q);
+    this.arm.set(this.q, this.gap);
+    this.glow = toward(this.glow, this.reduced ? 0 : this.lit, this.lit > this.glow ? 12 : 4, own);
+    if (this.seal.lamp) this.seal.lamp.uniforms.uOn.value = this.glow;
+    this.arm.lamp.uniforms.uOn.value = this.glow;
+    // from the helmet the cable goes over the rim, falls behind the ramekin and the printer, and ends at the foot of the arm
+    const { seal, arm, cable } = this;
+    this.art.updateMatrixWorld();
+    this.art.worldToLocal(seal.plug.getWorldPosition(cable.a));
+    V.set(...(seal.plug.userData.out as [number, number, number])).transformDirection(seal.plug.parent!.matrixWorld);
+    this.art.worldToLocal(seal.plug.getWorldPosition(cable.b).addScaledVector(V, 0.4));
+    cable.b.x -= 0.2;
+    cable.b.y -= 0.3;
+    this.art.worldToLocal(arm.socket.getWorldPosition(cable.d));
+    cable.c.copy(cable.d).add(V.set(0.7, 0.05, -0.7));
   }
 
   /** the paper in front: what the visitor's hand does to it */
@@ -453,7 +624,8 @@ class Contact extends Sculpture {
       this.stamps = receipt.now.copied;
       if (this.stamps) {
         const seed = this.stamps * 2.4;
-        u.uStampAt.value.set(200 + Math.sin(seed) * 8, 418 + Math.cos(seed) * 5, -0.13 + Math.sin(seed * 1.7) * 0.05);
+        // (between what was ordered and what it costs)
+        u.uStampAt.value.set(233 + Math.sin(seed) * 4, 428 + Math.cos(seed) * 2, -0.12 + Math.sin(seed * 1.7) * 0.04);
         if (still) u.uStampK.value = 1;
         else
           this.mine.run('stamp', 0.13, (x) => (u.uStampK.value = easeIn(x)), () => {
@@ -494,7 +666,7 @@ class Contact extends Sculpture {
 
   /** where the receipt is now, and how it is bent there */
   private place(own: number) {
-    const { paper, printer, open } = this;
+    const { paper, printer, open, hung } = this;
     const b = this.bend;
     const p = clamp01(open.value);
     const v = Math.abs(open.velocity);
@@ -503,16 +675,20 @@ class Contact extends Sculpture {
     const q = new THREE.Quaternion();
 
     // in the slot: its middle is where the curve puts it; on its way it flutters
-    Object.assign(b, FLAT);
-    b.from = Math.max(0, PH - this.out);
-    b.lean = lerp(Math.PI / 2 - 0.13 + (this.lean.value + this.tip.velocity * 0.0016) * (0.3 + 0.7 * clamp01(this.out / PH)), Math.PI / 2, 1 - flat);
-    b.tip = this.tip.value * flat;
-    b.twist = this.twist.value * flat;
+    hung.out = this.out;
+    hung.offer = this.offer.value;
+    hung.lean = this.lean.value + this.tip.velocity * 0.0016;
+    hung.tip = this.tip.value;
+    hung.twist = this.twist.value;
+    hang(hung, b);
+    b.lean = lerp(Math.PI / 2, b.lean, flat);
+    b.tip *= flat;
+    b.twist *= flat;
     this.phase += own * 5 * v;
     b.wave = Math.min(2.6, v * 1.1) * (1 - p * 0.55);
     b.phase = this.phase;
-    b.curl = (0.62 + this.lean.value * 1.6) * flat + this.bow.value * p;
-    b.cup = 0.9 * flat + 0.14 * p;
+    b.curl = b.curl * flat + this.bow.value * p;
+    b.cup = b.cup * flat + 0.14 * p;
     b.rollX = this.rollX.value * p;
     b.rollY = this.rollY.value * p;
     paper.bend(b);
@@ -557,6 +733,8 @@ class Contact extends Sculpture {
     const { mesh } = paper;
     mesh.matrix.compose(at, q, ONE);
     mesh.updateMatrixWorld(true);
+    this.catcher.matrix.copy(mesh.matrix);
+    this.catcher.updateMatrixWorld(true);
     const front = this.torn && (p > 0.015 || open.target === 1);
     mesh.layers.set(front ? FRONT : 0);
     paper.u.uLine.value = lerp(0.8, 0.12, p);
@@ -570,19 +748,19 @@ class Contact extends Sculpture {
   }
 
   shadows(pen: ShadowPen) {
-    pen(this.home.x, this.home.z, 0.43, 0.39, (-18 * Math.PI) / 180, 0.85, 0.9);
-    const dish = this.kit.get('dish').position;
-    pen(dish.x, dish.z, 0.32, 0.32, 0, 0.85);
-    pen(GLASS.x, GLASS.z, 0.22, 0.22, 0, 0.75);
-    pen(SEAL.x, SEAL.z, 0.19, 0.17, 0, 0.6);
+    pen(PRINTER.at.x, PRINTER.at.z - 0.004, 0.33, 0.28, PRINTER.yaw, 0.95, 0.9);
+    pen(DISH.x, DISH.z, 0.56 * SIZE, 0.56 * SIZE, 0, 0.95);
+    pen(ARM.x, ARM.z, 0.135, 0.135, 0, 0.95);
   }
 
   dispose() {
     super.dispose();
+    this.cable.dispose();
     this.sweet.dispose();
-    this.glass.dispose();
+    this.tools.dispose();
     this.shade.geometry.dispose();
     this.shade.material.dispose();
+    this.catcher.material.dispose();
     this.paper.dispose();
     for (const p of this.prints) p.texture.dispose();
   }

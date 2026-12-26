@@ -28,6 +28,7 @@ import bmesh
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cutlery  # noqa: E402
 import lib  # noqa: E402
 from kit import Kit, fillet  # noqa: E402
 from mathutils import Matrix  # noqa: E402
@@ -192,60 +193,9 @@ with k.part("easel", "silver", smooth=34) as p:
 # ---------------------------------------------------------------------------
 # the spoon: its bowl up, facing the viewer; the pivot is at its neck
 # ---------------------------------------------------------------------------
-LONG, NECK = 1.16, 0.7
 SPOON = (0.86, 0.72, 0.02)
-
-
-def spoon():
-    """A grid along the spoon and across it, a front and a back, sewn together at the edge."""
-    nv = 10
-    bm = bmesh.new()
-    sides = [[], []]
-    # from the end of the handle to the tip of the bowl, closer together where the outline turns
-    n0, n1 = 22, 30
-    ys = [NECK * LONG * (i / n0) ** 1.35 for i in range(n0)]
-    ys += [NECK * LONG + (1 - NECK) * LONG * 0.5 * (1 - math.cos(math.pi * i / n1)) for i in range(n1 + 1)]
-    nu = len(ys) - 1
-    for y in ys:
-        b = (y - NECK * LONG) / ((1 - NECK) * LONG)
-        if b <= 0:
-            q = y / (NECK * LONG)
-            # the handle: broad and round at its end, slender at the neck
-            w = 0.047 - 0.027 * min(1, q / 0.75) ** 0.8
-            w *= math.sqrt(max(0.0, 1 - max(0.0, 1 - q / 0.055) ** 2)) or 0.02
-            deep, th = 0.0, 0.0085 + 0.006 * max(0.0, (q - 0.4) / 0.6)
-            z = 0.055 * math.sin(math.pi * min(1, q * 0.9)) * (1 - 0.4 * q)
-        else:
-            # the bowl: an egg, wider toward the neck
-            e = 2 * b - 1
-            w = 0.142 * math.sqrt(max(0.0, 1 - e * e)) * (1 - 0.12 * e)
-            w = max(w, 0.02 * (1 - b) ** 6 if b < 0.5 else 0.0)
-            deep, th = 0.075 * (1 - e * e) ** 0.8, 0.0075 + 0.007 * (1 - min(1, b / 0.12))
-            z = 0.055 * math.sin(math.pi * 0.9) * 0.6 * (1 - min(1, b / 0.3)) ** 2
-        for f, row in enumerate(sides):
-            line = []
-            for j in range(nv + 1):
-                v = 2 * j / nv - 1
-                x = w * math.sin(v * math.pi / 2)
-                edge = 1 - (x / w) ** 2 if w > 1e-6 else 0
-                hollow = -deep * edge
-                body = th * math.sqrt(max(0.0, edge)) if b <= 0 else th * min(1.0, edge * 6) ** 0.5
-                line.append(bm.verts.new((x, y - NECK * LONG, z + hollow + (body if f == 0 else -body) * 0.5)))
-            row.append(line)
-    for f, row in enumerate(sides):
-        for i in range(nu):
-            for j in range(nv):
-                q = [row[i][j], row[i][j + 1], row[i + 1][j + 1], row[i + 1][j]]
-                bm.faces.new(q if f == 0 else q[::-1])
-    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=2e-5)
-    gone = [f for f in bm.faces if f.calc_area() < 1e-10]
-    bmesh.ops.delete(bm, geom=gone, context="FACES")
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
-    return bm
-
-
 with k.part("spoon", "silver", pivot=SPOON, smooth=60) as p:
-    p.add(spoon())
+    p.add(cutlery.spoon(1.16))
 
 # the rod behind it, with a foot and two prongs that hold it at the neck
 with k.part("mount", "silver", smooth=34) as p:

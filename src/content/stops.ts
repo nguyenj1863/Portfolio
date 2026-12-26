@@ -528,7 +528,7 @@ export const SECTIONS: Section[] = [
         name: 'Contact',
         title: 'Let’s talk.',
         brief: ['Get in touch', 'Email, LinkedIn and GitHub'],
-        art: 'A receipt printer with my contact details on the receipt, beside an almost finished iced matcha and an almost empty ramekin. The small cream seal rests beside the printer.',
+        art: 'The dessert from the homepage, partly eaten. The small cream seal sits in the ramekin with its silver helmet on, beside a strawberry with a bite missing and a spoon. Next to it, a small silver printer has printed a receipt with my contact details, and the robot arm holds it out.',
       },
     ],
   },

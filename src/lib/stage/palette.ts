@@ -14,7 +14,7 @@ export const PALETTE = {
   /** the green: a light one on dark ground, a deep one on light ground */
   green: '#65D994',
   greenDeep: '#16834C',
-  matcha: '#A9C981',
+  leaf: '#A9C981',
 } as const;
 
 /** a technology label in the visitor's hand, and on its way home: this green and no other, on dark and on light */
