@@ -22,9 +22,9 @@
   --day: #f4f3ef;
   --chalk: #f7f7f3;
   --graphite: #151715;
-  --bright: #65d994;
-  /* the green of the nameplates while they are held (palette.ts: TECH_ACTIVE) */
+  /* the signature green (palette.ts: TECH_ACTIVE), and the same one as light as words need it on black */
   --deep: #16794b;
+  --bright: #2f9e6b;
   --pad: clamp(20px, 1.95vw, 44px);
   /* the two columns, and how far down they begin */
   --col: clamp(214px, 23vw, 452px);
@@ -475,11 +475,14 @@ html:not([data-gl='on']) .still,
   transform: translate(2px, -2px);
 }
 
-.links {
+.links,
+.links > span {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.55rem 1.1rem;
+}
+.links {
   margin-top: 1.25rem;
   font-size: 0.9rem;
   font-weight: 540;
@@ -717,19 +720,10 @@ html:not([data-gl='on']) .tech-list,
   align-items: center;
   gap: 0.45rem;
 }
-.tech-badge img,
 .tech-badge svg {
   width: 16px;
   height: 16px;
-  object-fit: contain;
   flex: none;
-}
-[data-theme='light'] .tech-badge img[data-tone='white'] {
-  filter: invert(1);
-}
-[data-theme='light'] .tech-badge img[data-on='dark'],
-[data-theme='dark'] .tech-badge img[data-on='light'] {
-  display: none;
 }
 
 /* ------------------------------------------------------------------------ */
@@ -1218,7 +1212,7 @@ html[data-paused] .mouse i {
   left: 0;
   top: 0;
   z-index: 60;
-  width: 286px;
+  width: clamp(236px, 36vh, 286px);
   padding: 7px;
   border-radius: 10px;
   background: var(--bg);

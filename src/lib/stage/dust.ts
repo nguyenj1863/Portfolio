@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ENV_GLSL, SHARED, envUniforms } from './shared';
+import { solids } from './solid.ts';
 
 /**
  * What a sculpture comes to when the plate turns on: a cloud of its own dots.
@@ -151,12 +152,7 @@ export class Dust {
     INV.copy(frame.matrixWorld).invert();
     const toFrame = INV.clone();
     const list: Surface[] = [];
-    const meshes: THREE.Mesh[] = [];
-    art.traverseVisible((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh && m.geometry?.getAttribute('position') && !m.name.endsWith(':hull') && !m.name.endsWith(':far') && !m.name.endsWith(':fuzz') && m.name !== 'cable' && colours(m.material)) meshes.push(m);
-    });
-    for (const mesh of meshes) {
+    for (const mesh of solids(art)) {
       const many = (mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh).count : 1;
       const { index } = mesh.geometry;
       const pos = mesh.geometry.getAttribute('position');

@@ -40,7 +40,7 @@ const NEAR = 0.15;
 /** how long a shot is on its way (s) */
 const FLIGHT = 0.075;
 /** where the lens is, from the point the controller turns about */
-const MUZZLE = new THREE.Vector3(0, 0.0116, 0.515);
+const MUZZLE = new THREE.Vector3(0, 0.0107, 0.475);
 /** which way the player looks: at the set (rad) */
 const FACING = (-124 * Math.PI) / 180;
 /** the runner follows a jump after this long (s), and how long nobody jumps by themselves */
@@ -126,6 +126,8 @@ class Chromaticity extends Sculpture {
     const set = kit.get('set');
     this.view3.position.set(0, CY, 0);
     set.add(this.view3);
+    // (it is seen through the screen: its size says nothing about the sculpture's)
+    this.view3.userData.behind = true;
     this.cave = new Cave(OPEN.w, OPEN.h, DEEP, 0.036);
     this.cave.mesh.position.z = -0.03;
     this.view3.add(this.cave.mesh, this.gem.group);

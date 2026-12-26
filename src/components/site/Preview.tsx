@@ -18,8 +18,11 @@ const LEAVE = 150;
 /** between it and the link, and between it and the window's edge */
 const GAP = 12;
 const EDGE = 12;
-/** the timeline's height */
-const FOOT = 74;
+/** links that stand together: the card of one doesn't lie on the others */
+const ROW = '.links, .study-links, .contact';
+/** what it covers only if there is no other place: the words, and (less so) the ways to other pages */
+const WORDS = '.panel[data-current] .r, .study-view:not([inert]) .study-page :is(h1, h2, h3, p, dt, dd, li, summary)';
+const WAYS = '.topbar a, .topbar button, .timeline li, .study-next, .study-bar';
 
 interface Shown {
   card: Card;
@@ -42,6 +45,39 @@ const hostOf = (link: HTMLElement) => {
 
 /** the ground a card without its own stands on: the opposite of what is behind the link */
 const opposite = (link: HTMLElement): Theme => (link.closest<HTMLElement>('[data-theme]')?.dataset.theme === 'light' ? 'dark' : 'light');
+
+/** under its link, or beside or over it, whichever covers the least of what is there to read */
+const SIDES = ['below', 'left', 'right', 'above'] as const;
+type Side = (typeof SIDES)[number];
+
+/** where that is, and always inside the window */
+function spot(side: Side, link: DOMRect, row: DOMRect, w: number, h: number, px: number): [x: number, y: number] {
+  const x = side === 'left' ? row.left - GAP - w : side === 'right' ? row.right + GAP : px - w / 2;
+  const y = side === 'below' ? row.bottom + GAP : side === 'above' ? row.top - GAP - h : (link.top + link.bottom - h) / 2;
+  return [clamp(x, EDGE, innerWidth - EDGE - w), clamp(y, EDGE, innerHeight - EDGE - h)];
+}
+
+function freeSide(el: HTMLElement, w: number, h: number, px: number): Side {
+  // (the right column steps back for what hangs from the bar)
+  if (el.closest('.topbar')) return 'below';
+  const link = el.getBoundingClientRect();
+  const around = el.closest(ROW) ?? el;
+  const row = around.getBoundingClientRect();
+  const rects = (sel: string) => [...document.querySelectorAll(sel)].filter((o) => !around.contains(o) && !o.contains(around) && !o.closest('[inert]')).map((o) => o.getBoundingClientRect());
+  const [words, ways] = [rects(WORDS), rects(WAYS)];
+  let best: Side = 'below';
+  let least = Infinity;
+  SIDES.forEach((side, i) => {
+    const [x, y] = spot(side, link, row, w, h, px);
+    const on = (r: DOMRect) => Math.max(0, Math.min(r.right, x + w) - Math.max(r.left, x)) * Math.max(0, Math.min(r.bottom, y + h) - Math.max(r.top, y));
+    const covered = on(row) * 4 + words.reduce((s, r) => s + on(r), 0) + ways.reduce((s, r) => s + on(r), 0) * 0.35 + i * 900;
+    if (covered < least) {
+      best = side;
+      least = covered;
+    }
+  });
+  return best;
+}
 
 const seen = new Map<string, Promise<void>>();
 /** a picture that is there and ready to draw */
@@ -88,6 +124,8 @@ export function Preview({ where }: { where: string }) {
     let on: HTMLElement | null = null;
     let spent: HTMLElement | null = null;
     let gone = -Infinity;
+    /** a link that has come to lie under a pointer at rest, as when what was over it has closed: nobody pointed at it yet */
+    let under: HTMLElement | null = null;
 
     const hide = () => {
       clearTimeout(timer);
@@ -119,14 +157,17 @@ export function Preview({ where }: { where: string }) {
 
     const onOver = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return;
+      const rests = pointer.current.x === e.clientX && pointer.current.y === e.clientY;
       pointer.current.x = e.clientX;
       pointer.current.y = e.clientY;
       const t = e.target as Element;
+      under = null;
       held.current = !!box.current?.contains(t);
       if (held.current) return clearTimeout(timer);
       const link = t.closest?.<HTMLElement>('a[data-preview]') ?? null;
       if (link !== spent) spent = null;
-      if (link && !spent) want(link, false);
+      if (link && !spent && rests && !up.current) under = link;
+      else if (link && !spent) want(link, false);
       else if (on && !up.current?.keyed) {
         clearTimeout(timer);
         timer = setTimeout(hide, up.current ? LINGER : 0);
@@ -134,12 +175,17 @@ export function Preview({ where }: { where: string }) {
     };
     const onMove = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return;
+      if (under && Math.abs(e.clientX - pointer.current.x) + Math.abs(e.clientY - pointer.current.y) > 0) {
+        want(under, false);
+        under = null;
+      }
       pointer.current.x = e.clientX;
       pointer.current.y = e.clientY;
     };
     const onDown = (e: PointerEvent) => {
       if (box.current?.contains(e.target as Node)) return;
       spent = on;
+      under = null;
       hide();
     };
     // a click made by a key
@@ -223,16 +269,16 @@ export function Preview({ where }: { where: string }) {
     }
     const w = el.offsetWidth;
     const h = el.offsetHeight;
+    const row = at.link.closest(ROW) ?? at.link;
+    let side: Side | null = null;
     /** where it wants to be: it stays put once the link is no longer under the pointer */
     const aim = () => {
       const r = at.link.getBoundingClientRect();
       const { x, y } = pointer.current;
       if (held.current || (!at.keyed && (x < r.left - 6 || x > r.right + 6 || y < r.top - 6 || y > r.bottom + 6))) return;
       const px = at.keyed || at.calm ? r.left + Math.min(r.width, w) / 2 : x;
-      // under the link if there is room above the timeline: what stands over a link is what it belongs to
-      const below = r.bottom + GAP + h <= innerHeight - FOOT || r.top - GAP - h < EDGE;
-      m.x.target = clamp(px - w / 2, EDGE, innerWidth - EDGE - w);
-      m.y.target = below ? r.bottom + GAP : r.top - GAP - h;
+      side ??= freeSide(at.link, w, h, px);
+      [m.x.target, m.y.target] = spot(side, r, row.getBoundingClientRect(), w, h, px);
     };
     const draw = () => {
       el.style.transform = `translate3d(${m.x.value.toFixed(1)}px, ${m.y.value.toFixed(1)}px, 0)`;

@@ -1,40 +1,8 @@
 import * as THREE from 'three';
 import type { ReactElement } from 'react';
-import type { IconType } from 'react-icons';
-import {
-  SiAmazonwebservices,
-  SiBlender,
-  SiClaude,
-  SiCmake,
-  SiCplusplus,
-  SiDocker,
-  SiEspressif,
-  SiFastapi,
-  SiFlask,
-  SiGooglecloud,
-  SiGooglegemini,
-  SiJavascript,
-  SiLua,
-  SiMapbox,
-  SiNextdotjs,
-  SiOllama,
-  SiPandas,
-  SiPostgresql,
-  SiPython,
-  SiPytorch,
-  SiQt,
-  SiRaspberrypi,
-  SiReact,
-  SiRobloxstudio,
-  SiTensorflow,
-  SiThreedotjs,
-  SiTwilio,
-  SiTypescript,
-} from 'react-icons/si';
-import { FaFileExcel, FaJava, FaKey, FaMicrosoft } from 'react-icons/fa6';
 import { SHARED, ENV_GLSL, envUniforms, colorUniforms } from './shared';
 import { TECH_ACTIVE } from './palette';
-import { CHexagon, TECH, type TechId } from '@/content/tech';
+import { TECH, type TechId } from '@/content/tech';
 
 /**
  * The print of a nameplate: an icon and a name, drawn with the page's own font
@@ -42,42 +10,6 @@ import { CHexagon, TECH, type TechId } from '@/content/tech';
  * from the theme in the shader, so it follows the halftone front like
  * everything else. All icons are one-colour, so all plates look alike.
  */
-
-const GLYPHS: Record<TechId, IconType> = {
-  python: SiPython,
-  flask: SiFlask,
-  react: SiReact,
-  typescript: SiTypescript,
-  textract: SiAmazonwebservices,
-  docker: SiDocker,
-  postgresql: SiPostgresql,
-  pytorch: SiPytorch,
-  pandas: SiPandas,
-  java: FaJava,
-  javascript: SiJavascript,
-  c: CHexagon,
-  lua: SiLua,
-  robloxstudio: SiRobloxstudio,
-  cpp20: SiCplusplus,
-  qt: SiQt,
-  ollama: SiOllama,
-  fastapi: SiFastapi,
-  claude: SiClaude,
-  nextjs: SiNextdotjs,
-  tensorflow: SiTensorflow,
-  threejs: SiThreedotjs,
-  gemini: SiGooglegemini,
-  blender: SiBlender,
-  cmake: SiCmake,
-  googlecloud: SiGooglecloud,
-  raspberrypi: SiRaspberrypi,
-  twilio: SiTwilio,
-  espressif: SiEspressif,
-  mapbox: SiMapbox,
-  excel: FaFileExcel,
-  office: FaMicrosoft,
-  mfa: FaKey,
-};
 
 /** React's camelCase SVG props as attributes (strokeWidth -> stroke-width); viewBox stays as it is */
 const kebab = (k: string) => (k === 'viewBox' ? k : k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()));
@@ -104,7 +36,7 @@ function toSvg(el: ReactElement<Record<string, unknown>>): string {
 }
 
 /** any one-colour react-icons glyph, drawn in white */
-const iconSvg = (id: TechId): string => toSvg(GLYPHS[id]({}) as ReactElement<Record<string, unknown>>);
+const iconSvg = (id: TechId): string => toSvg(TECH[id].Icon({}) as ReactElement<Record<string, unknown>>);
 
 const images = new Map<string, Promise<HTMLImageElement>>();
 function svgImage(svg: string) {

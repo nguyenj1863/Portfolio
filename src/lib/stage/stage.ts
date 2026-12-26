@@ -9,6 +9,7 @@ import { Word, type GlyphSet, type Letter } from './letters';
 import { grainTexture, setGrain } from './stipple/ink';
 import { Labels, type LabelSpot } from './labels';
 import { Dust } from './dust';
+import { Outline } from './outline.ts';
 import { Turn } from './turn';
 import { Pointer, rayAt, shown, type Grab, type PointerState, type Target } from './pointer';
 import { FRONT_X, FRONT_Y, type Drive } from './drive.ts';
@@ -168,6 +169,8 @@ class Cell {
   scene: StageScene | null = null;
   dust: Dust | null = null;
   labels: Labels | null = null;
+  /** where the sculpture is, for its labels */
+  outline: Outline | null = null;
   state: 'empty' | 'loading' | 'ready' | 'failed' = 'empty';
   /** how much of the scene is built, and how much of it can be seen from where the visitor is */
   made = 0;
@@ -494,7 +497,7 @@ export class Stage {
   /** what is left of the window beside an open panel */
   private setBeside() {
     const { share, own, beside } = this;
-    if (share > 0 && share < 1 && !this.compact) Object.assign(beside, own, { x: -share, reach: (1 - share) * 0.95, centre: 0.42 });
+    if (share > 0 && share < 1 && !this.compact) Object.assign(beside, own, { x: -share, reach: (1 - share) * 0.95, centre: 0.78 });
   }
 
   private get setting() {
@@ -563,14 +566,19 @@ export class Stage {
     const px = (2 * tall * distance) / h;
     const left = ((words.left || w * 0.02) / w) * 2 - 1 + 36 / w;
     const right = 1 - ((words.right || w * 0.02) / w) * 2 - 36 / w;
-    c.labels.fence(px, h, (at, hw, hh) => {
-      const d = distance - at.z;
-      const lo = (left - f.x) * d * wide + hw;
-      const hi = (right - f.x) * d * wide - hw;
-      at.x = lo > hi ? (lo + hi) / 2 : THREE.MathUtils.clamp(at.x, lo, hi);
-      // under the bar, and under the room's ceiling
-      at.y = Math.min(at.y, (f.high - shift) * d * tall + height - hh, ROOM.ceil - hh - 0.02);
-    });
+    c.labels.fence(
+      px,
+      h,
+      (at, hw, hh) => {
+        const d = distance - at.z;
+        const lo = (left - f.x) * d * wide + hw;
+        const hi = (right - f.x) * d * wide - hw;
+        at.x = lo > hi ? (lo + hi) / 2 : THREE.MathUtils.clamp(at.x, lo, hi);
+        // under the bar, and under the room's ceiling
+        at.y = Math.min(at.y, (f.high - shift) * d * tall + height - hh, ROOM.ceil - hh - 0.02);
+      },
+      (x, y, hw, hh) => c.outline?.taken(x, y, hw, hh) ?? 0,
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -641,6 +649,7 @@ export class Stage {
         this.grinding.push(c.dust);
       }
       if (labels) {
+        c.outline = new Outline(scene.art, c.table);
         labels.origin.copy(scene.origin);
         restful(labels.group);
         this.engine.scene.add(labels.group);

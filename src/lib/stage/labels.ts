@@ -205,18 +205,45 @@ export class Labels {
   /**
    * A new window. `px` is the size of a CSS pixel where the labels float (m),
    * `height` the window's; `keep` moves a place until a plate of this half
-   * width and half height is in the clear there.
+   * width and half height is in the clear there. `on` says how much of the
+   * sculpture such a plate would lie on.
    */
-  fence(px: number, height: number, keep: (at: THREE.Vector3, hw: number, hh: number) => void) {
+  fence(px: number, height: number, keep: (at: THREE.Vector3, hw: number, hh: number) => void, on: (x: number, y: number, hw: number, hh: number) => number = () => 0) {
     this.setSize((plateHeight(height) * px) / HIGH, px);
     this.beside = 1;
-    const hh = (HIGH / 2) * this.size + 5 * px;
-    for (const it of this.items) {
+    const { items, size } = this;
+    const hh = (HIGH / 2) * size + 5 * px;
+    const moved: Item[] = [];
+    for (const it of items) {
       it.place.copy(it.at);
-      keep(it.place, it.hw * this.size + 4 * px, hh);
+      keep(it.place, it.hw * size + 4 * px, hh);
+      if (it.place.distanceTo(it.at) > 0.01) moved.push(it);
+    }
+    // one that had to move may have come to lie on the sculpture, or on another label: it takes the nearest place that is free
+    const over = (a: Item, x: number, y: number, b: Item) => Math.abs(x - b.place.x) < (a.hw + b.hw) * size + 10 * px && Math.abs(y - b.place.y) < HIGH * size + 12 * px;
+    const fixed = items.filter((it) => !moved.includes(it));
+    for (const it of moved) {
+      const hw = it.hw * size;
+      const { x: x0, y: y0 } = it.place;
+      const free = (x: number, y: number, m: number, little = 0) => on(x, y, hw + m * px, hh - 5 * px + m * px) <= little && !fixed.some((b) => over(it, x, y, b));
+      // (touching it is no reason to move)
+      if (!free(x0, y0, 0, 2)) {
+        let least = Infinity;
+        for (let dy = -0.6; dy <= 0.9; dy += 0.03)
+          for (let dx = -0.75; dx <= 0.75; dx += 0.03) {
+            // (rather higher up than further down, where the title is)
+            const cost = dx * dx + dy * dy * (dy < 0 ? 2.4 : 1);
+            if (cost >= least || y0 + dy < Math.min(y0, 0.55)) continue;
+            V.set(x0 + dx, y0 + dy, it.place.z);
+            keep(V, hw + 4 * px, hh);
+            if (Math.abs(V.x - x0 - dx) + Math.abs(V.y - y0 - dy) > 1e-6 || !free(V.x, V.y, 7)) continue;
+            least = cost;
+            it.place.copy(V);
+          }
+      }
+      fixed.push(it);
     }
     // and none of them over another
-    const { items } = this;
     for (let round = 0; round < 24; round++) {
       let moved = false;
       for (const a of items)

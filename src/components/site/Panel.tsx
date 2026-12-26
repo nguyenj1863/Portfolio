@@ -204,12 +204,17 @@ function Right({ entry: e }: { entry: Entry }) {
               View case study <span aria-hidden="true">↗</span>
             </a>
           )}
-          {e.links?.map((l) => (
-            <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" data-preview={l.preview}>
-              {l.label}
-              <span className="sr-only"> (opens in a new tab)</span>
-            </a>
-          ))}
+          {e.links && (
+            /* beside the button if there is room for all of them, or together on a line of their own */
+            <span>
+              {e.links.map((l) => (
+                <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" data-preview={l.preview}>
+                  {l.label}
+                  <span className="sr-only"> (opens in a new tab)</span>
+                </a>
+              ))}
+            </span>
+          )}
         </p>
       )}
       {e.tech && <TechList ids={e.tech} className="tech-list r" />}

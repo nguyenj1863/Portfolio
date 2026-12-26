@@ -25,8 +25,8 @@ DEEP = 0.5
 MID = FOOT + H / 2
 CY = FOOT + CHIN + OH / 2
 
-GUN = (0.955, 0.985, 0.14)
-LARGE = 1.16  # the controller is drawn in the numbers below, and stands this much larger
+GUN = (0.862, 1.0, 0.14)
+LARGE = 1.07  # the controller is drawn in the numbers below, and stands this much larger
 SMALL = 0.84  # and the cup this much smaller
 
 k = Kit("chromaticity")
