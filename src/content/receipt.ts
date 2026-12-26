@@ -20,7 +20,15 @@ export interface Line {
   at?: 'left' | 'right' | 'centre';
   /** how black it is printed, 1 unless given */
   ink?: number;
+  /** what is given is printed in green */
+  green?: boolean;
+  /** a small heart after it */
+  heart?: boolean;
 }
+
+/** what is bought here, and what is taken off for it (cents) */
+export const PRICE = 850;
+const money = (cents: number) => `${cents < 0 ? '-' : ''}$${(Math.abs(cents) / 100).toFixed(2)}`;
 
 export const MARGIN = 28;
 
@@ -35,15 +43,17 @@ export const LINES: readonly Line[] = [
   { y: 307, px: 17, bold: true, at: 'right', text: '@nguyenj1863 ↗' },
   { y: 345, px: 14, bold: true, text: 'LINKEDIN' },
   { y: 345, px: 17, bold: true, at: 'right', text: 'John Nguyen ↗' },
-  { y: 401, px: 15, text: '1 × Crème brûlée' },
-  { y: 401, px: 15, at: 'right', text: '$0.00' },
-  { y: 432, px: 21, bold: true, text: 'TOTAL' },
-  { y: 432, px: 21, bold: true, at: 'right', text: '$0.00' },
-  { y: 543, px: 16, at: 'centre', text: 'Thanks for stopping by :)' },
+  { y: 397, px: 15, text: 'Crème brûlée × 1' },
+  { y: 397, px: 15, at: 'right', text: money(PRICE) },
+  { y: 420, px: 15, bold: true, green: true, heart: true, text: 'Seal of approval' },
+  { y: 420, px: 15, bold: true, green: true, at: 'right', text: money(-PRICE) },
+  { y: 449, px: 21, bold: true, text: 'TOTAL' },
+  { y: 449, px: 21, bold: true, at: 'right', text: money(PRICE - PRICE) },
+  { y: 548, px: 16, at: 'centre', text: 'Thanks for stopping by :)' },
 ];
 
 /** dashed lines right across */
-export const RULES = [142, 178, 276, 372, 450] as const;
+export const RULES = [142, 178, 276, 372, 464] as const;
 /** the baseline of the day and the time it was printed */
 export const WHEN = { y: 165, px: 14 } as const;
 
@@ -52,8 +62,8 @@ export const WHEN = { y: 165, px: 14 } as const;
  * (Code 128): a phone that reads it says "you scanned it!".
  */
 export const BARS = {
-  y: 466,
-  h: 46,
+  y: 477,
+  h: 42,
   says: 'you scanned it!',
   widths: '2112142121411341111242112122221142121411221211242411122411121122141412212122221421121241122221224211122331112',
 } as const;

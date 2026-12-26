@@ -189,8 +189,14 @@ function Open({ say }: { say: (text: string) => void }) {
               </button>
             ),
           )}
-          <p style={{ top: 386 * k }}>1 × Crème brûlée. Total: $0.00.</p>
-          <p style={{ top: 530 * k }}>Thanks for stopping by :)</p>
+          <p style={{ top: 383 * k }}>
+            Crème brûlée × 1: $8.50
+            <br />
+            Seal of approval ♡: -$8.50
+            <br />
+            Total: $0.00
+          </p>
+          <p style={{ top: 535 * k }}>Thanks for stopping by :)</p>
         </div>
       </div>
       <button type="button" className="close receipt-close" onClick={() => receipt.close()}>

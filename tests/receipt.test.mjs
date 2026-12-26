@@ -46,6 +46,16 @@ test('everything is on the paper, and nothing runs into something else', () => {
     for (const b of SPOTS.slice(i + 1)) assert.ok(a.box[1] + a.box[3] <= b.box[1] || b.box[1] + b.box[3] <= a.box[1], `${a.id} and ${b.id}`);
 });
 
+test('the sum is right', () => {
+  const cents = (t) => Math.round(Number(t.replace('$', '')) * 100);
+  const sums = LINES.filter((l) => l.at === 'right' && l.text.includes('$'));
+  assert.deepEqual(sums.map((l) => l.text), ['$8.50', '-$8.50', '$0.00']);
+  const all = sums.map((l) => cents(l.text));
+  assert.equal(all.slice(0, -1).reduce((a, b) => a + b, 0), all.at(-1));
+  const words = LINES.filter((l) => !l.at && sums.some((s) => s.y === l.y)).map((l) => l.text);
+  assert.deepEqual(words, ['Crème brûlée × 1', 'Seal of approval', 'TOTAL']);
+});
+
 test('the open receipt fits every window, or can be scrolled in it', () => {
   for (const [w, h] of [[1920, 1080], [1536, 864], [1440, 900], [1366, 768], [1280, 720], [1024, 768], [768, 1024], [430, 932], [390, 844], [375, 812], [320, 568], [1024, 420]]) {
     const o = openAt(w, h);

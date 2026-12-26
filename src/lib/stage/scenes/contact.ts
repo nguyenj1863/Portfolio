@@ -625,7 +625,7 @@ class Contact extends Sculpture {
       if (this.stamps) {
         const seed = this.stamps * 2.4;
         // (between what was ordered and what it costs)
-        u.uStampAt.value.set(233 + Math.sin(seed) * 4, 428 + Math.cos(seed) * 2, -0.12 + Math.sin(seed * 1.7) * 0.04);
+        u.uStampAt.value.set(250 + Math.sin(seed) * 2, 419 + Math.cos(seed) * 2, -0.11 + Math.sin(seed * 1.7) * 0.03);
         if (still) u.uStampK.value = 1;
         else
           this.mine.run('stamp', 0.13, (x) => (u.uStampK.value = easeIn(x)), () => {

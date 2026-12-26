@@ -1,4 +1,5 @@
 import type { Fonts } from '../stipple/picture';
+import { TECH_ACTIVE } from '../palette';
 import { BARS, LINES, MARGIN, RULES, SPOTS, WHEN, printed } from '@/content/receipt';
 
 /** What is printed in the contact scene: the receipt, and the stamp. */
@@ -8,6 +9,7 @@ type Pen = CanvasRenderingContext2D;
 const PAPER = '#FCFBF7';
 const BACK = '#F4F3EC';
 const INK = '#1C1E20';
+const GREEN = TECH_ACTIVE;
 
 /** the same specks every time (mulberry32) */
 function random(seed: number) {
@@ -45,6 +47,17 @@ function grain(g: Pen, w: number, h: number, seed: number) {
   }
 }
 
+/** a heart as wide as this, its tip on the line the letters stand on */
+function heart(g: Pen, x: number, y: number, w: number) {
+  const h = w * 0.92;
+  g.beginPath();
+  g.moveTo(x + w / 2, y);
+  g.bezierCurveTo(x - w * 0.3, y - h * 0.52, x + w * 0.06, y - h * 1.22, x + w / 2, y - h * 0.7);
+  g.bezierCurveTo(x + w * 0.94, y - h * 1.22, x + w * 1.3, y - h * 0.52, x + w / 2, y);
+  g.closePath();
+  g.stroke();
+}
+
 /** the printed side */
 export function drawReceipt(g: Pen, w: number, h: number, fonts: Fonts, when: Date) {
   g.fillStyle = PAPER;
@@ -62,7 +75,14 @@ export function drawReceipt(g: Pen, w: number, h: number, fonts: Fonts, when: Da
     p.fillText(text, at === 'centre' ? w / 2 : at === 'right' ? w - MARGIN : MARGIN, y);
     p.globalAlpha = 1;
   };
-  for (const l of LINES) say(l.text, l.y, l.px, l.at, l.bold, l.ink);
+  for (const l of LINES) {
+    p.fillStyle = p.strokeStyle = l.green ? GREEN : INK;
+    say(l.text, l.y, l.px, l.at, l.bold, l.ink);
+    p.lineWidth = l.px * 0.105;
+    p.lineJoin = 'round';
+    if (l.heart) heart(p, MARGIN + p.measureText(`${l.text} `).width, l.y, l.px * 0.74);
+  }
+  p.fillStyle = p.strokeStyle = INK;
   const { day, time } = printed(when);
   say(day, WHEN.y, WHEN.px);
   say(time, WHEN.y, WHEN.px, 'right');
