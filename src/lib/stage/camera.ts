@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SpringVec, Spring, clamp } from '../motion/spring';
+import type { SceneKey } from '@/content/stops';
 
 /**
  * The camera, described by what it frames rather than where it is. It stands
@@ -23,6 +24,8 @@ export interface View {
 
 export const VIEW: View = { top: 1.5, el: 11, fov: 32.5 };
 export const VIEW_COMPACT: View = { top: 1.5, el: 12.5, fov: 30 };
+/** degrees: how much further from above an entry is seen than the others. What is good about a dessert is on top of it */
+export const RAISED: Partial<Record<SceneKey | 'empty', number>> = { home: 11.5, contact: 11.5 };
 
 /** where on the window the picture belongs, in NDC */
 export interface Frame {

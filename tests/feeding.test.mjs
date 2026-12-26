@@ -26,11 +26,12 @@ const join = (a, b, w) => {
   const h = Math.min(1, Math.max(0, 0.5 + (0.5 * (b - a)) / w));
   return b * (1 - h) + a * h - w * h * (1 - h);
 };
-const turned = (p, turn) => p.clone().sub(NECK).applyAxisAngle(Y, -turn).add(NECK);
+const turned = (p, turn, fore = 0) => p.clone().sub(NECK).applyAxisAngle(Y, -turn).add(NECK).sub(V(0, 0, fore));
 /** how far a point is from the cream (it gives way to the head's turn, more the higher up) */
-function cream(at, turn) {
+function cream(at, turn, fore) {
   const m = at.clone().sub(SEAL).divideScalar(SIZE);
-  const q = turned(m, turn * smoothstep(m.y, 0.02, 0.2));
+  const k = smoothstep(m.y, 0.02, 0.2);
+  const q = turned(m, turn * k, fore * k);
   let d = egg(q, [0, 0.226, -0.025], [0.322, 0.252, 0.3]);
   d = join(d, egg(q, [0, 0.1, -0.01], [0.292, 0.112, 0.28]), 0.07);
   d = join(d, egg(q, [-0.1, 0.19, 0.2], [0.116, 0.092, 0.092]), 0.07);
@@ -49,8 +50,8 @@ function rim(a) {
   return y + (0.25 - y) * step(t, 112, 160);
 }
 const DISC = { at: [0.277, 0.409, 0.092], way: V(0.733, 0.415, 0.54).normalize(), r: 0.068, h: 0.034 };
-function helmet(at, turn) {
-  const q = turned(at.clone().sub(SEAL).divideScalar(SIZE), turn);
+function helmet(at, turn, fore) {
+  const q = turned(at.clone().sub(SEAL).divideScalar(SIZE), turn, fore);
   const low = rim(Math.atan2((q.x - HC[0]) / HR[0], (q.z - HC[2]) / HR[2])) - 0.012 - q.y;
   let d = Math.hypot(Math.max(0, egg(q, HC, HR)), Math.max(0, low));
   for (const s of [-1, 1]) {
@@ -139,14 +140,17 @@ function fruit(t) {
 /** the whole story, sixty times a second; the head follows its springs as on the page */
 function* walk(speed = 60) {
   const turn = new Spring(0, { frequency: 1.5, damping: 0.82 });
+  const fore = new Spring(0, { frequency: 1.5, damping: 0.78 });
   let next = 0;
   for (let t = 0; t <= WHEN.ends; t += 1 / speed) {
     while (next < STORY.length && STORY[next].t <= t) {
       if (STORY[next].head) turn.target = STORY[next].head[0];
+      if (STORY[next].fore !== undefined) fore.target = STORY[next].fore;
       next++;
     }
     turn.step(1 / speed);
-    yield { t, turn: turn.value, arm: arm(t), fruit: fruit(t) };
+    fore.step(1 / speed);
+    yield { t, turn: turn.value, fore: fore.value, arm: arm(t), fruit: fruit(t) };
   }
 }
 
@@ -156,16 +160,16 @@ const note = (what, d, t) => {
 };
 for (const m of walk()) {
   for (const p of m.arm) {
-    note(`${p.name} - cream`, cream(p.at, m.turn) - p.r, m.t);
-    note(`${p.name} - helmet`, helmet(p.at, m.turn) - p.r, m.t);
+    note(`${p.name} - cream`, cream(p.at, m.turn, m.fore) - p.r, m.t);
+    note(`${p.name} - helmet`, helmet(p.at, m.turn, m.fore) - p.r, m.t);
     if (p.name !== 'upper link') note(`${p.name} - dish`, dish(p.at) - p.r, m.t);
     if (p.name === 'forearm' || p.name === 'upper link') for (const f of m.fruit.points) note(`${p.name} - strawberry`, p.at.distanceTo(f.at) - p.r - f.r, m.t);
     if (p.name === 'finger') for (const f of m.fruit.points) note(`${p.name} - strawberry`, p.at.distanceTo(f.at) - p.r - f.r, m.t);
   }
   for (const f of m.fruit.points) {
-    note('strawberry - helmet', helmet(f.at, m.turn) - f.r, m.t);
+    note('strawberry - helmet', helmet(f.at, m.turn, m.fore) - f.r, m.t);
     note('strawberry - dish', dish(f.at) - f.r, m.t);
-    if (m.t < WHEN.tries || m.t > WHEN.eats + 0.2) note('strawberry - cream', cream(f.at, m.turn) - f.r, m.t);
+    if (m.t < WHEN.tries || m.t > WHEN.eats + 0.2) note('strawberry - cream', cream(f.at, m.turn, m.fore) - f.r, m.t);
   }
 }
 if (process.env.SHOW) for (const [k, { d, t }] of Object.entries(least)) console.log(k.padEnd(28), d.toFixed(3), 'at', t.toFixed(2));
@@ -230,7 +234,7 @@ test('the strawberry is taken where it stands, held all the way and laid down wh
 });
 
 test('its tip reaches the mouth itself, after it has missed it by a little', () => {
-  const mouth = mouthAt(EATS.turn, EATS.nod, 0).at;
+  const mouth = mouthAt(EATS.turn, EATS.nod, 0, EATS.fore).at;
   const tip = (t) => (plan.path.at(t, q), handAt(q, hand), fruit(t).at);
   const missed = tip(WHEN.tries).distanceTo(mouth);
   assert.ok(missed > 0.05 && missed < 0.12, `misses by ${missed.toFixed(3)}`);

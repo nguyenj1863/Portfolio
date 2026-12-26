@@ -60,6 +60,8 @@ class Home extends Sculpture {
   /** how brightly the lamps are lit, and where that is going */
   private glow = 0;
   private lit = 0;
+  /** its eyes stay on the strawberry */
+  private follows = false;
   private readonly q: Joints = [0, 0, 0, 0, 0, 0];
   private readonly hand = { at: new THREE.Vector3(), way: new THREE.Vector3(), side: new THREE.Vector3() };
 
@@ -121,8 +123,10 @@ class Home extends Sculpture {
   private cue(c: Cue) {
     const { seal } = this;
     if (c.feel) seal.feel(c.feel);
-    if (c.eyes) [seal.gaze.x, seal.gaze.y] = c.eyes;
+    if (c.eyes) this.follows = c.eyes === 'fruit';
+    if (c.eyes && c.eyes !== 'fruit') [seal.gaze.x, seal.gaze.y] = c.eyes;
     if (c.head) [seal.turn.target, seal.nod.target] = c.head;
+    if (c.fore !== undefined) seal.fore.target = c.fore;
     if (c.lit !== undefined) this.lit = c.lit ? 1 : 0;
     if (c.push) seal.tall.velocity += c.push;
     if (c.bite) this.berry.whole(false);
@@ -165,6 +169,7 @@ class Home extends Sculpture {
     this.tasks.clear();
     this.clock = Infinity;
     this.done = true;
+    this.follows = false;
     this.berry.appear(1);
     this.berry.whole(false);
     this.carry(Infinity);
@@ -226,10 +231,21 @@ class Home extends Sculpture {
         seal.nextBlink = 2.4;
       }
     }
+    if (this.follows) this.watch();
     seal.lid(dt, this.t, this.here && !this.reduced);
     seal.step(dt, this.t);
     this.glow = toward(this.glow, this.lit, this.lit > this.glow ? 12 : 4, dt);
     this.settle();
+  }
+
+  /** its eyes on the middle of the strawberry: as far to the side, and up or down, as that is from where its nose points */
+  private watch() {
+    const { seal, berry } = this;
+    V.set(0, TAKE, 0).applyQuaternion(berry.root.quaternion).add(berry.root.position);
+    seal.head.worldToLocal(this.art.localToWorld(V));
+    const far = Math.max(0.2, Math.hypot(V.x, V.z));
+    seal.gaze.x = Math.max(-1.7, Math.min(1.7, (V.x / far) * 2.1));
+    seal.gaze.y = Math.max(-1.3, Math.min(1.3, ((V.y - 0.16) / far) * 1.8));
   }
 
   /** arm, strawberry, lamps, cable and shadows, as they are now */

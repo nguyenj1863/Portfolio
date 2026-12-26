@@ -44,50 +44,52 @@ const FACES = v(0.025, -0.048, 0.999).normalize();
 const NECK = v(0, 0.12, -0.02);
 const GIVES = THREE.MathUtils.smoothstep(MOUTH.y, 0.02, 0.2);
 
-/** where its mouth is when its head is turned like this */
-export function mouthAt(turn: number, nod: number, lean: number) {
+/** where its mouth is when its head is turned like this, and leans forward this far (its own metres) */
+export function mouthAt(turn: number, nod: number, lean: number, fore = 0) {
   const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(nod * GIVES, turn * GIVES, lean * GIVES, 'YXZ'));
   return {
-    at: MOUTH.clone().sub(NECK).applyQuaternion(q).add(NECK).multiplyScalar(SIZE).add(SEAL),
+    at: MOUTH.clone().sub(NECK).add(v(0, 0, fore * GIVES)).applyQuaternion(q).add(NECK).multiplyScalar(SIZE).add(SEAL),
     out: FACES.clone().applyQuaternion(q),
   };
 }
 
-/** how it holds its head while it eats: turned to what is coming */
-export const EATS = { turn: -0.58, nod: 0.02 };
+/** how it holds its head while it eats: turned to what is coming, and leaning toward it */
+export const EATS = { turn: -0.58, nod: 0.03, fore: 0.036 };
 
 /** what happens when (s) */
 export const WHEN = {
   sees: 0.55,
   asks: 0.95,
-  works: 1.35,
+  works: 1.4,
   /** the arm goes, is round the fruit, has it, is up with it */
-  goes: 1.6,
-  round: 2.45,
-  takes: 2.66,
-  lifts: 2.96,
-  /** it holds it to the cheek; the seal thinks about that; it tries again */
-  misses: 3.78,
-  sighs: 3.9,
-  tries: 4.42,
-  offers: 4.76,
-  bites: 5.02,
-  eats: 5.16,
+  goes: 1.85,
+  round: 2.7,
+  takes: 2.91,
+  lifts: 3.21,
+  /** it holds it to the cheek; the seal thinks about that; it tries again, with great care */
+  misses: 4.08,
+  sighs: 4.2,
+  tries: 5.06,
+  offers: 5.64,
+  bites: 5.94,
+  eats: 6.08,
   /** the rest goes back */
-  lies: 6.3,
-  frees: 6.5,
+  lies: 7.22,
+  frees: 7.42,
   /** and the arm to where it was */
-  clear: 6.8,
-  ends: 7.6,
+  clear: 7.72,
+  ends: 8.52,
 } as const;
 
 /** what the seal does meanwhile */
 export interface Cue {
   t: number;
-  feel?: 'happy' | 'content' | 'curious' | 'focused' | 'unmoved' | 'hungry' | 'proud';
-  /** where its eyes go (-1..1), and its head: to the side, down (rad) */
-  eyes?: [number, number];
+  feel?: 'happy' | 'curious' | 'willed' | 'focused' | 'strained' | 'unmoved' | 'hungry' | 'chews' | 'savours' | 'proud';
+  /** where its eyes go (-1..1; 'fruit': wherever the strawberry goes), and its head: to the side, down (rad) */
+  eyes?: [number, number] | 'fruit';
   head?: [number, number];
+  /** how far it leans forward (its own metres) */
+  fore?: number;
   /** its helmet is at work */
   lit?: boolean;
   /** a little push from within (it swallows, it is pleased) */
@@ -95,17 +97,19 @@ export interface Cue {
   bite?: boolean;
 }
 export const STORY: Cue[] = [
-  { t: WHEN.sees, feel: 'curious', eyes: [-1, -0.2], head: [-0.42, 0.03] },
-  { t: WHEN.asks, eyes: [-1, 0.6], head: [-0.62, -0.1] },
-  { t: WHEN.works, feel: 'focused', eyes: [-0.6, 0], head: [-0.48, 0.05], lit: true },
-  { t: WHEN.lifts, eyes: [-0.3, 0.1], head: [EATS.turn, EATS.nod] },
-  { t: WHEN.sighs, feel: 'unmoved', eyes: [-0.5, -0.7] },
-  { t: WHEN.tries - 0.12, feel: 'focused', eyes: [-0.2, -0.3] },
-  { t: WHEN.offers - 0.06, feel: 'hungry', eyes: [0, -0.5] },
-  { t: WHEN.bites + 0.02, feel: 'content', eyes: [0, 0], push: -0.24, bite: true },
+  { t: WHEN.sees, feel: 'curious', eyes: 'fruit', head: [-0.42, 0.03] },
+  { t: WHEN.asks, eyes: [-1, 0.6], head: [-0.6, -0.08] },
+  { t: WHEN.works, feel: 'willed', eyes: 'fruit', head: [-0.44, 0.06], fore: 0.008, lit: true },
+  { t: WHEN.round - 0.25, feel: 'focused', head: [-0.46, 0.08], fore: 0.02 },
+  { t: WHEN.lifts, head: [EATS.turn, EATS.nod] },
+  // that was its cheek. It looks at whoever is watching, for just long enough
+  { t: WHEN.sighs, feel: 'unmoved', eyes: [1.7, 0.2], fore: 0.006 },
+  { t: WHEN.tries - 0.2, feel: 'strained', eyes: 'fruit', fore: EATS.fore },
+  { t: WHEN.offers, feel: 'hungry' },
+  { t: WHEN.bites + 0.02, feel: 'chews', eyes: [0, 0], push: -0.24, bite: true, fore: 0.012 },
   { t: WHEN.eats + 0.2, push: 0.2 },
-  { t: WHEN.eats + 0.42, push: -0.18, head: [-0.36, 0.02] },
-  { t: WHEN.eats + 0.7, push: 0.14 },
+  { t: WHEN.eats + 0.42, push: -0.18, head: [-0.36, 0.02], fore: 0 },
+  { t: WHEN.eats + 0.7, feel: 'savours', push: 0.14 },
   { t: WHEN.lies - 0.22, feel: 'happy', eyes: [-0.7, -0.5], head: [-0.32, 0.07] },
   { t: WHEN.frees, lit: false, eyes: [0, 0], head: [0, 0] },
   { t: WHEN.clear, feel: 'proud', push: 0.28 },
@@ -141,7 +145,7 @@ export const handed = (g: Grasp, q = new THREE.Quaternion()) => q.setFromRotatio
 
 /** the whole way of the arm */
 export function feeding(): Feeding {
-  const { at: mouth, out } = mouthAt(EATS.turn, EATS.nod, 0);
+  const { at: mouth, out } = mouthAt(EATS.turn, EATS.nod, 0, EATS.fore);
   const left = v(0, 0, 0).crossVectors(out, UP).normalize();
   const tip = (side: number, up: number, off: number) => mouth.clone().addScaledVector(left, side).addScaledVector(UP, up).addScaledVector(out, off);
 

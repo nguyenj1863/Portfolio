@@ -4,7 +4,7 @@ import { Room } from './room';
 import { ROOM, wallAt } from './space.ts';
 import { SHARED } from './shared';
 import { ENV } from './palette';
-import { PIVOT, VIEW, VIEW_COMPACT, blendFrames, blendViews, type Frame, type Stand, type View } from './camera';
+import { PIVOT, RAISED, VIEW, VIEW_COMPACT, blendFrames, blendViews, type Frame, type Stand, type View } from './camera';
 import { PLATE, Platform } from './platform';
 import { Word, type GlyphSet, type Letter } from './letters';
 import { grainTexture, setGrain } from './stipple/ink';
@@ -499,8 +499,8 @@ export class Stage {
       this.fence(c);
     }
     this.aim(0);
-    const { distance } = this.stand;
-    // the sculptures' dots are as large on every screen
+    // the sculptures' dots are as large on every screen, and at every entry
+    const { distance } = this.engine.cam.solve({ ...this.view, el: this.plain.el }, f, PLATE.radius, PLATE.height);
     setGrain((2 * distance * Math.tan((this.view.fov * DEG) / 2)) / h);
     for (const c of this.cells) {
       this.enclose(c);
@@ -515,14 +515,24 @@ export class Stage {
     if (share > 0 && share < 1 && !this.compact) Object.assign(beside, own, { x: -share, reach: (1 - share) * 0.95, centre: 0.78 });
   }
 
+  /** how the plate is seen on this kind of window, before an entry asks for something else */
+  private get plain(): View {
+    return this.compact ? VIEW_COMPACT : VIEW;
+  }
+
+  /** how a certain entry is seen */
+  private viewOf(c: Cell): View {
+    return { ...this.plain, el: this.plain.el + (RAISED[c.entry.scene] ?? 0) };
+  }
+
   private get setting() {
     return { ring: PLATE.ring, radius: PLATE.radius, scale: this.compact ? LETTERS_COMPACT : 1 };
   }
 
   /** where on the window (NDC) a point of the room is while the camera stands where it belongs */
-  private project(at: { x: number; y: number; z: number }) {
+  private project(at: { x: number; y: number; z: number }, stand = this.stand) {
     const { w, h } = this.engine.size;
-    const { distance, height, shift } = this.stand;
+    const { distance, height, shift } = stand;
     const tall = Math.tan((this.view.fov * DEG) / 2);
     const d = Math.max(0.1, distance - at.z);
     return { x: at.x / (d * tall * (w / h)) + this.own.x, y: (at.y - height) / (d * tall) + shift, d };
@@ -534,18 +544,19 @@ export class Stage {
     if (!word) return;
     const { w, h } = this.engine.size;
     const words = this.columns();
+    const stand = this.engine.cam.solve({ ...this.viewOf(c), top: this.view.top }, this.own, PLATE.radius, PLATE.height);
     const left = ((words.left ? words.left + 14 : 10) / w) * 2 - 1;
     const right = 1 - ((words.right ? words.right + 14 : 10) / w) * 2;
     // (its front, when it is in the hand: far round the circle that is a good deal further out than the letter)
     const at = (s: number) => {
       const { x, z, yaw } = word.spot(s);
-      return this.project({ x: x + Math.sin(yaw) * word.reach, y: 0.15, z: z + Math.cos(yaw) * word.reach }).x;
+      return this.project({ x: x + Math.sin(yaw) * word.reach, y: 0.15, z: z + Math.cos(yaw) * word.reach }, stand).x;
     };
     c.limits.left = word.find((s) => at(s) - left);
     c.limits.right = word.find((s) => at(s) - right);
     // up to where a letter would pass under the bar
     const bar = this.own.high - 8 / h;
-    const under = (y: number) => [c.limits.left, 0, c.limits.right].every((s) => this.project({ ...word.spot(s), y }).y < bar);
+    const under = (y: number) => [c.limits.left, 0, c.limits.right].every((s) => this.project({ ...word.spot(s), y }, stand).y < bar);
     let top = 0.4;
     while (top < 3 && under(top + 0.02)) top += 0.02;
     c.limits.top = top;
@@ -565,7 +576,7 @@ export class Stage {
     const tall = Math.tan((v.fov * DEG) / 2);
     const wide = tall * (w / h);
     if (this.rowed) {
-      const view = this.compact ? VIEW_COMPACT : VIEW;
+      const view = this.viewOf(c);
       const from = Math.max(view.top, c.scene?.tall ?? 0) + LABELS_GAP;
       c.tall = Math.max(LABELS_TOP, from);
       // their size depends on how far away the camera stands, and that on how high they reach
@@ -576,7 +587,7 @@ export class Stage {
       }
       return;
     }
-    const { distance, height, shift } = cam.solve(VIEW, f, PLATE.radius, PLATE.height);
+    const { distance, height, shift } = cam.solve(this.viewOf(c), f, PLATE.radius, PLATE.height);
     const words = this.columns();
     const px = (2 * tall * distance) / h;
     const left = ((words.left || w * 0.02) / w) * 2 - 1 + 36 / w;
@@ -1134,14 +1145,19 @@ export class Stage {
     const { row } = this.drive;
     const cam = this.engine.cam;
     const c = this.current;
-    const base = this.compact ? VIEW_COMPACT : VIEW;
+    const base = this.plain;
     blendViews(this.view, { ...base, top: this.rowed && c.entry.tech.length ? Math.max(base.top, c.tall) : base.top }, real ? paced(real, 5) : 1, this.view);
+    // how high it stands belongs to where the visitor is on the line, not to the time
+    const i = Math.min(this.cells.length - 1, Math.max(0, Math.floor(row.x)));
+    const [here, next] = [this.cells[i], this.cells[Math.min(this.cells.length - 1, i + 1)]].map((o) => RAISED[o.entry.scene] ?? 0);
+    this.view.el = base.el + lerp(here, next, smooth(clamp01(row.x - i)));
     blendFrames(this.own, this.beside, this.aside, this.frame);
     if (this.intro) {
       // from the middle of the window to where the site has its plate
       const k = settles(this.intro.t);
       blendFrames(this.compact ? ALONE_COMPACT : ALONE, this.own, k, this.frame);
       this.view.top = lerp(DOME.knob + 0.1, base.top, k);
+      this.view.el = lerp(base.el, this.view.el, k);
     }
     cam.tip = c.turn.tip * Math.max(0, 1 - c.far * 2);
     // it steps in a little while the plate turns, and out again
