@@ -146,7 +146,6 @@ export function feeding(): Feeding {
   const tip = (side: number, up: number, off: number) => mouth.clone().addScaledVector(left, side).addScaledVector(UP, up).addScaledVector(out, off);
 
   const take = grasp(hold(STANDS.at, DOWN), DOWN, PINCH);
-  const above = (d: number) => ({ ...take, at: take.at.clone().addScaledVector(DOWN, -d) });
   const pinch = v(0, 0.12, 1);
   const offer = (side: number, up: number, off: number, into = 0) => grasp(hold(tip(side, up, off).addScaledVector(TO_MOUTH, into), TO_MOUTH), TO_MOUTH, pinch);
   const flat = v(0, 0, 0).crossVectors(LAYS, UP).normalize();

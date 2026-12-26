@@ -55,7 +55,6 @@ class Home extends Sculpture {
   private next = 0;
   /** it has happened (or had begun when the visitor left), so it won't again by itself */
   private done = false;
-  private near = false;
   /** how far the arm is out of its sleep */
   private up = 1;
   /** how brightly the lamps are lit, and where that is going */
@@ -89,7 +88,7 @@ class Home extends Sculpture {
     this.art.add(this.cable.mesh);
     this.ctx.prepare(this.cable.mesh);
 
-    const again = { cursor: 'pointer', hover: (on: boolean) => (this.near = on), click: () => this.again() };
+    const again = { cursor: 'pointer', click: () => this.again() };
     this.parts.push({ ...again, meshes: Arm.MESHES.map((n) => tools.get(n)) });
     this.part(BERRY, again);
     this.part(['seal', 'helm'], { click: () => this.seal.blink() });
@@ -213,7 +212,6 @@ class Home extends Sculpture {
 
   leave() {
     super.leave();
-    this.near = false;
     // half way through: the rest of it has happened when they come back
     if (this.clock < Infinity || this.tasks.has('fresh') || this.tasks.has('soon')) this.finish();
   }

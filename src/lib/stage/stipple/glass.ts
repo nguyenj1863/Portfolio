@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ENV_GLSL, GATHER_GLSL, SHARED, colorUniforms, envUniforms } from '../shared';
+import { ENV_GLSL, GATHER_GLSL, colorUniforms, envUniforms } from '../shared';
 
 /**
  * Things light goes through: a pane, a hopper, a bottle.

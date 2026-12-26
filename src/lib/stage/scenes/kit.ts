@@ -55,7 +55,6 @@ export const INK = {
   china: { light: ['#EDECE6', '#FDFCF9'], dark: ['#101311', '#171A18'] },
   shell: { light: ['#E6E6E0', '#FBFBF7'], dark: ['#101311', '#171A18'] },
   mid: { light: ['#A9AEA9', '#C9CCC7'], dark: ['#101311', '#171A18'] },
-  steel: { light: ['#EFF0EC', '#F6F7F3'], dark: ['#0F1210', '#161917'] },
   coal: { light: ['#8E948F', '#7F8580'], dark: ['#202421', '#171A18'] },
   cream: { light: ['#FAF6EC', '#FDFAF3'], dark: ['#746A5B', '#7E7464'] },
 } satisfies Record<string, { light: Pair; dark: Pair }>;
@@ -64,26 +63,18 @@ const LOOKS: Record<string, Look> = {
   // drawn: calm in the light, dots in the shade
   china: { as: 'ink', ...INK.china, gloss: 0.6, soft: 0.24 },
   body: { as: 'ink', ...INK.shell },
-  // cast metal under a coat of white: finer, softer dots that begin early and gather slowly, so it is round all the way
-  cast: { as: 'ink', light: ['#E2E5E1', '#F4F5F2'], dark: ['#1C2220', '#272E2B'], from: 0.98, to: 0, soft: 0.42, pale: 0.78, gloss: 0.45, edge: 0.4, scale: 1.5 },
   // bright metal for small and thin parts: a highlight and a shade, and dots only where it is darkest
   nickel: { as: 'ink', light: ['#DDE1DE', '#E6EAE7'], dark: ['#1D2320', '#363E3A'], metal: 0.36, from: 0.56, to: -0.16, soft: 0.7, pale: 0.62, gloss: 0.7, edge: 0.3, ao: 0.6, scale: 1.7 },
-  // white enamel for small machines: they are shaded in plain tones, with dots only in the deepest corners
-  enamel: { as: 'ink', light: ['#E9ECE8', '#F7F8F5'], dark: ['#3A423E', '#59615C'], from: 0.62, to: -0.42, soft: 0.88, pale: 0.85, gloss: 0.4, edge: 0.22, ao: 0.8, scale: 1.8 },
   grey: { as: 'ink', ...INK.mid },
-  metal: { as: 'ink', ...INK.steel, metal: 0.92, gloss: 0.5, soft: 0.3, from: 0.8, to: 0.02 },
   face: { as: 'ink', ...INK.china, soft: 0.3, from: 0.42, edge: 0.3 },
   key: { as: 'ink', ...INK.shell, soft: 0.2, edge: 0.2, ao: 0.5 },
   coal: { as: 'ink', ...INK.coal, night: true, from: 1.2, to: 0.78, soft: 0.3, edge: 0.3, gloss: 0.35 },
   bead: { as: 'ink', light: ['#4B463F', '#4B463F'], dark: ['#15120F', '#15120F'], night: true, from: 0.98, to: 0.6, soft: 0, gloss: 0.95, edge: 0 },
   hair: { as: 'ink', light: ['#5F574B', '#5F574B'], dark: ['#4A433A', '#4A433A'], edge: 0 },
   spot: { as: 'ink', light: ['#A2978A', '#A2978A'], dark: ['#8A8074', '#8A8074'], edge: 0 },
-  shell2: { as: 'ink', ...INK.shell, edge: 0.7 },
   berry: { as: 'ink', light: ['#C0402F', '#C44534'], dark: ['#470F0B', '#5A130D'], gloss: 0.5, from: 0.56, edge: 0.3, soft: 0.3 },
   seed: { as: 'ink', light: ['#E2BE6B', '#E2BE6B'], dark: ['#7A5520', '#7A5520'], edge: 0 },
   ink_green: { as: 'ink', light: ['#1B9A5A', '#16834C'], dark: ['#06331C', '#07371F'], edge: 0.3 },
-  // glazed: smooth, with a window in it
-  glaze: { as: 'ink', light: ['#F1EFE9', '#FBF9F4'], dark: ['#2B2A27', '#4A4741'], from: 0.72, to: -0.1, soft: 0.6, pale: 0.72, gloss: 0.9, edge: 0.25, scale: 1.3 },
   // for thin frames and smooth housings: only their deepest shade is drawn
   case: { as: 'ink', ...INK.shell, from: 0.6, to: 0, soft: 0.42, pale: 0.7, ao: 0, edge: 0.28, scale: 1.4 },
   grip: { as: 'ink', ...INK.coal, night: true, from: 1.2, to: 0.78, soft: 0.34, edge: 0.3, gloss: 0.35, ao: 0.3 },
@@ -97,13 +88,6 @@ const LOOKS: Record<string, Look> = {
   rubber: { as: 'solid', tone: TONE.rubber, spec: 0.1 },
   graphite: { as: 'solid', tone: TONE.graphite, spec: 0.14 },
   steel: { as: 'solid', tone: TONE.steel, spec: 0.3 },
-  cream: { as: 'ink', ...INK.cream, from: 0.46, to: -0.12, soft: 0.6, ao: 1, edge: 0.15 },
-  // wool
-  wool_red: { as: 'felt', light: ['#CF3B2C', '#CC3D2E'], dark: ['#4C0D0A', '#6A1610'], nap: 0.008 },
-  wool_seed: { as: 'felt', light: ['#F2DC9E', '#F2DC9E'], dark: ['#8C6A2E', '#8C6A2E'], nap: 0 },
-  wool_leaf: { as: 'felt', light: ['#6F9A4C', '#668F45'], dark: ['#1C3015', '#2A421F'], nap: 0.006 },
-  // painted
-  wood: { as: 'oil', light: ['#C89560', '#C08C57'], dark: ['#3B2414', '#5A3B22'], second: ['#DDB07C', '#D6A872'], along: 'x', span: [0.8, 0.42], strokes: 0.5, gloss: 0.18 },
   // seen through
   glass: { as: 'glass' },
   // catches the pointer, never seen

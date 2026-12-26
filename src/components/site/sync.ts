@@ -3,9 +3,8 @@ import type { Drive } from '@/lib/stage/drive.ts';
 /**
  * Keeps the page's own parts in step with the drive, frame by frame and
  * without React: the words of the entry the visitor is at come in line by line
- * and go again, the bars take the colour of the ground under them as the
- * halftone front passes, and the mark on the timeline travels between the
- * names.
+ * and go again, the bars take the colour of the ground under them as the room
+ * turns over, and the mark on the timeline travels between the names.
  *
  * It writes to the elements that move and to nothing above them. A property
  * that others inherit would have the browser work out the style of everything

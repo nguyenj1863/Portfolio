@@ -358,28 +358,3 @@ export function createInkMaterial(o: InkOpts, own: Record<string, THREE.IUniform
     side: o.twoSided ? THREE.DoubleSide : THREE.FrontSide,
   }) as InkMaterial;
 }
-
-/** white paper, on a dark page and on a light one */
-export const INK_PAPER = { light: ['#F1F0EA', '#FDFCF9'], dark: ['#101311', '#171A18'] } satisfies { light: Pair; dark: Pair };
-
-/** a sheet with something printed on its front; its back is blank, or has a print of its own */
-export function createPaperMaterial(front: THREE.Texture, o: Partial<InkOpts> & { back?: THREE.Texture } = {}, own: Record<string, THREE.IUniform> = {}) {
-  const { back, ...rest } = o;
-  return createInkMaterial(
-    {
-      ...INK_PAPER,
-      soft: 0.2,
-      mapped: true,
-      paint: /* glsl */ `
-uniform sampler2D uFront;
-${back ? 'uniform sampler2D uBack;' : ''}
-void paint(vec3 at, float th, inout vec3 hi, inout vec3 lo, inout float soft, inout float gloss) {
-  if (vFace > 0.3) hi *= texture2D(uFront, vMap).rgb;
-  ${back ? 'else if (vFace < -0.3) hi *= texture2D(uBack, vMap).rgb;' : ''}
-}
-`,
-      ...rest,
-    },
-    { uFront: { value: front }, ...(back ? { uBack: { value: back } } : {}), ...own },
-  );
-}

@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { Kit, Sculpture, type Look } from './kit';
-import { TECH_ACTIVE } from '../palette';
 import { REST, STILL, T, along, answer, back, front, light, measure, message, reply } from './aasha.message';
 import type { EnterMode, SceneContext, ShadowPen, StageScene } from './types';
 

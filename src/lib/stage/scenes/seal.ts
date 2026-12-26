@@ -180,20 +180,13 @@ export const FEELS = {
   content: { ...plain, open: 0, smile: 1 },
   curious: { ...plain, open: 1, smile: 0.5 },
   focused: { ...plain, open: 0.66, slant: 0.13, low: 0.42, flat: 0.45, smile: 0 },
-  surprised: { ...plain, open: 1.06, wide: 1.1, smile: 0.1, aja: 0.34 },
   /** that was not its mouth */
   unmoved: { ...plain, open: 0.56, flat: 1, low: 0.1, smile: -0.16, ask: 0.5 },
   hungry: { ...plain, open: 1, smile: 0.2, aja: 1 },
   proud: { ...plain, open: 0, joy: 1, smile: 1 },
   asleep: { ...plain, open: 0, smile: 0.35 },
-  /** nearly asleep */
-  dozing: { ...plain, open: 0.66, smile: 0.5 },
 } satisfies Record<string, Face>;
 export type Feeling = keyof typeof FEELS;
-
-/** how far its eyes are open: dozing, and awake */
-export const DOZE = FEELS.dozing.open;
-export const AWAKE = 1;
 
 const FACE = ['eye_l', 'eye_r', 'nose', 'muzzle', 'freckles', 'spots', 'whiskers'];
 const HELMET = ['helm', 'helm_dark', 'helm_lamp', 'plug'];

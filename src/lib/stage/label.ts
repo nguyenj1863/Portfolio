@@ -7,8 +7,8 @@ import { TECH, type TechId } from '@/content/tech';
 /**
  * The print of a nameplate: an icon and a name, drawn with the page's own font
  * onto a canvas, white on transparent, and used as a mask. The colour comes
- * from the theme in the shader, so it follows the halftone front like
- * everything else. All icons are one-colour, so all plates look alike.
+ * from the theme in the shader, so a plate changes with the room behind it. All
+ * icons are one-colour, so all plates look alike.
  */
 
 /** React's camelCase SVG props as attributes (strokeWidth -> stroke-width); viewBox stays as it is */
