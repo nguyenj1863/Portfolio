@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
-import { GRAIN, GRAIN_SPAN, grainVolume } from '@/lib/stage/stipple/grain';
+import { GRAIN, GRAIN_SPAN, grainBlock } from '@/lib/stage/stipple/grain';
 
 /**
  * How the sculptures are shaded, on a ball: to the left how much light reaches
@@ -17,22 +17,32 @@ const LO = [35, 38, 36];
 /** CSS px from one dot to the next, about */
 const GAP = 3.4;
 const TURN = [0.548286, 0.751586, -0.366743, -0.238302, 0.560765, 0.792941, 0.80162, -0.347363, 0.486564];
+/** ms: the case study has slid in by then, and how much of a frame the ball may take */
+const AFTER = 650;
+const SHARE = 5;
 
-let grain: Uint8Array | null = null;
+interface Ball {
+  d: number;
+  /** which way each point faces, and how dark it has to be before it is ink */
+  n: Float32Array;
+  t: Float32Array;
+}
+
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
 
-/** the ball once and for all: which way each point faces, and how dark it has to be before it is ink */
-function ball(d: number, px: number) {
-  grain ??= grainVolume();
+/** the ball once and for all, row by row: all of it at once would hold up a phone */
+function* ball(d: number, px: number): Generator<void, Ball> {
+  const grain = grainBlock();
+  yield;
   const n = new Float32Array(d * d * 3);
   const t = new Float32Array(d * d).fill(-1);
   const r = d / 2;
   const k = GRAIN / (GRAIN_SPAN * GAP * px);
-  const at = (x: number, y: number, z: number) => grain![((((z % GRAIN) + GRAIN) % GRAIN) * GRAIN + (((y % GRAIN) + GRAIN) % GRAIN)) * GRAIN + (((x % GRAIN) + GRAIN) % GRAIN)] / 255;
-  for (let j = 0; j < d; j++)
+  const at = (x: number, y: number, z: number) => grain[((((z % GRAIN) + GRAIN) % GRAIN) * GRAIN + (((y % GRAIN) + GRAIN) % GRAIN)) * GRAIN + (((x % GRAIN) + GRAIN) % GRAIN)] / 255;
+  for (let j = 0; j < d; j++) {
     for (let i = 0; i < d; i++) {
       const x = (i + 0.5 - r) / r;
       const y = (r - j - 0.5) / r;
@@ -49,10 +59,12 @@ function ball(d: number, px: number) {
       const row = (y1: number, z1: number) => at(a, y1, z1) * (1 - f) + at(a + 1, y1, z1) * f;
       t[o] = (row(b, c) * (1 - g) + row(b + 1, c) * g) * (1 - h) + (row(b, c + 1) * (1 - g) + row(b + 1, c + 1) * g) * h;
     }
+    yield;
+  }
   return { d, n, t };
 }
 
-function draw(ctx: CanvasRenderingContext2D, b: ReturnType<typeof ball>, sun: number[], places: [number, number][]) {
+function draw(ctx: CanvasRenderingContext2D, b: Ball, sun: number[], places: [number, number][]) {
   const { d, n, t } = b;
   const r = d / 2;
   const images = places.map(() => ctx.createImageData(d, d));
@@ -76,7 +88,7 @@ function draw(ctx: CanvasRenderingContext2D, b: ReturnType<typeof ball>, sun: nu
 
 export default function Stipple() {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const made = useRef<{ ball: ReturnType<typeof ball>; places: [number, number][] } | null>(null);
+  const made = useRef<{ ball: Ball; places: [number, number][] } | null>(null);
   /** where the light is: left to right (degrees), and how high (0..1) */
   const [light, setLight] = useState({ way: -46, up: 0.62 });
   const now = useRef(light);
@@ -97,6 +109,18 @@ export default function Stipple() {
   useEffect(() => {
     const el = canvas.current;
     if (!el) return;
+    let frame = 0;
+    const work = (rows: Generator<void, Ball>, places: [number, number][]) => {
+      const until = performance.now() + SHARE;
+      for (let r = rows.next(); ; r = rows.next()) {
+        if (r.done) {
+          made.current = { ball: r.value, places };
+          return paint();
+        }
+        if (performance.now() > until) break;
+      }
+      frame = requestAnimationFrame(() => work(rows, places));
+    };
     const fit = () => {
       const { width, height } = el.getBoundingClientRect();
       if (!width) return;
@@ -107,12 +131,17 @@ export default function Stipple() {
       const y = Math.floor((el.height - d) / 2);
       const gap = Math.min(el.width - 2 * d, d * 0.34);
       const x = Math.floor((el.width - 2 * d - gap) / 2);
-      made.current = { ball: ball(d, px), places: [[x, y], [Math.floor(x + d + gap), y]] };
-      paint();
+      made.current = null;
+      cancelAnimationFrame(frame);
+      work(ball(d, px), [[x, y], [Math.floor(x + d + gap), y]]);
     };
     const ro = new ResizeObserver(fit);
-    ro.observe(el);
-    return () => ro.disconnect();
+    const begin = setTimeout(() => ro.observe(el), AFTER);
+    return () => {
+      clearTimeout(begin);
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+    };
   }, [paint]);
   useEffect(paint, [light, paint]);
 

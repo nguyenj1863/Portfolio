@@ -149,3 +149,7 @@ export function grainVolume(n = GRAIN, step = GRAIN_STEP, seed = 11): Uint8Array
   for (let i = 0; i < field.length; i++) out[i] = tone[bin(field[i])];
   return out;
 }
+
+let block: Uint8Array<ArrayBuffer> | null = null;
+/** the one block that the stage and the figure in a case study (components/study/Stipple.tsx) share: making it takes longer than a frame */
+export const grainBlock = () => (block ??= grainVolume());
