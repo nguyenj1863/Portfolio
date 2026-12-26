@@ -5,7 +5,7 @@ import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { ENTRIES } from '../src/content/stops.ts';
 import { LETTERS, modelUrl } from '../src/lib/stage/models.ts';
-import { clearance, outside, tuck } from '../src/lib/stage/kern.ts';
+import { clearance, narrowed, outside, tuck } from '../src/lib/stage/kern.ts';
 import { titleOf } from '../src/lib/stage/titles.ts';
 import { Rail } from '../src/lib/stage/rail.ts';
 import { Lean } from '../src/lib/stage/lean.ts';
@@ -14,8 +14,13 @@ import { Body, Shape, Sheet, surround } from '../src/lib/stage/sheet.ts';
 const glb = gunzipSync(fs.readFileSync(path.join(import.meta.dirname, '../public', modelUrl(LETTERS))));
 const glyphs = Object.fromEntries(JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString()).nodes.map((n) => [n.extras.char, n.extras]));
 const WORDS = ENTRIES.map((e) => e.word.toUpperCase());
+/** the alphabet as a title has it cut */
+const cutFor = (word) => {
+  const { wide = 1 } = titleOf(word);
+  return Object.fromEntries(Object.entries(glyphs).map(([c, g]) => [c, { advance: g.advance * wide, ...narrowed({ left: g.left, right: g.right }, wide) }]));
+};
 /** the neighbours in a word */
-const pairs = WORDS.flatMap((w) => w.split(' ').flatMap((part) => [...part].slice(1).map((c, i) => ({ word: w, a: part[i], b: c, g: glyphs }))));
+const pairs = WORDS.flatMap((w) => w.split(' ').flatMap((part) => [...part].slice(1).map((c, i) => ({ word: w, a: part[i], b: c, g: cutFor(w) }))));
 /** the circle the titles stand on, and how far round it one may reach to either side (letters.ts, platform.ts) */
 const RING = 1.55;
 const PLATE = 1.8;
@@ -77,7 +82,7 @@ test('no two letters of a word ever touch, and all have about the same air betwe
 test('every title fits the front of the plate with letters of nearly the size it asks for', () => {
   for (const w of WORDS) {
     const set = titleOf(w);
-    const g = glyphs;
+    const g = cutFor(w);
     const chars = [...w];
     let width = 0;
     chars.forEach((c, i) => {
@@ -90,6 +95,16 @@ test('every title fits the front of the plate with letters of nearly the size it
     // and none is so short that it looks lost there
     assert.ok(cap * width > 1.3, `${w} is ${(cap * width).toFixed(2)} m wide`);
   }
+});
+
+test('a long title may be cut narrower, but its strokes stay as strong as they are high', () => {
+  // an I is one upright stroke, a dash one that lies
+  for (const w of WORDS) {
+    const { wide = 1 } = titleOf(w);
+    assert.ok(wide <= 1 && glyphs.I.advance * wide > 0.2, `${w}: an upright stroke is ${(glyphs.I.advance * wide).toFixed(3)} cap heights`);
+  }
+  // and nobody's name is shortened
+  for (const e of ENTRIES) if (['karbon', 'guelph', 'code-ninjas', 'kal'].includes(e.id)) assert.equal(e.word.toLowerCase().replace(/[^a-z]/g, ''), e.name.toLowerCase().replace(/[^a-z]/g, ''));
 });
 
 test('a title stands on a true circle, whose middle is the plate’s', () => {

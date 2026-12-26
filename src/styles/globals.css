@@ -29,7 +29,8 @@
   --pad: clamp(20px, 1.95vw, 44px);
   /* the two columns, and how far down they begin */
   --col: clamp(214px, 23vw, 452px);
-  --head: clamp(66px, 19.4vh, 230px);
+  /* (in a low window the words begin higher up, or their last lines would reach the ends of a long title) */
+  --head: clamp(66px, min(19.4vh, 32vh - 113px), 230px);
   --top-h: 66px;
   --nav-h: 74px;
   --stage-share: 0.5;
@@ -1673,7 +1674,12 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
     margin-top: clamp(0.4rem, 1.05vh, 0.62rem);
   }
   .together {
-    margin-top: clamp(0.9rem, 2.8vh, 1.6rem);
+    /* it ends before the first letter of a long title begins */
+    width: min(100%, 17.2rem);
+    margin-top: clamp(0.8rem, 2.6vh, 1.6rem);
+  }
+  .together a {
+    padding: clamp(0.26rem, 0.8vh, 0.46rem) 0;
   }
 }
 /* a low window */

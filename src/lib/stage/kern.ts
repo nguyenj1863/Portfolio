@@ -10,6 +10,10 @@ export interface Outline {
   readonly right: readonly number[];
 }
 
+/** the outline of a letter that is cut this much narrower */
+export const narrowed = (o: Outline | undefined, cut: number): Outline | undefined =>
+  o && cut !== 1 ? { left: o.left.map((x) => x * cut), right: o.right.map((x) => x * cut) } : o;
+
 /** a hollow deeper than this doesn't look any emptier */
 const DEEP = 0.25;
 /** how much of the emptiness is taken away, and how much of the room they have may be used for that */

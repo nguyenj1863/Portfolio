@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SHARED, ENV_GLSL, envUniforms } from './shared';
 import { ENV } from './palette';
-import { clearance, outside, tuck, type Outline } from './kern.ts';
+import { clearance, narrowed, outside, tuck, type Outline } from './kern.ts';
 import { titleOf } from './titles.ts';
 import { Rail, type Spot } from './rail.ts';
 import { Body, Shape, Sheet, overlap, surround } from './sheet.ts';
@@ -229,8 +229,9 @@ export class Word {
   readonly group = new THREE.Group();
   readonly letters: Letter[] = [];
   readonly sheet = new Sheet();
-  /** height of the letters in the current layout */
+  /** height of the letters in the current layout, and how large that makes them in each direction */
   cap = 0.3;
+  private readonly size = new THREE.Vector3(0.3, 0.3, 0.3);
   /** how far round the circle the title is from its place in front (rad) */
   angle = 0;
   private rail!: Rail;
@@ -279,8 +280,10 @@ export class Word {
     const set = titleOf(this.text);
     const chars = [...this.text.toUpperCase()].filter((c) => c === ' ' || this.glyphs.geo.has(c));
     const space = set.space ?? 0.36;
-    const wide = (c: string) => (c === ' ' ? space : this.glyphs.advance.get(c)!);
-    const out = (c: string) => this.glyphs.outline.get(c)!;
+    const cut = set.wide ?? 1;
+    const wide = (c: string) => (c === ' ' ? space : this.glyphs.advance.get(c)! * cut);
+    const outlines = new Map([...new Set(chars)].map((c) => [c, narrowed(this.glyphs.outline.get(c), cut)]));
+    const out = (c: string) => outlines.get(c)!;
     // open shapes stand closer to their neighbour (kern.ts)
     const gaps = chars.map((c, i) => {
       const next = chars[i + 1];
@@ -290,6 +293,7 @@ export class Word {
     chars.forEach((c, i) => (width += wide(c) + gaps[i]));
     const cap = Math.min(set.cap * scale, (2 * MOST * ring) / width);
     this.cap = cap;
+    this.size.set(cap * cut, cap, cap * (set.deep ?? 1));
     this.rail = new Rail({ front: ring, bend: ring, width: width * cap }, radius);
     let at = -width / 2;
     let n = 0;
@@ -297,7 +301,7 @@ export class Word {
       const w = wide(c);
       if (c !== ' ') {
         const l = this.letters[n];
-        const hull = this.glyphs.hull.get(c)!;
+        const hull = this.glyphs.hull.get(c)!.map((v, k) => (k % 2 ? v : v * cut));
         const shape = new Shape(hull, cap);
         l.hw = (w / 2) * cap;
         l.s = (at + w / 2) * cap;
@@ -310,7 +314,7 @@ export class Word {
         l.body = new Body(shape, l);
         // a narrow letter tips further than a wide one
         l.tilt.most = 0.1 + 0.05 * Math.max(0, Math.min(1, (0.62 - w) / 0.33));
-        l.mesh.scale.setScalar(cap);
+        l.mesh.scale.copy(this.size);
         l.mesh.position.set(-l.hw, 0, 0);
         const prev = i ? chars[i - 1] : ' ';
         const next = chars[i + 1] ?? ' ';
@@ -337,7 +341,7 @@ export class Word {
 
   /** how far the face of a letter in the hand is in front of the title's line (m) */
   get reach() {
-    return FRONT + (DEPTH / 2) * this.cap;
+    return FRONT + (DEPTH / 2) * this.size.z;
   }
 
   /** a point of the title's line (m from its middle), in the plate's own frame while the title is in front */
@@ -612,7 +616,7 @@ export class Word {
   /** put the meshes where their letters are */
   private draw() {
     const { rail, cap } = this;
-    const hz = (DEPTH / 2) * cap;
+    const hz = (DEPTH / 2) * this.size.z;
     for (const l of this.letters) {
       const g = l.group;
       g.visible = l.sunk < 1;
@@ -666,7 +670,7 @@ export class Word {
         // the letter upright on its spot, for the pointer
         const q = rail.at(l.s, SPOT);
         V.set(-l.hw, 0, 0).applyAxisAngle(Y, q.yaw);
-        l.spot.matrix.compose(O.set(q.x + V.x, 0, q.z + V.z), Q2.setFromAxisAngle(Y, q.yaw), V.setScalar(cap));
+        l.spot.matrix.compose(O.set(q.x + V.x, 0, q.z + V.z), Q2.setFromAxisAngle(Y, q.yaw), this.size);
         l.spot.matrixWorld.multiplyMatrices(this.group.matrixWorld, l.spot.matrix);
       }
     }
