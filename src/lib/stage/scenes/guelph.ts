@@ -284,8 +284,10 @@ class Guelph extends Sculpture {
       [[edge - 0.01, 0.0008], [edge + 0.0008, -0.011], [edge + 0.0008, -thick + 0.011], [edge - 0.01, -thick - 0.0008], [hole + 0.048, -thick - 0.0008], [hole + 0.044, -thick - 0.012], [out + 0.03, -thick - 0.012]],
     ].map((points) => new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'catmullrom', 0));
     const share = halves[0].getLength() / (halves[0].getLength() + halves[1].getLength());
+    // (on a phone it would be thinner than a pixel, and fall into dashes)
+    const thin = this.ctx.compact() ? 0.0038 : 0.0021;
     halves.forEach((half, i) => {
-      const mesh = new THREE.Mesh(new THREE.TubeGeometry(half, 90, 0.0021, 5));
+      const mesh = new THREE.Mesh(new THREE.TubeGeometry(half, 90, thin, 5));
       const uniforms = { ...gate({ value: i ? 0 : 1 }), uAt: this.wire, uPart: { value: i ? new THREE.Vector2(share, 1) : new THREE.Vector2(0, share) } };
       this.kit.dress(mesh, { as: 'ink', tone: 1, light: ['#1B201D', '#1B201D'], dark: ['#1B201D', '#1B201D'], plain: true, ao: 0, edge: 0, mapped: true, paint: WIRE, uniforms } as Look);
       this.wires.push(mesh);
