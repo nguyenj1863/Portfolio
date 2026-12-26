@@ -231,9 +231,9 @@ export const SECTIONS: Section[] = [
           points: ['Resolved 50+ support requests daily.', 'Maintained a 4.8/5 satisfaction rating.', 'Troubleshot account access, MFA and Microsoft Office issues.'],
         },
         tech: ['excel', 'office', 'mfa'],
-        spots: [{ at: [1.04, 1.32, 0] }, { at: [-1.1, 1.24, 0] }, { at: [1.3, 0.92, 0] }],
+        spots: [{ at: [0.98, 1.5, 0] }, { at: [0.24, 1.66, 0] }, { at: [1.14, 0.48, 0] }],
         brief: ['IT Help Desk Analyst, 2025', '50+ support requests a day'],
-        art: 'A support headset in brushed silver and graphite, far too large, stands around a small computer. Now and then a request comes up on its screen, such as a locked account. The light on the microphone turns green, a sound wave shows somebody speaking, a few keys go down, and the request gets a green tick.',
+        art: 'A desktop computer in silver and black glass, with a round hole in the middle of its screen that is far deeper than the computer is thick. Things that do not work hang in the air beside it: a locked padlock, an error message, a knotted network cable, a sign-in token without a code, a broken Wi-Fi symbol, a jumbled spreadsheet. One after the other drifts into the hole, a green light runs round to the back, and it comes out there put right, with a green check.',
       },
       {
         id: 'code-ninjas',

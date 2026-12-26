@@ -1,315 +1,383 @@
 """
-University of Guelph: a support headset, far too large, standing on its own ear
-cups, and between them the workstation it belongs to, far too small.
+University of Guelph: a desktop computer with a hole in its screen that is
+deeper than the computer is thick. What doesn't work goes in at the front, and
+comes out at the back put right.
 
   blender --background --factory-startup --python assets-src/blender/stage/build_guelph.py
 
-The headset stands turned a little (TURN), so that the cup in front shows its
-machined outside and the joint of the microphone, and the one behind its
-cushion. In its own frame x goes from ear to ear.
+The two funnels are modelled at their full depth, straight through the monitor
+and out on the other side. The runtime only draws them where somebody looks
+through their opening (scenes/guelph.ts), so from the side there is a thin
+monitor and nothing else.
 
-  headset         turned about y
-    band, pad     the sprung strap, and what lies on the head
-    slide_*       where the arms are drawn out
-    cup_l, cup_r  turned a little further, each about its own arm
-      yoke_*      the fork that holds the cup at two points
-      ...         shell, ring, disc, cushion, lining
-  boom, mic, lamp the microphone, on the left cup's hub
-  cable           from the right cup round the back to the workstation
-  plinth, stand, monitor, glass, screen, keyboard, key (one; the scene sets them)
+  desk            turned about y (TURN)
+    foot, neck, hinge, cord
+    panel         leans back (TILT); its middle is the middle of the glass
+      case, plate the housing, and the round cover with the way out on its back
+      glass       with the lip where it bends into the hole
+      eye, ports, vents
+      inside      funnel, ring: seen through the front only
+      outside     outlet, outlet_ring: seen through the back only
+  lock, token, sheet, cable, wifi, window
+                  what people call about, each about its own middle, facing +z.
+                  *_bad and *_good: how it goes in and how it comes out
+  badge           the mark that it works again
 """
 import math
 import os
+import random
 import sys
 
-from mathutils import Matrix, Vector
+import bmesh
+import bpy
+from mathutils import Euler, Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lib  # noqa: E402
-from kit import Kit, along, rrect  # noqa: E402
+from kit import Kit, fillet, rrect  # noqa: E402
 
-TURN = 21                # degrees: the left cup comes to the front
-EAR = 0.655              # from the middle to the middle of a cup
-MID = 0.371              # how high that is
-R = 0.33                 # a cup is this wide to either side, and
-TALL = 1.1               # this much taller than wide
-SWING = {"l": 15, "r": 17}   # the cups turned about their arms (degrees), so that each shows its better side
-
-EXIT, OUT = (0.012, -0.236, 0.246), (0.34, -0.42, 0.84)   # where the cable leaves the right cup, in the cup's frame, and which way
+TURN, TILT = -20, -4
+AT = (0, 0.905, 0.02)
+W, H, T = 1.46, 0.88, 0.05
+LIP, MOUTH = 0.34, 0.288   # where the glass begins to bend, and where it ends
+OUT = 0.2                  # the way out
+SUNK = 0.045               # how far behind the glass the metal begins
 
 k = Kit("guelph")
-k.pivot("headset", rot=(0, TURN, 0))
+
+
+def circle(r, n=72, at=(0, 0)):
+    return [(at[0] + r * math.cos(2 * math.pi * i / n), at[1] + r * math.sin(2 * math.pi * i / n)) for i in range(n)]
+
+
+def steps(r0, r1, deep, n, z0=0.0, b=0.0028):
+    """Rings set one behind the other, the way a well in space is drawn: wide and shallow at first, then ever steeper."""
+    c = deep / (1 / r1 - 1 / r0)
+    r = [r0 * (r1 / r0) ** (i / n) for i in range(n + 1)]
+    z = [z0 - c * (1 / q - 1 / r0) for q in r]
+    out = [(r0, z0)]
+    for i in range(n):
+        # a shelf, its bright edge, and the wall down to the next one
+        out += [(r[i + 1] + b, z[i] - 0.0004), (r[i + 1], z[i] - b), (r[i + 1], z[i + 1])]
+    return out, r, z
+
+
+def facing(p, z):
+    """A funnel is looked into: the last piece shows its inside, toward +z or -z."""
+    bm = p.pieces[-1][0]
+    bm.normal_update()
+    if sum(f.normal.z * f.calc_area() for f in bm.faces) * z < 0:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
+
+
+def drill(p, r, at):
+    """A round hole through the last piece, along z."""
+    bm, tone = p.pieces.pop()
+    tool = lib.cylinder(r, r, 0.2, 40)
+    lib.xform(tool, Matrix.Translation(Vector(at)))
+    pair = []
+    for m in (bm, tool):
+        me = bpy.data.meshes.new("_drill")
+        m.to_mesh(me)
+        m.free()
+        pair.append(bpy.data.objects.new("_drill", me))
+        bpy.context.scene.collection.objects.link(pair[-1])
+    cut = pair[0].modifiers.new("cut", "BOOLEAN")
+    cut.operation, cut.object, cut.solver = "DIFFERENCE", pair[1], "EXACT"
+    done = bpy.data.meshes.new_from_object(pair[0].evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    out = bmesh.new()
+    out.from_mesh(done)
+    for o in pair:
+        bpy.data.objects.remove(o)
+    p.pieces.append((out, tone))
 
 
 # ---------------------------------------------------------------------------
-# the band: an arch that is a little fuller than a circle
+# the computer
 # ---------------------------------------------------------------------------
-A, B, Y0, POW = 0.682, 0.615, 0.80, 2.18
+k.pivot("desk", rot=(0, TURN, 0))
+NECK_Z = -0.150
+with k.part("foot", "silver", parent="desk", smooth=40) as p:
+    p.plate(rrect(0.66, 0.44, 0.05, 6), 0.02, at=(0, 0.01, -0.01), axis="y", bevel=0.005, bseg=2)
+with k.part("neck", "silver", parent="desk", smooth=40) as p:
+    # one sheet, bent up out of the foot, with an eye for the cord
+    bend = [(0, 0.012, -0.055), (0, 0.012, -0.095)]
+    bend += [(0, 0.012 + 0.055 * (1 - math.cos(a)), -0.095 - 0.055 * math.sin(a)) for a in (math.radians(15 * i) for i in range(1, 7))]
+    p.strip(bend + [(0, 0.66, NECK_Z)], 0.3, 0.02, r=0.005)
+    drill(p, 0.043, (0, 0.35, NECK_Z))
+with k.part("hinge", "slate", parent="desk", smooth=40) as p:
+    p.cyl(0.03, 0.27, (0, 0.632, NECK_Z + 0.012), axis="x", bevel=0.005, seg=28)
+    p.box((0.2, 0.052, 0.145), (0, 0.634, NECK_Z + 0.074), r=0.01, seg=2)
+
+k.pivot("panel", at=AT, parent="desk", rot=(TILT, 0, 0), hole=LIP, out=OUT, thick=T, wide=W, high=H)
+with k.part("case", "silver", parent="panel", smooth=40) as p:
+    p.plate(rrect(W, H, 0.05, 8), T - 0.002, at=(0, 0, -T / 2 - 0.001), bevel=0.0095, bseg=3, holes=[circle(LIP + 0.012, 72)])
+with k.part("plate", "silver", parent="panel", smooth=40) as p:
+    # the cover on its back: a turned disc with eight screws, and the way out in the middle
+    p.plate(circle(LIP + 0.045, 84), 0.012, at=(0, 0, -T - 0.005), bevel=0.0035, bseg=2, holes=[circle(OUT + 0.012, 64)])
+    p.lathe([(OUT + 0.030, -0.0112), (OUT + 0.027, -0.018), (OUT + 0.006, -0.018), (OUT, -0.012), (OUT, 0.0)], at=(0, 0, -T), axis="z", seg=72)
+    for i in range(8):
+        a = math.radians(22.5 + 45 * i)
+        p.cyl(0.0105, 0.006, ((LIP + 0.018) * math.cos(a), (LIP + 0.018) * math.sin(a), -T - 0.0115), axis="z", bevel=0.0018, seg=14, tone=0.8, bseg=1)
+with k.part("glass", "coal", parent="panel", smooth=50) as p:
+    p.plate(rrect(W - 0.017, H - 0.017, 0.042, 8), 0.004, at=(0, 0, -0.002), bevel=0.0012, bseg=1, holes=[circle(LIP, 96)])
+    lip = [(MOUTH + (LIP - MOUTH) * (1 - math.sin(a)), -SUNK * (1 - math.cos(a))) for a in (math.pi / 2 * i / 9 for i in range(10))]
+    # (it begins on the flat, over the edge of the plate)
+    p.lathe([(LIP + 0.012, 0.00012), (LIP + 0.004, 0.00012), *lip], axis="z", seg=96)
+    facing(p, 1)
+with k.part("eye", "coal", parent="panel", smooth=40) as p:
+    p.cyl(0.0052, 0.0016, (0, H / 2 - 0.03, 0.0003), axis="z", bevel=0, seg=16)
+with k.part("ports", "coal", parent="panel", smooth=40) as p:
+    for i in range(4):
+        p.plate(rrect(0.036, 0.0125, 0.006, 3), 0.004, at=(-0.62 + 0.058 * i, -0.33, -T), bevel=0.0008, bseg=1)
+    p.cyl(0.02, 0.012, (0.52, -0.33, -T - 0.004), axis="z", bevel=0.003, seg=24)
+with k.part("vents", "coal", parent="panel", smooth=40) as p:
+    for j in range(2):
+        for i in range(30):
+            x = (i - 14.5) * 0.036 + (0.018 if j else 0)
+            p.cyl(0.0056, 0.0012, (x, H / 2 - 0.032 - 0.018 * j, -T - 0.0004), axis="z", bevel=0, seg=8)
+with k.part("cord", "coal", parent="desk", smooth=60) as p:
+    # out of the panel, back through the eye, down behind the neck and into the plate
+    p.tube([(0.52, 0.572, -0.012), (0.517, 0.566, -0.055), (0.44, 0.50, -0.098), (0.20, 0.386, -0.104), (0.045, 0.352, -0.122), (0.0, 0.345, -0.165), (-0.022, 0.25, -0.232), (-0.03, 0.10, -0.262), (-0.03, 0.0, -0.268)], 0.0085, seg=8, samples=52)
+    p.cyl(0.026, 0.007, (-0.03, 0.0035, -0.268), bevel=0.0025, seg=28)
+
+with k.part("hit_hole", "stand", parent="panel") as p:
+    p.plate(circle(LIP, 32), 0.002, at=(0, 0, 0), bevel=0.0002, bseg=1)
+k.pivot("inside", parent="panel")
+well, r, z = steps(MOUTH, 0.064, 0.56, 10, -SUNK)
+with k.part("funnel", "silver", parent="inside", smooth=35) as p:
+    p.lathe(well + [(0.064, -0.86), (0.0, -0.86)], axis="z", seg=84)
+    facing(p, 1)
+with k.part("ring", "ink_green", parent="inside", smooth=35) as p:
+    m, h = (r[1] + r[2]) / 2 + 0.001, z[1]
+    p.lathe([(m + 0.0062, h), (m + 0.0052, h + 0.0034), (m - 0.0052, h + 0.0034), (m - 0.0062, h)], axis="z", seg=96)
+
+k.pivot("outside", parent="panel")
+well, r, z = steps(OUT, 0.056, 0.42, 6, 0.0)
+with k.part("outlet", "silver", parent="outside", smooth=35) as p:
+    p.lathe([(q, -T - y) for q, y in well + [(0.056, -0.7), (0.0, -0.7)]], axis="z", seg=64)
+    facing(p, -1)
+with k.part("outlet_ring", "ink_green", parent="outside", smooth=35) as p:
+    m, h = (r[1] + r[2]) / 2 + 0.001, -T - z[1]
+    p.lathe([(m - 0.0050, h), (m - 0.0042, h - 0.003), (m + 0.0042, h - 0.003), (m + 0.0050, h)], axis="z", seg=72)
+
+# ---------------------------------------------------------------------------
+# what people call about. They stand in a row high above the computer in this
+# file, and only shade themselves
+# ---------------------------------------------------------------------------
+ROW = 4.0
+things = {}
 
 
-def arch(n, a0=0.0, a1=180.0, inward=0.0):
-    """Points along the arch from the right to the left, as far apart as each other, with the way outward."""
-    raw = []
-    for i in range(1201):
-        w = math.pi * i / 1200
-        c, s = math.cos(w), math.sin(w)
-        raw.append(Vector((A * math.copysign(abs(c) ** (2 / POW), c), Y0 + B * abs(s) ** (2 / POW), 0)))
-    long = [0.0]
-    for p, q in zip(raw, raw[1:]):
-        long.append(long[-1] + (q - p).length)
+def thing(name):
+    k.pivot(name, at=(len(things) - 3.0, ROW, 0))
+    things[name] = []
+
+    def part(p, look, smooth=40, pivot=(0, 0, 0)):
+        things[name].append(p)
+        return k.part(p, look, parent=name, smooth=smooth, pivot=pivot)
+
+    return part
+
+
+def check(p, at, size, h, back=False):
+    """A tick: two strokes that meet (`back`: for somebody who looks from behind)."""
+    w = 0.105
+    way = [Vector(q) for q in ((-0.42, 0.02), (-0.12, -0.30), (0.46, 0.34))]
+    d1, d2 = (way[1] - way[0]).normalized(), (way[2] - way[1]).normalized()
+    n1, n2 = Vector((-d1.y, d1.x)), Vector((-d2.y, d2.x))
+    mid = (n1 + n2).normalized() / math.cos(n1.angle(n2) / 2)
+    pts = [way[0] - n1 * w, way[1] - mid * w, way[2] - n2 * w, way[2] + n2 * w, way[1] + mid * w, way[0] + n1 * w]
+    line = [(-q.x * size, q.y * size) for q in reversed(pts)] if back else [(q.x * size, q.y * size) for q in pts]
+    p.plate(fillet(line, size * 0.05, 2), h, at=at, bevel=min(0.0012, h / 3), bseg=1)
+
+
+# a padlock: a body of brushed metal, and a bow that jumps up and swings out
+part = thing("lock")
+BOW = 0.058
+with part("lock_body", "silver") as p:
+    p.box((0.2, 0.152, 0.07), (0, -0.052, 0), r=0.024, seg=4)
+    p.cyl(0.031, 0.008, (0, -0.05, 0.036), axis="z", bevel=0.0025, seg=28)
+    for s in (-1, 1):
+        p.cyl(0.0205, 0.006, (s * BOW, 0.0245, 0), axis="y", bevel=0.002, seg=20)
+with part("lock_hole", "coal") as p:
+    p.cyl(0.0092, 0.003, (0, -0.044, 0.0398), axis="z", bevel=0, seg=16)
+    p.plate([(-0.0034, 0.006), (-0.0058, -0.022), (0.0058, -0.022), (0.0034, 0.006)], 0.003, at=(0, -0.046, 0.0398), bevel=0.0002, bseg=1)
+with part("lock_bow", "nickel", 60, pivot=(-BOW, 0.024, 0)) as p:
+    arc = [(BOW * math.cos(a) + BOW, 0.044 + BOW * 1.06 * math.sin(a), 0) for a in (math.radians(180 - 15 * i) for i in range(13))]
+    p.tube([(0, -0.032, 0), (0, 0.008, 0), *arc, (2 * BOW, 0.008, 0), (2 * BOW, -0.014, 0)], 0.0138, seg=12, samples=34)
+
+# a token that shows a number to sign in with
+part = thing("token")
+with part("token_body", "slate") as p:
+    p.plate(rrect(0.158, 0.256, 0.052, 7), 0.04, bevel=0.0125, bseg=4, holes=[circle(0.0125, 20, (0, 0.101))])
+with part("token_loop", "nickel", 60) as p:
+    p.ring(0.034, 0.0042, (0, 0.133, 0.0), axis="z", seg=30, rseg=7, rot=(0, 72, 0))
+with part("token_frame", "silver") as p:
+    p.plate(rrect(0.132, 0.104, 0.013, 4), 0.005, at=(0, 0.018, 0.0205), bevel=0.0018, bseg=1, holes=[rrect(0.116, 0.088, 0.007, 3)])
+    p.cyl(0.0235, 0.009, (0, -0.079, 0.0215), axis="z", bevel=0.003, seg=28)
+    # its number, on the back
+    p.plate(rrect(0.104, 0.05, 0.008, 3), 0.004, at=(0, 0.004, -0.0202), bevel=0.0012, bseg=1)
+    for i in range(9):
+        p.box((0.0032 + 0.0036 * (i * 5 % 3 == 0), 0.024, 0.0014), (-0.034 + 0.0085 * i, 0.004, -0.0226), r=0, tone=0.25)
+with part("token_face", "body") as p:
+    p.sheet(0.118, 0.09, (0, 0.018, 0.0212))
+with part("token_bad", "coal") as p:
+    for j in (0, 1):
+        for i in range(3):
+            p.box((0.021, 0.0062, 0.0022), ((i - 1) * 0.034, 0.037 - 0.038 * j, 0.0216), r=0.0008, seg=1)
+with part("token_good", "coal") as p:
+    for j, row in enumerate(("482", "913")):
+        p.text(row, 0.0485, 0.0022, (0, 0.038 - 0.04 * j, 0.0216), bevel=0, narrow=True, res=2, spacing=1.16)
+with part("token_light", "coal") as p:
+    p.cyl(0.0062, 0.003, (0, -0.079, 0.0265), axis="z", bevel=0.0008, seg=16)
+
+# a spreadsheet: cells that have come loose, and the same ones in their columns
+part = thing("sheet")
+PW, PH, EAR = 0.212, 0.268, 0.05
+with part("sheet_page", "porcelain") as p:
+    page = [(-PW / 2, -PH / 2), (PW / 2, -PH / 2), (PW / 2, PH / 2 - EAR), (PW / 2 - EAR, PH / 2), (-PW / 2, PH / 2)]
+    p.plate(fillet(page, (0.012, 0.012, 0.003, 0.003, 0.012), 4), 0.011, bevel=0.0028, bseg=1)
+    ear = [(PW / 2 - EAR, PH / 2), (PW / 2 - EAR, PH / 2 - EAR), (PW / 2, PH / 2 - EAR)]
+    p.plate(fillet(ear, (0.001, 0.008, 0.001), 3), 0.005, at=(0, 0, 0.0078), bevel=0.0012, bseg=1, tone=0.74)
+CW, CH = 0.05, 0.0245
+cells = [(i, j) for j in range(5) for i in range(3) if not (i == 2 and j == 0) and not (j >= 3 and i == 0)]
+rng = random.Random(11)
+with part("sheet_bad", "slate") as p:
+    for i, j in cells:
+        x, y = (i - 1) * 0.0585 + rng.uniform(-0.017, 0.017), 0.082 - j * 0.0345 + rng.uniform(-0.013, 0.013)
+        p.box((CW * rng.uniform(0.62, 1.05), CH, 0.0075), (x, y, 0.012 + rng.uniform(0.0, 0.014)), r=0, rot=(rng.uniform(-9, 9), rng.uniform(-9, 9), rng.uniform(-24, 24)), tone=0.6 if j == 0 else 1.0)
+with part("sheet_good", "slate") as p:
+    for i, j in cells:
+        p.box((CW, CH, 0.006), ((i - 1) * 0.0585, 0.082 - j * 0.0345, 0.0084), r=0, tone=0.6 if j == 0 else 1.0)
+with part("sheet_tile", "slate") as p:
+    p.plate(rrect(0.118, 0.118, 0.018, 4), 0.026, at=(-0.076, -0.076, 0.016), bevel=0.005, bseg=2)
+with part("sheet_x", "porcelain") as p:
+    for s in (-1, 1):
+        p.box((0.0175, 0.078, 0.005), (-0.076, -0.076, 0.0305), r=0.001, seg=1, rot=(0, 0, s * 33))
+
+# a network cable: in a knot, and wound up with a strap round it
+part = thing("cable")
+
+
+def plug(p, at, rot):
+    """The clear plug at an end: body, latch, contacts, and the boot behind it. It points along its own +y."""
+    m = Matrix.Translation(Vector(at)) @ Euler([math.radians(a) for a in rot]).to_matrix().to_4x4()
+
+    def put(size, c, r, tone):
+        p.box(size, tuple(m @ Vector(c)), r=r, seg=1, rot=rot, tone=tone)
+
+    put((0.031, 0.047, 0.024), (0, 0.04, 0), 0.0024, 1.0)
+    put((0.012, 0.036, 0.004), (0, 0.032, -0.0165), 0.001, 0.86)
+    for i in range(4):
+        put((0.0034, 0.017, 0.0014), ((i - 1.5) * 0.0068, 0.052, 0.0122), 0, 0.28)
+    put((0.023, 0.03, 0.019), (0, 0.004, 0), 0.004, 0.3)
+
+
+def tail(way, at, rot, first):
+    """From the bundle to the back of a plug."""
+    m = Euler([math.radians(a) for a in rot]).to_matrix()
+    back, before = Vector(at) + m @ Vector((0, -0.01, 0)), Vector(at) + m @ Vector((0, -0.055, 0))
+    return [back, before, *way] if first else [*way, before, back]
+
+
+def tangle(n=210):
+    """Round and round without a plan."""
     out = []
-    j = 0
-    for i in range(n + 1):
-        want = long[-1] * (a0 + (a1 - a0) * i / n) / 180
-        while j < len(long) - 2 and long[j + 1] < want:
-            j += 1
-        t = (want - long[j]) / (long[j + 1] - long[j])
-        p = raw[j].lerp(raw[j + 1], t)
-        d = (raw[min(1200, j + 9)] - raw[max(0, j - 8)]).normalized()
-        nrm = Vector((d.y, -d.x, 0))
-        out.append((p - nrm * inward, nrm, i / n))
+    for i in range(n):
+        a = 2 * math.pi * 1.36 * i / (n - 1)
+        q = Vector((math.sin(3.1 * a + 0.4) + 0.36 * math.sin(7.3 * a), math.sin(4.2 * a + 1.9) + 0.32 * math.sin(6.1 * a + 0.8), 0.72 * math.sin(5.3 * a + 0.6)))
+        out.append(q * 0.086 / max(0.62, q.length ** 0.45))
     return out
 
 
-def belt(p, points, half, thick, crown=0.0, m=5):
-    """A strap along points: half as wide as half(t), as thick as thick(t), its outside a little round."""
-    loops = []
-    for q, nrm, t in points:
-        w, h = half(t), thick(t)
-        r = min(0.46 * h, 0.012)
-        loop = []
-        for z, y in rrect(2 * w, h, r, m):
-            loop.append(q + nrm * (y + (crown * (1 - (z / w) ** 2) if y > 0 else 0)) + Vector((0, 0, z)))
-        loops.append(loop)
-    p.loft(loops)
-
-
-ends = lambda t, a, b: a + (b - a) * (math.sin(math.pi * t) ** 0.7)
-with k.part("band", "silver", parent="headset", smooth=40) as p:
-    belt(p, arch(84), lambda t: ends(t, 0.043, 0.070), lambda t: 0.019, crown=0.004)
-with k.part("pad", "slate", parent="headset", smooth=60) as p:
-    # what lies on the head: full in the middle, thin at both ends, with a few seams across it
-    pts = arch(144, 30, 150, inward=0.0)
-    soft = []
-    for q, nrm, t in pts:
-        full = math.sin(math.pi * t) ** 0.62
-        seam = sum(math.exp(-(((t - c) / 0.0075) ** 2)) for c in (0.23, 0.41, 0.59, 0.77))
-        h = 0.010 + 0.050 * full - 0.0075 * seam
-        soft.append((q - nrm * (0.0115 + h / 2), nrm, t, h, 0.026 + 0.054 * full - 0.0022 * seam))
-    loops = []
-    for q, nrm, t, h, w in soft:
-        loop = []
-        for i in range(22):
-            a = 2 * math.pi * i / 22
-            c, s = math.cos(a), math.sin(a)
-            z, y = math.copysign(abs(c) ** 0.55, c), math.copysign(abs(s) ** 0.55, s)
-            # flat against the strap, round below
-            loop.append(q + nrm * (h / 2 * (y if y > 0 else y * (1.0 + 0.18 * (1 - z * z)))) + Vector((0, 0, w * z)))
-        loops.append(loop)
-    p.loft(loops)
-
-for side, s in (("l", -1), ("r", 1)):
-    x = s * A
-    with k.part(f"slide_{side}", "slate", parent="headset", smooth=36) as p:
-        # the housing the strap ends in
-        p.plate(rrect(0.108, 0.135, 0.03, 7), 0.04, (x, 0.812, 0), axis="x", bevel=0.008, bseg=3)
-    with k.part(f"arm_{side}", "silver", parent="headset", smooth=36) as p:
-        # what is drawn out of it, with its marks
-        p.plate(rrect(0.046, 0.10, 0.008, 4), 0.013, (x, 0.752, 0), axis="x", bevel=0.003)
-        p.cyl(0.017, 0.007, (x + s * 0.0225, 0.846, 0), axis="x", bevel=0.0018, seg=28, bseg=1, tone=0.8)
-        p.cyl(0.017, 0.007, (x + s * 0.0225, 0.778, 0), axis="x", bevel=0.0018, seg=28, bseg=1, tone=0.8)
-
-
-# ---------------------------------------------------------------------------
-# a cup. Its own frame: x outward, away from the head; the middle of its rim is the origin
-# ---------------------------------------------------------------------------
-def spin(p, s, profile, seg=96, tone=1.0, tall=TALL):
-    """[(radius, how far out)] round the cup's axis, a little taller than wide."""
-    bm = lib.lathe(profile, seg)
-    base = Matrix.Diagonal((s, 1, 1, 1)) @ Matrix.Diagonal((1, tall, 1, 1)) @ along("x")
-    p.add(bm, base=base, tone=tone)
-
-
-def bend(r, x, a, b, w0, w1, n=8, pw=1.0):
-    """Part of an oval in a profile, from one angle to another (degrees; 0: away from the axis, 90: outward)."""
+def coil(n=150, turns=5):
     out = []
-    for i in range(n + 1):
-        w = math.radians(w0 + (w1 - w0) * i / n)
-        c, s = math.cos(w), math.sin(w)
-        out.append((r + a * math.copysign(abs(c) ** pw, c), x + b * math.copysign(abs(s) ** pw, s)))
+    for i in range(n):
+        t = i / (n - 1)
+        a = math.radians(-112) - t * (2 * math.pi * turns - math.radians(44))
+        rad = 0.099 + 0.0085 * math.sin(2.3 * t * turns + 0.6)
+        out.append(Vector((rad * math.cos(a), 0.018 + rad * math.sin(a), 0.0155 * math.sin(2 * math.pi * t * 1.45 + 0.5) + 0.004 * ((t * turns) % 3 - 1))))
     return out
 
 
-for side, s in (("l", -1), ("r", 1)):
-    k.pivot(f"cup_{side}", (s * EAR, MID, 0), parent="headset", rot=(0, SWING[side] * (1 if side == "l" else -1) * (1 if side == "l" else 1), 0))
-    cup = f"cup_{side}"
-    with k.part(f"yoke_{side}", "silver", parent=cup, smooth=40) as p:
-        # a fork: half round the cup, from one joint to the other
-        ry, rz, mx = R * TALL + 0.026, R + 0.026, s * 0.052
-        loops = []
-        n = 56
-        for i in range(n + 1):
-            a = math.radians(-7 + 194 * i / n)
-            c = Vector((mx, ry * math.sin(a), rz * math.cos(a)))
-            out = Vector((0, math.sin(a) / ry, math.cos(a) / rz)).normalized()
-            t = abs(math.cos(a))
-            half = 0.016 + 0.017 * (1 - t) ** 0.8
-            loops.append([c + out * y + Vector((x, 0, 0)) for x, y in rrect(2 * half, 0.0175, 0.0055, 4)])
-        p.loft(loops)
-        # where the arm turns in it
-        p.cyl(0.0265, 0.032, (mx, ry + 0.017, 0), bevel=0.004, seg=40)
-    with k.part(f"joint_{side}", "slate", parent=cup, smooth=40) as p:
-        for z in (-1, 1):
-            p.cyl(0.0285, 0.044, (mx, -0.012, z * (rz + 0.001)), axis="z", bevel=0.004, seg=40)
-        p.cyl(0.0185, 0.012, (mx, ry + 0.036, 0), bevel=0.002, seg=32)
-    with k.part(f"cap_{side}", "silver", parent=cup, smooth=40) as p:
-        for z in (-1, 1):
-            p.lathe([(0.0, 0.0045), (0.012, 0.0042), (0.0168, 0.0026), (0.0182, 0.0), (0.0182, -0.004), (0.0, -0.004)], (mx, -0.012, z * (rz + 0.0232)), axis=(0, 0, z), seg=36)
-    with k.part(f"cushion_{side}", "slate", parent=cup, smooth=70) as p:
-        # soft all round, with a seam near the cup, and thicker below than above as they are
-        ring = []
-        for i in range(41):
-            a = 2 * math.pi * i / 40
-            c, d = math.cos(a), math.sin(a)
-            x = math.copysign(abs(d) ** 0.72, d)
-            r = math.copysign(abs(c) ** 0.78, c)
-            ring.append((0.2455 + 0.0835 * r, -0.0655 + 0.0605 * x))
-        seam = math.radians(34)
-        ring = [(r - (0.0035 * math.exp(-((math.atan2(x + 0.0655, r - 0.2455) - seam) / 0.09) ** 2)), x) for r, x in ring]
-        spin(p, s, list(reversed(ring)), 112)
-    with k.part(f"lining_{side}", "slate", parent=cup, smooth=30) as p:
-        spin(p, s, [(0.0, -0.034), (0.10, -0.0345), (0.176, -0.037), (0.186, -0.03), (0.0, -0.03)], 72)
-    with k.part(f"frame_{side}", "slate", parent=cup, smooth=36) as p:
-        spin(p, s, [(0.20, -0.0085), (0.322, -0.0085), (0.3265, -0.004), (0.3265, 0.015), (0.3225, 0.019), (0.30, 0.0205)], 112)
-        # a groove, and what holds the disc
-        spin(p, s, [(0.262, 0.0905), (0.2515, 0.0975), (0.2425, 0.1005), (0.2405, 0.094)], 96)
-        if side == "r":
-            # the letter that says which ear it is for
-            p.text("R", 0.135, 0.004, (-0.0365, 0, 0), rot=(0, -90, 0), bevel=0.0008, tone=1.0, narrow=True)
-            # where the cable leaves: low, and toward the viewer
-            d = Vector(OUT).normalized()
-            at = Vector(EXIT)
-            p.cyl(0.019, 0.05, at + d * 0.004, axis=tuple(d), bevel=0.003, seg=28)
-            for i in range(4):
-                p.cyl(0.0155 - 0.0011 * i, 0.0072, at + d * (0.034 + 0.0092 * i), axis=tuple(d), bevel=0.0018, seg=24, bseg=1)
-    with k.part(f"shell_{side}", "silver", parent=cup, smooth=50) as p:
-        spin(p, s, [(0.300, 0.0205), (0.3135, 0.0205), (0.3165, 0.0235), *bend(0.262, 0.0245, 0.0545, 0.066, 0, 78, 12, 0.92), (0.262, 0.0895)], 112)
-    with k.part(f"disc_{side}", "silver", parent=cup, smooth=30) as p:
-        # the outside: turned on a lathe, a little hollow
-        rim = 0.2405
-        spin(p, s, [(rim, 0.095), (rim, 0.1005), (rim - 0.003, 0.1032), (rim - 0.008, 0.1032), (0.20, 0.0985), (0.14, 0.0955), (0.102, 0.0948)], 112)
-    if side == "r":
-        with k.part("boss_r", "slate", parent=cup, smooth=40) as p:
-            spin(p, s, [(0.104, 0.0935), (0.102, 0.1005), (0.0985, 0.103), (0.092, 0.1035), (0.0, 0.1015)], 72, tall=1.0)
+loose = [((-0.115, -0.105, 0.03), (0, 0, 128)), ((0.125, 0.088, 0.045), (0, 0, -52))]
+tidy = [((-0.026, -0.125, 0.018), (0, 0, 180)), ((0.026, -0.112, -0.012), (0, 0, 180))]
+for name, way, ends in (("bad", tangle(), loose), ("good", coil(), tidy)):
+    with part(f"cable_{name}", "coal", 60) as p:
+        p.tube(tail(tail(way, *ends[0], True), *ends[1], False), 0.0088, seg=7, samples=230)
+    with part(f"cable_{name}_plugs", "porcelain") as p:
+        for at, rot in ends:
+            plug(p, at, rot)
+with part("cable_strap", "ink_green") as p:
+    p.lathe([(0.0335, -0.014), (0.0345, -0.0125), (0.0345, 0.0125), (0.0335, 0.014), (0.030, 0.0125), (0.030, -0.0125), (0.0335, -0.014)], at=(0, 0.118, 0.0), axis="x", seg=26)
 
-# ---------------------------------------------------------------------------
-# the microphone: a hub on the left cup, and a slim arm that comes round to the front
-# ---------------------------------------------------------------------------
-with k.part("hub", "slate", parent="cup_l", smooth=40) as p:
-    spin(p, -1, [(0.104, 0.0935), (0.102, 0.104), (0.098, 0.1075), (0.079, 0.1085), (0.0775, 0.112), (0.0, 0.112)], 72, tall=1.0)
-with k.part("hub_cap", "silver", parent="cup_l", smooth=40) as p:
-    spin(p, -1, [(0.0745, 0.111), (0.0745, 0.1265), (0.0725, 0.1295), (0.0675, 0.1310), (0.03, 0.1325), (0.0, 0.1325)], 72, tall=1.0)
-# (its own frame: x outward is to the left of the picture here, so the way in front of the face is +x)
-WAY = [(-0.128, -0.004, 0.045), (-0.1395, -0.012, 0.125), (-0.144, -0.027, 0.235), (-0.134, -0.047, 0.355), (-0.100, -0.066, 0.465), (-0.040, -0.080, 0.552), (0.040, -0.088, 0.612), (0.128, -0.091, 0.645)]
-path = lib.catmull([Vector(q) for q in WAY], 72)
-with k.part("boom", "silver", parent="cup_l", smooth=50) as p:
-    p.tube(path, 0.0112, seg=16, smooth=False, taper=lambda t: 1.55 - 0.62 * min(1.0, t * 4.2) if t < 0.24 else 0.93)
-    # where it is clamped in the hub
-    d0 = (path[1] - path[0]).normalized()
-    p.cyl(0.0205, 0.05, path[0] + d0 * 0.012, axis=tuple(d0), bevel=0.004, seg=30)
-tip, dt = path[-1], (path[-1] - path[-3]).normalized()
-with k.part("mic", "slate", parent="cup_l", smooth=60) as p:
-    p.lathe([(0.0, 0.002), (0.0135, 0.0025), (0.0155, 0.0055), (0.0165, 0.012), (0.0175, 0.0185)], tuple(tip), axis=tuple(dt), seg=36)
-    p.lathe([(0.0195, 0.0315), (0.0262, 0.036), (0.0296, 0.0465), (0.0305, 0.0635), (0.0300, 0.0835), (0.0268, 0.1005), (0.0195, 0.1115), (0.0095, 0.1165), (0.0, 0.1172)], tuple(tip), axis=tuple(dt), seg=40)
-with k.part("lamp", "slate", parent="cup_l", smooth=40) as p:
-    p.lathe([(0.0175, 0.0185), (0.0212, 0.0192), (0.0216, 0.0208), (0.0216, 0.0295), (0.0212, 0.0312), (0.0195, 0.0318)], tuple(tip), axis=tuple(dt), seg=40)
-
-# ---------------------------------------------------------------------------
-# the workstation, on a low round plinth
-# ---------------------------------------------------------------------------
-PX, PZ, PR, PH = 0.018, 0.0, 0.452, 0.118
-with k.part("plinth", "porcelain", smooth=30) as p:
-    p.lathe([(0.0, PH), (PR - 0.010, PH), (PR - 0.003, PH - 0.0035), (PR, PH - 0.010), (PR, 0.0165), (PR - 0.010, 0.0125), (PR - 0.010, 0.0), (0.0, 0.0)], (PX, 0, PZ), seg=128)
-W, H = 0.742, 0.440
-MY, MZ = PH + 0.118 + H / 2, -0.055
-with k.part("stand", "silver", smooth=34) as p:
-    p.plate(rrect(0.246, 0.178, 0.022, 6), 0.0105, (PX, PH + 0.0053, MZ - 0.052), axis="y", bevel=0.0028)
-    # the neck: a plate that leans back and carries the screen
-    p.plate(rrect(0.132, 0.30, 0.012, 4), 0.0125, (PX, PH + 0.146, MZ - 0.092), axis="z", bevel=0.003, rot=(-9, 0, 0))
-    p.box((0.13, 0.13, 0.034), (PX, MY - 0.02, MZ - 0.034), r=0.008, seg=2)
-with k.part("monitor", "silver", smooth=34) as p:
-    p.plate(rrect(W, H, 0.0285, 8), 0.0215, (PX, MY, MZ), bevel=0.0058, bseg=3)
-with k.part("glass", "slate", smooth=30) as p:
-    p.plate(rrect(W - 0.0085, H - 0.0085, 0.0245, 8), 0.004, (PX, MY, MZ + 0.0102), bevel=0.0012, bseg=1)
-SW, SH = W - 0.036, H - 0.036
-with k.part("screen", "own", size=[SW, SH]) as p:
-    p.sheet(SW, SH, (PX, MY, MZ + 0.0126))
-KW, KD, KZ, TILT = 0.468, 0.172, 0.262, 5.5
-k.pivot("keys", (PX, PH, KZ), rot=(TILT, 0, 0), size=[KW, KD])
-with k.part("keyboard", "silver", parent="keys", smooth=34) as p:
-    p.plate(rrect(KW, KD, 0.0165, 6), 0.0125, (0, 0.0145, 0), axis="y", bevel=0.0035)
-    p.box((KW - 0.05, 0.012, 0.014), (0, 0.006, -KD / 2 + 0.028), r=0.003, seg=1, tone=0.6)
-with k.part("key", "slate", parent="keys", smooth=34) as p:
-    # one of them, a square of one unit; the scene puts it everywhere
-    p.plate(rrect(0.0262, 0.0262, 0.0042, 3), 0.0095, (0, 0, 0), axis="y", bevel=0.0022, bseg=1)
-
-# ---------------------------------------------------------------------------
-# the cable: smooth where it leaves the cup, coiled where it lies, and in at the back of the plinth
-# ---------------------------------------------------------------------------
-yaw = math.radians(TURN)
-wid = math.radians(TURN - SWING["r"])
+# three waves and the point they come from; one of them is broken
+part = thing("wifi")
+LOW = -0.086
 
 
-def turn_y(v, a):
-    return Vector((v.x * math.cos(a) + v.z * math.sin(a), v.y, -v.x * math.sin(a) + v.z * math.cos(a)))
+def wave(p, R, a0, a1, off=(0, 0, 0), rot=0.0, whole=(True, True), wide=0.031):
+    """A piece of a ring between two angles (degrees from straight up), its ends round, or snapped off."""
+    def on(r, a):
+        a = math.radians(a)
+        return Vector((r * math.sin(a), r * math.cos(a)))
+
+    def end(a, s, round_end):
+        if not round_end:
+            return [on(R + 0.004, a + s * 3.4)]
+        u, v = on(1, a), on(1, a + 90)
+        return [on(R, a) + (u * math.cos(w) + v * math.sin(w)) * s * wide / 2 for w in (math.pi * i / 6 for i in range(1, 6))]
+
+    n = max(6, int((a1 - a0) / 6))
+    outline = [on(R + wide / 2, a0 + (a1 - a0) * i / n) for i in range(n + 1)] + end(a1, 1, whole[1])
+    outline += [on(R - wide / 2, a1 + (a0 - a1) * i / n) for i in range(n + 1)] + end(a0, -1, whole[0])
+    c = on(R, (a0 + a1) / 2)
+    m = Matrix.Rotation(math.radians(rot), 2)
+    pts = [m @ (q - c) + c + Vector((off[0], off[1] + LOW)) for q in outline]
+    p.plate([(q.x, q.y) for q in reversed(pts)], 0.034, at=(0, 0, off[2]), bevel=0.0055, bseg=2)
 
 
-cup_at = turn_y(Vector((EAR, MID, 0)), yaw)
-d = Vector(OUT).normalized()
-start = cup_at + turn_y(Vector(EXIT) + d * 0.066, wid)
-out = turn_y(d, wid)
-print("CABLE from", tuple(round(c, 3) for c in start), "along", tuple(round(c, 3) for c in out))
-LIE = 0.0425
-way = [start, start + out * 0.045, Vector((0.795, LIE, 0.235)), Vector((0.875, LIE, 0.262)), Vector((0.952, LIE, 0.198)), Vector((0.985, LIE, 0.06)), Vector((0.985, LIE, -0.10)), Vector((0.955, LIE, -0.27)), Vector((0.875, LIE, -0.44)),
-       Vector((0.745, LIE, -0.575)), Vector((0.575, LIE, -0.655)), Vector((0.40, LIE, -0.645)), Vector((0.27, LIE, -0.575)), Vector((0.198, 0.055, -0.495)), Vector((0.175, 0.06, -0.425))]
-line = lib.catmull(way, 520)
-long = [0.0]
-for a, b in zip(line, line[1:]):
-    long.append(long[-1] + (b - a).length)
-total = long[-1]
-C0, C1 = 0.235, total - 0.20
-PITCH, COIL, THIN = 0.0262, 0.0325, 0.0088
+with part("wifi_bad", "silver") as p:
+    wave(p, 0.06, -45, 45)
+    wave(p, 0.113, -45, 45, (0.004, -0.004, 0.006), -13)
+    wave(p, 0.166, -45, 2, (-0.004, 0.002, 0), 0, (True, False))
+    wave(p, 0.166, 9, 45, (0.022, -0.020, 0.018), -27, (False, True))
+with part("wifi_good", "silver") as p:
+    for q in (0.06, 0.113, 0.166):
+        wave(p, q, -45, 45)
+with part("wifi_dot", "slate") as p:
+    p.cyl(0.0205, 0.036, (0, LOW + 0.004, 0), axis="z", bevel=0.007, seg=28, bseg=3)
 
+# a window that says that something went wrong
+part = thing("window")
+WW, WH = 0.286, 0.2
+ICON = (-0.078, -0.010)
+with part("window_body", "porcelain") as p:
+    p.plate(rrect(WW, WH, 0.017, 5), 0.022, bevel=0.0045, bseg=2)
+    for i in range(3):
+        p.cyl(0.0056, 0.003, (WW / 2 - 0.024 - 0.0185 * i, WH / 2 - 0.0235, 0.0148), axis="z", bevel=0, seg=14)
+with part("window_bar", "slate") as p:
+    x, lo, hi = WW / 2 - 0.004, WH / 2 - 0.043, WH / 2 - 0.004
+    p.plate(fillet([(-x, lo), (x, lo), (x, hi), (-x, hi)], (0, 0, 0.014, 0.014), 4), 0.028, at=(0, 0, 0), bevel=0.0012, bseg=1)
+with part("window_text", "grey") as p:
+    for y, w0 in ((0.008, 0.118), (-0.017, 0.088)):
+        p.box((w0, 0.0118, 0.0045), (-0.012 + w0 / 2, y, 0.0125), r=0.0016, seg=1)
+    p.plate(rrect(0.076, 0.029, 0.009, 3), 0.006, at=(0.086, -0.066, 0.0125), bevel=0.0015, bseg=1, tone=0.55)
+with part("window_icon", "slate") as p:
+    p.cyl(0.0375, 0.013, (*ICON, 0.0155), axis="z", bevel=0.0032, seg=36)
+with part("window_bad", "porcelain") as p:
+    for s in (-1, 1):
+        p.box((0.0088, 0.041, 0.005), (*ICON, 0.0232), r=0.0012, seg=1, rot=(0, 0, s * 45))
+with part("window_good", "porcelain") as p:
+    check(p, (ICON[0] - 0.001, ICON[1], 0.0232), 0.05, 0.005)
 
-def at(s):
-    s = max(0.0, min(total, s))
-    lo, hi = 0, len(long) - 1
-    while hi - lo > 1:
-        m = (lo + hi) // 2
-        if long[m] <= s:
-            lo = m
-        else:
-            hi = m
-    t = (s - long[lo]) / max(1e-9, long[hi] - long[lo])
-    return line[lo].lerp(line[hi], t), (line[min(len(line) - 1, hi + 2)] - line[max(0, lo - 2)]).normalized()
+part = thing("badge")
+with part("badge_coin", "ink_green") as p:
+    p.cyl(0.043, 0.015, (0, 0, 0), axis="z", bevel=0.0035, seg=40)
+with part("badge_tick", "porcelain") as p:
+    check(p, (-0.001, 0, 0.0088), 0.056, 0.005)
+    check(p, (0.001, 0, -0.0088), 0.056, 0.005, back=True)
 
-
-pts = []
-s = 0.0
-while s < total:
-    p0, tan = at(s)
-    swell = min(1.0, max(0.0, (s - C0) / 0.05)) * min(1.0, max(0.0, (C1 - s) / 0.05))
-    swell = swell * swell * (3 - 2 * swell)
-    side = tan.cross(Vector((0, 1, 0))).normalized()
-    up = side.cross(tan).normalized()
-    a = 2 * math.pi * (s - C0) / PITCH
-    # smooth ends lie lower than a coil's middle
-    drop = Vector((0, -(LIE - THIN - 0.001) * (1 - swell) * min(1.0, max(0.0, (s - 0.06) / 0.08)) * min(1.0, max(0.0, (total - 0.10 - s) / 0.06)), 0))
-    pts.append(p0 + drop + (side * math.cos(a) + up * math.sin(a)) * COIL * swell)
-    s += PITCH / 13 if swell > 0.01 else 0.011
-with k.part("cable", "slate", smooth=60) as p:
-    p.tube(pts, THIN, seg=7, smooth=False)
-with k.part("jack", "slate", smooth=34) as p:
-    p.cyl(0.0165, 0.05, (0.172, 0.06, -0.437), axis=(-0.05, 0, 1), bevel=0.0035, seg=28)
-
-k.export(rays=28, dist=0.13, floor=True, apart=[("key",)])
+if __name__ == "__main__":
+    k.export(rays=36, dist=0.12, apart=[["funnel", "ring"], ["outlet", "outlet_ring"], *things.values()], skip=("vents", "hit_hole", "token_face"))
