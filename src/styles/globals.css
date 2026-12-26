@@ -375,12 +375,20 @@ html:not([data-gl='on']) .still,
   text-wrap: balance;
 }
 
+/* what I built or did is what a visitor should read first after the name: it is as large as the lead */
+.col-right .head {
+  font-size: clamp(0.86rem, 1.05vw, 0.95rem);
+}
+/* no rim of the plate and no line of the room runs through a letter: the ground stops them just before */
+.col-right :is(.head, .points, .best-of, .links > span) {
+  text-shadow: 0 0 2px var(--bg), 0 0 4px var(--bg), 0 0 7px var(--bg);
+}
 .points {
   margin-top: 0.62rem;
-  font-size: clamp(0.95rem, 1.09vw, 1.1rem);
-  font-weight: 460;
-  line-height: 1.42;
-  letter-spacing: -0.006em;
+  font-size: clamp(1rem, 1.22vw, 1.22rem);
+  font-weight: 480;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
 }
 .points li {
   position: relative;
@@ -391,19 +399,20 @@ html:not([data-gl='on']) .still,
   content: '';
   position: absolute;
   left: 0;
-  top: 0.7em;
+  top: 0.72em;
   width: 0.44rem;
   height: 1px;
   background: var(--fg3);
 }
 .points li + li {
-  margin-top: 0.62rem;
+  margin-top: 0.8rem;
 }
 .points b,
 .best-of b,
 .lead b {
   font-weight: 680;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* the homepage's right side */
@@ -420,17 +429,17 @@ html:not([data-gl='on']) .still,
 }
 .best-of strong {
   display: block;
-  font-size: clamp(0.98rem, 1.12vw, 1.14rem);
-  font-weight: 620;
-  letter-spacing: -0.01em;
+  font-size: clamp(1.02rem, 1.22vw, 1.24rem);
+  font-weight: 630;
+  letter-spacing: -0.014em;
 }
 .best-of a > span {
-  font-size: 0.95rem;
+  font-size: clamp(0.95rem, 1.04vw, 1.06rem);
+  font-weight: 460;
   color: var(--fg2);
 }
 .best-of b {
   color: var(--fg);
-  white-space: nowrap;
 }
 .best-of a:hover strong,
 .together a:hover strong {
@@ -1696,7 +1705,13 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
     margin-top: clamp(0.85rem, 2.2vh, 1.25rem);
   }
   .points li + li {
-    margin-top: clamp(0.4rem, 1.05vh, 0.62rem);
+    margin-top: clamp(0.5rem, 1.4vh, 0.8rem);
+  }
+  .best-of a {
+    padding: clamp(0.36rem, 1vh, 0.62rem) 0;
+  }
+  .col-right .links {
+    font-size: 0.95rem;
   }
   .together {
     /* it ends before the plate begins */

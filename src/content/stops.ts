@@ -155,9 +155,9 @@ export const SECTIONS: Section[] = [
         built: {
           head: 'What I built',
           points: [
-            'Improved AI answer accuracy from 60% to 85% by replacing the OCR pipeline.',
-            'Built retrieval across 10,000+ scanned pages.',
-            'Developed eight AI code review agents that reduced review time by 20%.',
+            'Improved AI answer accuracy from *60% to 85%* by replacing the OCR pipeline.',
+            'Built retrieval across *10,000+* scanned pages.',
+            'Developed eight AI code review agents that reduced review time by *20%*.',
           ],
         },
         tech: ['textract', 'python', 'flask', 'react', 'typescript', 'docker'],
@@ -192,9 +192,9 @@ export const SECTIONS: Section[] = [
         built: {
           head: 'What I built',
           points: [
-            'Connected nine production lines to 20 factory displays.',
-            'Delivered dashboards used by 200+ workers.',
-            'Automated 12+ reports, saving an estimated 10 hours each week.',
+            'Connected *nine* production lines to *20* factory displays.',
+            'Delivered dashboards used by *200+* workers.',
+            'Automated *12+* reports, saving an estimated *10 hours* each week.',
           ],
         },
         tech: ['python', 'postgresql', 'react', 'flask', 'raspberrypi', 'pytorch'],
@@ -228,7 +228,7 @@ export const SECTIONS: Section[] = [
         lead: 'Provided technical support to students and staff at a university serving 29,000+ students.',
         built: {
           head: 'What I did',
-          points: ['Resolved 50+ support requests daily.', 'Maintained a 4.8/5 satisfaction rating.', 'Troubleshot account access, MFA and Microsoft Office issues.'],
+          points: ['Resolved *50+* support requests daily.', 'Maintained a *4.8/5* satisfaction rating.', 'Troubleshot account access, MFA and Microsoft Office issues.'],
         },
         tech: ['excel', 'office', 'mfa'],
         spots: [{ at: [0.98, 1.5, 0] }, { at: [0.24, 1.66, 0] }, { at: [1.14, 0.48, 0] }],
@@ -249,7 +249,7 @@ export const SECTIONS: Section[] = [
         lead: 'I started programming before I was a teenager. A few years later, I was teaching other kids how to build their first programs.',
         built: {
           head: 'What I did',
-          points: ['Taught programming to 100+ students.', 'Introduced Python, JavaScript, Java and C through hands-on projects.', 'Earned a promotion to coordinate other instructors.'],
+          points: ['Taught programming to *100+* students.', 'Introduced Python, JavaScript, Java and C through hands-on projects.', 'Earned a promotion to coordinate other instructors.'],
         },
         tech: ['python', 'javascript', 'java', 'c'],
         spots: [{ at: [-1.1, 1.34, 0] }, { at: [1.16, 1.36, -0.1] }, { at: [-1.3, 0.94, 0] }, { at: [1.34, 0.96, 0] }],
@@ -312,7 +312,7 @@ export const SECTIONS: Section[] = [
           points: [
             'A local AI model that writes the questions from your own notes, on your own computer.',
             'A review schedule that brings back what you missed sooner than what you know.',
-            'A native app in C++20 and Qt 6 with 200+ automated tests, tried by 15 users.',
+            'A native app in C++20 and Qt 6 with *200+* automated tests, tried by *15* users.',
           ],
         },
         tech: ['cpp20', 'qt', 'ollama', 'cmake'],
