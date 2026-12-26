@@ -81,6 +81,8 @@ html,
   --fg3: #949a94;
   --line: rgba(247, 247, 243, 0.17);
   --line2: rgba(247, 247, 243, 0.38);
+  /* the same, on the ground: WebKit leaves a see-through underline out where the words have a halo */
+  --under: #656664;
   --acc: var(--bright);
   --on-acc: var(--night);
   --surface: #131614;
@@ -92,6 +94,7 @@ html,
   --fg3: #5a605b;
   --line: rgba(21, 23, 21, 0.16);
   --line2: rgba(21, 23, 21, 0.36);
+  --under: #a4a4a1;
   --acc: var(--deep);
   --on-acc: var(--day);
   --surface: #fdfcf9;
@@ -514,7 +517,7 @@ html:not([data-gl='on']) .still,
 .contact a {
   padding: 0.35rem 0;
   text-decoration: underline;
-  text-decoration-color: var(--line2);
+  text-decoration-color: var(--under);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.32em;
   transition: text-decoration-color 0.15s;
