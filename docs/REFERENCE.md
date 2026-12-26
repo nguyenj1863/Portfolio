@@ -7,11 +7,11 @@ What was studied before the interactive site was built, what it showed, and what
 | Source | How |
 | --- | --- |
 | Screen recordings that came with the briefs: earlier versions of this site, and letters, transitions and artwork on the reference site | Frame by frame, with the times between the frames |
-| [andreysol.in](https://andreysol.in), Andrey Solin's portfolio, December 2026 | The live site, driven by a scripted browser and filmed: single wheel notches, short and long swipes, drags, clicks, jumps along the timeline, letters touched, dragged and let go |
+| [andreysol.in](https://andreysol.in), Andrey Solin's portfolio, December 2026 | The live site, driven by a scripted browser and filmed: single wheel notches, short and long swipes, drags, jumps along the timeline, letters touched, dragged and let go. Clicks on its sculptures and labels picture by picture, on a slowed clock. The typeface and size of its texts in windows from a phone's to a large monitor's |
 | [Its page on Awwwards](https://www.awwwards.com/sites/andrey-solin-portfolio) | Opened and read. One of the short films there was not watched |
 | A short video of a dessert with a seal made of whipped cream | Frame by frame, for the homepage |
 
-The reference site's scripts were not read, and nothing was taken from it: no model, code, text, illustration or composition. The recordings are private and stay out of the repository.
+The reference site's scripts were not read, and no model, code, text, illustration or composition was taken from it. What the two pages do share is their type: the reference uses two free typefaces, Archivo and JetBrains Mono, and John asked for the same style and sizes here. The recordings are private and stay out of the repository.
 
 ## What the reference does well
 
@@ -29,6 +29,10 @@ The reference site's scripts were not read, and nothing was taken from it: no mo
 
 **The artwork can be handled.** Dragging turns the sculpture alone, not the room.
 
+**A touch has an echo.** A click sends a ripple through the sculpture from that very point. It is about 70 pixels wide, runs 400 pixels a second and is gone after three quarters of one. A label that is clicked tips back round its long axis, by about a hundred degrees, and returns within a second.
+
+**The words are quiet.** Names and years are large, and nothing else is. Text is 15 or 16 pixels high and labels are 12 or 13, on a large monitor as well.
+
 **Detail is one step away.** A small card shows what is behind a link after a short rest. A case study slides in from the right, takes roughly half the window, and the stage moves over and dims.
 
 ## What went wrong on the way here
@@ -37,7 +41,9 @@ The reference site's scripts were not read, and nothing was taken from it: no mo
 
 **Too sweet.** A later version put soft wool, rounded toys and cheerful colours on everything. Each scene was charming, and the site looked as if it had been made for children. The professional sculptures went back to porcelain, silver and graphite, two of them to the machines they had been before, and the seal to its original shape. Only the Roblox islands kept their colours, because there they are the subject.
 
-What stayed from both: the plate in the middle, words on either side of it, full names for every employer, and labels small enough to ignore.
+**Too lively.** A click made a sculpture hop and sent a technology once round its own axis, and the words in the columns had grown. Beside the reference all three drew attention to themselves. Now a ripple passes through and leaves the figure as it was, a technology tips and comes back, and the words are as quiet as the reference's.
+
+What stayed from all of them: the plate in the middle, words on either side of it, full names for every employer, and labels small enough to ignore.
 
 ## What this site made of it
 
@@ -50,9 +56,11 @@ What stayed from both: the plate in the middle, words on either side of it, full
 | Visible distance | A jump from Home to Contact passes all eleven entries between them in about a second |
 | Dots as shade | Every drawn surface gets its dots from the light alone, and is plain where the light falls |
 | Physical letters | The one under the pointer tilts. One that is let go falls, lands on the others or the plate, and stays |
-| Labels | One kind everywhere, with an icon and a name |
-| Handling the artwork | All thirteen sculptures turn all the way round and have a finished back |
-| Links and depth | Preview cards for projects and repositories, six case studies of one shape |
+| Labels | One kind everywhere: a small integrated circuit with an icon and a name |
+| Handling the artwork | All thirteen sculptures turn all the way round, have a finished back and stay as they are left. Untouched, they turn a few degrees toward the pointer |
+| A touch has an echo | The ripple runs through porcelain, paper, glass and wool alike. A technology tips as far as on the reference, and stays green until it lies still again |
+| Quiet words | The same two typefaces at about the same sizes. Names are set in Archivo's heavy narrow cut |
+| Links and depth | Preview cards for projects and repositories, a postcard for the address, six case studies |
 
 ## What is this site's own
 

@@ -28,18 +28,18 @@ One notch of the wheel, one swipe, an arrow key, Page Up or Down, or Space moves
 | 01 Home | `/` | A crème brûlée and a seal of whipped cream, whose helmet steers a robot arm that feeds it a strawberry |
 | 02 Karbon Digital | `/karbon-digital` | A machine that reads documents and answers from them |
 | 03 Kal-Polymers | `/kal-polymers` | A sorting line with a camera, an arm and its own dashboard |
-| 04 Earlier Work | `/guelph` | A support headset, far too large, and the workstation it belongs to |
+| 04 Earlier Work | `/guelph` | A desktop computer with a hole in its screen: what doesn't work goes in, and comes out at the back put right |
 | | `/code-ninjas` | A ninja folded from paper that was printed with a first program |
 | | `/roblox` | Two floating islands from a game John began in 2017 |
 | 05 Study Pet | `/study-pet` | A laptop with notes, and the pet that asks about them |
-| 06 Aasha | `/aasha` | A phone, and on its glass the country between a home and a clinic |
-| 07 Chromaticity | `/chromaticity` | A window into the game, the controller that was built for it, and a wire figure that jumps |
+| 06 Aasha | `/aasha` | A phone, and on its glass a pregnant woman whose message reaches a clinic across the river |
+| 07 Chromaticity | `/chromaticity` | A window into the game, the controller that was built for it, and a wire figure that runs, shoots and jumps |
 | 08 GreenShift | `/greenshift` | Downtown Toronto, changed by green space, rent or development |
 | 09 Behind the Site | `/behind-the-site` | The homepage's sculpture in the four stages of its making |
-| 10 Off the Clock | `/off-the-clock` | Records, a dessert and an island on three stands; all forty albums are at `/off-the-clock/albums` |
+| 10 Off the Clock | `/off-the-clock` | A crate of records, an unimpressed turtle cake with a latte, and an island, in turns; all forty albums are at `/off-the-clock/albums` |
 | 11 Contact | `/contact` | What is left of the dessert, and a receipt that is the contact page |
 
-Karbon Digital, Kal-Polymers, Study Pet, Aasha, Chromaticity and Behind the Site have a case study at `<address>/case-study`.
+Karbon Digital, Kal-Polymers, Study Pet, Aasha, Chromaticity and Behind the Site have a case study at `<address>/case-study`. The one behind Behind the Site is about the design of this site.
 
 Flags for testing:
 
@@ -56,6 +56,7 @@ Next.js 15 (App Router), React 19, TypeScript and three.js. The short version is
 - **One number moves everything.** Where the visitor is along the line of entries is one value. The plate, its titles, the sculptures, the words and the colours follow it, so any journey can stop half way, turn round or go further.
 - **One stage for the whole visit.** A single canvas, one renderer and one camera sit behind the page. Nothing reloads between entries.
 - **Letters are solid things.** One tilts when the pointer is on it and moves only when it is picked up. Let go, it falls, lands and stays there, worked out by a small physics engine written for this site.
+- **Everything answers.** A sculpture turns a few degrees toward the pointer, ripples from the place where it is clicked, and can be turned all the way round and left that way. The technologies are small components that tip back when they are clicked. A thin ring shows once that the letters can be picked up; nothing says so in words.
 - **Drawn like ink.** Surfaces are calm where light falls on them. Dots gather where they turn away from it, so the dots only ever say how much light there is.
 - **It adapts.** The resolution drops only when fewer pixels really make frames quicker, and it comes back when it can. A phone builds only the scenes that are near.
 
@@ -68,12 +69,12 @@ src/app/                   the page (one catch-all route) and the script that ru
 src/content/               every word on the site: entries, case studies, previews, albums, the receipt
 src/components/site/       the page: panels, bars, timeline, previews, receipt, and Experience, which runs it
 src/components/study/      the case studies and their figures
-src/lib/stage/             the stage: travel, gestures, letters, labels, turntable, camera, engine
+src/lib/stage/             the stage: travel, gestures, letters, technology pieces, turntable, ripple, camera, engine
 src/lib/stage/stipple/     how things are drawn: ink, solids, glass, pictures, lines
 src/lib/stage/scenes/      one scene per entry, and the kit they share
 src/lib/motion/            the shared animation loop and springs
 assets-src/                the Blender scripts that build every model, the fonts they use, the original covers
-scripts/                   packing models, fetching covers, photographing the site
+scripts/                   packing models, fetching covers, photographing the site, preparing John's photo
 public/models/stage/       the shipped models
 tests/                     plain Node tests for everything that needs no browser
 ```
@@ -84,9 +85,19 @@ tests/                     plain Node tests for everything that needs no browser
 
 **A technology.** Add one line to `src/content/tech.tsx` with an icon component, then name it in the entry's `tech`. Six per entry at most.
 
-**An album.** Add a line to `src/content/albums.json` with its title, artist, year and the id from its Spotify link, then run `npm run albums`. The script fetches the cover, picks the sleeve's colours and draws the two sheets the site uses. The eight with `"featured": true` stand in the rack. An album that isn't on Spotify can have a `cover` (an address or a local file) instead of an id.
+**An album.** Add a line to `src/content/albums.json` with its title, artist, year and the id from its Spotify link, then run `npm run albums`. The script fetches the cover, picks the sleeve's colours and draws the two sheets the site uses. The eight with `"featured": true` stand in the crate. An album that isn't on Spotify can have a `cover` (an address or a local file) instead of an id.
 
 **A link's preview.** `src/content/previews.ts`.
+
+**The photo behind the LinkedIn link.** LinkedIn shows it to people, not to programs, so it has to be saved by hand once:
+
+```bash
+npm run photo -- path/to/the/photo.jpg
+```
+
+The script cuts a square from its middle, never stretches it, and leaves out everything else the file says. The card shows it from the next build on; until then it is as it was, without a picture.
+
+**The ways to write an email.** `src/content/mail.ts`: one line per provider, shown on the back of the postcard. None of them sends anything, they open an empty message.
 
 **A model.** The models come from scripts, so a change is an edit and a rebuild (Blender 5.2):
 

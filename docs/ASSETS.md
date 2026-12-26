@@ -4,7 +4,11 @@ Everything on the stage that is not listed here was made for this site: the mode
 
 ## The dessert
 
-- The crème brûlée, the seal of whipped cream, its helmet and the strawberry are this site's own models (`build_dessert.py`), and so are the robot arm (`build_arm.py`), the spoon (`cutlery.py`) and the silver dome of the opening (`opening.ts`). A short video of a real dessert with a cream seal was the reference for the look. It is private and not in the repository, and nothing was traced or copied out of it.
+- The crème brûlée, the seal of whipped cream, its helmet and the strawberry are this site's own models (`build_dessert.py`), and so are the robot arm (`build_arm.py`), the spoon on Contact (`cutlery.py`) and the silver dome of the opening (`opening.ts`). A short video of a real dessert with a cream seal was the reference for the look. It is private and not in the repository, and nothing was traced or copied out of it.
+
+## University of Guelph
+
+- The computer and the six things that don't work are this site's own models (`build_guelph.py`). What is written on them is made up: no real request, account or code is shown.
 
 ## Roblox
 
@@ -26,7 +30,7 @@ Everything on the stage that is not listed here was made for this site: the mode
 
 - Screenshots of the team's prototype with its sample patients, and one frame of its demo video. The people in them are made up.
 - The map is drawn by Mapbox from OpenStreetMap: © [Mapbox](https://www.mapbox.com/about/maps/), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
-- The phone and the landscape on it are this site's own model (`build_aasha.py`). No place in particular is meant.
+- The phone and the landscape on it (`build_aasha.py`) and the woman beside the houses (`build_woman.py`) are this site's own models. No place and nobody in particular is meant.
 
 ## Chromaticity (`chromaticity.level.ts`, `public/images/studies/chromaticity*`, `public/images/previews/chromaticity*`)
 
@@ -40,9 +44,10 @@ Everything on the stage that is not listed here was made for this site: the mode
 
 ## Off the Clock
 
-- `assets-src/albums` has one cover per album, and `public/images/albums` the two sheets made from them: the eight in the rack and all forty. **They are the original covers and belong to the labels and artists.** `scripts/albums.mjs` fetches them from Spotify's public embed service (no account or key) at 640 pixels and changes nothing but the size and the file format. The list in `src/content/albums.json` is John's own.
+- `assets-src/albums` has one cover per album, and `public/images/albums` the two sheets made from them: the eight in the crate and all forty. **They are the original covers and belong to the labels and artists.** `scripts/albums.mjs` fetches them from Spotify's public embed service (no account or key) at 640 pixels and changes nothing but the size and the file format. The list in `src/content/albums.json` is John's own.
 - The backs of the sleeves and the record labels are drawn by this site from the album's name, artist and year and the colours of its cover. They don't copy the real ones.
 - Each album links to its page on Spotify. Nothing plays here.
+- The crate (`build_music.py`), the turtle cake and the latte (`build_treats.py`) are this site's own models. A photograph of a soft toy was the reference for how displeased the turtle looks. It is private and not in the repository, and nothing was traced or copied out of it.
 
 ## Contact
 
@@ -51,10 +56,11 @@ Everything on the stage that is not listed here was made for this site: the mode
 ## Pictures of the site itself
 
 - `public/images/stills` stand in for the stage where it can't run, and `public/images/cards` come with shared links. `npm run stills` and `npm run cards` photograph the running site for them.
+- The pictures in the case study of Behind the Site (`site-*`, `green-*` and `own-*` in `public/images/studies`) are photographs of this site as it is and as it was in its earlier versions. Only `own-game` is a frame of Chromaticity itself.
 
 ## Type and icons
 
 - **Titles on the plate:** [Barlow Condensed](https://fonts.google.com/specimen/Barlow+Condensed) Black, SIL Open Font License ([copy](../assets-src/fonts/BarlowCondensed-OFL.txt)), turned into meshes. The font file is only used to build them and is not shipped.
 - **Raised letters on the models themselves:** [Archivo Black](https://fonts.google.com/specimen/Archivo+Black), SIL Open Font License ([copy](../assets-src/fonts/ArchivoBlack-OFL.txt)), used the same way.
-- **Text:** [Instrument Sans](https://fonts.google.com/specimen/Instrument+Sans) and [IBM Plex Mono](https://fonts.google.com/specimen/IBM+Plex+Mono), and [Archivo](https://fonts.google.com/specimen/Archivo) for what is printed on some of the sculptures. All three are under the SIL Open Font License and served from this site.
+- **Text, and what is printed on the sculptures:** [Archivo](https://fonts.google.com/specimen/Archivo) and [JetBrains Mono](https://fonts.google.com/specimen/JetBrains+Mono). Both are under the SIL Open Font License and served from this site.
 - **Icons:** [Simple Icons](https://simpleicons.org) (CC0) and [Font Awesome Free](https://fontawesome.com) (CC BY 4.0) through react-icons. The hexagon with the C is made from Simple Icons' one for C++, which has no plain C. Product names and logos belong to their owners and only say what a project was built with.

@@ -14,19 +14,19 @@ What the site took from its reference, and what it didn't, is in [REFERENCE.md](
 
 **1. Playful is not childish.** The humour comes from treating something silly with great care. Bright colours, toys, plush and cartoon faces take it away. If a scene could hang in a classroom, it is wrong.
 
-**2. One entry, one object.** Each has one thing that is recognised across the room: a headset, a folded figure, the CN Tower. Everything beside it is smaller and says less. If two scenes have the same silhouette, change one of them.
+**2. One entry, one object.** Each has one thing that is recognised across the room: a computer with a hole in it, a folded figure, the CN Tower. Everything beside it is smaller and says less. If two scenes have the same silhouette, change one of them.
 
 **3. The sculpture carries the fact.** The machine answers from the very sentence it has just read. The display names the piece that is under the camera. What a visitor sees has to be true to the project, and has to agree with itself.
 
 **4. Taking away comes first.** Before something is added, look for what can go. No part is there because the space beside it was empty.
 
-**5. It stands finished.** Every scene is composed for the moment when nothing happens. Some only want to be looked at: the headset, the folded figure and the landscape do one small thing now and then, by themselves. Not everything is a game.
+**5. It stands finished.** Every scene is composed for the moment when nothing happens. Some only want to be looked at: the computer, the folded figure and the landscape do one small thing now and then, by themselves. Not everything is a game.
 
 **6. Things have weight.** Letters fall and stay where they land, paper bends without stretching, a dome is lifted by a hand that holds it. Nothing slides at a constant speed that isn't on rails or on a belt.
 
 **7. No game has to be played.** Everything that matters is written beside the sculpture.
 
-**8. Instructions are rare.** Three short notes for a new visitor, each gone once it is understood. No tags at the pointer and no explanations on the objects. Something that can be used looks like it.
+**8. Instructions are rare.** A thin ring lifts one letter once, and one short note says that there is more below. No tags at the pointer and no explanations on the objects. Something that can be used looks like it.
 
 **9. Respect the subject.** Humour is welcome at the expense of computers, never of patients, students or colleagues. Prototypes are called prototypes, and invented data looks invented.
 
@@ -65,7 +65,7 @@ About four fifths of a professional scene is black, white and grey, most of the 
 | The signature green | `#16794B` | `#16794B` |
 | The same green as small words | `#2F9E6B` | `#16794B` |
 
-A label in the visitor's hand is `#16794B` on either ground, until it has settled in its place again.
+A technology that is pressed or carried is `#16794B` on either ground, until it has settled in its place again.
 
 Things keep a colour of their own where the colour is the thing: the Roblox islands, album covers, screenshots and the game on Chromaticity's screen, the pet, the strawberry, burnt sugar, a bronze cup. Brown wood, orange, pink and coloured accessories are not used to cheer a scene up.
 
@@ -77,42 +77,53 @@ The room is thin lines on the ground colour that run toward the middle of the wi
 
 **On the plate:** Barlow Condensed Black, cut into solid letters that stand in a circle. White on dark, near black on light, lit so softly that a face keeps its colour. A title may be narrow, but it is never abbreviated: it says KARBON DIGITAL and UNIVERSITY OF GUELPH. The spacing is optical: an L and a Y move together, two straight stems don't.
 
-**On the page:** Instrument Sans says things, IBM Plex Mono labels them. A column begins with a name, then role, dates and place, then one sentence. The other side has at most three short points.
+**On the page:** Archivo says things, JetBrains Mono labels them, as on the reference. Names are set in Archivo's heavy narrow cut, which goes with the letters on the plate. A column begins with a name, then role, dates and place, then one sentence. The other side has at most three short points.
+
+The words keep their voice down. On a laptop their text is 15 to 16 pixels high, the sentence under a name 20, labels and bars 12 to 13, and only the names are large. They hardly grow with the window: what a large screen has to give goes to the sculpture.
 
 One letter at a time tilts, the one under the pointer. A letter that is picked up is a solid thing with a weight, and it stays where it falls.
 
-## Labels
+## Technologies
 
-The technologies behind a project are small labels with an icon and a name, at most six, the same everywhere. White on dark, near black on light, one-colour icons. They come out of the sculpture when the visitor arrives, float at a distance that leaves the silhouette free, and go back into it.
+The technologies behind a project are small integrated circuits with an icon and a name on them, at most six, the same everywhere: a slim housing, bent contacts along both sides. White on dark, near black on light, one-colour icons. They come out of the sculpture when the visitor arrives, go round slowly on orbits that never meet, leave the silhouette free, and go back into it.
 
 They say nothing more. What a technology was used for is in the case study.
 
+## What a click does
+
+It is answered where it lands and nowhere else.
+
+- **On a sculpture** a ripple runs out from the place that was touched, like a stone in water, and is gone within a second. The figure stays where it is and looks as it did.
+- **On something with a job of its own**, a key, a card or a cover, it does that job and there is no ripple.
+- **On a technology:** it tips back until its contacts point at the viewer, comes a little nearer, and returns the way it went. It never goes all the way round.
+- **On the empty room:** nothing.
+
 ## The entries
 
-**01 Home.** A crème brûlée, on it a seal of whipped cream with a silver helmet, and beside it the robot arm the helmet steers. The arm feeds the seal a strawberry, once, by itself. Then the seal is content. It is what somebody should remember a day later, and its charm is in how little it does.
+**01 Home.** A crème brûlée, on it a seal of whipped cream with a silver helmet, and beside it the robot arm the helmet steers. The arm feeds the seal a strawberry, once, by itself. It misses, thinks about it, and gets it right the second time. Then the seal is content. It is what somebody should remember a day later, and its charm is in how little it does. It is seen from a little above, because what is good about a crème brûlée is on top.
 
 **02 Karbon Digital.** A machine that reads documents. A sheet is drawn past a green light, what the light finds pops up as cards, and a question brings the right card to the chute, with the sentence the answer comes from. The documents are made up.
 
 **03 Kal-Polymers.** A sorting line that keeps its own score. A piece drops out of the hopper, the camera looks at it, the display says what it is, and the arm lifts off what isn't plastic. The camera wears a strip that says prototype, because the sorting was one.
 
 **04 Earlier Work.**
-- *University of Guelph:* a support headset, far too large, and between its ear cups the workstation it belongs to. Now and then a request comes up, somebody says what is wrong, and it is put right. The requests are made up.
+- *University of Guelph:* a desktop computer with a hole in its screen that is deeper than the computer is thick. What doesn't work hangs in the air beside it: a padlock that won't open, a knotted cable, a broken Wi-Fi sign. One after the other goes in at the front and comes out at the back put right. The joke is about computers and not about anybody who called.
 - *Code Ninjas:* a ninja folded from paper that was printed with somebody's first program. It unfolds in a fixed order, as a program does what it says.
 - *Roblox:* two islands of the game John began in 2017, in their own colours, with a portal between them. This scene is as he wants it.
 
 **05 Study Pet.** Notes are open on a laptop, and the pet has climbed out of the screen to ask about them. A right answer turns green. The pet is the app's own drawing and stays flat. It is never modelled.
 
-**06 Aasha.** A phone, and out of its glass rises the country between a home and a clinic, as an architect would build it from white card. A message crosses it as a green thread, a light goes on in the clinic, and an answer comes back. Calm on purpose: no emergencies, no jokes, no names.
+**06 Aasha.** A phone, and out of its glass rises the country between a home and a clinic, as an architect would build it from white card. Beside the houses stands a pregnant woman, simplified like the figures in such a model and taller than its houses would have her, and writes a message. It crosses the river as a green thread, a light goes on in the clinic, and an answer comes back. Calm on purpose: no emergencies, no jokes, no names.
 
-**07 Chromaticity.** The controller that was built for the game, a window into the game's real level, and a wire figure in front of the camera. When the figure jumps, the runner jumps. The small cup says third, because it came third.
+**07 Chromaticity.** The controller that was built for the game, a window into the game's real level, and a wire figure in front of the camera. While the figure runs, the runner runs; it raises its arm, and the controller fires; it jumps, and the runner jumps the gap. One lap shows all of it and ends as it began. A readout in the corner counts the calories the game estimates. The small cup says third, because it came third.
 
 **08 GreenShift.** A small downtown Toronto in porcelain and graphite, with its tower, its stadium and its lake, and three ways of looking at it: trees for green space, rising blocks for rent, cranes for development. A train runs round all of it and never notices.
 
 **09 Behind the Site.** The homepage's own sculpture four times over: as a line drawing, as its mesh, lit and shaded, and finished. A slim frame runs over it and turns one into the next, and can be held anywhere between two of them.
 
-**10 Off the Clock.** Three stands: records, a crème brûlée, and an island out of a game. One is in the middle, the other two wait at the sides. The covers are the only strong colour in the room.
+**10 Off the Clock.** A crate of records, a cake in the shape of a turtle with a latte beside it, and an island out of a game. They take turns, and there is only ever one of them on the plate. The covers are the only strong colour in the room. The turtle is not pleased about being a cake, and does as good as nothing, which suits it.
 
-**11 Contact.** What is left of the dessert, and the bill. The strawberry has a bite out of it, the arm has nothing else to do and holds out a receipt. The receipt tears off, comes to the front and is the contact page, with working links and an address that can be copied.
+**11 Contact.** What is left of the dessert, and the bill. The strawberry has a bite out of it, the arm has nothing else to do and holds out a receipt: one crème brûlée, and the same amount taken off again for the seal's approval. The receipt tears off, comes to the front and is the contact page, with working links and an address that can be copied.
 
 ## Between the entries
 

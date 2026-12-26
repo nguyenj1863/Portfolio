@@ -32,28 +32,40 @@ Each frame runs in this order (`src/lib/motion/ticker.ts`): the drive, then the 
 
 ## The stage
 
-`stage.ts` owns one canvas for the whole visit, and in it one round plate that never leaves the middle of the window. For every entry it keeps a *cell*: a sculpture, a title of solid letters, and the labels that float round the sculpture. The titles stand on one circle, 150° apart. Travelling turns that circle: one title goes round to the left and sinks into the plate while the next rises out of it on the right. The sculptures turn along, and each is seen up to the edge between the two halves of the room. At speed the titles stand closer together, so that a long journey shows what it passes instead of a blur.
+`stage.ts` owns one canvas for the whole visit, and in it one round plate that never leaves the middle of the window. For every entry it keeps a *cell*: a sculpture, a title of solid letters, and the technology pieces that float round the sculpture. The titles stand on one circle, 150° apart. Travelling turns that circle: one title goes round to the left and sinks into the plate while the next rises out of it on the right. The sculptures turn along, and each is seen up to the edge between the two halves of the room. At speed the titles stand closer together, so that a long journey shows what it passes instead of a blur.
 
 `engine.ts` draws. One renderer, one scene and one camera serve all cells. Scene time stops when the visitor pauses. Real time keeps running, so moving between entries still works.
 
-`camera.ts` is told what to frame, not where to stand. The distance and the lens shift follow from the room the page leaves between its bars, so any window size composes itself. It looks straight ahead, so upright things stay upright and the lines of the room meet in the middle.
+`camera.ts` is told what to frame, not where to stand. The distance and the lens shift follow from the room the page leaves between its bars, so any window size composes itself. It looks straight ahead, so upright things stay upright and the lines of the room meet in the middle. The desserts are seen from further above than the rest (`RAISED`, and a scene's own `raised`), because what is good about them is on top. It never follows the pointer: the sculpture does.
 
 `room.ts` draws the floor, walls and ceiling as thin lines that never move. `platform.ts` draws the plate and the contact shadows on it. Every material asks one shader function, `envAt` in `shared.ts`, whether its pixel is in the dark or the light half of the room, so the whole picture turns over together. `veil.ts` blurs and dims the finished picture behind something that comes to the front, like the receipt.
 
 ### What the visitor can take hold of
 
-`pointer.ts` gives every press one owner. It asks, in order: a letter, a label, a part of the sculpture, and last the turntable. A press that hardly moves is a click. A press that moves belongs to its owner until it ends, even outside the window. On a touch screen a finger that sets off up or down turns the page. What can be picked up comes along with a finger that sets off sideways, or that has rested on it for 150 ms.
+`pointer.ts` gives every press one owner. It asks, in order: a letter, a technology piece, a part of the sculpture, and last the turntable. A press that hardly moves is a click. A press that moves belongs to its owner until it ends, even outside the window. On a touch screen a finger that sets off up or down turns the page. What can be picked up comes along with a finger that sets off sideways, or that has rested on it for 150 ms.
 
 | | What it does | Where |
 | --- | --- | --- |
 | **Letters** | Tilt under the pointer and come upright again. Pressed and dragged, they come along; let go, they fall and stay where they land | `letters.ts`, `lean.ts`, `sheet.ts` |
-| **Labels** | An icon and a name. They come out of the sculpture on arrival and go back into it on leaving. Pressed, one turns green and stays green until it has settled at home again | `labels.ts`, `label.ts` |
-| **Turntable** | Sideways turns the sculpture as far as the visitor likes; with a mouse, up and down tips the view within limits. It runs on when let go, rests for 2.4 s and comes back to the front | `turn.ts` |
+| **Technologies** | Small components with an icon and a name. A click tips one back until its contacts point at the viewer, and it returns the way it went; dragged, it comes along and glides home. It is green from the press until it has settled at home again | `labels.ts`, `label.ts`, `chip.ts`, `tip.ts` |
 | **Parts** | Whatever a scene offers: a sheet of paper, a windmill's blades, a record | `scenes/*.ts` |
+| **Ripple** | A click on the sculpture where it has nothing else to do sends a ripple through it, like a stone in water. It is gone within a second, and many clicks never add up | `ripple.ts`, `swell.ts`, `fine.ts` |
+| **Turntable** | Sideways turns the sculpture as far as the visitor likes; with a mouse, up and down tips the view within limits. It runs on when let go, slows down and stays as it was left, until the visitor goes somewhere else | `turn.ts` |
+
+Without any press the sculpture takes notice of the pointer: it turns a few degrees toward it, wherever in the window that is (`follow.ts`). While a hand is on something it holds still.
+
+None of these ever writes where another one does. Each has a group of its own round the scene, and a scene only moves what is inside `scene.art`:
+
+```
+root         where the entry is on its journey (stage.ts)
+  look       the attention it pays to the pointer (follow.ts)
+    table    the angle the visitor has turned it to (turn.ts)
+      scene.art
+```
 
 Everything the pointer can do with a sculpture is also an *action*, a plain HTML button that shows itself when a keyboard reaches it (`Artwork.tsx`). Where a sculpture can be looked at in several ways, like GreenShift's three categories, the ways are ordinary buttons among the words (`choices` in `stops.ts`, `choose` in the scene).
 
-`Hints.tsx` shows three small notes to a new visitor, one after the other: that the letters can be dragged, that the sculpture turns, and that there is more below. Each goes when the visitor has done what it says, and none comes back in the same tab.
+A new visitor is shown two things, each once per tab (`Hints.tsx`). The first is that the letters can be picked up, and it needs no words: when the homepage has shown what it shows by itself, a thin ring comes to the N of JOHN, closes, lifts it, holds it up for a moment, puts it back and fades (`guide.times.ts` has the way and the times, `guide.ts` does it with the real letter). It waits while somebody is using anything, and any press on the stage, a menu, a card, a panel or the way to another entry ends it at once. Somebody who has already moved a letter never sees it. The second is a small note that there is more below.
 
 ### Letters
 
@@ -70,9 +82,23 @@ A letter does two things that have nothing to do with each other.
 
 While developing, `/lab/letters?word=KARBON&theme=light` shows a title on a bare plate, with nothing on it that could hide a fault. No build contains that page.
 
-### Labels
+### Technologies
 
-Each entry says where its labels float in a wide window (`spots` in `stops.ts`). In a narrower one they have to move. `outline.ts` keeps a coarse picture of every sculpture as it is seen from the front, and `labels.ts` moves each label to the nearest place that is clear of the sculpture, the other labels and the words. On a phone they stand in a row or two above the sculpture (`rows.ts`).
+The technologies of an entry are small integrated circuits: a slim housing with bent contacts along both sides, all in one mesh (`chip.ts`), and an icon and a name printed on it (`label.ts`). They look the same everywhere and say nothing else.
+
+**Where they are.** Each entry says where they float in a wide window (`spots` in `stops.ts`). In a narrower one they have to move. `outline.ts` keeps a coarse picture of every sculpture as it is seen from the front, `sweeps.ts` adds the places where something comes by later, and `labels.ts` moves each piece to the nearest place that is clear of the sculpture, the other pieces and the words. What is left between them they share out: every piece gets an area of its own (`areas.ts`), and goes round on a slow orbit inside it. So none ever reaches another one, however long somebody watches. On a phone they stand in a row or two above the sculpture (`rows.ts`).
+
+**When they are green.** `TECH_ACTIVE` belongs to a piece that is pressed, held, turning or on its way home, and to no other. The colour runs along the housing instead of fading, because half way between white and green the name couldn't be read.
+
+### The ripple
+
+A click on the sculpture sends a ripple through it from the place that was touched. `ripple.ts` knows how far each one has run and how strongly it still pushes, `swell.ts` draws it.
+
+It is one step after every material's own shader, added while that shader is built, and it does nothing while no ripple runs. How far it pushes a point depends only on where that point is in the room, so what touches keeps touching: nothing opens at an edge, and a print stays on its wall.
+
+A flat wall has points only at its corners and couldn't bend. So while a ripple runs, surfaces are drawn with more triangles, none with a side longer than `fine` in `TIERS` (`engine.ts`). `fine.ts` works them out beforehand, for two milliseconds a frame, and they are thrown away when the visitor leaves the entry. Two things keep out of this: a world of its own (`userData.apart`, the game behind Chromaticity's window), and drawn lines (`userData.strips`), which are thousands of small strips and move at both ends anyway.
+
+A part with an action of its own does only that. `rings` on a part lets the ripple through as well. It is for parts whose answer is no more than a look, like the seal and the turtle cake.
 
 ## Scenes
 
@@ -87,11 +113,12 @@ Two rules keep them dependable:
   | `home.feeding.ts`, `arm.reach.ts` | The way of the strawberry to the seal's mouth, and what the arm's six joints do for it. A test walks along and looks whether anything touches what it shouldn't |
   | `kal.line.ts` | Which piece is being looked at. One record behind the camera, the display, the arm and the count, so they can't tell different stories |
   | `greenshift.track.ts` | Where every wheel of the train is. A carriage is a distance along one closed line, and each of its bogies has its own |
-  | `chromaticity.run.ts`, `chromaticity.player.ts` | The runner in the game, and the wire figure that jumps in front of its camera |
+  | `chromaticity.run.ts`, `chromaticity.gait.ts`, `chromaticity.player.ts` | The run: one lap of the real level, told by the way that has been run and never by a clock, so that feet, shots and jumps always fit the ground. The runner in the game and the wire figure in front of its camera read the same lap |
   | `roblox.wind.ts` | What the windmill's wind does to the island, its anchor and its player |
-  | `guelph.call.ts`, `aasha.message.ts`, `codeninjas.fold.ts`, `website.stages.ts` | One thing that happens, as a function of the time since it began, so any moment of it can be shown directly |
+  | `guelph.mend.ts`, `aasha.message.ts`, `codeninjas.fold.ts`, `website.stages.ts` | One thing that happens, as a function of the time since it began, so any moment of it can be shown directly |
   | `contact.offer.ts`, `contact.strip.ts` | How the arm holds out the receipt, and how paper bends |
-  | `music.flight.ts`, `shelf.places.ts`, `shelf.spoon.ts` | The ways a record, the three stands and a spoon take without touching anything |
+  | `music.flight.ts` | The way a record takes out of the crate and back without touching the ones beside it |
+  | `shelf.turns.ts` | Which of Off the Clock's three things has the plate, and how one gives way to the next, whatever is asked for and whenever |
 
 - **What moves by itself reads `this.t`.** That clock stands still for visitors who asked for less motion, so a breath, a train or a boat stops without any scene having to think of it.
 
@@ -107,12 +134,15 @@ Numbers that a model and its scene share, like the size of a screen or the radiu
 | `sync.ts` | Brings the words in and out, colours the bars as the room turns over, moves the mark on the timeline. It writes only to the elements that move: a property that others inherit costs more than drawing both scenes |
 | `Timeline.tsx`, `TopBar.tsx` | Every section by name, two menus, and the ways to reach John. On a phone: the section's name, its place, previous and next, and an index that opens |
 | `Preview.tsx`, `Cards.tsx` | One card for every link off the site that has a `data-preview`; what it shows is in `src/content/previews.ts`. It looks for the side of its link where it covers least |
+| `Postcard.tsx`, `content/mail.ts` | The card behind every link to the address. Pressed, it turns over, and the ways to write are on its back: Gmail, Outlook, the visitor's own mail app, or copying the address. Without JavaScript the link is a plain `mailto:` |
 | `CaseStudy.tsx`, `components/study` | Case studies slide over the stage. `Stage.makeRoom` moves the picture over and slows it down, and the drawing stops once it stands still. The page behind is `inert` |
 | `Albums.tsx` | All albums, in a panel like the case studies |
 | `Receipt.tsx`, `lib/receipt.ts` | The open receipt. The paper is on the stage, the real links lie exactly over its print |
-| `Interests.tsx`, `lib/shelf.ts` | The words beside Off the Clock's three stands. Either side can pick one, both follow |
+| `Interests.tsx`, `lib/shelf.ts` | The words beside what is on Off the Clock's plate. Either side can pick, both follow |
 
-Every case study has the same parts in the same order (`content/studies.ts`) and one figure. A figure either shows a real screen or runs the project's own rule: the jump in Chromaticity's is decided by the two versions of the code that the game had (`lib/study/jump.ts`), and the ball in Behind the Site's is shaded by the stage's own dots.
+The case studies of the projects have the same parts in the same order (`content/studies.ts`) and one figure. A figure either shows a real screen or runs the project's own rule: the jump in Chromaticity's is decided by the two versions of the code that the game had (`lib/study/jump.ts`), and the ball in Behind the Site's is shaded by the stage's own dots.
+
+Behind the Site is a design case study and has parts of its own (`SITE` in `content/studies.ts`, `Site.tsx`): what the design is meant to do and why, its colours and where they are, and the versions before this one. What it claims about the site is held against the code by a test (`tests/study.test.mjs`), so change both. Its pictures in `public/images/studies` are photographs of the site itself.
 
 A picture in a case study is only a picture. It has no link, no button and no larger version, and a test keeps it that way.
 
@@ -169,21 +199,32 @@ Models are compressed twice, with meshopt and with gzip, because hosts compress 
 | How far a finger swipes for a step | `swipeStep` in `gesture.ts` |
 | How far apart the titles stand on their circle, and how far the sculpture turns along | `STEP`, `TIGHT`, `ALONG` in `stage.ts` |
 | When the room turns over, and when the words go and come | `FAN_FROM`, `WORDS_GONE`, `WORDS_THERE` in `drive.ts` |
-| Drag sensitivity, spin, rest and return of the sculpture | `DRAG`, `FASTEST`, `REST`, `HOME` in `turn.ts` |
+| How far the sculpture runs on after a drag | `DRAG`, `FASTEST` in `turn.ts` |
 | Limits of the vertical tilt | `LOW`, `HIGH`, `GIVE` in `turn.ts` |
+| How far it turns toward the pointer, and how soon | `SIDE`, `LEAN`, `READING`, `QUICK`, `SLOW` in `follow.ts` |
+| How a ripple runs, how wide it is and how far it pushes | `SPEED`, `WIDE`, `PUSH`, `RISES`, `LEFT` in `ripple.ts`; how much light it catches: `RELIEF` in `swell.ts` |
+| Which parts let the ripple through besides their own answer | `rings` of the part (`scenes/types.ts`) |
 | How far a letter tilts, and how quickly it comes upright | `TURN`, `BACK`, `ROUND`, `THERE`, `HOME` in `lean.ts` |
 | How letters fall, slide, bounce and spin | `GRAVITY`, `FRICTION`, `BOUNCE`, `FASTEST`, `SPINNIEST` in `sheet.ts` |
 | Height, spacing and cut of a title | `titles.ts`; how much open shapes close up: `kern.ts` |
-| How labels come, go, float and tilt | `OUT`, `AFTER`, `IN`, `TURNED`, `LEAN` in `labels.ts`; their size: `HIGH`, and `PLATE_COMPACT` on phones |
-| The colour of a label in the hand | `TECH_ACTIVE` in `palette.ts`; how it comes and goes: `TURN_GREEN`, `TURN_BACK` in `labels.ts` |
-| Where an entry's labels float | `spots` of the entry in `stops.ts` |
+| How the technology pieces come, go, float and tilt | `OUT`, `AFTER`, `IN`, `ROAM`, `SWAY`, `TURNED`, `LEAN` in `labels.ts`; their size: `plateHeight`, and `PLATE_COMPACT` on phones |
+| How one tips after a click | `BACK`, `LEANS`, `LARGER`, `GOES`, `COMES` in `tip.ts` |
+| Their colour in the hand | `TECH_ACTIVE` in `palette.ts`; how it comes and goes: `TURN_GREEN`, `TURN_BACK` in `labels.ts` |
+| Their shape | `CHIP`, `LEG` in `chip.ts` |
+| Where an entry's pieces float | `spots` of the entry in `stops.ts`; places to keep free for something that comes by: `sweeps.ts` |
 | When a press becomes a drag, or a rest lifts something | `SLOP_MOUSE`, `SLOP_TOUCH`, `LIFT` in `pointer.ts` |
-| Camera angle, lens and height | `VIEW`, `VIEW_COMPACT` in `camera.ts`; one entry: `view()` of its scene |
+| Camera angle, lens and height | `VIEW`, `VIEW_COMPACT` in `camera.ts`; one entry from further above: `RAISED`, or `raised` of its scene |
 | How wide the plate is in the window, and where it stands | `WIDE`, `FOOT` in `stage.ts`; on a portrait screen `WIDE_COMPACT`, and `--stage-share` in `globals.css` |
 | The opening | `WHEN` in `opening.times.ts` |
-| When the strawberry is fed, and how | `home.feeding.ts` |
-| When the notes for new visitors come | `FIRST`, `PAUSE`, `PATIENCE`, `SCROLL` in `Hints.tsx` |
+| When the strawberry is fed, and how | `home.feeding.ts`; the seal's face while it concentrates: `seal.ts` |
+| The ring that shows what the letters can do | `GUIDE` in `guide.times.ts`; which letter, and how long it waits for a quiet moment: `SHOWN`, `CALM` in `stage.ts` |
+| When the note about scrolling comes | `SCROLL` in `Hints.tsx` |
+| How fast the frame runs over Behind the Site | `PASS`, `ASKED`, `LOOKED` in `website.stages.ts` |
+| The receipt's lines, price and discount | `PRICE`, `LINES` in `src/content/receipt.ts` |
+| The ways to write an email | `WAYS` in `src/content/mail.ts` |
 | Colours | `palette.ts` for the stage, the top of `globals.css` for the page |
+| Typefaces | `layout.tsx`; what stands in for them until they are there: the top of `globals.css` |
+| Sizes of the type | `--label`, `--small`, `.title`, `.display`, `.lead` and `.points` in `globals.css`; case studies: `study.css` |
 | How china, metal, rubber and paper look | `INK`, `LOOKS` and `TONE` in `scenes/kit.ts` |
 | Resolution per device, and how many scenes are built ahead | `TIERS` in `engine.ts` |
 | Previews: how long before they appear | `WAIT`, `NEXT` in `Preview.tsx` |
@@ -201,7 +242,7 @@ Models are compressed twice, with meshopt and with gzip, because hosts compress 
 2. Write a Blender script that starts from an existing one, export the model and run `npm run models`. Set the word in `titles.ts` and run `npm run models -- letters`.
 3. List the model in `models.ts` and register the scene in `scenes/index.ts`.
 4. Write `scenes/<key>.ts` by extending `Sculpture`. `guelph.ts` is a good one to read first. It has to look finished from its first frame, because visitors travelling past see it go by, and come to life in `begin`.
-5. Give everything the pointer can do an `action` for the keyboard.
+5. Give everything the pointer can do an `action` for the keyboard. Say in `sweeps.ts` if parts of it move to where nothing is at first.
 6. Turn it all the way round. The back is seen too.
 7. Free every texture and geometry it makes in `dispose`.
 8. Check it at 1440 × 900, 1024 × 768 and 390 × 844, with reduced motion, with `?nogl`, and as something a long journey passes.
@@ -209,6 +250,6 @@ Models are compressed twice, with meshopt and with gzip, because hosts compress 
 
 ## Tests
 
-`npm test` runs plain Node tests over everything that has no DOM: travel, gestures, the drive, the turntable, how letters tilt, fall and pile up, their spacing, the labels' rows and free places, the grain, the opening's times, the logic of the scenes, resolution, the case studies, previews, albums, the receipt, the shipped models and the wording of the site.
+`npm test` runs plain Node tests over everything that has no DOM: travel, gestures, the drive, the turntable, attention, the ripple a click sends and the finer surfaces it needs, how a technology tips, how letters tilt, fall and pile up, their spacing, the ring that lifts one, the rows, areas and free places of the technology pieces, the grain, the opening's times, the logic of the scenes, resolution, the case studies, previews, the email address and its links, albums, the receipt, the shipped models and the wording of the site.
 
 In the browser, `window.__stage` is the running stage: `current`, `cells`, `actions`, `choose(id)`, `spin(v)`, and `engine` with `stats`, `paused` and `timeScale`. `?nointro`, `?nogl` and `?quality=low|medium|high` change how the page starts.
