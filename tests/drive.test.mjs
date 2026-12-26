@@ -59,13 +59,14 @@ test('a long journey from rest never passes through grey', () => {
   }
 });
 
-test('words are only seen on their own entry’s colours', () => {
+test('words are only read on their own entry’s colours', () => {
   for (const [from, to] of [[0, 1], [1, 0], [4, 5], [5, 4], [2, 4], [0, LAST]]) {
     const d = new Drive(THEMES, from);
     d.go(to);
     run(d, () => {
       for (const s of [from, to]) {
-        if (wordsAt(s - d.row.x) <= 0.02) continue;
+        // (the last of them may go when the room has begun to turn over)
+        if (wordsAt(s - d.row.x) <= 0.25) continue;
         const own = THEMES[s] === 'light' ? 1 : 0;
         // both columns of words
         for (const x of [30, W * 0.25, W * 0.75, W - 30]) assert.equal(d.toneAt(x, H / 2, W, H), own, `${from} to ${to}, stop ${s}, x ${x}, at ${d.row.x.toFixed(2)}`);
@@ -100,17 +101,54 @@ test('on a journey only the words of its two ends are seen, whatever it passes',
   }
 });
 
-test('a lean shows the next entry’s colours at the edge, and takes them back', () => {
+test('a lean turns the plate and leaves the room as it is: its words can still be read', () => {
   const d = new Drive(THEMES, 0);
-  d.row.lean(1);
-  for (let i = 0; i < 40; i++) d.update(DT);
-  assert.ok(d.row.x > 0.1);
-  assert.ok(d.k > 0);
-  assert.ok(wordsAt(d.row.x) > 0, 'the words are still there');
+  for (const k of [0.3, 0.6, 1]) {
+    d.row.lean(k);
+    for (let i = 0; i < 40; i++) {
+      d.update(DT);
+      for (const x of [30, W * 0.25, W / 2, W * 0.75]) assert.equal(d.toneAt(x, H / 2, W, H), 0, `leaning ${k}`);
+    }
+    assert.ok(d.row.x > 0.05 * k);
+    if (k < 1) assert.ok(wordsAt(d.row.x) > 0.3, `the words are still there, leaning ${k}: ${wordsAt(d.row.x).toFixed(2)}`);
+  }
   d.row.lean(0);
   run(d);
   assert.equal(d.row.x, 0);
   assert.equal(d.k, 0);
+});
+
+test('the room turns over through the gap between the two titles', () => {
+  // The titles stand 150 degrees apart, the longest reaches 49 to either side of its middle, and a letter further
+  // round than 75 has sunk half into the plate. (One that has only begun to rise may still meet the edge.)
+  const STEP = 150;
+  const HALF = 49;
+  const seen = (a) => Math.abs(a) < 75;
+  for (let f = 0; f <= 1.0001; f += 0.01) {
+    const d = new Drive(THEMES, 0);
+    d.row.x = f;
+    d.update(0);
+    if (d.k <= 0 || d.k >= 1) continue;
+    // the edge in front of the plate, counted like the letters: 0 in the middle, to the right of it more
+    const edge = 90 - (d.fan * 180) / Math.PI;
+    const last = HALF - f * STEP;
+    const first = (1 - f) * STEP - HALF;
+    if (seen(last)) assert.ok(edge > last - 10, `${f.toFixed(2)}: the edge is at ${edge.toFixed(0)}, the last letter that goes at ${last.toFixed(0)}`);
+    if (seen(first)) assert.ok(edge < first + 10, `${f.toFixed(2)}: the edge is at ${edge.toFixed(0)}, the first letter that comes at ${first.toFixed(0)}`);
+  }
+});
+
+test('it begins at the right and ends at the left, and the other way about on the way back', () => {
+  for (const [from, to, first] of [[0, 1, W - 60], [1, 0, 60]]) {
+    const d = new Drive(THEMES, from);
+    const own = THEMES[from] === 'light' ? 1 : 0;
+    d.go(to);
+    const when = {};
+    run(d, (t) => {
+      for (const x of [60, W / 2, W - 60]) if (!(x in when) && Math.abs(d.toneAt(x, H / 2, W, H) - own) > 0.5) when[x] = t;
+    });
+    assert.ok(when[first] < when[W / 2] && when[W / 2] < when[W - first], JSON.stringify(when));
+  }
 });
 
 test('turning round in the middle of a long journey never jumps', () => {

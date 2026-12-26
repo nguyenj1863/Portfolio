@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SHARED, ENV_GLSL, envUniforms, colorUniforms } from './shared';
-import { FLOOR } from './letters';
+import { FLOOR } from './space.ts';
 
 /**
  * What everything stands on: one round plate in the middle of the room, in the

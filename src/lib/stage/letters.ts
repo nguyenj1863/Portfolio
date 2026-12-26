@@ -6,6 +6,8 @@ import { titleOf } from './titles.ts';
 import { Rail, type Spot } from './rail.ts';
 import { Body, Shape, Sheet, overlap, surround } from './sheet.ts';
 import { Lean } from './lean.ts';
+import { PLATE } from './platform';
+import { FLOOR } from './space.ts';
 
 /**
  * A title made of solid letters that stand in a circle round the plate.
@@ -59,22 +61,19 @@ export function glyphsFrom(root: THREE.Object3D): GlyphSet {
 
 /** depth of the letters (cap heights): build_letters.py */
 const DEPTH = 0.34;
-/** the floor of the room, seen from the top of the plate (room.ts) */
-export const FLOOR = -0.125;
-
 const VERT = /* glsl */ `
 varying vec3 vNv;
 varying vec3 vNo;
 varying vec3 vPv;
-/** along its depth (0 back, 1 front), and how high above the platform (m) */
+/** along its depth (0 back, 1 front), and where that is, seen from the middle of the plate's face (m) */
 varying float vDeep;
-varying float vHigh;
+varying vec3 vAt;
 void main() {
   vNv = normalize(normalMatrix * normal);
   vNo = normal;
   vDeep = clamp(position.z / ${DEPTH} + 0.5, 0.0, 1.0);
   vec4 world = modelMatrix * vec4(position, 1.0);
-  vHigh = world.y;
+  vAt = world.xyz;
   vec4 mv = viewMatrix * world;
   vPv = mv.xyz;
   gl_Position = projectionMatrix * mv;
@@ -93,8 +92,10 @@ varying vec3 vNv;
 varying vec3 vNo;
 varying vec3 vPv;
 varying float vDeep;
-varying float vHigh;
+varying vec3 vAt;
 void main() {
+  // what has sunk into the plate is gone; it would show again under its edge
+  if (vAt.y < -0.008 && length(vAt.xz) < ${PLATE.radius.toFixed(3)}) discard;
   float th = envAt(gl_FragCoord.xy);
   vec3 n = normalize(vNv);
   vec3 v = normalize(-vPv);
@@ -107,7 +108,7 @@ void main() {
   float shape = 0.15 + 1.05 * key + 0.12 * fill;
   // darker toward the back, and where they stand on the platform
   shape *= mix(0.55, 1.0, vDeep);
-  shape *= 1.0 - 0.42 * exp(-max(vHigh, 0.0) / 0.045);
+  shape *= 1.0 - 0.42 * exp(-max(vAt.y, 0.0) / 0.045);
   vec3 side = mix(uSideD, uSideL, th) * shape;
   // the rounded edge of the face catches the light (the one at the back is never seen for itself)
   float edge = smoothstep(0.16, 0.45, vNo.z) * (1.0 - front);

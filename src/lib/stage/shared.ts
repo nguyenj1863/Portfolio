@@ -5,11 +5,13 @@ import { ENV, type Env } from './palette';
  * Uniforms every stage material shares by reference, and the GLSL they all
  * include. The engine writes them once a frame.
  *
- * Theme and the halftone wave: a scene change flips the environment between
- * dark (0) and light (1) through a field of circles that grows across the
- * screen. Every material that has an environment colour (the room, the plinth,
- * the letters, the sculptures) asks `envAt` for its fragment's theme, so the
- * whole frame turns over together, dot by dot.
+ * Theme: every entry is dark (0) or light (1), and between two of them the
+ * room turns over with the plate, like the two sets on a theatre's revolve.
+ * What belongs to the next one opens like a fan round the plate's axis, from
+ * its right-hand side to its left (space.ts, drive.ts). Every material that has
+ * an environment colour (the room, the plate, the letters, the sculptures)
+ * asks `envAt` for its fragment's theme, so everything that stands at the same
+ * place turns over at the same moment.
  */
 
 const lin = (hex: string) => new THREE.Color(hex);
@@ -35,10 +37,10 @@ export const SHARED = {
   uRes: { value: new THREE.Vector2(1, 1) },
   uThemeA: { value: 0 },
   uThemeB: { value: 0 },
-  /** xy: where the wave starts (device px), z: how far its front has travelled (px), w: width of its band (px) */
-  uWave: { value: new THREE.Vector4(0, 0, 0, 1) },
-  uWaveDir: { value: new THREE.Vector2(-0.8, -0.6) },
-  uWaveCell: { value: 22 },
+  /** how far the fan is open, and how soft its edge is to either side (rad) */
+  uFan: { value: new THREE.Vector2(0, 0.05) },
+  /** from a fragment (device px, and its depth) to where that is in the room */
+  uFromWindow: { value: new THREE.Matrix4() },
   /** light directions in view space (written each frame from the world ones) */
   uKeyV: { value: new THREE.Vector3(0, 0, 1) },
   uFillV: { value: new THREE.Vector3(0, 0, 1) },
@@ -57,27 +59,26 @@ export const LIGHTS = {
   sun: new THREE.Vector3(-0.5, 0.72, 0.52).normalize(),
 };
 
-export const ENV_GLSL = /* glsl */ `
+/** for a vertex shader, which knows its place in the room */
+export const ENV_PLACE_GLSL = /* glsl */ `
 uniform float uThemeA;
 uniform float uThemeB;
-uniform vec4 uWave;
-uniform vec2 uWaveDir;
-uniform float uWaveCell;
-// 0 = dark, 1 = light, for this fragment (or point) while a halftone wave crosses the screen
+uniform vec2 uFan;
+// 0 = dark, 1 = light, at a place in the room
+float envIn(vec3 p) {
+  if (abs(uThemeA - uThemeB) < 0.001) return uThemeA;
+  return mix(uThemeB, uThemeA, smoothstep(uFan.x - uFan.y, uFan.x + uFan.y, atan(abs(p.z), p.x)));
+}
+`;
+
+export const ENV_GLSL = /* glsl */ `
+${ENV_PLACE_GLSL}
+uniform mat4 uFromWindow;
+// and for this fragment
 float envAt(vec2 frag) {
   if (abs(uThemeA - uThemeB) < 0.001) return uThemeA;
-  const float c = 0.70710678;
-  vec2 p = vec2(c * frag.x - c * frag.y, c * frag.x + c * frag.y) / uWaveCell;
-  vec2 cell = floor(p) + 0.5;
-  vec2 q = p - cell;
-  vec2 cw = cell * uWaveCell;
-  vec2 centre = vec2(c * cw.x + c * cw.y, -c * cw.x + c * cw.y);
-  float along = dot(centre - uWave.xy, uWaveDir);
-  float k = clamp((uWave.z - along) / uWave.w, 0.0, 1.0);
-  float r = k * 0.76;
-  float aa = 1.2 / uWaveCell;
-  float inside = k > 0.999 ? 1.0 : 1.0 - smoothstep(r - aa, r + aa, length(q));
-  return mix(uThemeA, uThemeB, inside);
+  vec4 p = uFromWindow * vec4(frag, gl_FragCoord.z, 1.0);
+  return envIn(p.xyz / p.w);
 }
 `;
 
@@ -99,9 +100,8 @@ export function envUniforms() {
   return {
     uThemeA: SHARED.uThemeA,
     uThemeB: SHARED.uThemeB,
-    uWave: SHARED.uWave,
-    uWaveDir: SHARED.uWaveDir,
-    uWaveCell: SHARED.uWaveCell,
+    uFan: SHARED.uFan,
+    uFromWindow: SHARED.uFromWindow,
   };
 }
 

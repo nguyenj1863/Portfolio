@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SHARED, ENV_GLSL, envUniforms, colorUniforms } from './shared';
-import { FLOOR } from './letters';
+import { CELL, FLOOR, ROOM } from './space.ts';
 import { PLATE } from './platform';
 
 /**
@@ -14,12 +14,9 @@ import { PLATE } from './platform';
  * During the opening it is a photographer's studio: no lines and no corners,
  * until the lights go down (`drawn`).
  *
- * The colours come from the shared theme and its halftone front.
+ * The colours come from the shared theme, which turns over with the plate; its
+ * measures are in space.ts.
  */
-
-/** the side of a square, and the room in squares: half its width, how far back it goes; its ceiling (m) */
-const CELL = 0.76;
-export const ROOM = { half: CELL * 3, back: -CELL * 5, floor: FLOOR, ceil: FLOOR + CELL * 2.6, high: FLOOR + CELL * 5, front: 24 };
 
 /** how much of a colour the room takes on */
 const TINT = 0.013;

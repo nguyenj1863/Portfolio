@@ -1,13 +1,18 @@
+import { ROOM, roundAt, type Eye } from './space.ts';
 import { Travel } from './travel.ts';
 
 /**
  * Where everything on the page and on the stage stands at this moment.
  *
  * One number says where the visitor is along the line of entries, and from it
- * follow the colours: each entry has its own theme, and between two of them a
- * halftone front crosses the window from right to left (or back). The page's
- * words, the bars at its edges and the 3D stage all read the same drive, with
- * or without WebGL.
+ * follow the colours: each entry has its own theme, and between two of them the
+ * room turns over with the plate, as if the plate were a theatre's revolve with
+ * a set on either half. The next entry's half opens like a fan round the
+ * plate's axis, out of its right-hand side, runs through the gap between the
+ * two titles as they go round, and closes at the left (or all of that the other
+ * way about). So nothing covers the plate or its letters at any time, and a
+ * title is read on its own ground. The page's words, the bars at its edges and
+ * the 3D stage all read the same drive, with or without WebGL.
  *
  * Pure and framework-free (tested in tests/drive.test.mjs).
  */
@@ -15,21 +20,17 @@ import { Travel } from './travel.ts';
 export type Tone = 'dark' | 'light';
 
 /**
- * How much of the way between two stops the front needs. It starts after the
- * words of the stop behind have begun to go and is done before the next ones
- * are there, in both directions, so nobody reads across it.
+ * How much of the way between two stops the fan needs. It starts when the words
+ * of the stop behind have all but gone and is done before the next ones can be
+ * read, in both directions, so nobody reads across its edge.
  */
-const FRONT_FROM = 0.08;
-const FRONT_TO = 0.78;
+const FAN_FROM = 0.135;
+const FAN_TO = 1 - FAN_FROM;
+/** its edge is as soft as that of a shadow, to either side (rad) */
+export const FAN_SOFT = 0.045;
 /** where the words are: gone at this distance (in stops), all there at this one */
-const WORDS_GONE = 0.21;
+const WORDS_GONE = 0.18;
 const WORDS_THERE = 0.045;
-
-/** which way the front runs over the window (x right, y up): from the right edge, leaning a little */
-export const FRONT_X = -0.985;
-export const FRONT_Y = 0.174;
-/** the width of its band of growing dots, as a share of its way */
-const BAND = 0.3;
 
 /**
  * Beyond this many stops a journey keeps the colours it left with until its
@@ -49,12 +50,14 @@ export function wordsAt(d: number) {
 export class Drive {
   /** along the line */
   readonly row: Travel;
-  /** the theme on either side of the front (0 dark, 1 light), and how far the front has come */
+  /** the theme of the two entries this is between (0 dark, 1 light), and how far the room has turned over */
   a: number;
   b: number;
   k = 0;
   /** goes up whenever this moves without travelling */
   cuts = 0;
+  /** where the room is seen from (the stage says so: stage.ts) */
+  readonly eye: Eye = { distance: 5.35, height: 1.04, wide: 0.466, tall: 0.291, x: 0, y: -0.12, ceil: ROOM.ceil };
   /** the stop whose words could be read when the journey under way began (-1: none) */
   private left = -1;
   private readonly real: number[];
@@ -116,7 +119,7 @@ export class Drive {
   /** a stop's colours are somewhere in the window */
   private shows(i: number) {
     const f = this.row.x - i;
-    return f >= 0 ? f < FRONT_TO : f > FRONT_FROM - 1;
+    return f >= 0 ? f < FAN_TO : f > FAN_FROM - 1;
   }
 
   update(dt: number) {
@@ -139,23 +142,20 @@ export class Drive {
     const f = this.row.x - i;
     this.a = this.tone[i];
     this.b = this.tone[Math.min(last, i + 1)];
-    this.k = smooth(clamp01((f - FRONT_FROM) / (FRONT_TO - FRONT_FROM)));
+    this.k = clamp01((f - FAN_FROM) / (FAN_TO - FAN_FROM));
     if (this.k >= 1) this.a = this.b;
     else if (this.k <= 0) this.b = this.a;
   }
 
-  /** the front in the pixels of a window `w` by `h`: how far it has run, and how wide its band is */
-  frontIn(w: number, h: number) {
-    const span = -FRONT_X * w + FRONT_Y * h;
-    const band = span * BAND;
-    return { at: this.k * (span + band), band };
+  /** how far the fan is open: 0 not at all, half a turn when it has closed on the other side (rad) */
+  get fan() {
+    return this.k * (Math.PI + 2 * FAN_SOFT) - FAN_SOFT;
   }
 
-  /** the theme at a point of the window (pixels from its top left): 0 dark, 1 light */
+  /** the theme of the room behind a point of the window (pixels from its top left): 0 dark, 1 light */
   toneAt(x: number, y: number, w: number, h: number) {
     if (this.a === this.b) return this.a;
-    const { at, band } = this.frontIn(w, h);
-    const along = (x - w) * FRONT_X + (h - y) * FRONT_Y;
-    return this.a + (this.b - this.a) * smooth(clamp01(((at - along) / band - 0.3) / 0.4));
+    const at = roundAt(this.eye, (x / w) * 2 - 1, 1 - (y / h) * 2);
+    return this.b + (this.a - this.b) * smooth(clamp01((at - this.fan) / (2 * FAN_SOFT) + 0.5));
   }
 }

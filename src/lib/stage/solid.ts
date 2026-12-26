@@ -2,8 +2,7 @@ import type * as THREE from 'three';
 
 /**
  * What of a sculpture is really there, where its points say it is: for the
- * dots it falls apart into (dust.ts) and for the places round it that are free
- * (outline.ts).
+ * places round it that are free (outline.ts).
  *
  * Not among it: outlines and other second copies of a surface, a cable that
  * its shader lays, stand-ins for the pointer, and what is only seen through a

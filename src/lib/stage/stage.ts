@@ -1,18 +1,18 @@
 import * as THREE from 'three';
 import { Engine } from './engine';
-import { Room, ROOM } from './room';
+import { Room } from './room';
+import { ROOM, wallAt } from './space.ts';
 import { SHARED } from './shared';
 import { ENV } from './palette';
-import { VIEW, VIEW_COMPACT, blendFrames, blendViews, type Frame, type Stand, type View } from './camera';
+import { PIVOT, VIEW, VIEW_COMPACT, blendFrames, blendViews, type Frame, type Stand, type View } from './camera';
 import { PLATE, Platform } from './platform';
 import { Word, type GlyphSet, type Letter } from './letters';
 import { grainTexture, setGrain } from './stipple/ink';
 import { Labels, type LabelSpot } from './labels';
-import { Dust } from './dust';
 import { Outline } from './outline.ts';
 import { Turn } from './turn';
 import { Pointer, rayAt, shown, type Grab, type PointerState, type Target } from './pointer';
-import { FRONT_X, FRONT_Y, type Drive } from './drive.ts';
+import { FAN_SOFT, type Drive } from './drive.ts';
 import { loadGlyphs } from './assets';
 import type { Opening } from './opening';
 import { DOME, WHEN, coming, lights, lines, settles } from './opening.times.ts';
@@ -35,9 +35,9 @@ import type { TechId } from '@/content/tech';
  * - the titles stand on one circle round the plate, each a good way on from
  *   the last, and the plate turns under the visitor: one title goes round to
  *   the left and sinks into it while the next rises out of it on the right;
- * - the sculpture turns away with it and falls apart into its own dots, which
- *   the turning carries off (dust.ts); by half way it is gone, and from there
- *   the next one gathers.
+ * - the room turns over with them, from dark to light or back (drive.ts), and
+ *   what stands in the middle with the room: the sculptures turn too, and the
+ *   one is seen up to the edge between the two halves, the next one beyond it.
  *
  * So a partial pull on the wheel moves both a little, going back turns
  * everything the other way, and a long journey lets every entry between go by.
@@ -89,10 +89,6 @@ const TIGHT = 104 * DEG;
 const FAST = [3, 10] as const;
 /** how far the sculpture turns along with them */
 const ALONG = 0.42;
-/** how far away (in stops) a sculpture begins to fall apart, and is gone; the turning carries its dots this far round (rad) */
-const WHOLE = 0.07;
-const GONE = 0.56;
-const SWIRL = 1.5;
 /** a window as low as this one is a phone held sideways (CSS px, the same in globals.css) */
 const SHORT = 480;
 /** the share of the window the plate is wide, and of its height where its foot stands */
@@ -123,8 +119,6 @@ const FADE_WAIT_FIRST = 1.5;
 /** what a waiting scene hands to the graphics card per frame: bytes of its shapes, or pictures for this long (ms) */
 const WARM_BYTES = 1.6e6;
 const WARM_MS = 2;
-/** and how long it looks for the places of its dust (ms a frame) */
-const GRIND_MS = 2.5;
 
 /** this many frames in a row that could not be drawn, and the stage gives up */
 const BROKEN = 30;
@@ -167,16 +161,22 @@ class Cell {
   readonly hull: THREE.Mesh;
   word: Word | null = null;
   scene: StageScene | null = null;
-  dust: Dust | null = null;
   labels: Labels | null = null;
   /** where the sculpture is, for its labels */
   outline: Outline | null = null;
   state: 'empty' | 'loading' | 'ready' | 'failed' = 'empty';
-  /** how much of the scene is built, and how much of it can be seen from where the visitor is */
+  /** how much of the scene is there: one that arrives after the visitor gathers in front of them */
   made = 0;
-  whole = 1;
   private shown = -1;
-  /** the visitor is here */
+  /**
+   * The part of the window its sculpture is seen in: all of it, or while the
+   * room turns over what is on its side of the edge (`on`; device px). `k` is
+   * how much of the plate's middle that is.
+   */
+  readonly part = { seen: true, on: false, k: 1, box: new THREE.Vector4() };
+  private readonly confined = new WeakSet<THREE.Object3D>();
+  /** its sculpture has made its entrance, and the visitor is here */
+  met = false;
   here = false;
   visits = 0;
   /** it was entered as a still because the visitor had paused */
@@ -205,13 +205,32 @@ class Cell {
     return Math.abs(this.d);
   }
 
-  /** show as much of the scene as there is, and as belongs here */
+  /** show as much of the scene as there is, if it is seen from here */
   dress() {
-    const k = Math.min(this.made, this.whole);
-    this.table.visible = !!this.scene && k > 0.01;
-    if (!this.scene || k === this.shown) return;
-    this.shown = k;
-    this.scene.assemble(k);
+    this.table.visible = !!this.scene && this.made > 0.01 && this.part.seen;
+    if (!this.scene || this.made === this.shown) return;
+    this.shown = this.made;
+    this.scene.assemble(this.made);
+  }
+
+  /** everything of its sculpture is drawn in its part of the window only */
+  confine() {
+    const { part, confined } = this;
+    this.scene?.art.traverse((o) => {
+      if (confined.has(o) || !(o as THREE.Mesh).geometry) return;
+      confined.add(o);
+      const { onBeforeRender: before, onAfterRender: after } = o;
+      o.onBeforeRender = (r, ...rest) => {
+        before.call(o, r, ...rest);
+        if (!part.on) return;
+        r.state.setScissorTest(true);
+        r.state.scissor(part.box);
+      };
+      o.onAfterRender = (r, ...rest) => {
+        if (part.on) r.state.setScissorTest(false);
+        after.call(o, r, ...rest);
+      };
+    });
   }
 }
 
@@ -252,8 +271,6 @@ export class Stage {
   private loading: Cell | null = null;
   private warming: { cell: Cell; items: { geo: THREE.BufferGeometry; mat: THREE.Material; bytes: number }[]; maps: THREE.Texture[] } | null = null;
   private readonly warmScene = new THREE.Scene();
-  /** clouds whose dots still have to be found */
-  private readonly grinding: Dust[] = [];
   private intro: { t: number; held: number; begun: boolean; failed: boolean; words: boolean; it: Opening | null } | null = null;
   private fade: { phase: 'out' | 'wait' | 'in'; alpha: number; waited: number; limit: number; then: (() => void) | null } | null = null;
   /** the letter in the visitor's hand */
@@ -292,10 +309,8 @@ export class Stage {
       this.build();
     } else if (opts.reduced) this.fade = { phase: 'wait', alpha: 0, waited: 0, limit: FADE_WAIT_FIRST, then: null };
     // the plate is up before its shaders are needed, and so are the first letters
-    const dust = new Dust(null, this.plate.group);
-    dust.points.visible = true;
     this.engine
-      .precompile([this.room.mesh, this.plate.group, dust.points])
+      .precompile([this.room.mesh, this.plate.group])
       .then((built) => built || !this.alive || this.opts.onBroken?.())
       .catch(() => {});
     this.fetchLetters();
@@ -643,11 +658,7 @@ export class Stage {
       c.labels = labels;
       c.table.add(scene.art);
       c.table.scale.setScalar(scene.scale ?? 1);
-      if (c.entry.scene !== 'empty') {
-        c.dust = new Dust(scene.art, c.table);
-        c.root.add(c.dust.points);
-        this.grinding.push(c.dust);
-      }
+      c.confine();
       if (labels) {
         c.outline = new Outline(scene.art, c.table);
         labels.origin.copy(scene.origin);
@@ -693,10 +704,7 @@ export class Stage {
 
   private warmSome() {
     const w = this.warming;
-    if (!w) {
-      if (this.grinding.length && !this.grinding[0].grind(GRIND_MS)) this.grinding.shift();
-      return;
-    }
+    if (!w) return;
     if ((!w.items.length && !w.maps.length) || w.cell.root.visible) {
       this.warming = null;
       this.pump();
@@ -887,8 +895,9 @@ export class Stage {
     if (this.reduced) this.updateFade(real);
     this.moveOver();
     if (this.intro) this.updateIntro(real);
-    this.theme();
     this.aim(real);
+    this.theme();
+    this.divide();
     this.room.update(this.reduced ? 1 : real);
 
     // from one title to the next: closer together the faster they go by
@@ -965,15 +974,18 @@ export class Stage {
     const { row } = this.drive;
     const wanted = c.index === row.at;
     // (behind an open panel nobody would see it: it waits until the panel goes)
-    if (wanted && c.far < 0.42 && c.scene && !c.here && !this.intro && !this.share) this.arrive(c);
-    else if (c.here && (!wanted || c.far > 0.5)) this.depart(c);
+    if (wanted && c.scene && !this.intro && !this.share) {
+      if (!c.met && c.part.seen) this.meet(c);
+      if (!c.here && c.far < 0.42) {
+        this.arrive(c);
+        this.opts.onActions?.();
+      }
+    } else if (!wanted && (c.met || c.here)) this.depart(c);
     const { scene, word, labels, turn } = c;
 
     word?.turn(angle);
     word?.update(real, this.reduced ? 0 : THREE.MathUtils.clamp(-row.a * STEP * PLATE.ring * 0.16, -30, 30));
 
-    // the sculpture turns along and falls apart into its dots, or gathers
-    c.whole = this.reduced ? 1 : 1 - smooth(clamp01((c.far - WHOLE) / (GONE - WHOLE)));
     // (what is under the dome is simply there)
     if (c.made < 1 && scene && this.intro && this.intro.t < WHEN.lifts) c.made = 1;
     // (however slow everything else is: behind an open panel time stands still)
@@ -984,8 +996,6 @@ export class Stage {
     c.table.rotation.y = yaw;
     c.table.updateWorldMatrix(true, false);
     scene?.art.updateWorldMatrix(false, false);
-    // (one that is still ahead gathers from the right, one that is behind leaves to the left)
-    c.dust?.blow(1 - Math.min(c.made, c.whole), c.d > 0 ? SWIRL : -SWIRL, yaw, c.table.scale.x);
     if (scene && c.table.visible) {
       const m = c.motion;
       const cy = Math.cos(yaw);
@@ -1006,7 +1016,7 @@ export class Stage {
 
     // contact shadows
     const { shadows, under } = this.plate;
-    const there = Math.min(c.made, c.whole);
+    const there = c.made * c.part.k;
     if (scene && there > 0.02) {
       const k = c.table.scale.x;
       const cy = Math.cos(yaw);
@@ -1033,32 +1043,37 @@ export class Stage {
   private away(c: Cell, real: number) {
     c.root.visible = false;
     if (this.intro) return;
-    if (c.here) this.depart(c);
+    if (c.met || c.here) this.depart(c);
     if (c.word?.busy) c.word.reset();
     if (!c.turn.resting) c.turn.snap();
     // its labels may still be on their way in
     if (c.labels?.group.visible) c.labels.update(real, 0, c.root.matrixWorld, this.engine.cam.camera, 0);
   }
 
-  private arrive(c: Cell) {
-    c.here = true;
-    this.enter(c);
-    this.opts.onActions?.();
-  }
-
-  private enter(c: Cell, mode?: EnterMode) {
-    c.here = true;
+  /** its sculpture comes into view, and makes its entrance */
+  private meet(c: Cell, mode?: EnterMode) {
+    c.met = true;
     c.owed = this.engine.paused && !this.reduced;
     const how: EnterMode = this.reduced || c.owed ? 'still' : (mode ?? (c.visits ? 'again' : 'first'));
     c.visits++;
     c.scene?.enter(how);
-    if (!c.labels) return;
-    if (this.reduced) c.labels.settle(true, c.root.matrixWorld);
-    else c.labels.launch(0.04);
+  }
+
+  /** it has the middle of the room to itself: its labels come out, and it can be used */
+  private arrive(c: Cell) {
+    c.here = true;
+    if (this.reduced) c.labels?.settle(true, c.root.matrixWorld);
+    else c.labels?.launch(0.04);
+  }
+
+  /** both at once: the opening, and one that has to begin again */
+  private enter(c: Cell, mode?: EnterMode) {
+    this.meet(c, mode);
+    this.arrive(c);
   }
 
   private depart(c: Cell) {
-    c.here = false;
+    c.met = c.here = false;
     c.scene?.leave?.();
     this.engine.veil.k = 0;
     this.engine.veil.front = false;
@@ -1068,21 +1083,50 @@ export class Stage {
     c.turn.recall();
   }
 
-  /** the colours on both sides of the halftone front, and where it is */
+  /** the colours of the room, and how far it has turned over */
   private theme() {
     const d = this.drive;
-    const { x: W, y: H } = SHARED.uRes.value;
     SHARED.uThemeA.value = d.a;
     SHARED.uThemeB.value = d.b;
-    const { at, band } = d.frontIn(W, H);
-    SHARED.uWave.value.set(W, 0, at, band);
-    SHARED.uWaveDir.value.set(FRONT_X, FRONT_Y).normalize();
-    SHARED.uWaveCell.value = 21 * SHARED.uPx.value;
+    SHARED.uFan.value.set(d.fan, FAN_SOFT);
+    // from a point of the window to where that is in the room
+    const { x: W, y: H } = SHARED.uRes.value;
+    const { camera, stand } = this.engine.cam;
+    SHARED.uFromWindow.value
+      .set(2 / W, 0, 0, -1, 0, 2 / H, 0, -1, 0, 0, 2, -1, 0, 0, 0, 1)
+      .premultiply(camera.projectionMatrixInverse)
+      .premultiply(camera.matrixWorld);
+    // (the page's own parts ask the drive what is behind them)
+    const tall = Math.tan((camera.fov * DEG) / 2);
+    Object.assign(d.eye, { distance: stand.distance, height: stand.height, wide: tall * camera.aspect, tall, x: this.frame.x, y: stand.shift, ceil: this.rowed ? ROOM.high : ROOM.ceil });
     // the opening begins with the lights up, and they go down all at once
     const { intro } = this;
     if (intro) SHARED.uThemeA.value = SHARED.uThemeB.value = lights(intro.t);
     this.room.drawn = intro ? lines(intro.t) : 1;
     this.engine.renderer.setClearColor(SHARED.uThemeA.value > 0.5 ? ENV.light.bg : ENV.dark.bg);
+  }
+
+  /**
+   * While the room turns over, the sculpture of the one entry is seen as far
+   * as the edge on the wall behind it, and that of the next from there on.
+   */
+  private divide() {
+    const { drive } = this;
+    const { x: W, y: H } = SHARED.uRes.value;
+    const i = Math.floor(drive.row.x);
+    const [x, z] = wallAt(clamp01(drive.fan / Math.PI) * Math.PI);
+    const at = drive.k <= 0 ? W : drive.k >= 1 ? 0 : Math.round(clamp01(A.set(x, PIVOT, z).project(this.engine.cam.camera).x * 0.5 + 0.5) * W);
+    // (its middle is what counts for a shadow)
+    const k = smooth(clamp01((at / W - 0.3) / 0.4));
+    for (const c of this.cells) {
+      const { part } = c;
+      const left = c.index === i;
+      part.seen = left ? at > 0 : c.index === i + 1 && at < W;
+      part.on = part.seen && at > 0 && at < W;
+      part.k = part.seen ? (left ? k : 1 - k) : 0;
+      if (left) part.box.set(0, 0, at, H);
+      else part.box.set(at, 0, W - at, H);
+    }
   }
 
   /** the camera for this moment */
@@ -1258,7 +1302,6 @@ export class Stage {
     this.canvas.style.opacity = '';
     for (const c of this.cells) {
       if (c.scene) release(c.scene);
-      c.dust?.dispose();
       c.labels?.dispose();
       c.word?.dispose();
       c.hull.geometry.dispose();
