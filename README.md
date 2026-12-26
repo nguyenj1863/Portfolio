@@ -17,7 +17,7 @@ npm run build        # production build
 npm start            # serve the production build
 ```
 
-No environment variables, keys or accounts are needed. No linter is configured: `npm run lint` only starts Next's set-up.
+No environment variables, keys or accounts are needed. No linter is configured: `npm run lint` only starts Next's set-up. While developing, Next's badge is off, but an error still shows itself in the lower left corner ("1 Issue").
 
 ## Getting around
 
