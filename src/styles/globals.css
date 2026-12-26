@@ -363,8 +363,9 @@ html:not([data-gl='on']) .still,
   line-height: 1.45;
   color: var(--fg2);
 }
+/* (a block of its own: after a word that is only kept from wrapping, Chrome breaks balanced lines too early) */
 .nb {
-  white-space: nowrap;
+  display: inline-block;
 }
 .award {
   margin-bottom: 0.7rem;
@@ -385,7 +386,7 @@ html:not([data-gl='on']) .still,
 .points li {
   position: relative;
   padding-left: 1.05rem;
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 .points li::before {
   content: '';

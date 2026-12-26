@@ -434,7 +434,7 @@ export const SECTIONS: Section[] = [
         },
         built: {
           head: 'What I built',
-          points: ['The Flask server that reads the city’s open data on parks, permits and housing.', 'The first hackathon for all four of us.'],
+          points: ['The Flask server that reads the city’s open data on parks, permits and housing.', 'The endpoint that gives the map a sustainability score for every neighbourhood.'],
         },
         tech: ['mapbox', 'flask', 'react', 'python', 'gemini'],
         spots: [{ at: [1.2, 1.44, 0] }, { at: [-1.24, 1.42, 0] }, { at: [1.42, 1.02, 0.1] }, { at: [-1.42, 1.0, 0.1] }, { at: [1.36, 0.6, 0.1] }],
