@@ -10,7 +10,10 @@ import { Word, type GlyphSet, type Letter } from './letters';
 import { grainTexture, setGrain } from './stipple/ink';
 import { Labels, type LabelSpot } from './labels';
 import { Outline } from './outline.ts';
+import { solids } from './solid.ts';
 import { Turn } from './turn';
+import { Follow } from './follow.ts';
+import { BOUNCES, Knock, RIGID } from './knock.ts';
 import { Pointer, rayAt, shown, type Grab, type PointerState, type Target } from './pointer';
 import { FAN_SOFT, type Drive } from './drive.ts';
 import { loadGlyphs } from './assets';
@@ -44,6 +47,12 @@ import type { TechId } from '@/content/tech';
  *
  * With reduced motion nothing travels: the picture fades out, changes while
  * nothing shows, and fades back in.
+ *
+ * Whatever moves a sculpture has a layer of its own, one inside the other, so
+ * that none of them undoes what another has done: it turns a little towards
+ * the pointer (Cell.look), hops when it is knocked (Cell.hop), and stands on
+ * the turntable (Cell.table), which goes round with the plate from entry to
+ * entry and as the visitor turns it. What the scene itself does is inside.
  */
 
 export interface StageEntry {
@@ -156,8 +165,12 @@ const mapsOf = (m: THREE.Material | THREE.Material[]) =>
 
 class Cell {
   readonly root = new THREE.Group();
-  /** what turns with the sculpture */
+  /** the layers round the sculpture, from the outermost: what the pointer does to it, a knock, and the turntable */
+  readonly look = new THREE.Group();
+  readonly hop = new THREE.Group();
   readonly table = new THREE.Group();
+  readonly follow = new Follow();
+  readonly knock = new Knock();
   readonly turn = new Turn();
   /** stands in for the sculpture under the pointer */
   readonly hull: THREE.Mesh;
@@ -197,7 +210,9 @@ class Cell {
   ) {
     this.root.name = `cell:${entry.id}`;
     this.hull = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 20), UNSEEN);
-    this.root.add(this.table, this.hull);
+    this.root.add(this.look, this.hull);
+    this.look.add(this.hop);
+    this.hop.add(this.table);
     this.root.visible = false;
     restful(this.root);
     restful(this.table);
@@ -213,6 +228,18 @@ class Cell {
     if (!this.scene || this.made === this.shown) return;
     this.shown = this.made;
     this.scene.assemble(this.made);
+  }
+
+  /** put the layers where they are now; `yaw`: the turntable (rad) */
+  pose(yaw: number) {
+    const { look, hop, follow, knock } = this;
+    const { press, hop: high, rock, dip = 0 } = this.scene?.bounce ?? BOUNCES[this.entry.scene] ?? RIGID;
+    look.rotation.set(follow.pitch, follow.yaw, 0);
+    hop.position.y = knock.height * high - knock.press * dip;
+    hop.rotation.set(knock.forward * rock * DEG, 0, -knock.aside * rock * DEG);
+    hop.scale.set(1 + (knock.press * press) / 2, 1 - knock.press * press, 1 + (knock.press * press) / 2);
+    this.table.rotation.y = yaw;
+    this.table.updateWorldMatrix(true, false);
   }
 
   /** everything of its sculpture is drawn in its part of the window only */
@@ -294,7 +321,6 @@ export class Stage {
     this.reduced = opts.reduced;
     this.engine = new Engine(canvas, undefined, opts.beats);
     this.engine.scene.add(this.room.mesh, this.plate.group);
-    this.engine.cam.parallax = opts.reduced ? 0 : 1;
     this.compact = this.isCompact();
     this.cells = opts.entries.map((e, i) => new Cell(i, e));
     for (const c of this.cells) this.engine.scene.add(c.root);
@@ -426,7 +452,6 @@ export class Stage {
     if (r === this.reduced) return;
     if (this.intro) this.endIntro();
     this.reduced = r;
-    this.engine.cam.parallax = r ? 0 : 1;
     this.fade = null;
     this.canvas.style.opacity = '';
     const c = this.current;
@@ -1005,10 +1030,15 @@ export class Stage {
     else if (c.made < 1 && scene) c.made = Math.min(1, c.made + this.engine.wall / GATHER);
     c.dress();
     turn.update(real);
-    const yaw = turn.yaw + c.d * STEP * ALONG;
-    c.table.rotation.y = yaw;
-    c.table.updateWorldMatrix(true, false);
+    c.knock.update(real);
+    const { pointer: hand } = this;
+    const watched = wanted && c.here && hand.there && !this.intro && !this.share && !this.reduced;
+    c.follow.update(real, watched ? hand.at : null, !hand.inside, hand.holding);
+    const table = turn.yaw + c.d * STEP * ALONG;
+    c.pose(table);
     scene?.art.updateWorldMatrix(false, false);
+    // (how it stands on the plate, whatever turns it)
+    const yaw = table + c.follow.yaw;
     if (scene && c.table.visible) {
       const m = c.motion;
       const cy = Math.cos(yaw);
@@ -1029,9 +1059,9 @@ export class Stage {
 
     // contact shadows
     const { shadows, under } = this.plate;
-    const there = c.made * c.part.k;
+    const there = c.made * c.part.k * (1 - 0.3 * c.knock.height);
     if (scene && there > 0.02) {
-      const k = c.table.scale.x;
+      const k = c.table.scale.x * (1 + 0.03 * c.knock.height);
       const cy = Math.cos(yaw);
       const sy = Math.sin(yaw);
       scene.shadows((px, pz, rx, rz, turnedBy = 0, strength = 0.6, box = 0) =>
@@ -1058,7 +1088,10 @@ export class Stage {
     if (this.intro) return;
     if (c.met || c.here) this.depart(c);
     if (c.word?.busy) c.word.reset();
-    if (!c.turn.resting) c.turn.snap();
+    // next time it shows its front again
+    c.turn.snap();
+    c.follow.reset();
+    c.knock.stop();
     // its labels may still be on their way in
     if (c.labels?.group.visible) c.labels.update(real, 0, c.root.matrixWorld, this.engine.cam.camera, 0);
   }
@@ -1093,7 +1126,6 @@ export class Stage {
     this.room.tint(null);
     if (this.reduced) c.labels?.settle(false, c.root.matrixWorld);
     else c.labels?.tuck();
-    c.turn.recall();
   }
 
   /** the colours of the room, and how far it has turned over */
@@ -1161,13 +1193,12 @@ export class Stage {
       this.view.top = lerp(DOME.knob + 0.1, base.top, k);
       this.view.el = lerp(base.el, this.view.el, k);
     }
-    cam.tip = c.turn.tip * Math.max(0, 1 - c.far * 2);
+    // so does how far it was tipped, only that this takes a moment; in the visitor's hand it follows at once
+    const tip = lerp(this.cells[i].turn.tip, this.cells[Math.min(this.cells.length - 1, i + 1)].turn.tip, smooth(clamp01(row.x - i)));
+    cam.tip += (tip - cam.tip) * (c.turn.held ? 1 : paced(real, 14));
     // it steps in a little while the plate turns, and out again
     const f = Math.abs(row.x - Math.round(row.x)) * 2;
     cam.back += (1 - 0.028 * smooth(f) - cam.back) * paced(real, 14);
-    const p = this.pointer?.at;
-    const looks = this.pointer && (this.pointer.inside || this.pointer.holding) && !this.share;
-    cam.setPointer(looks ? p.x : 0, looks ? p.y : 0);
     cam.solve(this.view, this.own, PLATE.radius, PLATE.height, this.stand);
     cam.update(real, this.view, this.frame, PLATE.radius, PLATE.height);
     this.room.middle(this.frame.x, this.compact ? (this.own.high + this.own.low) / 2 : 0.18);
@@ -1218,7 +1249,18 @@ export class Stage {
       if (part) return this.partTarget(c, part, hit.point.clone());
       return this.labelTarget(c, hit.object, hit.point.clone());
     }
-    return ray.intersectObjects([this.plate.mesh, c.hull], false).length ? { key: c, cursor: 'grab' } : null;
+    // the rest: a drag turns the sculpture wherever it begins, and shows so where the sculpture and the plate are.
+    // (whether a click has landed on the sculpture is only looked at then: its shapes are too fine to ask in every frame)
+    const on = ray.intersectObjects([this.plate.mesh, c.hull], false).length > 0;
+    return { key: on ? c : null, cursor: on ? 'grab' : '', click: () => this.knockOn(c) };
+  }
+
+  /** a click that nothing else has an answer to: if it landed on the sculpture, that feels it */
+  private knockOn(c: Cell) {
+    if (!c.scene || !c.here || this.reduced) return;
+    const { x, y } = this.pointer.at;
+    const hit = rayAt(x, y, this.engine.cam.camera).intersectObjects(solids(c.scene.art), false).find((h) => shown(h.object));
+    if (hit) c.knock.hit(hit.point.x / PLATE.table / 0.7, hit.point.y);
   }
 
   /** a letter: it can be carried off, and nothing else happens to it (what it does under the pointer: feel) */
@@ -1284,7 +1326,7 @@ export class Stage {
       cursor: part.cursor ?? 'pointer',
       liftable: part.liftable,
       hover: (on) => part.hover?.(on),
-      click: () => part.click?.(local),
+      click: () => (part.click ? part.click(local) : this.knockOn(c)),
       grab: part.grab
         ? (p) => {
             const g = part.grab!(read(p), p);
@@ -1309,7 +1351,11 @@ export class Stage {
         way += Math.abs(q.dx);
         if (way > 60) this.opts.onDid?.('turn');
       },
-      release: (q) => turn.release(q.vx * k, q.touch ? 0 : q.vy * 0.05),
+      release: (q) => {
+        // (what the pointer had turned it by is part of what the visitor sees, and keeps)
+        turn.yaw += c.follow.hand(q);
+        turn.release(q.vx * k, q.touch ? 0 : q.vy * 0.05);
+      },
     };
   }
 

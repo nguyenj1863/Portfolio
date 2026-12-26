@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SpringVec, Spring, clamp } from '../motion/spring';
+import { Spring, clamp } from '../motion/spring';
 import type { SceneKey } from '@/content/stops';
 
 /**
@@ -11,8 +11,9 @@ import type { SceneKey } from '@/content/stops';
  * should be, its foot sits on the lower bound and the artwork stays under the
  * upper one, whatever the size of the window.
  *
- * The visitor's hand tips the view, and the pointer moves it a little; both
- * turn the camera about a point over the middle of the plate.
+ * It stands still. Only the visitor's hand tips the view, and turns the camera
+ * about a point over the middle of the plate for it. (What the sculpture does
+ * when the pointer moves is its own affair: follow.ts.)
  */
 export interface View {
   /** how tall the artwork is above the plate (m) */
@@ -60,19 +61,10 @@ export class CameraRig {
   /** degrees the visitor has tipped the view, and how far it has drawn back (1 = where it belongs) */
   tip = 0;
   back = 1;
-  parallax = 1;
   /** where it stands now */
   readonly stand: Stand = { distance: 5, height: 1, shift: 0 };
-  private readonly hand = new SpringVec(2, { frequency: 1.1, damping: 0.95 });
   private readonly shake = new Spring(0, { frequency: 7.5, damping: 0.22 });
-  private pointerX = 0;
-  private pointerY = 0;
   private aspect = 1;
-
-  setPointer(x: number, y: number) {
-    this.pointerX = clamp(x, -1, 1);
-    this.pointerY = clamp(y, -1, 1);
-  }
 
   kick(amount: number) {
     this.shake.velocity += clamp(amount, -3, 3) * 2;
@@ -107,20 +99,15 @@ export class CameraRig {
   }
 
   update(dt: number, v: View, f: Frame, radius: number, thick: number) {
-    this.hand.setTarget(0, this.pointerX * this.parallax);
-    this.hand.setTarget(1, this.pointerY * this.parallax);
-    this.hand.step(dt);
     this.shake.step(dt);
     const { distance, height, shift } = this.solve(v, f, radius, thick, this.stand);
     const cam = this.camera;
     cam.fov = v.fov;
     // seen from higher up the plate takes more room: a step back keeps its front in the window
     const back = distance * (this.back * (1 + Math.abs(this.tip) * 0.0042) - 1);
-    const az = this.hand.value(0) * 2.2 * DEG;
-    const el = clamp(this.tip - this.hand.value(1) * 1.1, -v.el + 1.5, 68) * DEG;
+    const el = clamp(this.tip, -v.el + 1.5, 68) * DEG;
     // from where it stands, turned about the point over the plate
-    E.set(-el, az, 0, 'YXZ');
-    Q.setFromEuler(E);
+    Q.setFromEuler(E.set(-el, 0, 0));
     cam.position.set(0, height - PIVOT, distance + back).applyQuaternion(Q);
     cam.position.y += PIVOT;
     cam.quaternion.copy(Q);

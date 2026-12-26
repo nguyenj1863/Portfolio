@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Turn, REST } from '../src/lib/stage/turn.ts';
+import { Turn } from '../src/lib/stage/turn.ts';
 
 const run = (t, s, dt = 1 / 60) => {
   for (let k = 0; k < s; k += dt) t.update(dt);
 };
 
-test('a flick runs on, slows down, rests, and comes back to the front', () => {
+test('a flick runs on, slows down and stands', () => {
   const t = new Turn();
   t.hold();
   t.move(0.8, 0);
@@ -15,72 +15,67 @@ test('a flick runs on, slows down, rests, and comes back to the front', () => {
   const early = t.yaw;
   assert.ok(early > 1.5, `it ran on to ${early}`);
   run(t, 2);
-  const slow = t.v;
-  assert.ok(slow < 0.3);
-  run(t, REST + 5);
-  assert.equal(t.yaw, 0);
-  assert.equal(t.v, 0);
-});
-
-test('it can go all the way round, and comes home to the nearest front', () => {
-  const t = new Turn();
-  t.hold();
-  for (let k = 0; k < 60; k++) t.move(0.1, 0);
-  t.release(0);
-  assert.ok(t.yaw > 5.9);
-  run(t, REST + 0.6);
-  // 6 rad is nearly a full turn: it goes on to 2π instead of all the way back
-  assert.ok(t.v > 0);
+  assert.ok(t.v < 0.3 && t.yaw > early);
   run(t, 5);
-  assert.equal(t.yaw, 0);
-});
-
-test('a nudge goes a little way and comes straight back; a hand on it wins', () => {
-  const t = new Turn();
-  t.nudge(0.7);
-  let far = 0;
-  let s = 0;
-  while (!t.resting && s < 10) {
-    t.update(1 / 60);
-    s += 1 / 60;
-    far = Math.max(far, t.yaw);
-  }
-  assert.ok(far > 0.2 && far < 0.5, `as far as ${far}`);
-  assert.ok(s < 5, `back after ${s} s`);
-  // what somebody has set in motion is left alone
-  t.hold();
-  t.move(1, 0);
-  t.nudge(0.7);
-  assert.equal(t.yaw, 1);
-  t.release(0);
-  t.nudge(0.7);
   assert.equal(t.v, 0);
 });
 
-test('taking hold interrupts the way back', () => {
+test('the angle somebody has chosen stays', () => {
   const t = new Turn();
   t.hold();
-  t.move(1.5, 0);
+  for (let k = 0; k < 60; k++) t.move(0.1, 0.2);
+  t.release(0, 0);
+  const { yaw, tip } = t;
+  assert.ok(yaw > 5.9 && tip > 11);
+  run(t, 60);
+  assert.equal(t.yaw, yaw);
+  assert.equal(t.tip, tip);
+});
+
+test('it can go round and round, and nothing is lost on the way', () => {
+  const t = new Turn();
+  t.hold();
+  for (let k = 0; k < 1000; k++) t.move(0.05, 0);
   t.release(0);
-  run(t, REST + 0.4);
+  run(t, 1);
+  assert.ok(Math.abs(t.yaw - 50) < 1e-9);
+});
+
+test('taking hold stops it', () => {
+  const t = new Turn();
+  t.hold();
+  t.release(8);
+  run(t, 0.4);
   const at = t.yaw;
-  assert.ok(at < 1.5 && at > 0.1);
   t.hold();
   run(t, 1);
   assert.equal(t.yaw, at);
 });
 
-test('the view tips within limits, however hard the pull', () => {
+test('the plain controls turn it as well, and it stays there too', () => {
+  const t = new Turn();
+  t.push(5);
+  run(t, 8);
+  const at = t.yaw;
+  assert.ok(at > 2.5 && at < 4, `${at}`);
+  run(t, 20);
+  assert.equal(t.yaw, at);
+  // many pushes don't make it race
+  for (let k = 0; k < 20; k++) t.push(5);
+  assert.ok(t.v <= 11);
+});
+
+test('the view tips within limits, however hard the pull, and is never upside down', () => {
   const t = new Turn();
   t.hold();
   for (let k = 0; k < 400; k++) t.move(0, 5);
   assert.ok(t.tip < 50, `${t.tip}`);
-  t.release(0, 0);
+  t.release(0, 500);
   run(t, 1);
   assert.ok(t.tip <= 40.5);
   t.hold();
   for (let k = 0; k < 400; k++) t.move(0, -5);
-  t.release(0, 0);
+  t.release(0, -500);
   run(t, 1);
   assert.ok(t.tip >= -9.5);
 });

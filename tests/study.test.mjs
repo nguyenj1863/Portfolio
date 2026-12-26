@@ -101,7 +101,11 @@ test('what the site says about itself is so', () => {
   assert.match(said, /the nearest thing it meets answers: a letter, a technology piece or a part of the sculpture/);
   const stage = fs.readFileSync(path.join(ROOT, 'src/lib/stage/stage.ts'), 'utf8');
   const find = stage.slice(stage.indexOf('private find('), stage.indexOf('private letterTarget('));
-  assert.match(find, /l\.distance <= hit\.distance\)\) return this\.letterTarget[^]*return this\.partTarget[^]*return this\.labelTarget[^]*return ray\.intersectObjects\(\[this\.plate\.mesh, c\.hull\]/);
+  assert.match(find, /l\.distance <= hit\.distance\)\) return this\.letterTarget[^]*return this\.partTarget[^]*return this\.labelTarget[^]*ray\.intersectObjects\(\[this\.plate\.mesh, c\.hull\]/);
+  // what has no job of its own dips and settles
+  assert.match(said, /it still dips and settles/);
+  assert.match(find, /click: \(\) => this\.knockOn\(c\)/);
+  assert.match(stage, /part\.click \? part\.click\(local\) : this\.knockOn\(c\)/);
   // the models
   const dir = path.join(ROOT, 'public/models/stage');
   assert.match(said, /under 3 MB/);

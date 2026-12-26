@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type { TechId } from '@/content/tech';
 import type { Grab, PointerState } from '../pointer';
+import type { Bounce } from '../knock.ts';
 
 /**
  * What every scene on the stage provides. A scene stands in the middle of the
@@ -76,6 +77,7 @@ export interface Part {
   /** the meshes that catch the pointer (they may be invisible stand-ins, never hidden ones) */
   meshes: THREE.Object3D[];
   cursor?: string;
+  /** (without one, a click on it is a knock on the sculpture) */
   click?(at: THREE.Vector3): void;
   hover?(on: boolean): void;
   /** take a drag that began on it; null leaves it to the turntable */
@@ -111,6 +113,8 @@ export interface StageScene {
   /** the technology that is at work in it right now (its label has the green of what is active), and a label that was pressed */
   readonly active?: TechId | null;
   tech?(id: TechId): void;
+  /** what it does when it is clicked where none of its parts has an answer, if that changes (knock.ts) */
+  readonly bounce?: Bounce;
   /** how much of it is there: 1 whole, 0 nothing yet (it arrived late, or the opening puts it together) */
   assemble(k: number): void;
   /** it stands under the dome of the opening: how it is to be found there (homepage only; then comes enter('intro')) */

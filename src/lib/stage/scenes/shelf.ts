@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { shelf } from '../../shelf';
 import { Spring } from '../../motion/spring';
+import { RIGID, SOFT } from '../knock.ts';
 import { Kit, Sculpture } from './kit';
 import { loadRecords, type Records } from './music';
 import { Isle } from './shelf.isle';
@@ -64,7 +65,7 @@ class Shelf extends Sculpture {
       for (const p of it.parts)
         this.parts.push({
           ...p,
-          click: (at) => this.live(kind) && p.click?.(at),
+          click: p.click && ((at) => this.live(kind) && p.click!(at)),
           hover: (on) => p.hover?.(on && this.live(kind)),
           grab: p.grab && ((hand, pointer) => (this.live(kind) ? p.grab!(hand, pointer) : null)),
         });
@@ -77,6 +78,11 @@ class Shelf extends Sculpture {
   /** the turtle and what is in the cup are looked at from higher up */
   get raised() {
     return this.height.value;
+  }
+
+  /** a cake gives way when it is knocked; a crate and an island on its rod don't */
+  get bounce() {
+    return this.turns.front === 'food' ? SOFT : RIGID;
   }
 
   private live(kind: Kind) {

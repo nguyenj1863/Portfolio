@@ -75,6 +75,8 @@ export class Pointer {
   readonly at: PointerState = { x: 0, y: 0, px: 0, py: 0, dx: 0, dy: 0, vx: 0, vy: 0, touch: false };
   /** a mouse or pen is over the stage itself, not over the page's words */
   inside = false;
+  /** and it is somewhere over the window at all */
+  there = false;
   private stirred = false;
   private count = 0;
   private hovered: Target | null = null;
@@ -97,7 +99,7 @@ export class Pointer {
     on(window, 'pointercancel', (e) => this.cancel(e));
     on(window, 'blur', () => this.cancel());
     const leave = () => {
-      this.inside = false;
+      this.inside = this.there = false;
       this.stirred = true;
     };
     document.documentElement.addEventListener('pointerleave', leave);
@@ -159,6 +161,7 @@ export class Pointer {
     const p = this.press;
     if (p && e.pointerId !== p.id) return;
     this.read(e);
+    this.there = !this.at.touch;
     if (!p) {
       this.inside = e.pointerType !== 'touch' && e.target === this.canvas;
       this.stirred = true;

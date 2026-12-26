@@ -1,8 +1,9 @@
 /**
  * The visitor's hand on the turntable. A sideways drag turns the sculpture as
  * far as they like, an up-and-down one tips the view within limits; let go
- * and it runs on, slows down, rests a while and then comes gently back to the
- * front. Taking hold of it again at any moment stops whatever it was doing.
+ * and it runs on, slows down and stays: the side somebody has chosen to look
+ * at is theirs until they leave the entry. Taking hold of it again at any
+ * moment stops whatever it was doing.
  *
  * Pure and framework-free (tested in tests/turn.test.mjs).
  */
@@ -10,19 +11,18 @@
 /** degrees the view may tip down and up from where it rests */
 const LOW = -9;
 const HIGH = 40;
-/** how quickly a spin dies down (1/s) */
+/** how quickly a spin dies down, and a tipping (1/s) */
 const DRAG = 1.55;
-/** rad/s a flick can reach */
+const TIP_DRAG = 5;
+/** rad/s a flick can reach, and degrees/s */
 const FASTEST = 11;
-/** seconds it stays where the visitor left it */
-export const REST = 2.4;
-/** the way home: Hz, critically damped */
-const HOME = 0.46;
-
-const TAU = Math.PI * 2;
+const TIP_FASTEST = 120;
+/** slower than this it stands (rad/s, degrees/s) */
+const STILL = 2e-3;
 
 /** past its limits the view follows the hand less and less, and never more than `GIVE` degrees */
 const GIVE = 9;
+const within = (x: number, most: number) => Math.max(-most, Math.min(most, x));
 const band = (x: number) => {
   const lim = Math.max(LOW, Math.min(HIGH, x));
   const over = x - lim;
@@ -37,19 +37,13 @@ export class Turn {
   tip = 0;
   tipV = 0;
   held = false;
-  /** 0..1, eased: a hand is on it (for the dial) */
-  touch = 0;
-  private idle = 0;
-  private home: number | null = null;
   /** where the hand has pulled the view to, limits aside */
   private pull = 0;
 
   hold() {
     this.held = true;
     this.pull = this.tip;
-    this.home = null;
     this.v = this.tipV = 0;
-    this.idle = 0;
   }
 
   /** the hand moved: rad and degrees */
@@ -62,81 +56,31 @@ export class Turn {
   /** let go at these speeds (rad/s, deg/s) */
   release(v: number, tipV = 0) {
     this.held = false;
-    this.idle = 0;
-    this.v = Math.max(-FASTEST, Math.min(FASTEST, v));
-    this.tipV = Math.max(-120, Math.min(120, tipV));
+    this.v = within(v, FASTEST);
+    this.tipV = within(tipV, TIP_FASTEST);
   }
 
-  /** a push without holding it (keys, a click on the dial) */
+  /** a push without holding it (the plain controls) */
   push(v: number) {
-    this.home = null;
-    this.idle = 0;
-    this.v = Math.max(-FASTEST, Math.min(FASTEST, this.v + v));
+    this.v = within(this.v + v, FASTEST);
   }
 
-  /** a little way out and straight back, as if somebody had brushed against it */
-  nudge(v: number) {
-    if (!this.resting) return;
-    this.push(v);
-    // nobody has set it down there: it doesn't stay
-    this.idle = REST - 0.25;
-  }
-
-  /** go to the front now, from wherever it is */
-  recall() {
-    if (this.held) return;
-    this.goHome();
-  }
-
+  /** its front to the viewer, at once (nobody sees it) */
   snap() {
-    this.yaw = this.v = this.tip = this.tipV = this.idle = this.touch = 0;
+    this.yaw = this.v = this.tip = this.tipV = this.pull = 0;
     this.held = false;
-    this.home = null;
-  }
-
-  private goHome() {
-    // the nearest front in the direction it is already going
-    this.home = Math.round((this.yaw + this.v * 0.35) / TAU) * TAU;
-  }
-
-  get resting() {
-    return !this.held && this.yaw === 0 && this.v === 0 && this.tip === 0;
   }
 
   update(dt: number) {
-    if (dt <= 0) return;
-    this.touch += ((this.held ? 1 : 0) - this.touch) * Math.min(1, dt * 10);
-    if (this.held) return;
-    if (this.home !== null) {
-      // exact critically damped springs: the same at any frame rate
-      const w = TAU * HOME;
-      const e = Math.exp(-w * dt);
-      const y = this.yaw - this.home;
-      const c = this.v + w * y;
-      this.yaw = this.home + (y + c * dt) * e;
-      this.v = (this.v - w * c * dt) * e;
-      const ct = this.tipV + w * this.tip;
-      const tip = (this.tip + ct * dt) * e;
-      this.tipV = (this.tipV - w * ct * dt) * e;
-      this.tip = tip;
-      if (Math.abs(this.yaw - this.home) < 5e-4 && Math.abs(this.v) < 2e-3 && Math.abs(this.tip) < 0.02) {
-        this.yaw = this.v = this.tip = this.tipV = 0;
-        this.home = null;
-        this.idle = 0;
-      }
-      return;
-    }
-    if (this.resting) return;
+    if (dt <= 0 || this.held) return;
     const k = Math.exp(-DRAG * dt);
     this.yaw += (this.v * (1 - k)) / DRAG;
-    this.v *= k;
-    const kt = Math.exp(-5 * dt);
-    this.tip += (this.tipV * (1 - kt)) / 5;
-    this.tipV *= kt;
+    this.v = Math.abs(this.v * k) < STILL ? 0 : this.v * k;
+    const kt = Math.exp(-TIP_DRAG * dt);
+    this.tip += (this.tipV * (1 - kt)) / TIP_DRAG;
+    this.tipV = Math.abs(this.tipV * kt) < STILL ? 0 : this.tipV * kt;
     // back inside its limits
     const lim = Math.max(LOW, Math.min(HIGH, this.tip));
     if (lim !== this.tip) this.tip += (lim - this.tip) * Math.min(1, dt * 9);
-    if (Math.abs(this.v) < 0.22) this.idle += dt;
-    if (this.idle > REST) this.goHome();
   }
 }
