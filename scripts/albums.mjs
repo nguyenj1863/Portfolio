@@ -4,15 +4,15 @@
  * Gets the covers for src/content/albums.json ready:
  *
  * - assets-src/albums/<slug>.webp: each cover as it is, 640 px;
- * - public/images/albums/crate.webp: the featured ones on one sheet, for the
- *   records that stand in the crate;
+ * - public/images/albums/rack.webp: the featured ones on one sheet, for the
+ *   records that stand in the rack;
  * - public/images/albums/all.webp: all of them on one sheet, for the gallery;
  * - src/content/albums.art.json: a few colours out of each cover, for the
  *   sleeve's edges and back and the room's light.
  *
  * To add an album: put a line in src/content/albums.json (title, artist, year,
  * and the id at the end of its Spotify link) and run this. Eight of them have
- * `"featured": true`: those are the ones in the crate. A cover that is
+ * `"featured": true`: those are the ones in the rack. A cover that is
  * already there is kept; one that isn't comes from Spotify's public embed
  * service, which needs no key. `"cover": "path or address"` uses another
  * picture, and `"tint": "#rrggbb"` another colour for the room. Without an id the
@@ -28,7 +28,7 @@ const COVERS = 'assets-src/albums';
 const OUT = 'public/images/albums';
 const SIZE = 640;
 /** the two sheets: this many covers in a row, each this large (src/content/albums.ts has the same numbers) */
-const CRATE = { file: 'crate.webp', cols: 4, cell: 512, quality: 86 };
+const RACK = { file: 'rack.webp', cols: 4, cell: 512, quality: 86 };
 const ALL = { file: 'all.webp', cols: 8, cell: 256, quality: 84 };
 
 const again = process.argv.includes('--again');
@@ -209,7 +209,7 @@ async function sheet(list, { file, cols, cell, quality }) {
     .toFile(`${OUT}/${file}`);
   console.log(`${file}: ${list.length} covers, ${s.width}×${s.height}, ${Math.round(s.size / 1024)} KB`);
 }
-await sheet(files.filter((_, i) => albums[i].featured), CRATE);
+await sheet(files.filter((_, i) => albums[i].featured), RACK);
 await sheet(files, ALL);
 
 const art = {};

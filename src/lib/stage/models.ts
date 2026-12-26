@@ -19,7 +19,7 @@ export const MODELS: Record<SceneKey, string[]> = {
   chromaticity: ['chromaticity'],
   greenshift: ['greenshift'],
   process: ['dessert', 'website'],
-  shelf: ['music'],
+  shelf: ['shelf', 'windmill'],
   contact: ['contact', 'glass', 'dessert'],
 };
 

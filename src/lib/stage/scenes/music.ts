@@ -2,19 +2,20 @@ import * as THREE from 'three';
 import { FEATURED, SHEET } from '@/content/albums';
 import { shelf } from '../../shelf';
 import { Spring } from '../../motion/spring';
-import { INK, Kit, Sculpture, type Look } from './kit';
-import { createPicture, createPrint, loadPicture, printFonts, type Fonts, type Print } from '../stipple/picture';
+import type { Kit } from './kit';
+import { createPrint, type Fonts, type Print } from '../stipple/picture';
 import { createSleeve, sleeveGeometry } from '../stipple/sleeve';
-import { CRATE, S, STAND, THICK, Way, inCrate, inFront } from './music.flight.ts';
+import { S, STAND, THICK, Way, inFront, inRack, rackAt } from './music.flight.ts';
 import { clamp01, inOut } from './motion';
 import { createDisc, type Disc } from './music.disc';
-import { drawBack, drawMark } from './music.prints';
-import type { EnterMode, Hand, SceneContext, ShadowPen, StageScene } from './types';
+import { drawBack } from './music.prints';
+import type { Exhibit } from './shelf';
+import type { EnterMode, Hand, Part, SceneContext, ShadowPen } from './types';
 
 /**
- * Music: eight records in a crate, one of them out.
+ * Off the Clock, music: eight records in a rack, one of them out.
  *
- * In the crate each sleeve is a step higher than the one before it, so every
+ * In the rack each sleeve is a step higher than the one before it, so every
  * cover shows. The one under the pointer comes up a little. The one that is
  * picked comes out: first the one in front slips its record back in and goes
  * home, then this one is lifted out sideways, stands in front, and its record
@@ -34,42 +35,14 @@ const PULLED = 0.6;
 /** how far a sleeve comes up under the pointer (m) */
 const UP = 0.23;
 /** the way out and home (s) */
-const OUT = 0.66;
-const BACK = 0.42;
+const OUT = 0.62;
+const BACK = 0.4;
 
-/** drawn like planed wood: the grain runs along each board */
-const GRAIN = /* glsl */ `
-float gr1(float x) { return fract(sin(x * 91.17) * 43758.5453); }
-float gr(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(gr1(i), gr1(i + 1.0), f); }
-void paint(vec3 at, float th, inout vec3 hi, inout vec3 lo, inout float soft, inout float gloss) {
-  vec3 face = abs(cross(dFdx(at), dFdy(at)));
-  float along = face.z > face.x ? at.x : at.z;
-  float board = floor(at.y / 0.1925) * 3.0 + (face.z > face.x ? 1.0 : 2.0) * 7.0 + sign(face.z > face.x ? at.z : at.x) * 2.3;
-  // lines that wander a little, and part round a knot
-  float knot = (at.y - (floor(at.y / 0.1925) + 0.35 + 0.3 * gr1(board)) * 0.1925) / 0.03;
-  float near = exp(-pow((along - (gr1(board + 4.0) - 0.5) * 0.7) / 0.075, 2.0) - knot * knot);
-  float f = (at.y + 0.02 * (gr(along * 2.1 + board * 5.0) - 0.5) + near * 0.03 * sign(knot)) * 70.0;
-  float w = fwidth(f);
-  float id = floor(f);
-  float there = gr(along * (3.0 + 4.0 * gr1(id + board)) + id * 17.0);
-  float d = abs(fract(f) - 0.5 - 0.36 * (gr1(id * 3.0 + board) - 0.5));
-  float wide = 0.03 + 0.12 * smoothstep(0.4, 0.95, there);
-  float line = (1.0 - smoothstep(wide - w * 0.6, wide + w * 0.6, d)) * smoothstep(0.34, 0.5, there);
-  hi = mix(hi, lo, line * 0.62 * step(face.y, max(face.x, face.z)));
-}
-`;
-
-const WOOD: Look = { as: 'ink', ...INK.shell, from: 0.56, to: 0.04, soft: 0.3, edge: 0.3, ao: 0.8, paint: GRAIN };
 const UNSEEN = new THREE.MeshBasicMaterial({ visible: false });
 
 const P = new THREE.Vector3();
 const Q = new THREE.Quaternion();
 const V = new THREE.Vector3();
-
-export async function createMusic(ctx: SceneContext): Promise<StageScene> {
-  const [kit, sheet, fonts] = await Promise.all([Kit.load(ctx, 'music', { '@wood': WOOD }), loadPicture(SHEET.url), printFonts()]);
-  return new Music(ctx, kit, sheet, fonts);
-}
 
 interface Sleeve {
   mesh: THREE.Mesh;
@@ -77,11 +50,13 @@ interface Sleeve {
   up: Spring;
 }
 
-class Music extends Sculpture {
+export class Records implements Exhibit {
+  readonly group = new THREE.Group();
+  readonly parts: Part[] = [];
   private readonly sleeves: Sleeve[] = [];
   private readonly disc: Disc;
   private readonly backs: Print;
-  private readonly mark: Print;
+  private readonly rack: THREE.Object3D;
   /** the one in front, or on its way there or home */
   private one = shelf.now;
   private way = new Way(shelf.now);
@@ -97,15 +72,17 @@ class Music extends Sculpture {
   /** the sleeve under the pointer; -1: none */
   private over = -1;
   private wait = 0;
+  /** the rack is beside the one in front (1), or behind it (0) */
+  private open = 1;
 
   constructor(
-    ctx: SceneContext,
+    private readonly ctx: SceneContext,
     kit: Kit,
     private readonly sheet: THREE.Texture,
     fonts: Fonts,
+    /** how large all of this stands in the middle (shelf.places.ts) */
+    private readonly size: number,
   ) {
-    super(ctx);
-    this.use(kit);
     const { cols, rows } = SHEET;
     const px = 320;
     this.backs = createPrint(cols * px, rows * px);
@@ -126,12 +103,12 @@ class Music extends Sculpture {
       const mat = createSleeve(sheet, this.backs.texture, new THREE.Vector4(x / cols, 1 - (y + 1) / rows, 1 / cols, 1 / rows), a.edge);
       const mesh = new THREE.Mesh(board, mat);
       this.sleeves.push({ mesh, mat, up: new Spring(0, { frequency: 2.6, damping: 0.78 }) });
-      this.art.add(mesh);
+      this.group.add(mesh);
       kit.own(mat);
       // what the pointer finds stays where the sleeve stands at rest: a cover that rises never slips from under it
       const stand = new THREE.Mesh(plane, UNSEEN);
-      inCrate(i, 0, stand.position, stand.quaternion);
-      this.art.add(stand);
+      inRack(i, 0, stand.position, stand.quaternion);
+      this.group.add(stand);
       this.parts.push({
         meshes: [stand],
         cursor: 'pointer',
@@ -146,18 +123,15 @@ class Music extends Sculpture {
     inFront(0, front.position, front.quaternion);
     const record = new THREE.Mesh(new THREE.CircleGeometry(DISC, 32), UNSEEN);
     this.disc.group.add(record);
-    this.art.add(front);
+    this.group.add(front);
     const hover = (on: boolean) => (this.near = on);
     this.parts.push({ meshes: [front], cursor: 'pointer', hover, click: () => this.pull() }, { meshes: [record], cursor: 'grab', hover, click: () => this.pull(), grab: (h) => this.grab(h), liftable: true });
 
-    this.mark = createPrint(680, 136, 1.2);
-    this.mark.draw((g) => drawMark(g, fonts));
-    const paint = createPicture(this.mark.texture, { transparent: true });
-    paint.depthWrite = false;
-    kit.get('crate_mark').material = kit.own(paint);
-    kit.get('crate_mark').renderOrder = 3;
-
-    this.origin.set(0, 0.9, 0);
+    this.rack = kit.get('rack');
+    const ledge = kit.get('ledge');
+    ledge.position.set(STAND.x, 0, STAND.z);
+    ledge.rotation.y = STAND.yaw;
+    this.group.add(this.rack, ledge);
     this.settle();
   }
 
@@ -170,26 +144,35 @@ class Music extends Sculpture {
   private pull() {
     if (this.one !== shelf.now || this.u < 1) return;
     this.pulled = !this.pulled;
-    if (this.reduced) this.settle();
+    if (this.ctx.reduced()) this.settle();
   }
 
   /** the record slides along its sleeve and stays out or goes back, whichever is nearer */
   private grab(hand: Hand) {
     if (this.one !== shelf.now || this.u < 1) return null;
-    const from = this.slide.value - V.copy(hand.at).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -STAND.yaw).x;
+    const along = (v: THREE.Vector3) => V.copy(v).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -STAND.yaw).x / this.size;
+    const from = this.slide.value - along(hand.at);
     this.pulling = true;
     const to = (h: Hand) => {
-      const x = from + V.copy(h.at).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -STAND.yaw).x;
+      const x = from + along(h.at);
       return x > PULLED ? PULLED + (x - PULLED) * 0.12 : Math.max(0.12, x);
     };
     return {
       move: (h: Hand) => this.slide.snap(to(h)),
       release: (h: Hand) => {
         this.pulling = false;
-        this.pulled = to(h) + h.v.x * 0.12 > (PEEK + PULLED) / 2;
-        this.slide.velocity = h.v.x * 0.6;
+        const v = along(h.v);
+        this.pulled = to(h) + v * 0.12 > (PEEK + PULLED) / 2;
+        this.slide.velocity = v * 0.6;
       },
     };
+  }
+
+  readonly action = { id: 'pull', label: 'Slide the record out of its sleeve', run: () => this.pull() };
+
+  /** the colour of the one that is out */
+  get tint() {
+    return FEATURED[this.one].tint;
   }
 
   /** everything where it ends up */
@@ -210,7 +193,6 @@ class Music extends Sculpture {
   private take(i: number) {
     this.disc.label(FEATURED[i]);
     this.sleeves[i].mesh.add(this.disc.group);
-    this.ctx.tint(FEATURED[i].tint);
   }
 
   private home() {
@@ -218,13 +200,12 @@ class Music extends Sculpture {
     this.pulling = false;
   }
 
-  protected begin(mode: EnterMode) {
+  begin(mode: EnterMode) {
     this.over = -1;
     this.near = false;
     if (mode === 'still' || this.one !== shelf.now) this.settle();
-    this.ctx.tint(FEATURED[this.one].tint);
     if (mode === 'first') {
-      // the first time it comes out of the crate
+      // the first time it comes out of the rack
       this.u = 0;
       this.wait = 0.5;
       this.slide.snap(0);
@@ -233,14 +214,14 @@ class Music extends Sculpture {
   }
 
   leave() {
-    super.leave();
     this.over = -1;
     this.near = this.pulling = false;
   }
 
-  protected tick(dt: number) {
+  step(dt: number, _t: number, open: number, live: boolean) {
+    this.open = open;
     const want = shelf.now;
-    if (this.one !== want && (this.reduced || !dt)) {
+    if (this.one !== want && (this.ctx.reduced() || !dt)) {
       this.settle();
       return;
     }
@@ -269,7 +250,7 @@ class Music extends Sculpture {
       this.slide.step(calm);
     }
     this.rock.step(dt);
-    const over = this.over < 0 ? -1 : this.behind(this.over);
+    const over = this.over < 0 || !live ? -1 : this.behind(this.over);
     this.sleeves.forEach((s, i) => {
       s.up.target = i === this.one ? 0 : i === want || i === over ? UP : 0;
       s.up.step(dt || (this.over >= 0 ? 1 / 60 : 0));
@@ -278,22 +259,30 @@ class Music extends Sculpture {
   }
 
   private pose() {
-    // up out of the crate slowly, quickly across, and set down gently
+    const { open, rack } = this;
+    const at = rackAt(open);
+    rack.position.set(at.x, 0, at.z);
+    rack.rotation.y = at.yaw;
+    // up out of the rack slowly, quickly across, and set down gently
     const e = inOut(clamp01(this.u));
     this.sleeves.forEach((s, i) => {
-      if (i !== this.one) inCrate(i, s.up.value, s.mesh.position, s.mesh.quaternion);
+      if (i !== this.one) inRack(i, s.up.value, s.mesh.position, s.mesh.quaternion, open);
       else if (this.u >= 1) inFront(this.rock.value * 0.08, s.mesh.position, s.mesh.quaternion);
-      else this.way.at(e, s.mesh.position, s.mesh.quaternion);
+      else {
+        this.way.at(e, s.mesh.position, s.mesh.quaternion);
+        // (the rack may be on its way behind it at the same time)
+        s.mesh.position.x += (at.x - rackAt(1).x) * (1 - e);
+      }
     });
-    // the shadow of what stands in front: the crate's own side for the first, a sleeve for all others
-    let edge = CRATE.h;
+    // the shadow on each cover of the one that stands in front of it
+    let edge = -9;
     this.sleeves.forEach((s, i) => {
       const f = s.mat.uniforms.uFront.value as THREE.Vector2;
       if (i === this.one && e > 0.02) {
-        f.set(0, 0);
+        f.set(-9, 0);
         return;
       }
-      inCrate(i, s.up.value, P, Q);
+      inRack(i, s.up.value, P, Q, open);
       const foot = P.y - (S / 2) * Math.cos(0.21);
       f.set((edge - foot) / S, 0.5);
       edge = foot + S * Math.cos(0.21);
@@ -306,19 +295,21 @@ class Music extends Sculpture {
   }
 
   shadows(pen: ShadowPen) {
-    pen(CRATE.x, CRATE.z, CRATE.w * 0.53, CRATE.d * 0.55, CRATE.yaw, 0.85, 1);
-    pen(STAND.x, STAND.z, STAND.w * 0.54, STAND.d * 0.6, STAND.yaw, 0.7, 1);
+    const at = rackAt(this.open);
+    const c = Math.cos(at.yaw), s = Math.sin(at.yaw);
+    // the ribs of the rack, and what all those sleeves keep the light from
+    for (const x of [-0.3, 0.3]) pen(at.x + x * c + 0.03 * s, at.z - x * s + 0.03 * c, 0.016, 0.27, at.yaw, 0.7, 1);
+    pen(at.x + 0.02 * s, at.z + 0.02 * c, 0.48, 0.28, at.yaw, 0.55, 1);
     const { mesh } = this.sleeves[this.one];
-    const high = Math.max(0, mesh.position.y - S / 2);
+    const high = Math.max(0, mesh.position.y - S / 2 - STAND.foot);
     V.set(1, 0, 0).applyQuaternion(mesh.quaternion);
-    if (this.u > 0.35) pen(mesh.position.x, mesh.position.z - 0.03, 0.5 * Math.abs(V.x) + 0.02, 0.09, Math.atan2(-V.z, V.x), 0.5 / (1 + high * 5), 0.6);
+    if (this.u > 0.35) pen(mesh.position.x, mesh.position.z + 0.02, 0.5 * Math.abs(V.x) + 0.02, 0.1, Math.atan2(-V.z, V.x), 0.5 / (1 + high * 5), 0.6);
+    for (const x of [-0.2, 0.2]) pen(STAND.x + x, STAND.z - 0.08, 0.012, 0.13, STAND.yaw, 0.6, 1);
   }
 
   dispose() {
-    super.dispose();
     this.disc.dispose();
     this.sheet.dispose();
     this.backs.texture.dispose();
-    this.mark.texture.dispose();
   }
 }

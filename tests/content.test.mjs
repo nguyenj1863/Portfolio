@@ -137,6 +137,18 @@ test('the ways to look at an artwork that a page offers are the ones its scene k
   }
 });
 
+test('the interests the page names are the things on the shelf, and only the album speaks for itself', () => {
+  const [entry, ...more] = ENTRIES.filter((e) => e.interests);
+  assert.equal(more.length, 0);
+  const places = fs.readFileSync(path.join(ROOT, 'src/lib/stage/scenes/shelf.places.ts'), 'utf8');
+  assert.deepEqual(places.match(/const KINDS = \[([^\]]+)\]/)[1].match(/'(\w+)'/g).map((x) => x.slice(1, -1)), entry.interests.map((x) => x.id));
+  for (const x of entry.interests) {
+    assert.ok(x.name && x.head, x.id);
+    assert.equal(!x.title && !x.text, x.id === 'music', x.id);
+    if (x.link) assert.ok(ENTRIES.some((e) => e.path === x.link.href), `${x.link.href} is nowhere`);
+  }
+});
+
 test('the dates John corrected are the ones that are shown', () => {
   const pet = ENTRIES.find((e) => e.id === 'study-pet');
   assert.match(pet.period, /September 2026/);

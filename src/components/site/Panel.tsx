@@ -3,7 +3,7 @@ import { memo, useEffect, useRef, useState } from 'react';
 import { ENTRIES, SECTIONS, SECTION_OF, studyOf, type Entry } from '@/content/stops';
 import { SOCIALS } from '@/content/site';
 import { TechList } from '@/content/tech';
-import { Music } from './Music';
+import { Captions, Interests } from './Interests';
 
 /**
  * The words. Every entry has its article: on the left what it was, on the
@@ -148,7 +148,7 @@ function Left({ entry: e, chosen, choose }: { entry: Entry } & Choice) {
           {e.choices.note}
         </p>
       )}
-      {e.id === 'off-the-clock' && <Music i={i++} />}
+      {e.interests && <Interests of={e.interests} i={i++} />}
       {e.id === 'contact' && <Contact i={i++} />}
       <Together entry={e} i={i++} />
       <p className="sr-only">Artwork: {e.art}</p>
@@ -182,6 +182,7 @@ function Right({ entry: e }: { entry: Entry }) {
   return (
     <>
       {e.path === '/' && <Best i={i++} />}
+      {e.interests && <Captions of={e.interests} i={i++} />}
       {e.built && (
         <section aria-label={e.built.head}>
           <h2 className="head r" style={at(i++)}>

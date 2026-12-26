@@ -34,7 +34,7 @@ test('no cover is left over from an album that was taken off the list', () => {
   for (const f of fs.readdirSync(path.join(ROOT, 'assets-src/albums'))) assert.ok(slugs.has(f.replace(/\.webp$/, '')), `${f} belongs to no album`);
 });
 
-test('as many albums are featured as the crate has places, and the one that is out first is one of them', () => {
+test('as many albums are featured as the rack has places, and the one that is out first is one of them', () => {
   const featured = list.filter((a) => a.featured);
   assert.equal(featured.length, SLOTS);
   assert.ok(featured.some((a) => a.title === 'After Hours'));

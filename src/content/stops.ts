@@ -52,6 +52,17 @@ export interface Study {
   at?: string;
 }
 
+/** one of the things on the shelf of Off the Clock (lib/shelf.ts); the album that is out says the rest of the first one itself */
+export interface Interest {
+  id: 'music' | 'food' | 'making';
+  name: string;
+  /** what stands over its caption */
+  head: string;
+  title?: string;
+  text?: string;
+  link?: { label: string; href: string };
+}
+
 export interface Entry {
   id: string;
   /** URL path */
@@ -76,6 +87,9 @@ export interface Entry {
   lead?: string;
   /** ways of looking at the artwork: it changes with the one that is chosen (the first, to begin with) */
   choices?: { label: string; of: { id: string; name: string; /** the colour of the door that leads there */ door?: string }[]; note?: string };
+
+  /** what John does for its own sake: the artwork shows one at a time, and the column on the right says what it is */
+  interests?: Interest[];
 
   // the column on the right: what John did
   built?: { head: string; points: string[] };
@@ -488,9 +502,15 @@ export const SECTIONS: Section[] = [
         scene: 'shelf',
         name: 'Off the Clock',
         title: 'Off the Clock',
+        lead: 'What I listen to, eat and build for fun.',
+        interests: [
+          { id: 'music', name: 'Music', head: 'Listening to' },
+          { id: 'food', name: 'Food', head: 'Eating', title: 'Crème brûlée', text: 'The idea for my homepage came from a crème brûlée with a little seal on top.' },
+          { id: 'making', name: 'Games and 3D', head: 'Building', title: 'Windmill Island', text: 'Part of the role-playing game I started on Roblox in 2017, modelled in Blender.', link: { label: 'See the game', href: '/roblox' } },
+        ],
         study: { title: 'All albums', lead: 'Each cover opens the album on Spotify.', at: '/albums' },
-        brief: ['Music, food and modelling', 'What I do for fun'],
-        art: 'A wooden crate of records with their covers in full colour. One stands in front with its record half out of the sleeve.',
+        brief: ['Music, food and games', 'What I do for fun'],
+        art: 'Three things on slim silver stands. Eight records in a rack, with their covers in full colour and one of them half out of its sleeve. A crème brûlée with a silver spoon beside it. A small island with a windmill, from a Roblox game. The chosen one stands in front, and the other two wait at the sides.',
       },
     ],
   },

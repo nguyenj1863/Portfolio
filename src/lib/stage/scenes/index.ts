@@ -18,7 +18,7 @@ export const SCENE_LOADERS: Record<SceneKey, (ctx: SceneContext) => Promise<Stag
   chromaticity: (ctx) => import('./chromaticity').then((m) => m.createChromaticity(ctx)),
   greenshift: (ctx) => import('./greenshift').then((m) => m.createGreenShift(ctx)),
   process: (ctx) => import('./website').then((m) => m.createWebsite(ctx)),
-  shelf: (ctx) => import('./music').then((m) => m.createMusic(ctx)),
+  shelf: (ctx) => import('./shelf').then((m) => m.createShelf(ctx)),
   contact: (ctx) => import('./contact').then((m) => m.createContact(ctx)),
 };
 

@@ -2,7 +2,7 @@ import type { Fonts } from '../stipple/picture';
 import type { Album } from '@/content/albums';
 import { ems, setLine, setWords } from '../type.ts';
 
-/** What is printed on the things in the music scene: the back of a sleeve, a record's label and the stencil on the crate. */
+/** What is printed on the things in the music scene: the back of a sleeve and a record's label. */
 
 type Pen = CanvasRenderingContext2D;
 
@@ -84,33 +84,4 @@ export function drawLabel(g: Pen, a: Album, side: 'A' | 'B', fonts: Fonts) {
   g.beginPath();
   g.arc(0, 0, 15, 0, Math.PI * 2);
   g.fill();
-}
-
-/** whose crate it is, sprayed through a stencil; 680 × 136 */
-export function drawMark(g: Pen, fonts: Fonts) {
-  g.fillStyle = '#1D211E';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.font = fonts.sans(900, 118);
-  const word = 'J. NGUYEN';
-  const wide = g.measureText(word).width;
-  g.save();
-  g.translate(340, 74);
-  g.scale(Math.min(1.15, 650 / wide), 1);
-  g.fillText(word, 0, 0);
-  g.restore();
-  // the bridges that hold a stencil together, and paint that has worn off
-  g.globalCompositeOperation = 'destination-out';
-  g.fillRect(0, 66, 680, 7);
-  let seed = 7;
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 420; i++) {
-    const r = 0.8 + rnd() * rnd() * 5;
-    g.globalAlpha = 0.35 + rnd() * 0.65;
-    g.beginPath();
-    g.ellipse(rnd() * 680, rnd() * 136, r * (1 + rnd() * 3), r, 0, 0, Math.PI * 2);
-    g.fill();
-  }
-  g.globalAlpha = 1;
-  g.globalCompositeOperation = 'source-over';
 }

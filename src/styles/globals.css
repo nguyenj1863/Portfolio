@@ -632,23 +632,35 @@ html:not([data-gl='on']) .choices,
   letter-spacing: -0.016em;
 }
 
-/* the album that is out of the crate */
-.music {
-  margin-top: 1.6rem;
+/* what is in the middle of the shelf: a caption for it, as beside anything that is exhibited */
+.caption:not([data-on]) {
+  display: none;
 }
-.album strong {
+html:not([data-gl='on']) .caption,
+.site[data-still] .caption {
   display: block;
+}
+.caption + .caption {
+  margin-top: 2rem;
+}
+[data-gl='on'] .site:not([data-still]) .caption {
+  margin-top: 0;
+}
+.caption-title {
+  margin-top: 0.75rem;
   font-size: clamp(1.15rem, 1.5vw, 1.55rem);
   font-weight: 640;
   line-height: 1.15;
   letter-spacing: -0.02em;
   text-wrap: balance;
 }
-.album span {
-  display: block;
-  margin-top: 0.3rem;
-  font-size: 0.92rem;
+.caption-text {
+  max-width: 22rem;
+  margin-top: 0.45rem;
+  font-size: 0.98rem;
+  line-height: 1.45;
   color: var(--fg2);
+  text-wrap: pretty;
 }
 .album-go {
   display: flex;
@@ -1958,6 +1970,18 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
   }
   .choices {
     margin-top: 1rem;
+  }
+  .caption-title {
+    margin-top: 0.4rem;
+  }
+  .caption-text {
+    margin-top: 0.3rem;
+  }
+  .caption .album-go {
+    margin-top: 0.8rem;
+  }
+  .caption .links {
+    margin-top: 0.35rem;
   }
   /* the ways to write are rows for a thumb here: there is room for them */
   .contact {
