@@ -260,7 +260,7 @@ function Contact({ i }: { i: number }) {
     <ul className="contact r" style={at(i)}>
       {SOCIALS.map((s) => (
         <li key={s.key}>
-          <a href={s.href} className={s.key === 'email' ? 'contact-email' : undefined} data-preview={s.key} {...(s.key === 'email' ? {} : { target: '_blank', rel: 'noopener noreferrer' })}>
+          <a href={s.href} className={s.key === 'email' ? 'contact-email' : undefined} data-preview={s.key} {...(s.key === 'email' ? { 'aria-haspopup': 'dialog' as const } : { target: '_blank', rel: 'noopener noreferrer' })}>
             {s.key === 'email' ? s.href.replace('mailto:', '') : s.label}
             {s.key !== 'email' && <span className="sr-only"> (opens in a new tab)</span>}
           </a>

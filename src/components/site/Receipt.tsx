@@ -2,7 +2,9 @@
 
 import type { CSSProperties, PointerEvent as Press } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { EMAIL, LINES, RECEIPT, SPOTS, openAt } from '@/content/receipt';
+import { EMAIL } from '@/content/mail';
+import { LINES, RECEIPT, SPOTS, openAt } from '@/content/receipt';
+import { copyText } from '@/lib/copy';
 import { hand, receipt, useReceipt } from '@/lib/receipt';
 
 /**
@@ -69,21 +71,9 @@ function Open({ say }: { say: (text: string) => void }) {
   }, []);
 
   const copy = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(EMAIL);
-    } catch {
-      // no clipboard here (an old browser, a page without https): the way it was always done
-      const t = document.createElement('textarea');
-      t.value = EMAIL;
-      t.style.cssText = 'position:fixed;opacity:0';
-      card.current?.append(t);
-      t.select();
-      const ok = document.execCommand('copy');
-      t.remove();
-      if (!ok) {
-        say(`Copying is not allowed here. The address is ${EMAIL}.`);
-        return;
-      }
+    if (!(await copyText(EMAIL, card.current))) {
+      say(`Copying is not allowed here. The address is ${EMAIL}.`);
+      return;
     }
     receipt.copied();
     say('Email address copied.');
@@ -173,7 +163,7 @@ function Open({ say }: { say: (text: string) => void }) {
                 key={s.id}
                 href={s.href}
                 style={place(s.box)}
-                {...(s.id === 'email' ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
+                {...(s.id === 'email' ? { 'aria-haspopup': 'dialog' as const } : { target: '_blank', rel: 'noopener noreferrer' })}
                 onPointerEnter={spot(s.id)}
                 onPointerLeave={spot(null)}
                 onFocus={spot(s.id)}

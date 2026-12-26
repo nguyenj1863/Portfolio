@@ -52,7 +52,7 @@ const stageEntries = (): StageEntry[] => ENTRIES.map((e) => ({ id: e.id, scene: 
 /** something in front of the stage with a life of its own: an index, a case study, the receipt */
 const overlaid = (t: EventTarget | null) => t instanceof Element && !!t.closest('[data-overlay]');
 
-export function Experience({ initialPath }: { initialPath: string }) {
+export function Experience({ initialPath, photo }: { initialPath: string; photo: boolean }) {
   const [path, setPath] = useState(initialPath);
   const [announce, setAnnounce] = useState('');
   const [said, setSaid] = useState('');
@@ -471,7 +471,7 @@ export function Experience({ initialPath }: { initialPath: string }) {
     </div>
     <Receipt say={setSaid} />
     <CaseStudies at={loc} close={closeStudy} go={go} />
-    <Preview where={loc.entry.id + loc.study} />
+    <Preview where={loc.entry.id + loc.study} photo={photo} say={setSaid} />
     <p className="sr-only" aria-live="polite">
       {said}
     </p>

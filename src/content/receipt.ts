@@ -1,3 +1,4 @@
+import { EMAIL } from './mail.ts';
 import { SOCIALS } from './site.ts';
 
 /**
@@ -9,7 +10,6 @@ import { SOCIALS } from './site.ts';
 export const RECEIPT = { w: 400, h: 580 } as const;
 
 const link = (key: (typeof SOCIALS)[number]['key']) => SOCIALS.find((s) => s.key === key)!.href;
-export const EMAIL = link('email').replace('mailto:', '');
 
 export interface Line {
   y: number;

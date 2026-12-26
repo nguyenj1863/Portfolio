@@ -3,8 +3,8 @@ import type { Theme } from './stops.ts';
 /**
  * What comes up beside a link before it is followed (components/site/Preview.tsx):
  * a picture of the page it leads to, the repository in a few lines, or one of
- * the three small cards that lead to John (Cards.tsx). Only links that lead
- * off the site have one; `data-preview` holds its key.
+ * the three small cards that lead to John (Cards.tsx, Postcard.tsx). Only links
+ * that lead off the site have one; `data-preview` holds its key.
  */
 
 export interface Shot {
@@ -27,7 +27,7 @@ export interface Preview {
   /** a second picture of the same size, in turns with the first */
   then?: Shot;
   repo?: Repo;
-  /** one of the cards in Cards.tsx, and the picture on it */
+  /** one of the cards that lead to John, and the picture on it */
   card?: 'linkedin' | 'github' | 'email';
   picture?: string;
   /** the first one is the stronger */
@@ -37,6 +37,9 @@ export interface Preview {
 }
 
 const own = (name: string, h = 480): Shot => ({ src: `/images/previews/${name}.webp`, w: 640, h });
+
+/** John's photograph from LinkedIn. `npm run photo` puts it here; until then the card does without */
+export const PHOTO = '/images/previews/linkedin.webp';
 
 export const PREVIEWS: Record<string, Preview> = {
   linkedin: { card: 'linkedin' },

@@ -62,7 +62,7 @@ export function TopBar({ entry }: { entry: Entry }) {
           </div>
         ))}
         {SOCIALS.map((s) => (
-          <a key={s.key} className="tone" href={s.href} data-preview={s.key} {...(s.key === 'email' ? {} : { target: '_blank', rel: 'noopener noreferrer' })}>
+          <a key={s.key} className="tone" href={s.href} data-preview={s.key} onClick={() => setOpen(null)} {...(s.key === 'email' ? { 'aria-haspopup': 'dialog' as const } : { target: '_blank', rel: 'noopener noreferrer' })}>
             {s.label}
             {s.key !== 'email' && <span className="sr-only"> (opens in a new tab)</span>}
           </a>

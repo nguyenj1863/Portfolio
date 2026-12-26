@@ -1382,18 +1382,181 @@ html[data-paused] .mouse i {
   letter-spacing: -0.022em;
   color: var(--fg);
 }
-/* an envelope, addressed */
+/* his photograph beside his name, once it is there */
+.card-in[data-photo] {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0.85rem;
+  align-content: start;
+}
+.card-in[data-photo] > img {
+  grid-row: span 2;
+  align-self: center;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 0 0 1px var(--line2);
+}
+.card-in[data-photo] > .card-top {
+  align-self: end;
+}
+.card-in[data-photo] > ul {
+  grid-column: 1 / -1;
+}
+/* a postcard, stamped and addressed; turned over, it has the ways to write on its lines (Postcard.tsx) */
 .pv[data-kind='email'] {
-  width: 316px;
-  height: 178px;
+  --mail-h: 178px;
+  --mail-to: 99px;
+  width: min(316px, 100vw - 24px);
+  height: var(--mail-h);
   padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  perspective: 1000px;
+}
+.pv[data-kind='email']:focus {
+  outline: none;
+}
+@media (pointer: coarse) {
+  /* its lines are as far apart as a finger needs them */
+  .pv[data-kind='email'] {
+    --mail-h: 222px;
+    --mail-to: 123px;
+  }
+  .pv[data-kind='email'] .mail-over {
+    right: 2px;
+    width: 46px;
+    height: 40px;
+  }
+}
+.mail-leaf {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.mail-side {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--line);
   border-radius: 5px;
   background: linear-gradient(168deg, #fdfcf8, #f4f1e8);
+  box-shadow: 0 26px 54px -22px rgba(0, 0, 0, 0.6), 0 6px 16px -8px rgba(0, 0, 0, 0.3);
+  color: #23261f;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+/* the light it loses as it turns away */
+.mail-side::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #1a1c18;
+  opacity: var(--shade, 0);
+  pointer-events: none;
+}
+.mail-back {
+  transform: rotateY(180deg);
+  display: flex;
+  flex-direction: column;
+  padding: 0 17px 5px;
+  font-family: var(--font-mono);
+  cursor: default;
+}
+.mail-leaf[data-up='back'] .mail-back {
+  transform: none;
+}
+.mail-leaf[data-up='back'] .mail-side:not(.mail-back),
+.mail-leaf[data-up='front'] .mail-back {
+  visibility: hidden;
+}
+.mail-head {
+  flex: none;
+  padding: 11px 26px 8px 0;
+  font-size: 0.66rem;
+  line-height: 1.5;
+  color: #6a6d64;
+}
+.mail-head span {
+  margin-left: 0.4em;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.mail-back ul {
+  flex: 1;
+  display: grid;
+  grid-auto-rows: 1fr;
+}
+.mail-back li {
+  border-top: 1px solid rgb(35 38 31 / 0.2);
+}
+.mail-way {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  width: 100%;
+  height: 100%;
+  font: 500 0.8rem / 1 var(--font-mono);
+  letter-spacing: -0.01em;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.14s;
+}
+.mail-way svg {
+  flex: none;
+  width: 17px;
+  height: 15px;
+}
+.mail-way i {
+  margin-left: auto;
+  font-style: normal;
+  color: #6a6d64;
+  transition: transform 0.2s var(--ease);
+}
+.mail-way:hover,
+.mail-way[data-done] {
+  color: #16794b;
+}
+.mail-way:hover i {
+  color: inherit;
+  transform: translate(2px, -2px);
+}
+.mail-way:focus-visible {
+  outline: 2px solid #16794b;
+  outline-offset: -2px;
+  border-radius: 3px;
+}
+.mail-over {
+  position: absolute;
+  right: 6px;
+  top: 2px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 32px;
+  color: #4b4e46;
+  cursor: pointer;
+}
+.mail-over svg {
+  width: 17px;
+  height: 17px;
+  transition: transform 0.3s var(--ease);
+}
+.mail-over:hover {
+  color: #16794b;
+}
+.mail-over:hover svg {
+  transform: rotate(-24deg);
+}
+.mail-over:focus-visible {
+  outline: 2px solid #16794b;
+  outline-offset: -4px;
+  border-radius: 7px;
 }
 .card-mail {
   position: absolute;
   inset: 0;
-  color: #23261f;
 }
 .card-mail > * {
   position: absolute;
@@ -1430,7 +1593,7 @@ html[data-paused] .mouse i {
 .mail-to {
   left: 0;
   right: 0;
-  top: 99px;
+  top: var(--mail-to);
   text-align: center;
   font-family: var(--font-mono);
   font-size: 0.92rem;
@@ -1752,6 +1915,11 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
   .quick > a:not(:first-of-type),
   .quick .ix {
     display: none;
+  }
+  /* what hangs from the bar has room over the exhibition: the words need not step back */
+  html[data-card] .panel .col-right {
+    opacity: 1;
+    visibility: visible;
   }
   /* the words are one column, which scrolls as a whole */
   .panel > .scroll {

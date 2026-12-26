@@ -1,5 +1,7 @@
+import { existsSync } from 'node:fs';
 import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
+import { PHOTO } from '@/content/previews';
 import { ENTRIES, SECTIONS, locate, nameOf, studyOf } from '@/content/stops';
 import { GROUND, SITE } from '@/content/site';
 import { Experience } from '@/components/site/Experience';
@@ -54,5 +56,5 @@ export default async function Page({ params }: Params) {
   const path = pathOf((await params).slug);
   const loc = locate(path);
   if (!loc) notFound();
-  return <Experience initialPath={loc.study ? studyOf(loc.entry) : loc.entry.path} />;
+  return <Experience initialPath={loc.study ? studyOf(loc.entry) : loc.entry.path} photo={existsSync(`public${PHOTO}`)} />;
 }

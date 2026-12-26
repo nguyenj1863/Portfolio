@@ -158,7 +158,7 @@ export function Dock({ at, paused, onPause }: { at: Located; paused: boolean; on
         </ol>
         <p className="sheet-contact">
           {SOCIALS.map((s) => (
-            <a key={s.key} href={s.href} {...(s.key === 'email' ? {} : { target: '_blank', rel: 'noopener noreferrer' })}>
+            <a key={s.key} href={s.href} {...(s.key === 'email' ? { 'aria-haspopup': 'dialog' as const } : { target: '_blank', rel: 'noopener noreferrer' })}>
               {s.label}
             </a>
           ))}

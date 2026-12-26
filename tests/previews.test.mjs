@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ENTRIES } from '../src/content/stops.ts';
-import { PREVIEWS, previewOf } from '../src/content/previews.ts';
+import { EMAIL, WAYS } from '../src/content/mail.ts';
+import { PHOTO, PREVIEWS, previewOf } from '../src/content/previews.ts';
 import { SOCIALS } from '../src/content/site.ts';
 
 const file = (src) => path.join('public', src);
@@ -47,4 +48,36 @@ test('a repository card belongs to the repository its link opens', () => {
 test('an unknown name shows nothing', () => {
   assert.equal(previewOf('nothing'), null);
   assert.equal(previewOf(''), null);
+});
+
+test('the back of the postcard only ever opens an empty message to the address', () => {
+  assert.equal(`mailto:${EMAIL}`, SOCIALS.find((s) => s.key === 'email').href);
+  assert.deepEqual(WAYS.map((w) => w.label), ['Gmail', 'Outlook', 'Default mail app']);
+  for (const w of WAYS) {
+    const url = new URL(w.href);
+    if (w.id === 'app') {
+      assert.equal(w.href, `mailto:${EMAIL}`, 'and nothing after it');
+      continue;
+    }
+    assert.equal(url.protocol, 'https:');
+    assert.equal(url.searchParams.get('to'), EMAIL, w.label);
+    for (const more of ['su', 'subject', 'body', 'cc', 'bcc']) assert.equal(url.searchParams.get(more), null, `${w.label} fills in ${more}`);
+  }
+  assert.equal(new URL(WAYS[0].href).hostname, 'mail.google.com');
+  assert.equal(new URL(WAYS[1].href).hostname, 'outlook.office.com');
+});
+
+test('every link to the address on the site can turn up the postcard', () => {
+  const dir = 'src/components/site';
+  const from = fs.readdirSync(dir).filter((f) => /SOCIALS\.map|SPOTS\.map/.test(fs.readFileSync(path.join(dir, f), 'utf8')));
+  assert.deepEqual(from.sort(), ['Panel.tsx', 'Receipt.tsx', 'Timeline.tsx', 'TopBar.tsx']);
+  for (const f of from) assert.match(fs.readFileSync(path.join(dir, f), 'utf8'), /'email' \? \{ 'aria-haspopup': 'dialog'/, `${f} says what a press does`);
+});
+
+test('the place for the photograph is empty or holds a small square one', async () => {
+  if (!fs.existsSync(file(PHOTO))) return;
+  const { default: sharp } = await import('sharp');
+  const { width, height } = await sharp(file(PHOTO)).metadata();
+  assert.equal(width, height);
+  assert.ok(fs.statSync(file(PHOTO)).size < 40_000);
 });

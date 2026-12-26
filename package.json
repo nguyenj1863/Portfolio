@@ -11,6 +11,7 @@
     "albums": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/albums.mjs",
     "stills": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/render-stills.mjs",
     "cards": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/render-stills.mjs --cards",
+    "photo": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/photo.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"tests/*.test.mjs\""
   },
