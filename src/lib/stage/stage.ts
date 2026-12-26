@@ -476,9 +476,9 @@ export class Stage {
     const top = px('--top-h', 60);
     const f = this.own;
     if (compact) {
-      // the picture has the upper part of the screen, the words the rest
+      // the picture has the upper part of the screen, the words the rest, and a note fits between them
       const share = px('--stage-share', 0.5);
-      Object.assign(f, { high: 1 - (2 * (top + 2)) / h, low: 1 - 2 * share, x: 0, reach: WIDE_COMPACT, centre: 0.75 });
+      Object.assign(f, { high: 1 - (2 * (top + 2)) / h, low: 1 - 2 * share + 56 / h, x: 0, reach: WIDE_COMPACT, centre: 0.75 });
     } else {
       const nav = px('--nav-h', 84);
       const foot = Math.min(FOOT, 1 - (nav + 14) / h);
