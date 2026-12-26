@@ -188,10 +188,9 @@ html[data-grabbing] * {
 .still {
   display: none;
   position: absolute;
-  left: 0;
-  right: 0;
+  left: 14%;
   top: var(--top-h);
-  width: 100%;
+  width: 72%;
   height: calc(100% - var(--top-h) - var(--nav-h) - 8px);
   object-fit: contain;
   object-position: 50% 100%;
@@ -552,8 +551,8 @@ html:not([data-gl='on']) .still,
   color: var(--bg);
   background: var(--fg);
 }
-html:not([data-gl='on']) .choices,
-.site[data-still] .choices {
+html:not([data-gl='on']) :is(.choices, .controls),
+.site[data-still] :is(.choices, .controls) {
   display: none;
 }
 .note {
@@ -991,6 +990,10 @@ html:is([data-menu], [data-card]) .panel .col-right {
   border-radius: 4px;
   color: var(--ink2);
   cursor: pointer;
+}
+/* (a still doesn't move) */
+html:not([data-gl='on']) .pause {
+  visibility: hidden;
 }
 .pause:hover {
   color: var(--ink);
@@ -2012,6 +2015,8 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
     font-size: clamp(1.1rem, 4.9vw, 1.45rem);
   }
   .still {
+    left: 0;
+    width: 100%;
     height: calc(var(--stage-share) * 100svh - var(--top-h));
     object-fit: cover;
     object-position: 50% 80%;
@@ -2096,7 +2101,7 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
   }
   .still {
     left: calc(var(--pad) + var(--col));
-    width: auto;
+    width: calc(100% - var(--pad) - var(--col));
     height: calc(100% - var(--top-h) - var(--nav-h));
   }
   .controls {
