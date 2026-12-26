@@ -2,20 +2,20 @@ import * as THREE from 'three';
 import { FEATURED, SHEET } from '@/content/albums';
 import { shelf } from '../../shelf';
 import { Spring } from '../../motion/spring';
-import type { Kit } from './kit';
-import { createPrint, type Fonts, type Print } from '../stipple/picture';
+import { INK, Kit, type Look } from './kit';
+import { createPicture, createPrint, loadPicture, printFonts, type Fonts, type Print } from '../stipple/picture';
 import { createSleeve, sleeveGeometry } from '../stipple/sleeve';
-import { S, STAND, THICK, Way, inFront, inRack, rackAt } from './music.flight.ts';
+import { CRATE, S, STAND, THICK, Way, inCrate, inFront } from './music.flight.ts';
 import { clamp01, inOut } from './motion';
 import { createDisc, type Disc } from './music.disc';
-import { drawBack } from './music.prints';
+import { drawBack, drawMark } from './music.prints';
 import type { Exhibit } from './shelf';
 import type { EnterMode, Hand, Part, SceneContext, ShadowPen } from './types';
 
 /**
- * Off the Clock, music: eight records in a rack, one of them out.
+ * Off the Clock, music: eight records in a crate, one of them out.
  *
- * In the rack each sleeve is a step higher than the one before it, so every
+ * In the crate each sleeve is a step higher than the one before it, so every
  * cover shows. The one under the pointer comes up a little. The one that is
  * picked comes out: first the one in front slips its record back in and goes
  * home, then this one is lifted out sideways, stands in front, and its record
@@ -35,8 +35,33 @@ const PULLED = 0.6;
 /** how far a sleeve comes up under the pointer (m) */
 const UP = 0.23;
 /** the way out and home (s) */
-const OUT = 0.62;
-const BACK = 0.4;
+const OUT = 0.66;
+const BACK = 0.42;
+
+/** drawn like planed wood: the grain runs along each board */
+const GRAIN = /* glsl */ `
+float gr1(float x) { return fract(sin(x * 91.17) * 43758.5453); }
+float gr(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(gr1(i), gr1(i + 1.0), f); }
+uniform float uUnit;
+void paint(vec3 rest, float th, inout vec3 hi, inout vec3 lo, inout float soft, inout float gloss) {
+  vec3 at = rest / uUnit;
+  vec3 face = abs(cross(dFdx(at), dFdy(at)));
+  float along = face.z > face.x ? at.x : at.z;
+  float board = floor(at.y / 0.1925) * 3.0 + (face.z > face.x ? 1.0 : 2.0) * 7.0 + sign(face.z > face.x ? at.z : at.x) * 2.3;
+  // lines that wander a little, and part round a knot
+  float knot = (at.y - (floor(at.y / 0.1925) + 0.35 + 0.3 * gr1(board)) * 0.1925) / 0.03;
+  float near = exp(-pow((along - (gr1(board + 4.0) - 0.5) * 0.7) / 0.075, 2.0) - knot * knot);
+  float f = (at.y + 0.02 * (gr(along * 2.1 + board * 5.0) - 0.5) + near * 0.03 * sign(knot)) * 70.0;
+  float w = fwidth(f);
+  float id = floor(f);
+  float there = gr(along * (3.0 + 4.0 * gr1(id + board)) + id * 17.0);
+  float d = abs(fract(f) - 0.5 - 0.36 * (gr1(id * 3.0 + board) - 0.5));
+  float wide = 0.03 + 0.12 * smoothstep(0.4, 0.95, there);
+  float line = (1.0 - smoothstep(wide - w * 0.6, wide + w * 0.6, d)) * smoothstep(0.34, 0.5, there);
+  hi = mix(hi, lo, line * 0.62 * step(face.y, max(face.x, face.z)));
+}
+`;
+const WOOD: Look = { as: 'ink', ...INK.shell, from: 0.56, to: 0.04, soft: 0.3, edge: 0.3, ao: 0.8, paint: GRAIN };
 
 const UNSEEN = new THREE.MeshBasicMaterial({ visible: false });
 
@@ -50,13 +75,19 @@ interface Sleeve {
   up: Spring;
 }
 
+/** the crate, the covers and the fonts for what is printed on them */
+export async function loadRecords(ctx: SceneContext, size: number) {
+  const [kit, sheet, fonts] = await Promise.all([Kit.load(ctx, 'music', { '@wood': WOOD }), loadPicture(SHEET.url), printFonts()]);
+  return new Records(ctx, kit, sheet, fonts, size);
+}
+
 export class Records implements Exhibit {
   readonly group = new THREE.Group();
   readonly parts: Part[] = [];
   private readonly sleeves: Sleeve[] = [];
   private readonly disc: Disc;
   private readonly backs: Print;
-  private readonly rack: THREE.Object3D;
+  private readonly mark: Print;
   /** the one in front, or on its way there or home */
   private one = shelf.now;
   private way = new Way(shelf.now);
@@ -72,17 +103,16 @@ export class Records implements Exhibit {
   /** the sleeve under the pointer; -1: none */
   private over = -1;
   private wait = 0;
-  /** the rack is beside the one in front (1), or behind it (0) */
-  private open = 1;
 
   constructor(
     private readonly ctx: SceneContext,
-    kit: Kit,
+    readonly kit: Kit,
     private readonly sheet: THREE.Texture,
     fonts: Fonts,
-    /** how large all of this stands in the middle (shelf.places.ts) */
+    /** how large all of this stands on the plate */
     private readonly size: number,
   ) {
+    this.group.add(kit.root);
     const { cols, rows } = SHEET;
     const px = 320;
     this.backs = createPrint(cols * px, rows * px);
@@ -107,7 +137,7 @@ export class Records implements Exhibit {
       kit.own(mat);
       // what the pointer finds stays where the sleeve stands at rest: a cover that rises never slips from under it
       const stand = new THREE.Mesh(plane, UNSEEN);
-      inRack(i, 0, stand.position, stand.quaternion);
+      inCrate(i, 0, stand.position, stand.quaternion);
       this.group.add(stand);
       this.parts.push({
         meshes: [stand],
@@ -127,11 +157,13 @@ export class Records implements Exhibit {
     const hover = (on: boolean) => (this.near = on);
     this.parts.push({ meshes: [front], cursor: 'pointer', hover, click: () => this.pull() }, { meshes: [record], cursor: 'grab', hover, click: () => this.pull(), grab: (h) => this.grab(h), liftable: true });
 
-    this.rack = kit.get('rack');
-    const ledge = kit.get('ledge');
-    ledge.position.set(STAND.x, 0, STAND.z);
-    ledge.rotation.y = STAND.yaw;
-    this.group.add(this.rack, ledge);
+    this.mark = createPrint(680, 136, 1.2);
+    this.mark.draw((g) => drawMark(g, fonts));
+    const paint = createPicture(this.mark.texture, { transparent: true });
+    paint.depthWrite = false;
+    kit.get('crate_mark').material = kit.own(paint);
+    kit.get('crate_mark').renderOrder = 3;
+    kit.scaled(size);
     this.settle();
   }
 
@@ -205,7 +237,7 @@ export class Records implements Exhibit {
     this.near = false;
     if (mode === 'still' || this.one !== shelf.now) this.settle();
     if (mode === 'first') {
-      // the first time it comes out of the rack
+      // the first time it comes out of the crate
       this.u = 0;
       this.wait = 0.5;
       this.slide.snap(0);
@@ -218,8 +250,7 @@ export class Records implements Exhibit {
     this.near = this.pulling = false;
   }
 
-  step(dt: number, _t: number, open: number, live: boolean) {
-    this.open = open;
+  step(dt: number, _t: number, live: boolean) {
     const want = shelf.now;
     if (this.one !== want && (this.ctx.reduced() || !dt)) {
       this.settle();
@@ -259,30 +290,22 @@ export class Records implements Exhibit {
   }
 
   private pose() {
-    const { open, rack } = this;
-    const at = rackAt(open);
-    rack.position.set(at.x, 0, at.z);
-    rack.rotation.y = at.yaw;
-    // up out of the rack slowly, quickly across, and set down gently
+    // up out of the crate slowly, quickly across, and set down gently
     const e = inOut(clamp01(this.u));
     this.sleeves.forEach((s, i) => {
-      if (i !== this.one) inRack(i, s.up.value, s.mesh.position, s.mesh.quaternion, open);
+      if (i !== this.one) inCrate(i, s.up.value, s.mesh.position, s.mesh.quaternion);
       else if (this.u >= 1) inFront(this.rock.value * 0.08, s.mesh.position, s.mesh.quaternion);
-      else {
-        this.way.at(e, s.mesh.position, s.mesh.quaternion);
-        // (the rack may be on its way behind it at the same time)
-        s.mesh.position.x += (at.x - rackAt(1).x) * (1 - e);
-      }
+      else this.way.at(e, s.mesh.position, s.mesh.quaternion);
     });
-    // the shadow on each cover of the one that stands in front of it
-    let edge = -9;
+    // the shadow of what stands in front: the crate's own side for the first, a sleeve for all others
+    let edge = CRATE.h;
     this.sleeves.forEach((s, i) => {
       const f = s.mat.uniforms.uFront.value as THREE.Vector2;
       if (i === this.one && e > 0.02) {
-        f.set(-9, 0);
+        f.set(0, 0);
         return;
       }
-      inRack(i, s.up.value, P, Q, open);
+      inCrate(i, s.up.value, P, Q);
       const foot = P.y - (S / 2) * Math.cos(0.21);
       f.set((edge - foot) / S, 0.5);
       edge = foot + S * Math.cos(0.21);
@@ -295,21 +318,19 @@ export class Records implements Exhibit {
   }
 
   shadows(pen: ShadowPen) {
-    const at = rackAt(this.open);
-    const c = Math.cos(at.yaw), s = Math.sin(at.yaw);
-    // the ribs of the rack, and what all those sleeves keep the light from
-    for (const x of [-0.3, 0.3]) pen(at.x + x * c + 0.03 * s, at.z - x * s + 0.03 * c, 0.016, 0.27, at.yaw, 0.7, 1);
-    pen(at.x + 0.02 * s, at.z + 0.02 * c, 0.48, 0.28, at.yaw, 0.55, 1);
+    pen(CRATE.x, CRATE.z, CRATE.w * 0.53, CRATE.d * 0.55, CRATE.yaw, 0.85, 1);
+    pen(STAND.x, STAND.z, STAND.w * 0.54, STAND.d * 0.6, STAND.yaw, 0.7, 1);
     const { mesh } = this.sleeves[this.one];
-    const high = Math.max(0, mesh.position.y - S / 2 - STAND.foot);
+    const high = Math.max(0, mesh.position.y - S / 2);
     V.set(1, 0, 0).applyQuaternion(mesh.quaternion);
-    if (this.u > 0.35) pen(mesh.position.x, mesh.position.z + 0.02, 0.5 * Math.abs(V.x) + 0.02, 0.1, Math.atan2(-V.z, V.x), 0.5 / (1 + high * 5), 0.6);
-    for (const x of [-0.2, 0.2]) pen(STAND.x + x, STAND.z - 0.08, 0.012, 0.13, STAND.yaw, 0.6, 1);
+    if (this.u > 0.35) pen(mesh.position.x, mesh.position.z - 0.03, 0.5 * Math.abs(V.x) + 0.02, 0.09, Math.atan2(-V.z, V.x), 0.5 / (1 + high * 5), 0.6);
   }
 
   dispose() {
+    this.kit.dispose();
     this.disc.dispose();
     this.sheet.dispose();
     this.backs.texture.dispose();
+    this.mark.texture.dispose();
   }
 }

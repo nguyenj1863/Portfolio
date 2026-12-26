@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { backOut, inOut, win } from './motion';
 import { Windmill } from './roblox.windmill';
-import type { Kit } from './kit';
+import type { Kit, Look } from './kit';
 import type { Exhibit } from './shelf';
 import type { EnterMode, Motion, Part, SceneContext, ShadowPen } from './types';
 
@@ -14,8 +14,10 @@ import type { EnterMode, Motion, Part, SceneContext, ShadowPen } from './types';
 /** the island stands this much higher than over the platform (m), and is held out to the viewer a little (rad) */
 const RAISED = 0.06;
 const TIPPED = 0.07;
-/** where its rod goes in (build_shelf.py) */
-const MAST = { x: 0.31, z: -0.163 };
+/** the rod it stands on: where it goes in, and its outline from the edge of its foot to its tip */
+const MAST = { x: 0.31, z: -0.163, line: [[0.24, 0], [0.24, 0.007], [0.235, 0.0115], [0.228, 0.013], [0.045, 0.0135], [0.018, 0.02], [0.0125, 0.05], [0.0125, 0.425], [0, 0.425]] };
+/** satin silver; on something this slim dots would look like dirt */
+const ROD: Look = { as: 'ink', light: ['#D6DAD7', '#E4E7E4'], dark: ['#1D2220', '#3E4440'], metal: 0.5, gloss: 0.5, edge: 0.34, plain: true, soft: 1, from: 0.7, to: -0.35, ao: 0 };
 /** the way the mill looks (roblox.windmill.ts) */
 const FACE = (-28 * Math.PI) / 180;
 
@@ -42,6 +44,7 @@ export class Isle implements Exhibit {
   readonly group = new THREE.Group();
   readonly parts: Part[] = [];
   private readonly mill: Windmill;
+  private readonly rod: THREE.Mesh;
   private readonly pieces: { o: THREE.Object3D; from: THREE.Vector3; off: THREE.Vector3; at: number }[] = [];
   /** seconds since it began to come apart, or to go together (the other way round) */
   private t = Infinity;
@@ -50,12 +53,15 @@ export class Isle implements Exhibit {
   constructor(
     private readonly ctx: SceneContext,
     readonly kit: Kit,
-    stands: Kit,
   ) {
     this.mill = new Windmill(kit);
     this.mill.shown.setFromAxisAngle(new THREE.Vector3(1, 0, 0), TIPPED);
     kit.root.position.y = RAISED;
-    this.group.add(kit.root, stands.get('mast'));
+    const mast = new THREE.Mesh(new THREE.LatheGeometry(MAST.line.map(([r, y]) => new THREE.Vector2(r, y)), 64));
+    mast.position.set(MAST.x, 0, MAST.z);
+    kit.dress(mast, ROD);
+    this.rod = mast;
+    this.group.add(kit.root, mast);
     for (const [names, x, y, z, at] of OFF)
       for (const n of names) {
         const o = kit.get(n);
@@ -100,7 +106,7 @@ export class Isle implements Exhibit {
     this.whole();
   }
 
-  step(dt: number, t: number, _open: number, live: boolean, m: Motion) {
+  step(dt: number, t: number, live: boolean, m: Motion) {
     this.t += dt;
     if (this.open && (this.t > GOES + STAYS || !live)) this.apart(false);
     // (the anchor hangs, and stays behind when it is turned)
@@ -124,6 +130,7 @@ export class Isle implements Exhibit {
   }
 
   dispose() {
+    this.rod.geometry.dispose();
     this.kit.dispose();
   }
 }

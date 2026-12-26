@@ -1,6 +1,6 @@
 """
-The dessert spoon: upright beside the dish on "Off the Clock" (build_shelf.py),
-and left standing in what is over on the last page (build_contact.py).
+The dessert spoon, left standing in what is over on the last page
+(build_contact.py).
 """
 import math
 

@@ -139,6 +139,8 @@ const UNSEEN = new THREE.MeshBasicMaterial({ visible: false });
 const PRINT = { x: 0, z: 0, yaw: 0, w: 0, high: 0, floor: false };
 
 const paced = (dt: number, rate: number) => 1 - Math.exp(-dt * rate);
+/** degrees: how much further from above this one is seen than the others */
+const raised = (c: Cell) => (RAISED[c.entry.scene] ?? 0) + (c.scene?.raised ?? 0);
 
 /** nothing below this has its matrices worked out while it can't be seen; three.js does that in every frame */
 const restful = (o: THREE.Object3D) => {
@@ -522,7 +524,7 @@ export class Stage {
 
   /** how a certain entry is seen */
   private viewOf(c: Cell): View {
-    return { ...this.plain, el: this.plain.el + (RAISED[c.entry.scene] ?? 0) };
+    return { ...this.plain, el: this.plain.el + raised(c) };
   }
 
   private get setting() {
@@ -1149,7 +1151,7 @@ export class Stage {
     blendViews(this.view, { ...base, top: this.rowed && c.entry.tech.length ? Math.max(base.top, c.tall) : base.top }, real ? paced(real, 5) : 1, this.view);
     // how high it stands belongs to where the visitor is on the line, not to the time
     const i = Math.min(this.cells.length - 1, Math.max(0, Math.floor(row.x)));
-    const [here, next] = [this.cells[i], this.cells[Math.min(this.cells.length - 1, i + 1)]].map((o) => RAISED[o.entry.scene] ?? 0);
+    const [here, next] = [this.cells[i], this.cells[Math.min(this.cells.length - 1, i + 1)]].map(raised);
     this.view.el = base.el + lerp(here, next, smooth(clamp01(row.x - i)));
     blendFrames(this.own, this.beside, this.aside, this.frame);
     if (this.intro) {

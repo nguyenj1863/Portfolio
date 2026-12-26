@@ -100,6 +100,8 @@ export interface StageScene {
   readonly origin: THREE.Vector3;
   /** how much larger it stands on the plate than it was made (nothing: as large) */
   readonly scale?: number;
+  /** degrees: how much further from above it is seen at the moment, where that changes (camera.ts) */
+  readonly raised?: number;
   /** how high it reaches (m), where that is more than the plate's usual 1.5: on a narrow screen the labels stand above it */
   readonly tall?: number;
   readonly actions?: Action[];

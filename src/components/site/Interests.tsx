@@ -6,9 +6,9 @@ import { ALBUMS, FEATURED } from '@/content/albums';
 import { shelf, useShelf } from '@/lib/shelf';
 
 /**
- * Off the Clock: which of the three things is in the middle of the stage, and
- * its caption. The stage follows what is picked here, and this follows what is
- * picked there (lib/shelf.ts). Without the stage all three captions are shown.
+ * Off the Clock: which of the three things is on the plate, and its caption.
+ * The stage follows what is picked here, and this follows what is picked there
+ * (lib/shelf.ts). Without the stage all three captions are shown.
  */
 
 const at = (i: number) => ({ '--i': i }) as CSSProperties;
@@ -16,7 +16,7 @@ const at = (i: number) => ({ '--i': i }) as CSSProperties;
 export function Interests({ of, i }: { of: Interest[]; i: number }) {
   const { kind } = useShelf();
   return (
-    <div className="choices r" role="group" aria-label="Interests" style={at(i)}>
+    <div className="choices interests r" role="group" aria-label="Interests" style={at(i)}>
       {of.map((x) => (
         <button key={x.id} type="button" aria-pressed={x.id === kind} onClick={() => shelf.show(x.id)}>
           {x.name}
@@ -58,7 +58,7 @@ export function Captions({ of, i }: { of: Interest[]; i: number }) {
   );
 }
 
-/** the album that is out of the rack, where to hear it, the ones next to it, and the way to all of them */
+/** the album that is out of the crate, where to hear it, the ones next to it, and the way to all of them */
 function Album({ i }: { i: number }) {
   const { album } = useShelf();
   const a = FEATURED[album];

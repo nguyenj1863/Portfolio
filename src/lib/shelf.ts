@@ -2,8 +2,8 @@ import { useSyncExternalStore } from 'react';
 import { FEATURED, FIRST } from '@/content/albums';
 
 /**
- * Off the Clock: which of the three things stands in the middle, and which of
- * the featured albums is out of the rack. The page's words and the stage share
+ * Off the Clock: which of the three things is on the plate, and which of the
+ * featured albums is out of the crate. The page's words and the stage share
  * this: either changes it, both follow.
  */
 
@@ -31,7 +31,7 @@ export const shelf = {
     const album = ((i % n) + n) % n;
     if (album !== state.album) change({ album });
   },
-  /** bring this to the middle */
+  /** bring this onto the plate */
   show(kind: Interest) {
     if (kind !== state.kind) change({ kind });
   },

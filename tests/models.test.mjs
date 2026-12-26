@@ -55,7 +55,7 @@ test('every model is packed, and small', () => {
     assert.equal(used.size, json.accessors.length, `${n} carries data that nothing uses`);
   }
   // (a visitor who goes to every section fetches them one after the other, ahead of time)
-  assert.ok(sum < 2.7 * 1024 * 1024, `all models together: ${Math.round(sum / 1024)} KB`);
+  assert.ok(sum < 2.8 * 1024 * 1024, `all models together: ${Math.round(sum / 1024)} KB`);
 });
 
 test('the server says that the models are gzipped', async () => {
@@ -72,7 +72,9 @@ test('every look a model asks for exists', () => {
   assert.ok(shared.size > 10);
   for (const [scene, models] of Object.entries(MODELS)) {
     const file = code('index').match(new RegExp(`${scene}: \\(ctx\\) => import\\('\\./(\\w+)'\\)`))[1];
-    const own = new Set([...code(file).matchAll(/'@(\w+)': /g)].map((m) => m[1]));
+    // (a scene of several files names the looks where it loads the model)
+    const files = [file, ...[...code(file).matchAll(/from '\.\/([\w.]+?)(?:\.ts)?'/g)].map((m) => m[1])].filter((f) => f !== 'kit');
+    const own = new Set([...files.map(code).join('').matchAll(/'@(\w+)': /g)].map((m) => m[1]));
     for (const name of models)
       for (const node of read(name).json.nodes) {
         const look = node.extras?.look;

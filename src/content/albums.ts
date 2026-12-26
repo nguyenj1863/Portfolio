@@ -5,7 +5,7 @@ import { slugOf } from './album-slug';
 /**
  * The albums. The list is John's own (albums.json); what belongs to the covers
  * is made from it by `npm run albums`. Eight are marked as featured: those
- * stand in the rack. Both the rack and the gallery go by colour: blue, then
+ * stand in the crate. Both the crate and the gallery go by colour: blue, then
  * violet, red, yellow and green, and the black and white ones last.
  */
 
@@ -22,7 +22,7 @@ export interface Album {
   ink: string;
   tint: string | null;
   swatches: string[];
-  /** its place on the sheet with all covers, and on the rack's */
+  /** its place on the sheet with all covers, and on the crate's */
   cell: number;
   slot: number;
 }
@@ -69,12 +69,12 @@ export const ALBUMS: Album[] = LIST.map((a, cell) => {
 });
 ALBUMS.sort((a, b) => hue(a.tint, a.back) - hue(b.tint, b.back));
 
-/** the ones in the rack, front to back */
+/** the ones in the crate, front to back */
 export const FEATURED = ALBUMS.filter((a) => a.slot >= 0);
 
 /** the one that is out of it to begin with */
 export const FIRST = Math.max(0, FEATURED.findIndex((a) => a.title === 'After Hours'));
 
-/** the covers in the rack, and all of them, on one sheet each (scripts/albums.mjs) */
+/** the covers in the crate, and all of them, on one sheet each (scripts/albums.mjs) */
 export const SHEET = { url: '/images/albums/rack.webp', cols: 4, rows: Math.ceil(RACK.length / 4) };
 export const WALL = { url: '/images/albums/all.webp', cols: 8, rows: Math.ceil(LIST.length / 8) };

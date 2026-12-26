@@ -519,6 +519,12 @@ html:not([data-gl='on']) .still,
   cursor: pointer;
   transition: background-color 0.16s, color 0.16s, box-shadow 0.16s;
 }
+/* (the three interests share a line: there is room for it beside the column) */
+@media (min-width: 861px) {
+  .interests {
+    margin-right: -2.6rem;
+  }
+}
 /* four of them share a line where there is room for it, and stand two by two where there isn't */
 .choices:has(> :nth-child(4)) button {
   padding-inline: 0.72rem;
