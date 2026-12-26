@@ -1,9 +1,13 @@
-import { clamp01, easeOut, smooth, win } from './motion.ts';
+import { SPOT, around } from './chromaticity.gait.ts';
+import { clamp01, easeOut, lerp, smooth, win } from './motion.ts';
 
 /**
  * The player, the way the game's camera sees one: seventeen points on a body
  * (those of MoveNet, the model the game uses) and the lines between them. The
  * figure on the platform is bent out of wire through exactly these.
+ *
+ * It runs on the spot, which is how the game is played, in step with the one
+ * in the game. To shoot, its right arm comes up and points at the screen.
  *
  * In its own frame it looks along +z, its left hand is on the side of +x, and
  * y = 0 is what it stands on (m).
@@ -36,17 +40,22 @@ export const LANDS = LEAVES + AIR;
 export const RECOVERS = LANDS + 0.42;
 export const HEIGHT = 0.125;
 
-export type Doing = 'stand' | 'jog' | 'jump';
+export type Doing = 'run' | 'jump';
 
 type Vec = [number, number, number];
+const mix = (a: Vec, b: Vec, k: number): Vec => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+const TURN = Math.PI * 2;
 
 export class Player {
-  doing: Doing = 'stand';
+  doing: Doing = 'run';
   /** since the jump began (s) */
   t = 0;
-  /** 0..1: how much it jogs, and the phase of its steps */
-  private pace = 0;
-  private stride = 0;
+  /** 0..1: how much of a run it is, and where in its stride: at 0 the right foot comes down */
+  private pace = 1;
+  private phase = 0;
+  /** 0..1: its right arm is up and points at the screen, and what the shot does to it */
+  aims = 0;
+  kick = 0;
   /** where the seventeen points are */
   readonly at = new Float32Array(POINTS.length * 3);
 
@@ -66,20 +75,21 @@ export class Player {
     return this.doing === 'jump' && this.t > LEAVES && this.t < LANDS;
   }
 
-  /** `runs`: whoever is in the game is running; `now`: for breathing */
-  step(dt: number, runs: boolean, now = 0) {
+  /** `phase`: where the one in the game is in their stride */
+  step(dt: number, phase: number) {
     if (this.doing === 'jump') {
       this.t += dt;
-      if (this.t >= RECOVERS) this.doing = 'stand';
+      if (this.t >= RECOVERS) this.doing = 'run';
     }
-    const jogs = runs && (this.doing !== 'jump' || this.t > LANDS + 0.08);
-    this.pace += ((jogs ? 1 : 0) - this.pace) * (1 - Math.exp(-dt * 7));
-    if (this.pace < 0.004 && !jogs) this.pace = this.stride = 0;
-    this.stride += dt * 9.4 * (jogs || this.pace > 0.02 ? 1 : 0);
-    this.pose(now);
+    // it stops running to jump, and falls into step again when it has landed
+    const runs = this.doing === 'run' || this.t > LANDS + 0.1;
+    this.pace += ((runs ? 1 : 0) - this.pace) * (1 - Math.exp(-dt * (runs ? 9 : 16)));
+    if (this.pace > 0.999) this.pace = 1;
+    this.pose(phase);
   }
 
-  private pose(now: number) {
+  private pose(phase: number) {
+    this.phase = phase;
     const t = this.doing === 'jump' ? this.t : 9;
     const air = win(t, LEAVES, LANDS);
     const lift = t < 9 ? HEIGHT * 4 * air * (1 - air) : 0;
@@ -87,16 +97,17 @@ export class Player {
     const bend = t >= 9 ? 0 : t < LEAVES ? (t < LEAVES * 0.62 ? easeOut(t / (LEAVES * 0.62)) : 1 - 1.12 * smooth(win(t, LEAVES * 0.62, LEAVES))) : t < LANDS ? -0.12 * (1 - air) : 0.72 * Math.sin(Math.PI * Math.pow(win(t, LANDS, RECOVERS), 0.55));
     // the legs are drawn up on the way
     const tuck = t < 9 ? Math.sin(Math.PI * air) : 0;
-    const jog = this.pace;
-    const s = this.stride;
-    const breath = Math.sin(now * 1.7) * 0.0016 * (1 - jog);
+    const { pace: run, aims, kick } = this;
+    // 1: the left knee is in front, -1: the right one. The shoulders turn against the hips, less while it aims
+    const lead = Math.cos((phase + 0.5 - 0.76) * TURN) * run;
+    const hips = 0.0075 * lead;
+    const twist = -0.0155 * lead * (1 - 0.6 * aims) - 0.011 * aims;
 
-    const lean = 0.05 + 0.1 * jog + 0.62 * Math.max(0, bend) + 0.16 * tuck;
-    const hip: Vec = [0, SOLE + (LIMB.thigh + LIMB.shin) * 0.972 - 0.072 * bend + lift + breath + jog * (0.006 * Math.abs(Math.sin(s)) - 0.006), -0.05 * Math.max(0, bend)];
+    const lean = 0.05 + 0.12 * run + 0.62 * Math.max(0, bend) + 0.16 * tuck - 0.05 * kick * aims;
+    const hip: Vec = [0, SOLE + (LIMB.thigh + LIMB.shin) * 0.972 - 0.072 * bend + lift + run * around(SPOT.hips, phase * 2), -0.05 * Math.max(0, bend)];
     const chest: Vec = [0, hip[1] + LIMB.torso * Math.cos(lean), hip[2] + LIMB.torso * Math.sin(lean)];
     const nod = lean * 0.45;
     const head: Vec = [0, chest[1] + LIMB.neck * Math.cos(nod), chest[2] + LIMB.neck * Math.sin(nod) + 0.006];
-    const twist = Math.sin(s) * 0.1 * jog;
 
     const put = (n: Point, v: Vec) => this.at.set(v, P[n] * 3);
     const r = LIMB.head;
@@ -104,22 +115,24 @@ export class Player {
     for (const [side, q] of [['l', 1], ['r', -1]] as const) {
       put(`eye_${side}`, [q * r * 0.4, head[1] + r * 0.22, head[2] + r * 0.88]);
       put(`ear_${side}`, [q * r * 0.98, head[1] + r * 0.06, head[2] - r * 0.1]);
-      const h: Vec = [q * HIPS, hip[1], hip[2] - q * twist * 0.12];
-      const c: Vec = [q * SHOULDERS * Math.cos(twist), chest[1] + (q < 0 ? 0.004 : 0), chest[2] + q * twist * SHOULDERS * 2.2];
+      // (the hip on the side of the lifted knee sinks a little, the shoulder over it comes up)
+      const h: Vec = [q * HIPS, hip[1] - q * lead * 0.0032, hip[2] + q * hips];
+      const c: Vec = [q * Math.sqrt(SHOULDERS * SHOULDERS - twist * twist), chest[1] + q * lead * 0.0028 + (q < 0 ? 0.005 * aims : 0), chest[2] + q * twist];
       put(`hip_${side}`, h);
       put(`shoulder_${side}`, c);
-      // the foot: on the ground, coming up in a run, or hanging under the hips
-      const phase = s + (q > 0 ? 0 : Math.PI);
-      const step = Math.max(0, Math.sin(phase)) * jog;
-      const foot: Vec = [q * (HIPS + 0.004), SOLE + lift + 0.05 * step + 0.045 * tuck, q * 0.014 * (1 - jog) - 0.012 * step - 0.052 * tuck];
-      this.limb(`knee_${side}`, `ankle_${side}`, h, foot, LIMB.thigh, LIMB.shin, q * 0.06, -1);
-      // the right hand aims at the screen all the while; the left one swings
-      const swing = Math.sin(phase + Math.PI) * jog;
+      // the foot: where the stride has it, or hanging under the hips
+      const mine = phase + (q > 0 ? 0.5 : 0);
+      const stands: Vec = [q * (HIPS + 0.004), SOLE + lift + 0.045 * tuck, q * 0.014 - 0.052 * tuck];
+      const steps: Vec = [q * (HIPS - 0.006), SOLE + Math.max(0, around(SPOT.above, mine)), around(SPOT.ahead, mine)];
+      this.limb(`knee_${side}`, `ankle_${side}`, h, mix(stands, steps, run), LIMB.thigh, LIMB.shin, q * 0.06, -1);
+      // the hands: bent arms swing against the legs; in a jump they go back and then up
       const back = Math.max(0, bend);
-      const hand: Vec =
-        q < 0
-          ? [c[0] + 0.012, c[1] - 0.004 + 0.02 * tuck - 0.018 * back, c[2] + 0.152 - 0.01 * back]
-          : [c[0] + 0.022, c[1] - 0.146 + jog * 0.07 + 0.16 * tuck + 0.02 * back, c[2] + 0.034 + jog * (0.045 + 0.05 * swing) + 0.08 * tuck - 0.115 * back];
+      const swing = 0.5 + 0.5 * Math.cos((mine - 0.26) * TURN);
+      const hangs: Vec = [c[0] + q * 0.022, c[1] - 0.146 + 0.16 * tuck + 0.02 * back, c[2] + 0.034 + 0.08 * tuck - 0.115 * back];
+      const runs = mix([c[0] + q * 0.014, c[1] - 0.116, c[2] - 0.028], [c[0] - q * 0.024, c[1] - 0.03, c[2] + 0.104], swing);
+      let hand = mix(hangs, runs, run);
+      // the right one points at the screen, and the shot pushes it back and up
+      if (q < 0) hand = mix(hand, [c[0] + 0.012, c[1] - 0.004 + 0.02 * tuck - 0.018 * back + 0.036 * kick, c[2] + 0.156 - 0.01 * back - 0.034 * kick], aims);
       this.limb(`elbow_${side}`, `wrist_${side}`, c, hand, LIMB.upper, LIMB.fore, q * 0.4, 1);
     }
   }

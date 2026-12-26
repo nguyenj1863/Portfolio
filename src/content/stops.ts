@@ -403,7 +403,7 @@ export const SECTIONS: Section[] = [
           best: { value: '3rd place', says: 'in Interactive & Entertainment Game Design at DandyHacks 2025' },
         },
         brief: ['3rd Place, DandyHacks 2025', 'A game you play by moving'],
-        art: 'A handheld controller is pointed at a screen. Behind the screen is a cave from the real game, with a runner, a gap to jump and a crystal to shoot. In front of its camera stands a small figure of wire, bent through the points the game finds on a body: when it jumps, the runner jumps the gap. A small bronze cup stands on top of the screen.',
+        art: 'A handheld controller is pointed at a screen. Behind the screen is a cave from the real game. A runner runs through it, with crystals to shoot and a gap to jump. In front of its camera a small figure of wire, bent through the points the game finds on a body, runs on the spot: when it jumps, so does the runner. A readout in the corner of the game shows the calories it estimates. A small bronze cup stands on top of the screen.',
       },
     ],
   },

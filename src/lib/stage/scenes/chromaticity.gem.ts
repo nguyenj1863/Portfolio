@@ -120,6 +120,7 @@ export class Gem {
   size = 0;
   /** since it broke (s) */
   broken = LIFE;
+  private calm = false;
 
   constructor() {
     this.body = new THREE.Mesh(crystal(), material({ uTone: { value: new THREE.Vector4() } }));
@@ -144,10 +145,12 @@ export class Gem {
     this.tone.needsUpdate = true;
   }
 
-  /** it breaks; `push` is the way the shot went (m/s, in the window's frame) */
-  burst(push: THREE.Vector3) {
+  /** it breaks; `push` is the way the shot went (m/s, in the window's frame); `calm`: fewer pieces, and all of them stay in the window */
+  burst(push: THREE.Vector3, calm = false) {
     this.broken = 0;
+    const size = Math.min(1, 0.45 + 0.6 * this.size);
     this.size = 0;
+    this.calm = calm;
     const c = this.color;
     this.pieces.forEach((o, i) => {
       const y = chance(i, 1);
@@ -156,10 +159,11 @@ export class Gem {
       o.p.set(Math.cos(a) * r, y * TALL * 0.42, Math.sin(a) * r).add(this.at);
       // mostly toward the viewer: they come out of the window
       o.v.set(Math.cos(a) * 0.62, 0.72 + y * 0.45 + chance(i, 3) * 0.2, 0.72 + Math.sin(a) * 0.42).addScaledVector(push, 0.16);
+      if (calm) o.v.set(o.v.x * 0.72, o.v.y * 0.72, 0);
       o.axis.set(chance(i, 4), chance(i, 5), chance(i, 6)).normalize();
       o.w = 5 + chance(i, 7) * 6;
       o.q.setFromAxisAngle(o.axis, a);
-      const s = i < 6 ? 0.03 : 0.0165;
+      const s = calm && i % 2 ? 0 : (i < 6 ? 0.03 : 0.0165) * size;
       o.s.set(s * (1 + chance(i, 8) * 0.35), s * (1.5 + chance(i, 9) * 0.5), s * (0.75 + chance(i, 10) * 0.3));
       const light = 0.9 + chance(i, 11) * 0.22;
       this.tone.setXYZW(SPARKS + i, c.r * light, c.g * light, c.b * light, 0.08);
@@ -196,7 +200,7 @@ export class Gem {
         o.v.y -= 3.1 * dt;
         o.p.addScaledVector(o.v, dt);
         // on the platform, once they are out of the window
-        if (o.p.z > 0.02 && o.p.y < floor + o.s.x) {
+        if (!this.calm && o.p.z > 0.02 && o.p.y < floor + o.s.x) {
           o.p.y = floor + o.s.x;
           if (o.v.y < 0) o.v.y *= -0.36;
           o.v.x *= 0.7;

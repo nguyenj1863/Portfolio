@@ -1,40 +1,45 @@
 import * as THREE from 'three';
 import { Spring } from '../../motion/spring';
+import { printFonts } from '../stipple/picture';
 import { Kit, Sculpture, toward, type Look } from './kit';
 import { backOut, clamp01, sight, smooth, win } from './motion';
-import { Cave } from './chromaticity.cave';
+import { Cave, EYE as CAMERA } from './chromaticity.cave';
 import { GEMS, Gem } from './chromaticity.gem';
-import { Player } from './chromaticity.player';
-import { OVER, Runner } from './chromaticity.run';
+import { Readout } from './chromaticity.hud';
+import { LANDS, LEAVES, Player } from './chromaticity.player';
+import { BURNED, FOLLOWS, JUMPS, Runner, SHOTS, SPEED, STAND, burns, passed, until } from './chromaticity.run';
 import { Wire } from './chromaticity.wire';
 import type { EnterMode, Motion, Part, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
  * Chromaticity: the controller, and a window into the game it was built for.
  *
- * The controller points wherever the visitor does. A click fires: it kicks a
- * little, the crystal breaks into pieces of its own colour, which light up the
- * cave, and the next one takes its place.
+ * Whoever plays runs. A figure of wire stands in front of the camera, bent
+ * through the points the game finds on a body. While it runs on the spot, the
+ * runner in the game runs through the cave, step for step; when it jumps, the
+ * lamp beside the lens goes on and the runner jumps the gap.
  *
- * Whoever plays moves. A figure of wire stands in front of the camera, bent
- * through the points the game finds on a body: when it jumps, the lamp beside
- * the lens goes on and the runner in the game jumps the gap; while the runner
- * runs, it runs on the spot.
+ * By itself all of this is one lap of 9.6 s, which ends as it began: a crystal
+ * comes nearer, the arm goes up, the controller fires; another one; the gap.
+ * As soon as somebody aims or shoots themselves, the shots are theirs: the
+ * controller points where they do, and the crystal waits for them.
  */
 
 /** the window, and how deep the cave behind it is (build_chromaticity.py) */
 const OPEN = { w: 1.36, h: 0.862 };
 const DEEP = 0.4;
 const CY = 0.566;
-/** the crystal floats this far behind the window, and takes turns at these places in it */
-const BACK = -0.17;
+/** the crystals float beside the way, to the right of it and over it (the game's units) */
 const SPOTS = [
-  [0.13, 0.11],
-  [0.44, -0.02],
-  [0.3, 0.21],
-  [0.02, -0.04],
-  [0.48, 0.18],
+  [2.7, 2.35],
+  [1.5, 2.85],
+  [2.95, 1.75],
 ] as const;
+/** how far from the game's camera one is when the demonstration hits it, and where it waits for somebody who aims */
+const HIT_AT = 7;
+const WAITS = 5.1;
+/** a crystal is drawn larger than it is in the game: 1 of its size is this much of a metre there */
+const LARGE = 4.35;
 /** how near a shot has to come (m) */
 const NEAR = 0.15;
 /** how long a shot is on its way (s) */
@@ -43,9 +48,11 @@ const FLIGHT = 0.075;
 const MUZZLE = new THREE.Vector3(0, 0.0107, 0.475);
 /** which way the player looks: at the set (rad) */
 const FACING = (-124 * Math.PI) / 180;
-/** the runner follows a jump after this long (s), and how long nobody jumps by themselves */
-const FOLLOWS = 0.13;
-const PAUSE = 6.5;
+/** the arm goes up this long before the demonstration fires (s), and comes down this long after a shot */
+const RAISES = 0.85;
+const LOWERS = 0.45;
+/** the demonstration goes on when nobody has done anything for this long (s) */
+const CALM = 2.6;
 
 const DARK = new THREE.Color('#2B302D');
 const GLASS = new THREE.Color('#1A1F1D');
@@ -74,9 +81,9 @@ class Chromaticity extends Sculpture {
   private readonly runner = new Runner();
   private readonly player = new Player();
   private wire!: Wire;
+  private readout!: Readout;
+  private kcal: number = BURNED.from;
   private readonly catcher = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.68, 12), new THREE.MeshBasicMaterial({ visible: false }));
-  /** how long nobody has jumped (s) */
-  private idle = 0;
   private readonly toArt = new THREE.Matrix4();
   private window!: Part;
   private pips!: THREE.MeshBasicMaterial[];
@@ -87,16 +94,23 @@ class Chromaticity extends Sculpture {
   private kind = 0;
   private spot = 0;
   private hits = 0;
-  /** the crystal can be hit */
+  /** how far from the game's camera the crystal is, and how much of it is there */
+  private far = WAITS;
+  private there = 1;
+  /** it can be hit */
   private live = false;
   private flash = 0;
-  /** the visitor points into the window, and where (its frame) */
+  /** the visitor points into the window, and where they did last */
   private pointing = false;
-  private readonly aim = new THREE.Vector3(SPOTS[0][0], SPOTS[0][1], BACK);
-  /** a shot that waits for the controller to come round */
-  private order: { at: THREE.Vector3; wait: number } | null = null;
-  private shot: { from: THREE.Vector3; to: THREE.Vector3; t: number; hit: boolean } | null = null;
-  private eager = 0;
+  private readonly last = new THREE.Vector2(9, 9);
+  /** how long nobody has aimed or fired (s), and how long ago the last shot was */
+  private quiet = 99;
+  private fired = 9;
+  private aims = 0;
+  private readonly aim = new THREE.Vector3(0.3, 0.1, -0.2);
+  /** a shot that waits for the controller to come round; `mine`: the visitor's, not the demonstration's */
+  private order: { at: THREE.Vector3 | null; wait: number; mine: boolean } | null = null;
+  private shot: { from: THREE.Vector3; to: THREE.Vector3; t: number; hit: boolean; mine: boolean } | null = null;
   private onRunner = false;
   private held = false;
   private lifted = false;
@@ -113,7 +127,7 @@ class Chromaticity extends Sculpture {
   async build() {
     // smooth shades with few dots: they are looked at from close by
     const calm: Partial<Look> = { soft: 0.85, pale: 0.72, scale: 1.75 };
-    const kit = await Kit.load(this.ctx, 'chromaticity', {
+    const [fonts, kit] = await Promise.all([printFonts(), Kit.load(this.ctx, 'chromaticity', {
       gun_body: { ...calm, light: ['#E6E8E3', '#F6F6F2'], dark: ['#343A37', '#59605B'], from: 0.66, to: -0.34, gloss: 0.45, edge: 0.25, ao: 0.7 } as Partial<Look>,
       shell: { ...calm, light: ['#E2E4DF', '#F6F6F2'], dark: ['#343A37', '#59605B'], from: 0.6, to: -0.3, edge: 0.25 } as Partial<Look>,
       cup: { ...calm, dark: ['#4E2C14', '#4A2A12'], from: 0.66, to: -0.4, ao: 0.4, gloss: 0.7 } as Partial<Look>,
@@ -121,7 +135,7 @@ class Chromaticity extends Sculpture {
       rim: { ...calm, night: false, light: ['#3E4440', '#4A504C'], dark: ['#121513', '#1B1F1D'], from: 0.75, to: -0.2 } as Partial<Look>,
       trigger: { plain: true, ao: 0.4 } as Partial<Look>,
       pad: { plain: true, ao: 0.3 } as Partial<Look>,
-    });
+    })]);
     this.use(kit);
     const set = kit.get('set');
     this.view3.position.set(0, CY, 0);
@@ -130,7 +144,8 @@ class Chromaticity extends Sculpture {
     this.view3.userData.behind = true;
     this.cave = new Cave(OPEN.w, OPEN.h, DEEP, 0.036);
     this.cave.mesh.position.z = -0.03;
-    this.view3.add(this.cave.mesh, this.gem.group);
+    this.readout = new Readout(fonts);
+    this.view3.add(this.cave.mesh, this.gem.group, this.readout.mesh);
 
     kit.get('inside').material = new THREE.MeshBasicMaterial({ color: '#03050A' });
     this.eye = new THREE.MeshBasicMaterial({ color: GLASS });
@@ -202,24 +217,34 @@ class Chromaticity extends Sculpture {
   /** everything where it belongs, without a way there */
   private arrange() {
     this.gem.paint(GEMS[this.kind].color);
-    this.gem.at.set(SPOTS[this.spot][0], SPOTS[this.spot][1], BACK);
-    this.gem.size = 1;
+    this.runner.ready();
+    this.far = this.reduced ? WAITS : HIT_AT + until(SHOTS, this.runner.way);
+    this.there = 1;
+    this.float();
     this.live = true;
     this.aim.copy(this.gem.at);
-    this.runner.ready();
+    this.aims = this.reduced ? 1 : 0;
     this.face(true);
     this.pose(0);
+  }
+
+  /** the crystal where it is in the cave, as large as it looks from here */
+  private float() {
+    const [x, y] = SPOTS[this.spot];
+    this.cave.gem.set(x, y + Math.sin(this.t * 1.3) * 0.05, CAMERA.z - this.far);
+    this.gem.size = Math.max(0, this.there) * this.cave.at(this.cave.gem, this.gem.at) * LARGE;
+    this.gem.at.z += this.cave.mesh.position.z;
   }
 
   // ---------------------------------------------------------------------------
   // aiming and shooting
   // ---------------------------------------------------------------------------
 
-  /** where the line of sight through a place in the opening comes to the crystal's plane (both in the window's frame) */
+  /** where the line of sight through a place in the opening comes to where the crystal is (both in the window's frame) */
   private through(p: THREE.Vector3, out: THREE.Vector3) {
     EYE.copy(this.ctx.camera.position).applyMatrix4(INV.copy(this.view3.matrixWorld).invert());
     if (EYE.z < 0.05) return out.copy(this.gem.at);
-    return sight(EYE, out.copy(p), BACK);
+    return sight(EYE, out.copy(p), this.gem.at.z);
   }
 
   /** the pointer in the opening (the window's frame), if it is there */
@@ -234,9 +259,8 @@ class Chromaticity extends Sculpture {
 
   /** is this place in the opening in front of the runner? */
   private atRunner(p: THREE.Vector3) {
-    if (this.runner.state !== 'wait') return false;
     EYE.copy(this.ctx.camera.position).applyMatrix4(INV.copy(this.view3.matrixWorld).invert());
-    const k = this.cave.at(V.set(this.runner.x, this.runner.y + 1.15, this.runner.z), W);
+    const k = this.cave.at(V.set(STAND.x, this.runner.y - this.runner.rise + 1.15, STAND.z), W);
     W.z += this.cave.mesh.position.z;
     sight(EYE, W, 0);
     return Math.abs(p.x - W.x) < 0.62 * k && Math.abs(p.y - W.y) < 1.25 * k;
@@ -249,15 +273,17 @@ class Chromaticity extends Sculpture {
   }
 
   /** fire at this place in the window; at the crystal, when none is given */
-  private fire(at?: THREE.Vector3) {
+  private fire(at: THREE.Vector3 | null = null, mine = true) {
     if (this.reduced) return this.swap();
-    this.order = { at: at ?? this.gem.at.clone(), wait: 0 };
-    if (!at && !this.live) this.order = null;
+    if (mine) this.quiet = 0;
+    // one shot at a time, and what somebody asks for replaces what happens by itself
+    if (!mine && (this.order || this.shot)) return;
+    this.order = at || this.live ? { at, wait: 0, mine } : null;
   }
 
   /** without the way there: the next crystal is simply there */
   private swap() {
-    this.count();
+    this.count(true);
     this.next();
     this.arrange();
   }
@@ -268,22 +294,24 @@ class Chromaticity extends Sculpture {
     this.spot = (this.spot + 1) % SPOTS.length;
   }
 
-  private count() {
+  private count(aloud: boolean) {
     this.hits++;
+    if (!aloud) return;
     const now = GEMS[this.kind].name;
     const then = GEMS[(this.kind + 1) % GEMS.length].name;
     this.ctx.say(this.hits >= GEMS.length ? `Hit. All three crystals are found. The next one is ${then}.` : `Hit. The ${now} crystal breaks, and a ${then} one takes its place.`);
   }
 
-  private shoot(at: THREE.Vector3) {
+  private shoot(at: THREE.Vector3, mine: boolean) {
     const gun = this.kit.get('gun');
     gun.updateMatrix();
     const from = MUZZLE.clone().applyMatrix4(gun.matrix);
     const hit = this.live && Math.hypot(at.x - this.gem.at.x, at.y - this.gem.at.y) < NEAR;
     const to = (hit ? this.gem.at.clone() : at.clone()).applyMatrix4(this.toArt);
-    this.shot = { from, to, t: 0, hit };
+    this.shot = { from, to, t: 0, hit, mine };
     if (hit) this.live = false;
-    this.kick.velocity += 17;
+    this.fired = 0;
+    this.kick.velocity += mine ? 17 : 13;
     this.pull.velocity += 30;
     this.bolt.material.color.copy(this.gem.color).lerp(WHITE, 0.62);
   }
@@ -292,32 +320,36 @@ class Chromaticity extends Sculpture {
     const push = V.copy(this.shot!.to).sub(this.shot!.from).normalize().multiplyScalar(2.6).clone();
     // into the window's frame (it is only turned)
     push.transformDirection(INV.copy(this.toArt).invert()).multiplyScalar(2.6);
-    this.gem.burst(push);
-    this.flash = 1;
-    this.count();
-    this.nudge.velocity += 1;
-    this.cup.velocity += 3.2;
+    const { mine } = this.shot!;
+    // what happens by itself, again and again, stays small and in the window
+    this.gem.burst(push, !mine);
+    this.there = 0;
+    this.flash = mine ? 1 : 0.7;
+    this.count(mine);
+    this.nudge.velocity += mine ? 1 : 0.4;
+    this.cup.velocity += mine ? 3.2 : 1.1;
     this.tasks.after('next', 0.62, () => {
       this.next();
       this.gem.paint(GEMS[this.kind].color);
-      this.gem.at.set(SPOTS[this.spot][0], SPOTS[this.spot][1], BACK);
-      this.tasks.run('come', 0.42, (u) => (this.gem.size = Math.max(0.002, backOut(u, 1.5))), () => (this.live = true));
+      // for somebody who shoots the next one is near; the demonstration sees it coming from afar
+      this.far = mine ? WAITS + 4 : HIT_AT + until(SHOTS, this.runner.way, SPEED * 1.8);
+      this.tasks.run('come', 0.42, (u) => (this.there = Math.max(0.002, backOut(u, 1.5))), () => (this.live = true));
     });
   }
 
   /** somebody jumps in front of the camera, and so whoever is in the game does */
   private jump(aloud = true) {
-    if (this.runner.state !== 'wait' || this.tasks.has('follow') || !this.player.jump()) return;
-    this.idle = 0;
-    if (aloud) this.ctx.say('The player jumps, and the runner in the game jumps the gap.');
+    if (this.tasks.has('follow') || this.tasks.has('land') || !this.player.jump()) return;
+    if (aloud) this.ctx.say('The player jumps, and so does the runner in the game.');
     if (!this.reduced) return void this.tasks.after('follow', FOLLOWS, () => this.runner.jump());
-    // without the way there: both in the air for a moment, then back where they wait
+    // without the way there: both in the air for a moment, then back in their stride
+    this.runner.ready(JUMPS);
     this.runner.jump();
-    this.runner.step(OVER);
-    this.player.step(FOLLOWS + OVER, false);
+    while (this.runner.over < 0.5) this.runner.step(1 / 60);
+    this.player.step((LEAVES + LANDS) / 2, this.runner.phase);
     this.tasks.after('land', 1.1, () => {
       this.runner.ready();
-      this.player.step(2, false);
+      this.player.step(2, this.runner.phase);
     });
   }
 
@@ -337,27 +369,53 @@ class Chromaticity extends Sculpture {
     this.gem.broken = 9;
     this.hits = 0;
     this.flash = 0;
-    this.idle = 0;
-    this.player.step(9, false);
+    this.quiet = 99;
+    this.fired = 9;
+    if (mode === 'first' || this.kcal > BURNED.to) this.kcal = BURNED.from;
+    this.player.step(9, 0);
     this.kind = this.spot = 0;
     this.arrange();
-    if (mode !== 'first') return;
-    // the runner comes in, and the first shot is fired by itself
-    this.runner.enter();
-    this.tasks.after('first', 1.35, () => this.fire());
-    this.idle = PAUSE - 3.1;
+  }
+
+  /** what happens by itself between two places of the lap */
+  private show(from: number, to: number) {
+    if (passed(JUMPS, from, to)) this.jump(false);
+    if (this.quiet > CALM && SHOTS.some((s) => passed(s, from, to))) this.fire(null, false);
   }
 
   protected tick(dt: number, _m: Motion) {
-    // where the visitor points
+    const run = !!dt && !this.reduced;
+    if (run) {
+      const { way } = this.runner;
+      this.runner.step(dt);
+      this.far = Math.max(WAITS, this.far - this.runner.speed * dt * smooth(clamp01((this.far - WAITS) / 1.9)));
+      this.kcal += burns(dt);
+      if (this.kcal > BURNED.to) this.kcal = BURNED.from;
+      this.quiet += dt;
+      this.fired += dt;
+      if (this.here) this.show(way, this.runner.way);
+    }
+    if (this.there > 0) this.float();
+
+    // where the visitor points; when they have stopped, the controller looks for the crystal itself again
     this.onRunner = false;
     const p = this.pointing && !this.held ? this.seen(W) : null;
     if (p) {
       this.onRunner = this.atRunner(p.clone());
       this.window.cursor = this.onRunner ? 'pointer' : 'crosshair';
-      this.through(this.seen(W)!, this.aim);
-    } else if (this.live || this.order) this.aim.lerp(this.gem.at, 1 - Math.exp(-dt * 4));
-    if (this.order) this.aim.copy(this.order.at);
+      const at = this.ctx.pointer()!;
+      if (Math.hypot(at.x - this.last.x, at.y - this.last.y) > 0.003) {
+        this.last.set(at.x, at.y);
+        this.quiet = 0;
+      }
+    }
+    if (this.held) this.quiet = 0;
+    const theirs = this.quiet < CALM;
+    if (p && theirs) this.through(this.seen(W)!, this.aim);
+    else if (this.live || this.order) this.aim.lerp(this.gem.at, 1 - Math.exp(-dt * 5));
+    if (this.order) this.aim.copy(this.order.at ?? this.gem.at);
+    const up = this.fired < LOWERS || !!this.order || (theirs ? !!p && !this.onRunner : this.live && until(SHOTS, this.runner.way) < RAISES * SPEED);
+    this.aims = this.reduced ? 1 : toward(this.aims, up ? 1 : 0, up ? 9 : 6, dt);
     if (dt) {
       this.face(false, dt);
       for (const s of [this.kick, this.pull, this.nudge, this.cup, ...this.off]) s.step(dt);
@@ -365,7 +423,7 @@ class Chromaticity extends Sculpture {
         this.order.wait += dt;
         const off = Math.abs(this.yaw.target - this.yaw.value) + Math.abs(this.pitch.target - this.pitch.value);
         if (off < 0.09 || this.order.wait > 0.22) {
-          this.shoot(this.order.at);
+          this.shoot(this.order.at ?? this.gem.at, this.order.mine);
           this.order = null;
         }
       }
@@ -376,16 +434,8 @@ class Chromaticity extends Sculpture {
           this.shot = null;
         }
       }
-      if (!this.reduced) {
-        this.runner.step(dt);
-        const runs = this.runner.state === 'away' || this.runner.state === 'in' || this.runner.state === 'gone';
-        this.player.step(dt, runs, this.t);
-        // now and then somebody jumps without being asked to
-        if (this.here && this.runner.state === 'wait' && !this.held && (this.idle += dt) > PAUSE) this.jump(false);
-      }
     }
     this.flash = Math.max(0, this.flash - dt * 1.9);
-    this.eager = toward(this.eager, this.onRunner ? 1 : 0, 14, dt);
     this.pose(dt);
   }
 
@@ -426,7 +476,6 @@ class Chromaticity extends Sculpture {
     gem.step(dt, this.t, -CY);
     const u = this.cave.uniforms;
     const glow = clamp01(gem.size);
-    this.cave.gem.copy(gem.at).setZ(gem.at.z - this.cave.mesh.position.z).applyMatrix4(this.cave.unfold);
     this.cave.gemColor.copy(gem.color);
     u.uGemK.value = 3.1 * glow + 9 * smooth(this.flash);
     this.eye.color.copy(GLASS).lerp(gem.color, 0.28 + 0.6 * clamp01(Math.abs(kick) * 1.6));
@@ -435,11 +484,16 @@ class Chromaticity extends Sculpture {
       if (i < this.hits) m.color.set(GEMS[i].color);
       else m.color.copy(DARK);
     });
-    const seen = this.player.seen;
+    const { player, runner } = this;
+    player.aims = this.aims;
+    player.kick = clamp01(kick * 1.7);
+    player.step(this.reduced ? 0 : dt, runner.phase);
+    const seen = player.seen;
     this.lamp.color.copy(DARK).lerp(LIT, seen);
-    this.wire.bend(this.player, seen);
+    this.wire.bend(player, seen);
     this.wire.glow.uTint.value = seen;
-    this.cave.pose(this.runner, this.t, this.eager);
+    this.cave.pose(runner, player);
+    this.readout.show(this.kcal, this.ctx.compact(), OPEN.w / 2, OPEN.h / 2, 0.034);
 
     // the shot
     const s = this.shot;
@@ -461,6 +515,7 @@ class Chromaticity extends Sculpture {
   dispose() {
     super.dispose();
     this.cave.dispose();
+    this.readout.dispose();
     this.wire.dispose();
     this.catcher.geometry.dispose();
     this.catcher.material.dispose();

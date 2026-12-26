@@ -20,6 +20,7 @@ const M = new THREE.Matrix4();
 const Q = new THREE.Quaternion();
 const NONE = new THREE.Quaternion();
 const UP = new THREE.Vector3(0, 1, 0);
+const AHEAD = new THREE.Vector3(0, 0, 1);
 
 const HIPS = [P.hip_l, P.hip_r];
 const OTHERS = POINTS.map((_, i) => i).filter((i) => !HIPS.includes(i));
@@ -92,7 +93,9 @@ export class Wire {
     OTHERS.forEach((i, n) => dot(this.joints, n, i, JOINT * small(i)));
     HIPS.forEach((i, n) => dot(this.hips, n, i, JOINT * (1.35 + 0.5 * seen)));
     this.joints.instanceMatrix.needsUpdate = this.hips.instanceMatrix.needsUpdate = true;
+    // what it holds points where its arm does
     this.hand.position.fromArray(at, P.wrist_r * 3);
+    this.hand.quaternion.setFromUnitVectors(AHEAD, D.copy(this.hand.position).sub(A.fromArray(at, P.elbow_r * 3)).normalize());
   }
 
   dispose() {
