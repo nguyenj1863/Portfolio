@@ -14,7 +14,7 @@ const PAGES = fs
   .map((f) => [f, fs.readFileSync(path.join(ROOT, 'src/components/study', f), 'utf8')]);
 const words = (t) => t.split(/\s+/).length;
 const sentences = (t) => t.split(/(?<=[.?!])\s/).length;
-const all = (s) => [s.problem, s.built, ...[...s.decisions, ...(s.made ?? [])].flatMap((d) => [d.what, d.why]), ...s.detail, ...s.results.map((r) => r.join(': '))];
+const all = (s) => [s.problem, s.built, ...[...s.decisions, ...(s.made ?? [])].flatMap((d) => [d.what, d.why]), ...s.detail.flatMap((n) => (typeof n === 'string' ? [n] : [n.what, n.why])), ...s.results.map((r) => r.join(': '))];
 
 // a picture that was a link to its own file took the whole window with it: back in the browser started the site over
 test('pictures in a case study are only pictures', () => {

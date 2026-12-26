@@ -19,6 +19,9 @@ export const HAPPENED = ['Measured', 'Deployed', 'In use', 'Tested', 'Built', 'A
 export const NOT_YET = ['Estimated', 'Projected', 'Prototype', 'In beta'] as const;
 export type Kind = (typeof HAPPENED)[number] | (typeof NOT_YET)[number];
 
+/** a technical note: a sentence or two, or a small heading with them */
+export type Note = string | { what: string; why: string };
+
 export interface Words {
   /** two or three sentences */
   problem: string;
@@ -29,7 +32,7 @@ export interface Words {
   /** this site only, which is a design as well: how it was made, after why it is the way it is */
   made?: { what: string; why: string }[];
   /** for those who want to know more */
-  detail: string[];
+  detail: Note[];
   results: [Kind, string][];
 }
 
@@ -175,9 +178,9 @@ export const STUDIES: Record<string, Words> = {
       },
     ],
     detail: [
-      'The controller sends running speed and aim over Bluetooth, 20 times a second.',
-      'Gemini writes the narrator’s lines and ElevenLabs says them.',
-      'The game estimates the calories you burn and keeps every session in a database.',
+      { what: 'Controller communication', why: 'The physical controller sends running speed and aiming data to the browser over Bluetooth, 20 times a second.' },
+      { what: 'Dynamic narration', why: 'The game generates commentary based on gameplay events and converts it into spoken narration. Gemini writes the lines and ElevenLabs speaks them.' },
+      { what: 'Activity tracking', why: 'The game estimates calories burned and saves session information in a database, so players can review their activity.' },
     ],
     results: [
       ['Award', '3rd place at DandyHacks 2025.'],

@@ -304,8 +304,45 @@ html[data-theme='light'] .study-shade {
   transform-origin: center;
   transition: transform 0.2s var(--ease);
 }
-.detail[open] .down {
+.detail[data-out] .down {
   transform: scaleY(0);
+}
+/* it unfolds: the row grows from nothing to as high as what is in it */
+.detail .fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.42s cubic-bezier(0.3, 0.7, 0.15, 1), opacity 0.26s;
+}
+.detail[data-out] .fold {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition-delay: 0s, 0.07s;
+}
+/* (a figure in it is wider than the text and isn't cut off at the sides) */
+.fold > div {
+  min-height: 0;
+  overflow-y: clip;
+}
+/* notes with a heading of their own, set like the decisions above them */
+.notes {
+  padding: 0.35rem 0 1.1rem;
+}
+.notes > * + * {
+  margin-top: 1.15rem;
+}
+.notes h4 {
+  font-size: 1em;
+  font-weight: 640;
+  line-height: 1.35;
+  letter-spacing: -0.006em;
+}
+.notes p {
+  margin-top: 0.15rem;
+  color: var(--fg2);
+}
+.notes + .fig {
+  margin-top: clamp(1.3rem, 3.4cqi, 1.9rem);
 }
 .detail ul {
   padding-bottom: 0.6rem;
