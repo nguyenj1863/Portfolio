@@ -1,255 +1,224 @@
+import { TECH_ACTIVE } from '../palette';
 import type { Fonts } from '../stipple/picture';
 
-/**
- * What the factory's twenty displays show: the one dashboard, and the small
- * ones, side by side on one picture. A line looks the same wherever it is
- * shown: its number over a bar, green while it runs, amber when somebody has
- * stopped it. The curve is made up, so it has no numbers on it.
- */
+/** What is printed and shown on the sorting line: the dashboard, stickers, the belt's rubber. */
 
 type G = CanvasRenderingContext2D;
 
-const BLACK = '#0B0E0C';
-const TILE = '#19201C';
-const WHITE = '#F6F5F0';
-const DIM = '#7C857F';
-const RULE = '#212824';
-const GREEN = '#3ECF7F';
-const AMBER = '#F0A63A';
-const RED = '#EF6A50';
+/** the dashboard: a millimetre of it is a unit, so what is drawn can stand right behind the bars in front of it */
+export const SCREEN = { w: 758, h: 558 };
+export const TAG = { w: 460, h: 150 };
+/** how high a full bar reaches on it */
+export const FULL_BAR = 320;
 
-const rounded = (g: G, x: number, y: number, w: number, h: number, r: number) => {
-  g.beginPath();
-  g.roundRect(x, y, w, h, r);
-};
-
-/** what a day in a factory looks like, 0..1: it starts up, there is a break at noon */
-const DAY = Array.from({ length: 41 }, (_, i) => {
-  const u = i / 40;
-  const up = 1 - Math.exp(-u * 11);
-  const noon = 0.2 * Math.exp(-(((u - 0.52) / 0.05) ** 2));
-  return up * (0.7 + 0.1 * Math.sin(u * 9 + 0.4) + 0.045 * Math.sin(u * 31) + 0.14 * u) - noon;
-});
-
-/** a curve through the first `k` (0..1) of these, over a wash of its colour */
-function curve(g: G, x: number, y: number, w: number, h: number, k: number, data: readonly number[], line: number, dot = 0) {
-  if (k <= 0) return;
-  const last = (data.length - 1) * k;
-  const at = (i: number) => {
-    const j = Math.min(data.length - 2, Math.floor(i));
-    return [x + (w * i) / (data.length - 1), y + h * (1 - (data[j] + (data[j + 1] - data[j]) * (i - j)))] as const;
-  };
-  const trace = () => {
-    g.beginPath();
-    g.moveTo(...at(0));
-    for (let i = 1; i < last; i++) g.lineTo(...at(i));
-    g.lineTo(...at(last));
-  };
-  const [ex, ey] = at(last);
-  trace();
-  g.lineTo(ex, y + h);
-  g.lineTo(x, y + h);
-  g.closePath();
-  const wash = g.createLinearGradient(0, y, 0, y + h);
-  wash.addColorStop(0, 'rgba(62, 207, 127, 0.42)');
-  wash.addColorStop(1, 'rgba(62, 207, 127, 0.05)');
-  g.fillStyle = wash;
-  g.fill();
-  trace();
-  g.strokeStyle = GREEN;
-  g.lineWidth = line;
-  g.lineJoin = g.lineCap = 'round';
-  g.stroke();
-  if (!dot) return;
-  g.beginPath();
-  g.arc(ex, ey, dot, 0, 7);
-  g.fillStyle = WHITE;
-  g.fill();
-  g.lineWidth = dot * 0.55;
-  g.strokeStyle = BLACK;
-  g.stroke();
-}
-
-export const BOARD = { w: 1000, h: 560 };
+const BLACK = '#0B0C0B';
+const WHITE = '#F6F6F2';
+const DIM = '#A4A9A5';
+const INK = '#16181A';
 
 export interface Board {
-  /** 0 dark .. 1 awake */
-  awake: number;
-  /** of each line: 0 nothing heard from it yet .. 1 there; and whether it stands still */
-  lines: readonly { seen: number; stopped: boolean }[];
-  /** 0..1: how far the day's curve is drawn, and what is made right now (0..1) */
-  drawn: number;
-  now: number;
+  /** 1..9 */
+  line: number;
+  count: number;
+  state: 'running' | 'stopped' | 'scan';
+  /** the piece that is being looked at, once it is known what it is */
+  piece: { name: string; plastic: boolean; verdict: string } | null;
+  /** pieces a minute, oldest first */
+  graph: readonly number[];
 }
 
-export function drawBoard(g: G, b: Board, f: Fonts) {
-  const { w, h } = BOARD;
+function round(g: G, x: number, y: number, w: number, h: number, r: number) {
+  g.beginPath();
+  g.roundRect(x, y, w, h, r);
+}
+
+/** the largest size at which a text fits */
+function fit(g: G, text: string, font: (px: number) => string, px: number, width: number) {
+  g.font = font(px);
+  const w = g.measureText(text).width;
+  if (w > width) g.font = font(Math.floor((px * width) / w));
+}
+
+/** a filled mark with a tick for plastic, an empty one with a cross for everything else */
+function mark(g: G, x: number, y: number, s: number, plastic: boolean, ink: string) {
+  round(g, x, y, s, s, s * 0.22);
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  if (plastic) {
+    g.fillStyle = TECH_ACTIVE;
+    g.fill();
+    g.strokeStyle = '#FFFFFF';
+    g.lineWidth = s * 0.13;
+    g.beginPath();
+    g.moveTo(x + s * 0.27, y + s * 0.53);
+    g.lineTo(x + s * 0.44, y + s * 0.69);
+    g.lineTo(x + s * 0.74, y + s * 0.33);
+    g.stroke();
+    return;
+  }
+  g.strokeStyle = ink;
+  g.lineWidth = s * 0.09;
+  g.stroke();
+  g.lineWidth = s * 0.11;
+  g.beginPath();
+  g.moveTo(x + s * 0.32, y + s * 0.32);
+  g.lineTo(x + s * 0.68, y + s * 0.68);
+  g.moveTo(x + s * 0.68, y + s * 0.32);
+  g.lineTo(x + s * 0.32, y + s * 0.68);
+  g.stroke();
+}
+
+export function drawBoard(g: G, w: number, h: number, b: Board, f: Fonts) {
   g.fillStyle = BLACK;
   g.fillRect(0, 0, w, h);
-  if (b.awake <= 0) return;
-  g.globalAlpha = b.awake;
   g.textBaseline = 'alphabetic';
   g.textAlign = 'left';
+  // what lies under the camera
+  const wide = w - 262;
   g.fillStyle = WHITE;
-  g.font = f.sans(750, 62);
-  g.fillText('Production', 44, 92);
-  const heard = b.lines.filter((l) => l.seen > 0.5);
-  const running = heard.filter((l) => !l.stopped).length;
-  g.textAlign = 'right';
-  g.font = f.sans(600, 46);
-  const says = `${running} of 9 running`;
-  g.fillText(says, w - 44, 90);
-  g.beginPath();
-  g.arc(w - 44 - g.measureText(says).width - 30, 74, 14, 0, 7);
-  g.fillStyle = running < heard.length ? AMBER : running ? GREEN : DIM;
-  g.fill();
-  // the day
-  const [x, y, cw, ch] = [44, 138, w - 88, 250];
-  g.fillStyle = RULE;
-  for (let i = 0; i < 4; i++) g.fillRect(x, y + (ch * i) / 3 - 1.5, cw, 3);
-  const data = DAY.slice();
-  // (its last bit is what the lines do right now)
-  for (let i = 0; i < 4; i++) data[data.length - 1 - i] = data[data.length - 1 - i] * (1 - (1 - b.now) * [1, 0.92, 0.6, 0.2][i]);
-  curve(g, x, y, cw, ch, b.drawn, data, 9, 15);
-  // the nine lines
-  const [cell, gap] = [88, 15];
-  b.lines.forEach((l, i) => {
-    const cx = 44 + i * (cell + gap);
-    g.fillStyle = TILE;
-    rounded(g, cx, 422, cell, 98, 12);
-    g.fill();
-    tile(g, f, i, cx, 422, cell, 98, l.seen, l.stopped);
-  });
-  g.globalAlpha = 1;
-}
-
-/** a line's number over its bar */
-function tile(g: G, f: Fonts, i: number, x: number, y: number, w: number, h: number, seen: number, stopped: boolean) {
-  g.textAlign = 'center';
-  g.font = f.sans(750, h * 0.56);
-  g.fillStyle = seen > 0.5 && !stopped ? WHITE : DIM;
-  g.fillText(String(i + 1), x + w / 2, y + h * 0.6);
-  g.fillStyle = RULE;
-  rounded(g, x + w * 0.16, y + h * 0.75, w * 0.68, h * 0.11, h * 0.055);
-  g.fill();
-  if (seen <= 0) return;
-  g.fillStyle = stopped ? AMBER : GREEN;
-  rounded(g, x + w * 0.16, y + h * 0.75, w * 0.68 * (stopped ? 0.3 : seen), h * 0.11, h * 0.055);
-  g.fill();
-}
-
-// ---------------------------------------------------------------------------
-// the small ones
-// ---------------------------------------------------------------------------
-/** the picture they share: columns, rows, and how large one of its fields is */
-export const SHEET = { cols: 8, rows: 4, w: 160, h: 120 };
-/** which field shows what */
-export const FIELD = { line: 0, stopped: 9, small: 18, yes: 28, no: 29, look: 30 } as const;
-/** of the ten small displays: how much wider than tall each is (build_kal.py: SMALL) */
-const WIDE = [1.7, 1, 1.47, 1.47, 1.48, 1.48, 1.32, 1.18, 1.43, 1.43];
-
-export function drawSheet(g: G, f: Fonts, time: Date) {
-  const field = (n: number, wide: number, draw: (w: number, h: number) => void) => {
-    g.save();
-    g.translate((n % SHEET.cols) * SHEET.w, Math.floor(n / SHEET.cols) * SHEET.h);
-    g.beginPath();
-    g.rect(0, 0, SHEET.w, SHEET.h);
-    g.clip();
-    g.fillStyle = BLACK;
-    g.fillRect(0, 0, SHEET.w, SHEET.h);
-    // drawn a hundred units high, whatever its shape
-    g.scale(SHEET.w / (wide * 100), SHEET.h / 100);
-    g.textBaseline = 'alphabetic';
-    draw(wide * 100, 100);
-    g.restore();
-  };
-  for (let i = 0; i < 9; i++) {
-    field(FIELD.line + i, 1.38, (w, h) => tile(g, f, i, 0, 2, w, h, 1, false));
-    field(FIELD.stopped + i, 1.38, (w, h) => tile(g, f, i, 0, 2, w, h, 1, true));
+  if (b.piece) {
+    fit(g, b.piece.name, (px) => f.sans(700, px), 82, wide);
+    g.fillText(b.piece.name, 36, 96);
+    mark(g, 38, 122, 44, b.piece.plastic, WHITE);
+    g.fillStyle = WHITE;
+    g.font = f.mono(500, 46);
+    g.fillText(b.piece.verdict, 98, 160);
+  } else {
+    g.fillStyle = DIM;
+    g.font = f.sans(600, 82);
+    g.fillText(b.state === 'scan' ? 'Inspecting' : b.state === 'stopped' ? 'Stopped' : 'Ready', 36, 96);
   }
-  const bars = (w: number, n: number, x: number, y: number, h: number) => {
-    const step = (w - 2 * x) / n;
-    for (let i = 0; i < n; i++) {
-      const k = 0.55 + 0.4 * Math.abs(Math.sin(i * 2.4 + 0.7));
-      g.fillStyle = GREEN;
-      rounded(g, x + i * step + step * 0.14, y + h * (1 - k), step * 0.72, h * k, 3);
-      g.fill();
-    }
-  };
-  const small: ((w: number, h: number) => void)[] = [
-    (w) => bars(w, 9, 12, 14, 72),
-    (w) => curve(g, 10, 16, w - 20, 68, 1, DAY, 6),
-    (w) => bars(w, 5, 14, 18, 64),
-    // a dial
-    (w) => {
-      g.lineCap = 'round';
-      g.lineWidth = 14;
-      g.strokeStyle = RULE;
-      g.beginPath();
-      g.arc(w / 2, 60, 36, Math.PI, 0);
-      g.stroke();
-      g.strokeStyle = GREEN;
-      g.beginPath();
-      g.arc(w / 2, 60, 36, Math.PI, Math.PI * 1.72);
-      g.stroke();
-    },
-    // the time it is
-    (w) => {
-      g.textAlign = 'center';
-      g.fillStyle = WHITE;
-      g.font = f.sans(750, 52);
-      g.fillText(`${String(time.getHours()).padStart(2, '0')}:${String(time.getMinutes()).padStart(2, '0')}`, w / 2, 68);
-    },
-    (w) => curve(g, 12, 16, w - 24, 68, 1, DAY, 6),
-    // how full the silo is
-    (w) => {
-      g.fillStyle = RULE;
-      rounded(g, w / 2 - 24, 12, 48, 76, 8);
-      g.fill();
-      g.fillStyle = GREEN;
-      rounded(g, w / 2 - 24, 34, 48, 54, 8);
-      g.fill();
-    },
-    () => {},
-    (w) => bars(w, 6, 14, 18, 64),
-    (w) => curve(g, 12, 16, w - 24, 68, 1, DAY.map((v, i) => 0.25 + 0.6 * v * (0.8 + 0.2 * Math.sin(i))), 6),
-  ];
-  small.forEach((draw, i) => field(FIELD.small + i, WIDE[i], draw));
-  // what the camera makes of a piece
-  const sign = (n: number, color: string, points: [number, number][][]) =>
-    field(n, WIDE[7], (w) => {
-      g.strokeStyle = color;
-      g.lineWidth = 17;
-      g.lineCap = g.lineJoin = 'round';
-      for (const line of points) {
-        g.beginPath();
-        line.forEach(([x, y], i) => (i ? g.lineTo(w / 2 + x, 50 + y) : g.moveTo(w / 2 + x, 50 + y)));
-        g.stroke();
-      }
-    });
-  sign(FIELD.yes, GREEN, [[[-29, 3], [-8, 24], [31, -21]]]);
-  sign(FIELD.no, RED, [[[-23, -23], [23, 23]], [[23, -23], [-23, 23]]]);
-  sign(FIELD.look, DIM, [[[-30, 0], [-30, 0]], [[0, 0], [0, 0]], [[30, 0], [30, 0]]]);
+  // the line it is about, and how much went over it
+  g.textAlign = 'right';
+  g.fillStyle = DIM;
+  g.font = f.mono(500, 42);
+  g.fillText(`Line ${b.line}`, w - 36, 68);
+  g.fillStyle = WHITE;
+  g.font = f.sans(700, 104);
+  g.fillText(String(b.count), w - 34, 166);
+  // the chart: the bars stand in front of it
+  const base = h - 4;
+  g.strokeStyle = 'rgba(246, 246, 242, 0.14)';
+  g.lineWidth = 2;
+  for (let i = 0; i <= 4; i++) {
+    const y = base - (FULL_BAR * i) / 4;
+    g.beginPath();
+    g.moveTo(0, y);
+    g.lineTo(w, y);
+    g.stroke();
+  }
+  const n = b.graph.length;
+  const X = (i: number) => (w * i) / (n - 1);
+  const Y = (v: number) => base - 26 - Math.min(1, v / 26) * (FULL_BAR - 34);
+  g.strokeStyle = TECH_ACTIVE;
+  g.lineWidth = 7;
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  g.beginPath();
+  b.graph.forEach((v, i) => (i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v))));
+  g.stroke();
 }
 
-/** the yellow plate of the main switch: off is at the left, on is up */
-export const PLATE = { w: 300, h: 300 };
-export function drawPlate(g: G, f: Fonts) {
-  g.fillStyle = '#F2BE2E';
-  g.fillRect(0, 0, 300, 300);
-  g.strokeStyle = 'rgba(40, 28, 0, 0.35)';
-  g.lineWidth = 3;
-  rounded(g, 8, 8, 284, 284, 10);
-  g.stroke();
-  g.fillStyle = '#1B1708';
-  g.textBaseline = 'middle';
+/** what a piece is, under it while somebody has it in their hands */
+export function drawTag(g: G, w: number, h: number, name: string, verdict: string, plastic: boolean, f: Fonts) {
+  round(g, 2, 2, w - 4, h - 4, 10);
+  g.fillStyle = WHITE;
+  g.fill();
+  g.textAlign = 'left';
+  g.textBaseline = 'alphabetic';
+  g.fillStyle = INK;
+  fit(g, name, (px) => f.sans(700, px), 56, w - 64);
+  g.fillText(name, 32, 68);
+  mark(g, 33, 88, 32, plastic, INK);
+  g.fillStyle = '#4A4F4B';
+  g.font = f.mono(500, 34);
+  g.fillText(verdict, 78, 116);
+}
+
+/** one stretch of the belt: ribs across it, and an arrow so that it can be seen to move */
+export function drawBelt(g: G, w: number, h: number) {
+  g.fillStyle = '#1B1E1C';
+  g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 4; i++) {
+    const x = (i * w) / 4;
+    g.fillStyle = '#0E100F';
+    g.fillRect(x + 13, 0, 5, h);
+    g.fillStyle = '#373C39';
+    g.fillRect(x + 4, 0, 9, h);
+    g.fillStyle = '#565C58';
+    g.fillRect(x + 4, 0, 3, h);
+  }
+  g.strokeStyle = '#7B827D';
+  g.lineWidth = 7;
+  g.lineJoin = 'miter';
+  for (const y of [h * 0.1, h * 0.9]) {
+    g.beginPath();
+    g.moveTo(w * 0.34, y - 12);
+    g.lineTo(w * 0.42, y);
+    g.lineTo(w * 0.34, y + 12);
+    g.stroke();
+  }
+}
+
+/** the coated glass of a lens */
+export function drawLens(g: G, w: number, h: number) {
+  const c = w / 2;
+  g.fillStyle = '#050706';
+  g.fillRect(0, 0, w, h);
+  const ring = (r: number, inner: string, outer: string) => {
+    const grad = g.createRadialGradient(c - r * 0.18, c - r * 0.22, r * 0.1, c, c, r);
+    grad.addColorStop(0, inner);
+    grad.addColorStop(1, outer);
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(c, c, r, 0, Math.PI * 2);
+    g.fill();
+  };
+  ring(c * 0.98, '#181C1A', '#070908');
+  ring(c * 0.8, '#1C332A', '#0B110E');
+  ring(c * 0.62, '#0F211A', '#131C1E');
+  ring(c * 0.44, '#050706', '#0C1412');
+  g.globalCompositeOperation = 'lighter';
+  const spot = (x: number, y: number, r: number, rgb: string, a: number) => {
+    const grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, `rgba(${rgb}, ${a})`);
+    grad.addColorStop(1, `rgba(${rgb}, 0)`);
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+  };
+  spot(c * 0.62, c * 0.56, c * 0.36, '226, 240, 232', 0.7);
+  spot(c * 0.6, c * 0.52, c * 0.14, '255, 255, 255', 0.95);
+  spot(c * 1.34, c * 1.4, c * 0.4, '30, 120, 78', 0.4);
+  spot(c * 1.42, c * 1.46, c * 0.12, '210, 236, 222', 0.6);
+  g.globalCompositeOperation = 'source-over';
+}
+
+/** a strip of tape with a word on it: the sorting never was more than that */
+export function drawTape(g: G, w: number, h: number, f: Fonts) {
+  g.fillStyle = '#ECEBE4';
+  g.beginPath();
+  // torn ends
+  g.moveTo(0, 0);
+  g.lineTo(w, 0);
+  for (let i = 1; i <= 6; i++) g.lineTo(w - (i % 2 ? 7 : 0), (h * i) / 6);
+  g.lineTo(0, h);
+  for (let i = 5; i >= 0; i--) g.lineTo(i % 2 ? 7 : 0, (h * i) / 6);
+  g.fill();
+  g.fillStyle = INK;
   g.textAlign = 'center';
-  g.font = f.sans(800, 40);
-  // (the handle turns about a point 12 mm under the plate's middle)
-  g.fillText('ON', 150, 34);
-  g.save();
-  g.translate(30, 168);
-  g.rotate(-Math.PI / 2);
-  g.fillText('OFF', 0, 0);
-  g.restore();
+  g.textBaseline = 'middle';
+  g.font = f.mono(600, h * 0.62);
+  g.fillText('PROTOTYPE', w / 2, h * 0.54);
+}
+
+export function drawPlate(g: G, w: number, h: number, f: Fonts) {
+  g.fillStyle = '#F1F0EB';
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = INK;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = f.mono(600, h * 0.4);
+  g.fillText('DISPLAY 14 OF 20', w / 2, h * 0.54);
 }

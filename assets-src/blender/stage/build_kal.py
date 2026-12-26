@@ -1,413 +1,630 @@
 """
-Kal-Polymers: a plastics recycling factory, cut open like an architect's model.
+Kal-Polymers: a small recycling line that keeps its own score.
 
   blender --background --factory-startup --python assets-src/blender/stage/build_kal.py
 
-The front half of the roof and of the side walls is cut away, and the cut is one
-line of paint all round (`cut`): the outline of a factory. Inside, nine
-production lines run toward the viewer. What they work on comes out of the silo
-outside, through one pipe along all nine hoppers. Over them hangs the one big
-dashboard; at the right, on a gallery, is the control room.
+Plastic falls out of a clear hopper onto a belt, passes a camera, and rides over
+open rollers into a crate. An arm lifts out what isn't plastic. The crate stands
+on springs: every piece that lands in it pushes a rack, the rack turns the cogs,
+and the cogs lift the bars of the dashboard above. The computer that draws the
+dashboard is on its back.
 
-A line is modelled once (`line_*`, its middle at x = 0) and the runtime makes
-nine of it (scenes/kal.ts has the same numbers: LINES, PITCH, BELT, SCREENS).
+(This is the machine of the site's second version, with the names of today's
+materials; its things to sort are without colour now, and its lettering is smaller.)
 
-Whatever shows something is a sheet called screen_*; there are twenty of them,
-as there were in the factory: nine at the lines (line_screen), the dashboard,
-and ten more.
+The line runs along x; the scene turns all of it a little.
+
+  still_*                 all that never moves, by material: rails and legs, posts, wires, lettering
+  still_board             what the dashboard sits in
+  idler_*, roller_*       under the belt, and the open ones after it; they turn about z
+  pulley_a, pulley_b      the belt's ends
+  hopper, gate            clear funnel, the slide at its mouth (moves along x)
+  head > cam, lens, halo, eye, tape    the camera
+  turret > upper > fore > wrist > jaw_*  the arm (the turret turns about y, the links about x)
+  reject                  hangs on the front rail
+  crate > rack, springs   crate and rack move along y, the springs are scaled
+  cog_a, cog_b, rod       what the rack drives
+  screen, bar_*           the dashboard; the bars are 1 m tall and scaled
+  pi_*                    the computer on its back
+  ray                     the light the pieces break as they leave
+  panel > lever           how fast it runs (moves along x)
+  item_*                  what rides on the belt, each lying down, its origin where it touches
 """
-
 import math
 import os
 import sys
+from contextlib import contextmanager
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import Kit, fillet, rrect  # noqa: E402
 
+TOP = 0.42  # the belt's surface
+R = 0.052  # its end pulleys
+ZB, W = 0.16, 0.32  # its middle and its width
+XA, XB = -0.98, 0.27
+RAIL = W / 2 + 0.021
+ROLLS = [0.345 + i * 0.07 for i in range(5)]
+RR = 0.027
+HX = -0.80  # the hopper
+CAM = -0.50
+ARM = (0.34, -0.14)
+SHOULDER, L1, L2 = 0.50, 0.44, 0.42
+BIN = -0.10  # the reject bin
+CX, CZ, CY = 0.88, 0.16, 0.075  # the crate
+BX = 0.80  # the dashboard
+BZ = -0.13
+LEVER = -0.76
+
 k = Kit("kal")
 
-FLOOR = 0.1
-L, R = -0.86, 1.04  # the outsides of the side walls
-BACK, FRONT = -0.56, 0.54
-T = 0.034
-VALLEY, RIDGE = 1.2, 1.44
-CUT = -0.14  # the roof ends here
-TEETH = 4
-STEP = (R - L) / TEETH
-RISE = RIDGE - VALLEY
-D = T / math.cos(math.atan2(RISE, STEP))  # the roof's thickness, straight up
 
-LINES = 9
-PITCH = 0.168
-FIRST = -0.735
-BELT = ((0.05, 0.268), (0.345, 0.182))  # z and y of its two ends
-BOX = 0.392
-HEADER = (0.6, -0.2)  # y and z of the pipe along the hoppers
+# what never moves is one part for each material, whatever it belongs to: fewer things to draw
+STILL = {name: k.part(f"still_{name}", "coal" if name == "board" else name) for name in ("body", "board", "grey", "steel", "graphite", "rubber", "key", "ink_green")}
 
 
-def zigzag(off=0.0):
-    """The roof from the front: /|/|/|/| ; its upper side, or one that lies this far below it."""
-    top = []
-    for i in range(TEETH):
-        x0, x1 = L + i * STEP, L + (i + 1) * STEP
-        top += [(x0, VALLEY - off), (x1 - (off and T / 2), RIDGE - off)]
-    return top
+@contextmanager
+def still(name):
+    yield STILL[name]
 
 
-def shell():
-    """And how thick it is."""
-    out = [*zigzag(), (R, VALLEY - D)]
-    for i in reversed(range(TEETH)):
-        x0, x1 = L + i * STEP, L + (i + 1) * STEP
-        out += [(x1 - T, VALLEY - D), (x1 - T, VALLEY - D + RISE * (1 - T / STEP)), (x0, VALLEY - D)]
-    # (where two teeth meet the same corner comes twice)
-    return [q for i, q in enumerate(out) if i == 0 or math.dist(q, out[i - 1]) > 1e-4]
+def bend(p, fn):
+    """Move the points of the last piece."""
+    for v in p.pieces[-1][0].verts:
+        v.co = fn(v.co.copy())
 
 
 # ---------------------------------------------------------------------------
-# what it stands on
+# the conveyor
 # ---------------------------------------------------------------------------
-with k.part("base", "own", smooth=40, flat=True) as p:
-    p.box((2.3, 0.06, 1.24), (-0.02, 0.03, -0.02), r=0.012, seg=3)
-with k.part("floor", "own", smooth=30, flat=True) as p:
-    p.box((R - L, FLOOR - 0.055, FRONT - BACK), ((L + R) / 2, (FLOOR + 0.055) / 2, (FRONT + BACK) / 2), r=0.002, seg=1)
+with still("body") as p:  # frame
+    x0, x1 = -1.045, 0.675
+    for s in (-1, 1):
+        z = ZB + s * RAIL
+        p.box((x1 - x0, 0.082, 0.02), ((x0 + x1) / 2, TOP - 0.044, z), r=0.005, seg=2)
+        # the lip that keeps things on the belt
+        p.box((x1 - x0, 0.016, 0.03), ((x0 + x1) / 2, TOP + 0.007, z - s * 0.004), r=0.005, seg=2)
+        for x in (-0.90, -0.26, 0.20, 0.585):
+            p.box((0.034, TOP - 0.1, 0.03), (x, (TOP - 0.1) / 2 + 0.02, z), r=0.005, seg=2)
+        p.box((1.5, 0.02, 0.018), (-0.155, 0.135, z), r=0.004, seg=1)
+    for x in (-0.90, -0.26, 0.20, 0.585):
+        p.box((0.022, 0.022, 2 * RAIL), (x, 0.135, ZB), r=0.004, seg=1)
+        p.box((0.022, 0.03, 2 * RAIL), (x, TOP - 0.16, ZB), r=0.004, seg=1)
+    # what the tail pulley is tightened with
+    for s in (-1, 1):
+        p.box((0.11, 0.05, 0.012), (XA + 0.01, TOP - R - 0.006, ZB + s * (RAIL + 0.015)), r=0.004, seg=1)
 
-# ---------------------------------------------------------------------------
-# the building
-# ---------------------------------------------------------------------------
-SIDE = [(-FRONT, FLOOR), (-FRONT, FLOOR + 0.05), (-CUT, VALLEY - D), (-BACK, VALLEY - D), (-BACK, FLOOR)]
-WINDOWS = [(L + STEP * (i + 0.5), 0.86, 0.29, 0.27) for i in range(TEETH)]
-with k.part("walls", "own", smooth=30, flat=True) as p:
-    for x in (L + T / 2, R - T / 2):
-        # (its outline is in -z and y)
-        p.plate(SIDE, T, (x, 0, 0), axis="z", bevel=0.0015, bseg=1, rot=(0, 90, 0))
-    holes = [list(reversed([(x - w / 2, y - h / 2), (x + w / 2, y - h / 2), (x + w / 2, y + h / 2), (x - w / 2, y + h / 2)])) for x, y, w, h in WINDOWS]
-    p.plate([(L, FLOOR), (R, FLOOR), (R, VALLEY), *reversed([(x, y) for x, y in zigzag(D / 2)])], T, (0, 0, BACK + T / 2), bevel=0.0015, bseg=1, holes=holes)
-with k.part("roof", "own", smooth=30, flat=True) as p:
-    p.plate(shell(), CUT - BACK + 0.03, (0, 0, (CUT + BACK - 0.03) / 2), bevel=0.0015, bseg=1)
-    a = math.degrees(math.atan2(RISE, STEP))
-    long = math.hypot(RISE, STEP)
-    for i in range(TEETH):
-        for j in range(6):
-            # the seams of its sheets
-            p.box((long - 0.012, 0.009, 0.009), (L + (i + 0.5) * STEP - 0.003, (VALLEY + RIDGE) / 2 + 0.004, BACK + 0.02 + j * 0.0735), r=0, seg=0, rot=(0, 0, a))
-with k.part("cut", "own", smooth=30, flat=True) as p:
-    # where it was cut: one line of paint all round
-    e = 0.012
-    p.plate(shell(), e, (0, 0, CUT + e / 2), bevel=0.0015, bseg=1)
-    (z0, y0), (z1, y1) = (CUT, VALLEY - D), (FRONT, FLOOR + 0.05)
-    slope = math.hypot(z1 - z0, y1 - y0)
-    for x in (L + T / 2, R - T / 2):
-        p.box((T, e, slope + 0.004), (x, (y0 + y1) / 2 + 0.004, (z0 + z1) / 2 + 0.004), r=0.0015, seg=1, rot=(math.degrees(math.atan2(y0 - y1, z1 - z0)), 0, 0))
-        p.box((T, 0.1, e), (x, FLOOR, FRONT + e / 2), r=0.0015, seg=1)
-    p.box((R - L, 0.045, e), ((L + R) / 2, FLOOR - 0.0225, FRONT + e / 2), r=0.0015, seg=1)
-with k.part("frames", "coal", smooth=30, flat=True) as p:
-    for x, y, w, h in WINDOWS:
-        z = BACK + T / 2
+with still("steel") as p:  # bolts
+    for s in (-1, 1):
+        z = ZB + s * (RAIL + 0.012)
+        for i in range(12):
+            p.bolt(0.008, (-0.77 + i * 0.14, TOP - 0.062, z), axis=(0, 0, s))
+        for x in (XA, XB):
+            p.cyl(0.018, 0.05, (x, TOP - R - 0.004, ZB + s * (RAIL + 0.012)), axis="z", bevel=0.004, seg=16, bseg=1)
+        p.cyl(0.005, 0.12, (XA - 0.03, TOP - R - 0.006, ZB + s * (RAIL + 0.024)), axis="x", bevel=0.001, seg=10)
+    for s in (-1, 1):
+        for x in (-0.90, -0.26, 0.20, 0.585):
+            p.cyl(0.007, 0.03, (x, 0.014, ZB + s * RAIL), bevel=0, seg=8)
+            p.cyl(0.026, 0.009, (x, 0.0055, ZB + s * RAIL), bevel=0, seg=16)
+
+for i in range(8):
+    with k.part(f"idler_{i}", "steel", pivot=(-0.84 + i * 0.14, TOP - 0.036, ZB)) as p:
+        p.cyl(0.021, W - 0.006, axis="z", bevel=0, seg=14)
         for s in (-1, 1):
-            p.box((w + 0.016, 0.016, T + 0.014), (x, y + s * h / 2, z), r=0.002, seg=1)
-            p.box((0.016, h + 0.016, T + 0.014), (x + s * w / 2, y, z), r=0.002, seg=1)
-        for i in (-1, 1):
-            p.box((0.008, h, 0.01), (x + i * w / 6, y, z), r=0, seg=0)
-        p.box((w, 0.008, 0.01), (x, y, z), r=0, seg=0)
-    # the north lights: on the upright side of every tooth
-    for i in range(1, TEETH + 1):
-        x = L + i * STEP + 0.004
-        y, h = (VALLEY + RIDGE) / 2 + 0.012, 0.17
-        z, w = (CUT + BACK) / 2, 0.33
-        for s in (-1, 1):
-            p.box((0.012, 0.012, w + 0.012), (x, y + s * h / 2, z), r=0.001, seg=1)
-            p.box((0.012, h, 0.012), (x, y, z + s * w / 2), r=0.001, seg=1)
-        for j in (-1, 0, 1):
-            p.box((0.01, h, 0.007), (x, y, z + j * w / 4), r=0, seg=0)
-with k.part("lights", "own", smooth=30, flat=True) as p:
-    # their glass
-    for i in range(1, TEETH + 1):
-        p.box((0.004, 0.17, 0.33), (L + i * STEP + 0.0035, (VALLEY + RIDGE) / 2 + 0.012, (CUT + BACK) / 2), r=0, seg=0)
-for i, x in enumerate((L + STEP * 0.84, L + STEP * 2.84)):
-    # ventilators that turn with the wind that goes out through them
-    y = VALLEY + RISE * 0.84
-    with k.part(f"collar_{i}", "nickel", smooth=40) as p:
-        p.cyl(0.026, 0.075, (x, y + 0.012, -0.36), bevel=0.003, seg=24)
-    with k.part(f"vent_{i}", "nickel", pivot=(x, y + 0.078, -0.36), smooth=50) as p:
-        n = 14
-        for j in range(n):
-            a = 2 * math.pi * j / n
-            q = [(0.03 * math.cos(a), -0.028, 0.03 * math.sin(a)), (0.053 * math.cos(a + 0.35), 0.0, 0.053 * math.sin(a + 0.35)), (0.02 * math.cos(a + 0.8), 0.036, 0.02 * math.sin(a + 0.8))]
-            p.strip(q, 0.017, 0.003, samples=5, side=(math.cos(a + 1.1), 0.0, math.sin(a + 1.1)))
-        p.cyl(0.024, 0.006, (0, 0.037, 0), bevel=0.002, seg=20)
-        p.cyl(0.033, 0.006, (0, -0.03, 0), bevel=0.002, seg=20)
+            z = s * (RAIL + 0.0155)
+            p.cyl(0.0165, 0.011, (0, 0, z), axis="z", bevel=0.003, seg=20, bseg=1)
+            p.box((0.024, 0.0055, 0.003), (0, 0, z + s * 0.0055), r=0, tone=0.12)
+for i, x in enumerate(ROLLS):
+    with k.part(f"roller_{i}", "steel", pivot=(x, TOP - RR + 0.004, ZB)) as p:
+        p.cyl(RR, W - 0.008, axis="z", bevel=0.005, seg=26, bseg=1)
+        for a in range(3):
+            t = 2 * math.pi * a / 3
+            p.box((0.0045, 0.003, W - 0.04), ((RR + 0.0002) * math.sin(t), (RR + 0.0002) * math.cos(t), 0), r=0, rot=(0, 0, -math.degrees(t)), tone=0.25)
+for name, x in (("pulley_a", XA), ("pulley_b", XB)):
+    with k.part(name, "graphite", pivot=(x, TOP - R - 0.004, ZB)) as p:
+        p.cyl(R - 0.004, W - 0.004, axis="z", bevel=0, seg=30)
 
-# the back: a gate for lorries, a door, and a light over it
-with k.part("gate", "own", smooth=30, flat=True) as p:
-    p.plate(rrect(0.4, 0.36, 0.004, 1), 0.012, (-0.3, FLOOR + 0.18, BACK - 0.004), bevel=0.001, bseg=1)
-    for i in range(8):
-        p.box((0.38, 0.032, 0.008), (-0.3, FLOOR + 0.03 + i * 0.043, BACK - 0.011), r=0.002, seg=1, tone=0.92)
-    p.box((0.13, 0.27, 0.014), (0.36, FLOOR + 0.135, BACK - 0.005), r=0.002, seg=1)
-with k.part("fittings", "coal", smooth=36, flat=True) as p:
+# the motor, behind the belt's far end
+with still("grey") as p:  # motor
+    y = TOP - R - 0.004
+    p.box((0.1, 0.1, 0.05), (XB - 0.10, y - 0.01, -0.062), r=0.012)
+    p.cyl(0.05, 0.13, (XB - 0.10, y - 0.01, -0.15), axis="z", bevel=0.01, seg=40)
+    for i in range(6):
+        p.ring(0.05, 0.0045, at=(XB - 0.10, y - 0.01, -0.10 - i * 0.017), axis="z", seg=26, rseg=5, tone=0.7)
+    p.box((0.05, 0.03, 0.06), (XB - 0.10, y + 0.052, -0.14), r=0.006)
+
+# ---------------------------------------------------------------------------
+# the hopper: a clear funnel in a frame
+# ---------------------------------------------------------------------------
+S2 = math.sqrt(2)
+with k.part("hopper", "glass") as p:
+    o, t = 1.0, 0.007
+    prof = [(0.082, 0.55), (0.082, 0.66), (0.162, 0.985), (0.162, 1.03), (0.162 - t, 1.03), (0.162 - t, 0.987), (0.082 - t, 0.662), (0.082 - t, 0.55)]
+    p.lathe([(r * S2, y) for r, y in prof] + [(prof[0][0] * S2, prof[0][1])], at=(HX, 0, ZB), seg=4, rot=(0, 45, 0))
+with still("steel") as p:  # cage
+    q = 0.171
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            p.box((0.013, 1.035 - TOP, 0.013), (HX + sx * q, (1.035 + TOP) / 2, ZB + sz * (RAIL + 0.002)), r=0.002, seg=1)
+    for (y, a) in ((1.035, q), (0.655, 0.0)):
+        if a:
+            for s in (-1, 1):
+                p.box((2 * q + 0.013, 0.016, 0.013), (HX, y, ZB + s * (RAIL + 0.002)), r=0.002, seg=1)
+                p.box((0.013, 0.016, 2 * RAIL), (HX + s * q, y, ZB), r=0.002, seg=1)
+    # the funnel's edges
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            p.tube([(HX + sx * 0.083, 0.56, ZB + sz * 0.083), (HX + sx * 0.083, 0.662, ZB + sz * 0.083), (HX + sx * 0.163, 0.985, ZB + sz * 0.163), (HX + sx * 0.163, 1.03, ZB + sz * 0.163)], 0.0045, seg=6, smooth=False)
+    # the collar it hangs in, and what holds it
     for s in (-1, 1):
-        p.box((0.018, 0.39, 0.024), (-0.3 + s * 0.209, FLOOR + 0.195, BACK - 0.008), r=0.002, seg=1)
-    p.box((0.46, 0.05, 0.05), (-0.3, FLOOR + 0.385, BACK - 0.022), r=0.006, seg=2)
-    p.box((0.2, 0.012, 0.09), (0.36, FLOOR + 0.31, BACK - 0.045), r=0.003, seg=1)
-    p.cyl(0.006, 0.02, (0.315, FLOOR + 0.13, BACK - 0.018), axis="z", bevel=0.002, seg=12)
-    # and what carries the gallery and the dashboard
-    p.box((0.024, 0.55, 0.024), (0.706, FLOOR + 0.275, -0.085), r=0.003, seg=1)
-    p.box((R - L - 2 * T, 0.032, 0.026), ((L + R) / 2, VALLEY - D - 0.012, CUT - 0.02), r=0.003, seg=1)
+        p.box((0.20, 0.014, 0.012), (HX, 0.662, ZB + s * 0.094), r=0.002, seg=1)
+        p.box((0.012, 0.014, 0.20), (HX + s * 0.094, 0.662, ZB), r=0.002, seg=1)
+        p.box((2 * q, 0.011, 0.011), (HX, 0.662, ZB + s * (RAIL + 0.002)), r=0.002, seg=1)
+        for sx in (-1, 1):
+            p.box((0.011, 0.011, 0.09), (HX + sx * 0.088, 0.662, ZB + s * 0.137), r=0.002, seg=1)
+with k.part("gate", "graphite", pivot=(HX, 0.542, ZB)) as p:
+    p.box((0.20, 0.009, 0.176), (0, 0, 0), r=0.002, seg=1)
+    p.box((0.02, 0.03, 0.10), (-0.112, 0.004, 0), r=0.006)
 
 # ---------------------------------------------------------------------------
-# the silo, and the one pipe that feeds all nine
+# the camera, looking down at the belt over its far edge
 # ---------------------------------------------------------------------------
-SX, SZ, SR = -1.025, -0.2, 0.128
-with k.part("silo", "cast", smooth=40) as p:
-    prof = [(0.0, 0.265), (0.03, 0.265), (0.034, 0.27), (SR, 0.415)]
-    # rolled sheet: a ring every few centimetres
-    y = 0.42
-    while y < 1.2:
-        prof += [(SR, y), (SR + 0.004, y + 0.007), (SR, y + 0.014)]
-        y += 0.074
-    prof += [(SR, 1.215), (SR + 0.006, 1.222), (SR + 0.006, 1.23), (0.05, 1.292), (0.05, 1.312), (0.044, 1.318), (0.0, 1.318)]
-    p.lathe(prof, (SX, 0, SZ), seg=56)
-with k.part("legs", "coal", smooth=36) as p:
+HEAD = (CAM, 0.86, -0.185)
+with still("grey") as p:  # mast
+    p.box((0.15, 0.018, 0.13), (CAM, 0.009, -0.29), r=0.005, seg=2)
+    p.box((0.052, 0.84, 0.052), (CAM, 0.43, -0.29), r=0.009)
+    p.plate(fillet([(-0.03, 0.0), (0.02, 0.0), (-0.03, 0.09)], 0.004, 2), 0.016, at=(CAM + 0.052, 0.016, -0.29), bevel=0.003)
+    p.plate(fillet([(-0.02, 0.0), (0.03, 0.0), (0.03, 0.09)], 0.004, 2), 0.016, at=(CAM - 0.052, 0.016, -0.29), bevel=0.003)
+    for (x, z) in ((-0.055, -0.045), (0.055, -0.045), (-0.055, 0.045), (0.055, 0.045)):
+        p.screw(0.009, (CAM + x, 0.02, -0.29 + z), axis="y")
+with still("graphite") as p:  # yoke
+    p.box((0.29, 0.026, 0.05), (CAM, 0.835, -0.30), r=0.007)
+    for s in (-1, 1):
+        # a side plate from the beam to the axle
+        out = fillet([(0.0, 0.02), (0.065, 0.0), (0.145, 0.03), (0.135, 0.075), (0.06, 0.075), (0.0, 0.048)], 0.018, 4)
+        p.plate([(-u, v) for u, v in out][::-1], 0.012, at=(CAM + s * 0.139, 0.80, -0.32), axis="x", bevel=0.003)
+        p.cyl(0.024, 0.016, (CAM + s * 0.152, HEAD[1], HEAD[2]), axis="x", bevel=0.004, seg=26)
+        p.box((0.004, 0.008, 0.036), (CAM + s * 0.161, HEAD[1], HEAD[2]), r=0.001, seg=1, tone=0.2)
+k.pivot("head", HEAD, rot=(40, 0, 0))
+with k.part("cam", "body", parent="head") as p:
+    # it looks along z
+    p.box((0.232, 0.152, 0.19), (0, 0, -0.03), r=0.022, seg=4)
+    p.box((0.20, 0.122, 0.022), (0, 0, 0.07), r=0.01)
+    for i in range(7):
+        p.box((0.19, 0.142, 0.006), (0, 0, -0.135 - i * 0.011), r=0.002, seg=1, tone=0.8)
+    p.box((0.236, 0.004, 0.19), (0, 0.03, -0.03), r=0.001, seg=1, tone=0.35)
+with k.part("lens", "rubber", parent="head") as p:
+    prof = [(0.0, 0.07), (0.070, 0.07), (0.070, 0.088), (0.060, 0.092), (0.060, 0.108), (0.066, 0.112), (0.066, 0.152), (0.060, 0.156), (0.060, 0.176),
+            (0.064, 0.18), (0.064, 0.196), (0.056, 0.2), (0.052, 0.196), (0.050, 0.17), (0.0, 0.17)]
+    p.lathe(prof, axis="z", seg=48)
+    for i in range(36):
+        a = 2 * math.pi * i / 36
+        p.box((0.0055, 0.004, 0.032), (0.0668 * math.cos(a), 0.0668 * math.sin(a), 0.132), r=0, rot=(0, 0, math.degrees(a) + 90))
+with k.part("lensring", "steel", parent="head") as p:
+    p.ring(0.0605, 0.0035, at=(0, 0, 0.1), axis="z", seg=56, rseg=8)
+    p.ring(0.0605, 0.003, at=(0, 0, 0.198), axis="z", seg=56, rseg=8)
+with k.part("eye", "own", parent="head") as p:
+    p.sheet(0.104, 0.104, at=(0, 0, 0.178))
+with k.part("halo", "key", parent="head") as p:
+    # the light round the lens
+    p.lathe([(0.075, 0.09), (0.097, 0.09), (0.1, 0.096), (0.1, 0.112), (0.096, 0.118), (0.079, 0.118), (0.075, 0.112), (0.075, 0.09)], axis="z", seg=48)
+with k.part("tape", "own", parent="head") as p:
+    p.sheet(0.196, 0.055, at=(0.0, 0.0795, 0.005), rot=(-90, 0, 2), nx=8, ny=1, bend=lambda u, v, x, y: (x, y, 0.0015 * math.sin(u * 9)))
+
+# ---------------------------------------------------------------------------
+# the arm
+# ---------------------------------------------------------------------------
+AX, AZ = ARM
+with still("grey") as p:  # plinth
+    p.lathe([(0.0, 0.0), (0.105, 0.0), (0.108, 0.004), (0.108, 0.026), (0.103, 0.032), (0.078, 0.036), (0.072, 0.05), (0.064, 0.27), (0.07, 0.29), (0.078, 0.296), (0.078, 0.33), (0.074, 0.335), (0.0, 0.335)],
+            at=(AX, 0, AZ), seg=48)
+    for i in range(6):
+        a = 2 * math.pi * (i + 0.5) / 6
+        p.bolt(0.0085, (AX + 0.092 * math.cos(a), 0.035, AZ + 0.092 * math.sin(a)), axis="y")
+with still("ink_green") as p:  # collar
+    p.cyl(0.0755, 0.012, (AX, 0.341, AZ), bevel=0.003, seg=56)
+
+
+def bar(r0, r1, length, n=14):
+    """A flat link: two round ends joined by their tangents, from the origin up."""
+    lean = math.asin((r0 - r1) / length)
+    pts = []
+    for i in range(n + 1):
+        a = math.pi - lean + (math.pi + 2 * lean) * i / n
+        pts.append((r0 * math.cos(a), r0 * math.sin(a)))
+    for i in range(n + 1):
+        a = lean * 1.0 + 0.0 + (math.pi - 2 * lean) * i / n
+        pts.append((r1 * math.cos(a), length + r1 * math.sin(a)))
+    return pts
+
+
+def hole(r0, r1, y0, y1, n=8):
+    return [(x, y + y0) for x, y in bar(r0, r1, y1 - y0, n)][::-1]
+
+
+with k.part("turret", "body", pivot=(AX, 0.347, AZ)) as p:
+    p.cyl(0.074, 0.05, (0, 0.025, 0), bevel=0.01, seg=56)
+    for s in (-1, 1):
+        out = fillet([(-0.06, 0.03), (0.06, 0.03), (0.052, 0.15), (0.036, 0.202), (-0.036, 0.202), (-0.052, 0.15)], [0.004, 0.004, 0.04, 0.03, 0.03, 0.04], 5)
+        p.plate(out, 0.016, at=(s * 0.043, 0, 0), axis="x", bevel=0.004)
+with k.part("shoulder", "graphite", parent="turret") as p:
+    y = SHOULDER - 0.347
+    p.cyl(0.033, 0.118, (0, y, 0), axis="x", bevel=0.006, seg=32)
+    p.cyl(0.043, 0.06, (0.078, y, 0), axis="x", bevel=0.01, seg=36)
     for i in range(4):
-        a = math.pi / 4 + i * math.pi / 2
-        x, z = SX + 0.118 * math.cos(a), SZ + 0.118 * math.sin(a)
-        p.box((0.02, 0.38, 0.02), (x, 0.245, z), r=0.002, seg=1)
-        p.box((0.045, 0.008, 0.045), (x, 0.064, z), r=0.002, seg=1)
-    p.ring(0.118, 0.008, (SX, 0.21, SZ), seg=36, rseg=6)
-    # a ladder up its front
-    lx, lz = SX + 0.055, SZ + math.sqrt(SR**2 - 0.055**2) + 0.022
+        p.ring(0.043, 0.003, at=(0.064 + i * 0.011, y, 0), axis="x", seg=24, rseg=4, tone=0.6)
+with k.part("upper", "body", pivot=(0, SHOULDER - 0.347, 0), parent="turret") as p:
+    p.plate(bar(0.054, 0.044, L1), 0.056, axis="x", bevel=0.012, holes=[hole(0.02, 0.016, 0.10, L1 - 0.095)], bseg=3)
+with k.part("elbow", "graphite", pivot=(0, L1, 0), parent="upper") as p:
+    p.cyl(0.03, 0.092, axis="x", bevel=0.006, seg=30)
+    p.cyl(0.038, 0.052, (-0.066, 0, 0), axis="x", bevel=0.01, seg=34)
+    for i in range(3):
+        p.ring(0.038, 0.003, at=(-0.056 - i * 0.011, 0, 0), axis="x", seg=24, rseg=4, tone=0.6)
+with k.part("fore", "body", pivot=(0, L1, 0), parent="upper") as p:
     for s in (-1, 1):
-        p.box((0.007, 0.9, 0.007), (lx + s * 0.021, 0.8, lz), r=0, seg=0)
-    for i in range(15):
-        p.box((0.042, 0.005, 0.005), (lx, 0.38 + i * 0.06, lz), r=0, seg=0)
-with k.part("stripe", "own", smooth=40) as p:
-    # one band of paint
-    p.lathe([(SR + 0.0008, 1.02), (SR + 0.0015, 1.021), (SR + 0.0015, 1.079), (SR + 0.0008, 1.08)], (SX, 0, SZ), seg=56)
-HY, HZ = HEADER
-PX = -0.752
-with k.part("pipes", "own", smooth=50) as p:
-    r = 0.03
-    # out of the silo, through the wall, down, and along the hoppers
-    bend = [(PX - 0.07 * math.cos(math.radians(a)) + 0.0, 0.93 - 0.07 + 0.07 * math.sin(math.radians(a)), HZ) for a in range(90, -1, -15)]
-    bend = [(2 * (PX - 0.07) - x, y, z) for x, y, z in bend]
-    low = [(PX + 0.07 - 0.07 * math.cos(math.radians(a)), HY + 0.07 - 0.07 * math.sin(math.radians(a)), HZ) for a in range(0, 91, 15)]
-    end = FIRST + PITCH * (LINES - 1) + 0.055
-    p.tube([(SX + 0.09, 0.93, HZ), (L, 0.93, HZ), *bend, *low, (end, HY, HZ)], r, seg=18, smooth=False)
-    p.ball(r, (end, HY, HZ), seg=18)
-    for x in (L - 0.012, L + T + 0.012):
-        p.cyl(0.043, 0.014, (x, 0.93, HZ), axis="x", bevel=0.003, seg=26)
-    for y in (0.845, 0.7):
-        p.cyl(0.041, 0.014, (PX, y, HZ), bevel=0.003, seg=26)
-    for i in range(LINES - 1):
-        if i % 2:
-            p.cyl(0.039, 0.016, (FIRST + PITCH * (i + 0.5), HY, HZ), axis="x", bevel=0.003, seg=24)
-    # the wheel that closes it
-    p.cyl(0.007, 0.05, (PX, 0.772, HZ + 0.045), axis="z", bevel=0, seg=10)
-    p.cyl(0.04, 0.05, (PX, 0.772, HZ), bevel=0.004, seg=24)
-with k.part("tap", "own", pivot=(PX, 0.772, HZ + 0.072), smooth=50) as p:
-    p.ring(0.033, 0.0058, axis="z", seg=30, rseg=8)
-    p.cyl(0.01, 0.012, axis="z", bevel=0.003, seg=14)
-    for i in range(4):
-        a = i * math.pi / 2 + 0.4
-        p.tube([(0, 0, 0), (0.031 * math.cos(a), 0.031 * math.sin(a), 0)], 0.0036, seg=6, samples=2, smooth=False)
+        p.plate(bar(0.04, 0.03, L2), 0.014, at=(s * 0.033, 0, 0), axis="x", bevel=0.004)
+    p.box((0.06, 0.05, 0.03), (0, 0.13, 0), r=0.006)
+    p.box((0.06, 0.04, 0.026), (0, 0.29, 0), r=0.006)
+with k.part("bands", "ink_green", parent="fore") as p:
+    p.cyl(0.0305, 0.0035, (0.0415, 0, 0), axis="x", bevel=0.001, seg=30)
+    p.cyl(0.021, 0.0035, (0.0415, L2, 0), axis="x", bevel=0.001, seg=26)
+    p.cyl(0.021, 0.0035, (-0.0415, L2, 0), axis="x", bevel=0.001, seg=26)
+with k.part("hoses", "rubber", parent="upper") as p:
+    p.tube([(0.034, 0.03, -0.05), (0.052, 0.12, -0.062), (0.045, 0.26, -0.058), (0.046, 0.38, -0.052), (0.05, 0.45, -0.03)], 0.007, seg=8)
+with k.part("hose", "rubber", parent="fore") as p:
+    p.tube([(0.05, 0.02, -0.035), (0.048, 0.12, -0.05), (0.03, 0.25, -0.046), (0.022, 0.36, -0.036), (0.012, L2 - 0.005, -0.03)], 0.006, seg=8)
+with k.part("wrist", "graphite", pivot=(0, L2, 0), parent="fore") as p:
+    # it always hangs straight down
+    p.cyl(0.024, 0.05, axis="x", bevel=0.005, seg=28)
+    p.box((0.036, 0.05, 0.036), (0, -0.025, 0), r=0.008)
+    p.cyl(0.025, 0.018, (0, -0.056, 0), bevel=0.004, seg=30)
+with k.part("palm", "steel", parent="wrist") as p:
+    p.box((0.104, 0.034, 0.05), (0, -0.081, 0), r=0.008)
+    p.box((0.092, 0.006, 0.014), (0, -0.1, 0), r=0.001, seg=1, tone=0.2)
+for i, s in enumerate((-1, 1)):
+    with k.part(f"jaw_{i}", "steel", pivot=(s * 0.04, -0.1, 0), parent="wrist") as p:
+        p.box((0.014, 0.026, 0.034), (0, -0.01, 0), r=0.003, seg=2)
+        p.plate(fillet([(-0.006, -0.02), (0.006, -0.02), (0.006, -0.078), (-0.006 - 0.004 * -s, -0.082)], 0.003, 2), 0.036, bevel=0.003)
+        p.box((0.004, 0.034, 0.034), (-s * 0.0075, -0.062, 0), r=0.001, seg=1, tone=0.3)
 
 # ---------------------------------------------------------------------------
-# one production line; its middle is at x = 0
+# where things end up
 # ---------------------------------------------------------------------------
-LINE = ("line_body", "line_feed", "line_belt", "line_sides", "line_screen", "line_lamp", "line_box")
-with k.part("line_body", "cast", smooth=36, flat=True) as p:
-    # what melts it and cuts it, under one hood that carries the display
-    p.box((0.1, 0.2, 0.36), (0, FLOOR + 0.1, -0.29), r=0.012, seg=2)
-    p.cyl(0.03, 0.4, (0, 0.33, -0.22), axis="z", bevel=0.004, seg=22)
-    hood = fillet([(0.052, 0.286), (0.036, 0.402), (-0.06, 0.402), (-0.06, 0.286)], [0.006, 0.014, 0.014, 0.004], 3)
-    p.plate([(-z, y) for z, y in hood], 0.134, (0, 0, 0), axis="z", bevel=0.005, rot=(0, 90, 0))
-    p.box((0.028, FLOOR + 0.1, 0.03), (0, 0.19, -0.03), r=0.003, seg=1, tone=0.8)
-with k.part("line_feed", "cast", smooth=44) as p:
-    p.lathe([(0.0, 0.345), (0.02, 0.345), (0.022, 0.372), (0.066, 0.452), (0.0675, 0.458), (0.0675, 0.512), (0.071, 0.515), (0.071, 0.523), (0.066, 0.526), (0.019, 0.533)], (0, 0, HZ), seg=30)
-    p.cyl(0.0165, 0.06, (0, 0.56, HZ), bevel=0, seg=16)
-(za, ya), (zb, yb) = BELT
-tilt = math.degrees(math.atan2(ya - yb, zb - za))
-run = math.hypot(ya - yb, zb - za)
-with k.part("line_belt", "own", pivot=(0, (ya + yb) / 2, (za + zb) / 2), smooth=40) as p:
-    # u along it, v across it
-    r = 0.011
-
-    def loop(u, v, x, y):
-        total = 2 * run + 2 * math.pi * r
-        s = u * total
-        if s < run:
-            a, b = -run / 2 + s, 0.0
-        elif s < run + math.pi * r:
-            t = (s - run) / r
-            a, b = run / 2 + r * math.sin(t), -r + r * math.cos(t)
-        elif s < 2 * run + math.pi * r:
-            a, b = run / 2 - (s - run - math.pi * r), -2 * r
-        else:
-            t = (s - 2 * run - math.pi * r) / r
-            a, b = -run / 2 - r * math.sin(t), -r - r * math.cos(t)
-        c, d = math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
-        return ((v - 0.5) * 0.092, b * c - a * d, a * c + b * d)
-
-    p.sheet(1, 1, nx=40, ny=1, bend=loop)
-with k.part("line_sides", "cast", smooth=36, flat=True) as p:
+with k.part("reject", "coal") as p:
+    w, d, h, t = 0.30, 0.185, 0.19, 0.012
+    y0, z0 = 0.145, ZB + RAIL + 0.018
+    p.box((w, h, t), (BIN, y0 + h / 2, z0 + d - t / 2), r=0.004, seg=2)
+    p.box((w, h, t), (BIN, y0 + h / 2, z0 + t / 2), r=0.004, seg=2)
     for s in (-1, 1):
-        p.box((0.009, 0.034, run + 0.03), (s * 0.052, (ya + yb) / 2 - 0.008, (za + zb) / 2), r=0.003, seg=1, rot=(tilt, 0, 0))
-        p.box((0.009, yb - FLOOR - 0.01, 0.018), (s * 0.052, (yb + FLOOR) / 2 - 0.005, zb - 0.045), r=0.002, seg=1)
-with k.part("line_screen", "own", pivot=(0, 0.344, 0.0448), smooth=30) as p:
-    a = math.degrees(math.atan2(0.016, 0.116))
-    p.sheet(0.116, 0.084, rot=(-a, 0, 0), at=(0, 0, 0.0012))
-with k.part("line_lamp", "own", pivot=(0.044, 0.408, -0.012), smooth=60) as p:
-    p.lathe([(0.0095, -0.006), (0.0095, 0.005), (0.0075, 0.0115), (0.0, 0.0145)], seg=16)
-with k.part("line_box", "own", smooth=30, flat=True) as p:
-    p.tub(0.132, 0.072, 0.094, r=0.004, wall=0.006, taper=1.0, lip=0.004, at=(0, FLOOR, BOX), n=1)
+        p.box((t, h, d), (BIN + s * (w / 2 - t / 2), y0 + h / 2, z0 + d / 2), r=0.004, seg=2)
+    p.box((w - 0.004, t, d - 0.004), (BIN, y0 + t / 2, z0 + d / 2), r=0.003, seg=1)
+with still("steel") as p:  # rejectrim
+    y, z = y0 + h, z0 + d / 2
+    for s in (-1, 1):
+        p.cyl(0.0065, w + 0.004, (BIN, y, z + s * (d / 2 - 0.006)), axis="x", bevel=0.001, seg=12)
+        p.cyl(0.0065, d - 0.006, (BIN + s * (w / 2 - 0.004), y, z), axis="z", bevel=0.001, seg=12)
+        # the hooks it hangs by
+        p.strip([(BIN + s * 0.1, y - 0.05, z0 - 0.002), (BIN + s * 0.1, y + 0.08, z0 - 0.002), (BIN + s * 0.1, TOP + 0.022, z0 - 0.018), (BIN + s * 0.1, TOP + 0.02, z0 - 0.04)], 0.02, 0.005, samples=12)
+
+with still("graphite") as p:  # scale
+    p.box((0.47, 0.022, 0.43), (CX, 0.011, CZ), r=0.006, seg=2)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            p.cyl(0.024, 0.006, (CX + sx * 0.17, 0.025, CZ + sz * 0.15), bevel=0.001, seg=22)
+with k.part("springs", "steel", pivot=(CX, 0.026, CZ)) as p:
+    # scaled along y between the scale and the crate
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            turns, n = 3.5, 34
+            p.tube([(sx * 0.17 + 0.017 * math.cos(2 * math.pi * turns * i / n), 0.0485 * i / n, sz * 0.15 + 0.017 * math.sin(2 * math.pi * turns * i / n)) for i in range(n + 1)], 0.0036, seg=5, smooth=False)
+with k.part("crate", "grey", pivot=(CX, CY, CZ)) as p:
+    w, d, h, t = 0.42, 0.37, 0.23, 0.014
+
+    def panel(width, gaps, y0):
+        holes = []
+        gw = (width - 0.05 - 0.018 * (gaps - 1)) / gaps
+        for i in range(gaps):
+            holes.append(rrect(gw, 0.05, 0.008, 2, at=(-width / 2 + 0.025 + gw / 2 + i * (gw + 0.018), y0))[::-1])
+        return holes
+
+    for s in (-1, 1):
+        gaps = panel(w, 4, 0.045 if s > 0 else 0.06) if s > 0 else panel(w, 4, 0.06) + panel(w, 4, 0.14)
+        p.plate(fillet([(-w / 2, 0), (w / 2, 0), (w / 2, h), (-w / 2, h)], 0.012, 3), t, at=(0, 0, s * (d / 2 - t / 2)), bevel=0.003, holes=gaps, bseg=1)
+        p.plate(fillet([(-d / 2, 0), (d / 2, 0), (d / 2, h), (-d / 2, h)], 0.012, 3), t, at=(s * (w / 2 - t / 2), 0, 0), axis="x", bevel=0.003, holes=panel(d, 3, 0.06) + panel(d, 3, 0.14), bseg=1)
+    p.box((w - 0.01, 0.012, d - 0.01), (0, 0.006, 0), r=0.002, seg=1, tone=0.4)
+    # a thicker rim
+    for s in (-1, 1):
+        p.box((w + 0.018, 0.022, 0.024), (0, h - 0.008, s * (d / 2 - 0.004)), r=0.006, seg=2)
+        p.box((0.024, 0.022, d + 0.01), (s * (w / 2 - 0.004), h - 0.008, 0), r=0.006, seg=2)
+with k.part("words", "key", parent="crate") as p:
+    p.text("PLASTIC", 0.06, 0.005, at=(0, 0.13, 0.37 / 2 + 0.0025), bevel=0, spacing=1.12, res=3)
+with still("key") as p:  # nope
+    p.text("NOT", 0.048, 0.005, at=(BIN, 0.268, z0 + 0.185 + 0.0025), bevel=0, spacing=1.12, res=3)
+    p.text("PLASTIC", 0.048, 0.005, at=(BIN, 0.211, z0 + 0.185 + 0.0025), bevel=0, spacing=1.12, res=3)
+
+# the rack on the crate, the cogs it turns, the rod that goes up to the chart
+M = 0.0115
+with k.part("rack", "steel", parent="crate") as p:
+    x, z = 0.685 - CX, -0.085 - CZ
+    teeth = []
+    n = 24
+    for i in range(n):
+        y = 0.17 + i * math.pi * M / 2.0 * 0.66
+        pitch = math.pi * M / 2.0 * 0.66
+        teeth += [(0.0, y), (0.0, y + pitch * 0.16), (0.012, y + pitch * 0.34), (0.012, y + pitch * 0.66), (0.0, y + pitch * 0.84)]
+    y1 = teeth[-1][1]
+    p.plate([(-0.018, 0.17)] + teeth + [(-0.018, y1)], 0.02, at=(x, 0, z), bevel=0.0015, bseg=1)
+    p.box((0.05, 0.03, 0.06), (x + 0.002, 0.185, z + 0.035), r=0.005, seg=2)
+
+
+def cog(name, look, teeth, at, h=0.024, spokes=5):
+    r = teeth * M / 2
+    with k.part(name, look, pivot=at, teeth=teeth) as p:
+        p.gear(r, teeth, h, spokes=spokes, hole=0.17 if teeth > 18 else 0.24)
+    return r
+
+
+ra = cog("cog_a", "graphite", 22, (0.685 + 0.009 + 22 * M / 2, 0.475, -0.085), spokes=5)
+ax = 0.685 + 0.009 + ra
+rb = 16 * M / 2
+dist = ra + rb - 1.05 * M * 0.95
+cog("cog_b", "steel", 16, (ax + dist * math.cos(math.radians(14)), 0.475 + dist * math.sin(math.radians(14)), -0.085), spokes=0)
+with k.part("rod", "steel", pivot=(ax + dist * math.cos(math.radians(14)), 0.475 + dist * math.sin(math.radians(14)), -0.062)) as p:
+    # hangs from a pin on the smaller cog; its other end runs in the shelf
+    p.box((0.016, 0.145, 0.009), (0, 0.0725, 0), r=0.003, seg=2)
+    p.cyl(0.0145, 0.014, (0, 0, 0.001), axis="z", bevel=0.002, seg=20)
+    p.cyl(0.006, 0.02, (0, 0, 0.003), axis="z", bevel=0.001, seg=12, tone=0.3)
 
 # ---------------------------------------------------------------------------
 # the dashboard
 # ---------------------------------------------------------------------------
-BOARD = (-0.052, 0.913, -0.02)
-W, H = 0.84, 0.47
-k.pivot("board", at=BOARD, rot=(-3, 0, 0))
-with k.part("case", "cast", parent="board", smooth=36, flat=True) as p:
-    p.plate(rrect(W + 0.03, H + 0.03, 0.018, 5), 0.034, at=(0, 0, -0.018), bevel=0.006, bseg=3)
-    p.box((W * 0.7, H * 0.6, 0.03), (0, 0, -0.045), r=0.008, seg=2)
-    for i in range(6):
-        p.box((0.2, 0.008, 0.006), (-0.14, 0.06 - i * 0.02, -0.061), r=0, seg=0, tone=0.35)
-with k.part("arms", "coal", smooth=36, flat=True) as p:
+BW, BH = 0.80, 0.60
+BY = 1.01
+with still("board") as p:
+    p.plate(rrect(BW, BH, 0.028, 5), 0.045, at=(BX, BY, BZ), bevel=0.008)
+    p.drop(lambda c, n: n.z > 0.9)
+with still("body") as p:  # posts and feet, and the beams the cogs sit on
     for s in (-1, 1):
-        x = BOARD[0] + s * 0.24
-        p.box((0.022, 0.24, 0.02), (x, 1.06, -0.085), r=0.003, seg=1)
-        p.box((0.022, 0.02, 0.1), (x, 1.165, -0.12), r=0.003, seg=1)
-with k.part("screen_main", "own", parent="board", pivot=(0, 0, 0.0004)) as p:
-    p.sheet(W, H)
+        x = BX + s * 0.36
+        p.box((0.036, 0.74, 0.03), (x, 0.38, BZ - 0.012), r=0.006, seg=2)
+        p.box((0.06, 0.016, 0.24), (x, 0.008, BZ - 0.012), r=0.005, seg=2)
+    p.box((0.70, 0.03, 0.02), (BX, 0.475, BZ - 0.014), r=0.004, seg=1)
+    p.box((0.70, 0.026, 0.02), (BX, 0.20, BZ - 0.014), r=0.004, seg=1)
+with still("rubber") as p:  # bezel
+    p.plate(rrect(BW - 0.01, BH - 0.01, 0.024, 5), 0.012, at=(BX, BY, BZ + 0.0235), bevel=0.003, holes=[rrect(BW - 0.045, BH - 0.045, 0.012, 4)[::-1]])
+with k.part("screen", "own") as p:
+    p.sheet(BW - 0.042, BH - 0.042, at=(BX, BY, BZ + 0.0245))
+with still("grey") as p:  # shelf
+    p.box((BW + 0.02, 0.072, 0.15), (BX, 0.672, BZ + 0.10), r=0.012)
+    p.box((BW - 0.03, 0.05, 0.06), (BX, 0.665, BZ + 0.0), r=0.004, seg=1)
+    for i in range(9):
+        p.plate(rrect(0.062, 0.062, 0.006, 2), 0.004, at=(BX + (i - 4) * 0.0855, 0.709, BZ + 0.10), axis="y", bevel=0.001, bseg=1, tone=0.12)
+with still("key") as p:  # digits
+    for i in range(9):
+        p.text(str(i + 1), 0.05, 0.006, at=(BX + (i - 4) * 0.0855, 0.671, BZ + 0.178), bevel=0, res=3)
+for i in range(9):
+    with k.part(f"bar_{i}", "key", pivot=(BX + (i - 4) * 0.0855, 0.706, BZ + 0.10)) as p:
+        p.box((0.05, 1.0, 0.05), (0, 0.5, 0), r=0.003, seg=1)
 
 # ---------------------------------------------------------------------------
-# the control room, on its gallery
+# the electronics, on the dashboard's back
 # ---------------------------------------------------------------------------
-X0, X1 = 0.462, R - T
-Z0, Z1 = BACK + T, -0.075
-GY = 0.655
-with k.part("room", "own", smooth=30, flat=True) as p:
-    p.box((X1 - X0, 0.026, Z1 - Z0 + 0.012), ((X0 + X1) / 2, GY, (Z0 + Z1) / 2), r=0.003, seg=1)
-    # a parapet in front and at its left, with a gap where the stairs come up
-    p.box((0.372, 0.066, 0.016), (X0 + 0.186, GY + 0.046, Z1 - 0.004), r=0.002, seg=1)
-    p.box((0.016, 0.066, Z1 - Z0), (X0 + 0.008, GY + 0.046, (Z0 + Z1) / 2), r=0.002, seg=1)
-    # and its own roof
-    p.box((X1 - X0 + 0.02, 0.022, Z1 - Z0 + 0.03), ((X0 + X1) / 2 - 0.01, GY + 0.405, (Z0 + Z1) / 2 + 0.008), r=0.004, seg=1)
-with k.part("sashes", "coal", smooth=30, flat=True) as p:
-    y0, y1 = GY + 0.078, GY + 0.394
-    for x in (X0 + 0.008, X0 + 0.19, X0 + 0.372, X1 - 0.008):
-        long = x > X0 + 0.36
-        a = GY + 0.013 if long else y0
-        p.box((0.012, y1 - a, 0.014), (x, (a + y1) / 2, Z1 - 0.004), r=0.001, seg=1)
-    p.box((0.376, 0.012, 0.02), (X0 + 0.188, y0 + 0.002, Z1 - 0.004), r=0.002, seg=1)
-    for z in (Z0 + 0.15, Z0 + 0.3):
-        p.box((0.012, y1 - y0, 0.012), (X0 + 0.008, (y0 + y1) / 2, z), r=0.001, seg=1)
-    # the desk
-    p.box((0.17, 0.01, 0.06), (X0 + 0.29, GY + 0.083, Z1 - 0.06), r=0.002, seg=1)
-with k.part("glow", "own") as p:
-    # the wall behind it, lit from above when there is power
-    p.sheet(X1 - X0 - 0.018, 0.38, at=((X0 + X1) / 2 + 0.006, GY + 0.204, Z0 + 0.0095))
-with k.part("stairs", "coal", smooth=30, flat=True) as p:
-    xs, w = 0.923, 0.108
-    (z0, y0), (z1, y1) = (0.33, FLOOR), (Z1 + 0.004, GY + 0.01)
-    ln = math.hypot(z0 - z1, y1 - y0)
-    a = math.degrees(math.atan2(y1 - y0, z0 - z1))
+PX, PY, PZ = BX - 0.03, 1.055, BZ - 0.045
+with k.part("pi_board", "ink_green", board=1) as p:
+    p.plate(rrect(0.34, 0.224, 0.016, 5), 0.007, at=(PX, PY, PZ), bevel=0.001, holes=[[(sx * 0.155 + 0.006 * math.cos(a * math.pi / 4), sy * 0.097 + 0.006 * math.sin(a * math.pi / 4)) for a in range(8)][::-1] for sx in (-1, 1) for sy in (-1, 1)])
+
+
+def on_pi(x, y):
+    """A place on the board, seen from behind."""
+    return (PX - x, PY + y)
+
+
+with still("steel") as p:  # pi_metal
+    # sockets along the right edge (seen from behind), small ones along the bottom
+    for (y, h) in ((0.066, 0.056), (-0.002, 0.056)):
+        x, yy = on_pi(0.142, y)
+        p.box((0.076, h, 0.058), (x, yy, PZ - 0.033), r=0.003, seg=1)
+        for s in (-1, 1):
+            p.box((0.003, h * 0.8, 0.018), (x - 0.0375, yy, PZ - 0.033 + s * 0.013), r=0, tone=0.1)
+    x, yy = on_pi(0.136, -0.072)
+    p.box((0.082, 0.06, 0.05), (x, yy, PZ - 0.029), r=0.003, seg=1)
+    p.box((0.003, 0.042, 0.032), (x - 0.0405, yy, PZ - 0.029), r=0, tone=0.1)
+    for (x, w) in ((-0.125, 0.036), (-0.066, 0.03), (-0.018, 0.03)):
+        x, yy = on_pi(x, -0.104)
+        p.box((w, 0.026, 0.013), (x, yy, PZ - 0.01), r=0.002, seg=1)
+    # the processor
+    x, yy = on_pi(-0.05, 0.012)
+    p.box((0.062, 0.062, 0.008), (x, yy, PZ - 0.008), r=0.002, seg=1)
+    # the pins
+    for i in range(20):
+        for j in (0, 1):
+            x, yy = on_pi(-0.143 + i * 0.0108, 0.09 + j * 0.0108)
+            p.box((0.0026, 0.0026, 0.028), (x, yy, PZ - 0.018), r=0)
+    for (sx, sy) in ((-1, -1), (-1, 1), (1, -1), (1, 1)):
+        p.cyl(0.0085, 0.05, (PX + sx * 0.155, PY + sy * 0.097, PZ + 0.0), axis="z", bevel=0.001, seg=14)
+with still("rubber") as p:  # pi_chips
+    x, yy = on_pi(-0.143 + 9.5 * 0.0108, 0.0954)
+    p.box((0.222, 0.024, 0.012), (x, yy, PZ - 0.009), r=0.001, seg=1)
+    for (x, y, w, h) in ((0.03, 0.02, 0.046, 0.034), (0.05, -0.06, 0.03, 0.03), (-0.12, 0.045, 0.026, 0.02), (-0.11, -0.03, 0.014, 0.04), (0.02, -0.085, 0.02, 0.012), (0.075, 0.03, 0.012, 0.04)):
+        x, yy = on_pi(x, y)
+        p.box((w, h, 0.008), (x, yy, PZ - 0.007), r=0.001, seg=1)
+with k.part("pi_led", "ink_green") as p:
+    x, yy = on_pi(-0.152, -0.055)
+    p.box((0.012, 0.007, 0.006), (x, yy, PZ - 0.006), r=0.001, seg=1)
+with k.part("pi_plate", "own") as p:
+    p.sheet(0.24, 0.0594, at=(BX - 0.03, 1.238, BZ - 0.0315), rot=(0, 180, 0))
+with still("rubber") as p:  # vents
+    for i in range(5):
+        p.box((0.16, 0.008, 0.005), (BX + 0.27, 1.21 - i * 0.02, BZ - 0.0235), r=0.001, seg=1)
+        p.box((0.16, 0.008, 0.005), (BX - 0.27, 0.83 - i * 0.02 + 0.02, BZ - 0.0235), r=0.001, seg=1)
+
+with still("rubber") as p:  # wires
+    # power for the arm, the belt and the camera, clipped along the far rail
+    zr = ZB - RAIL - 0.018
+    p.tube([(CAM + 0.03, 0.86, -0.30), (CAM + 0.045, 0.70, -0.31), (CAM + 0.034, 0.45, -0.31), (CAM + 0.04, 0.33, -0.26), (CAM + 0.12, 0.30, -0.1), (CAM + 0.24, 0.335, zr - 0.02), (-0.05, 0.325, zr - 0.02), (0.14, 0.285, zr - 0.05)], 0.0075, seg=6, samples=48)
+    p.tube([(AX + 0.05, 0.10, AZ - 0.05), (AX + 0.14, 0.03, AZ - 0.10), (BX - 0.30, 0.028, BZ - 0.09), (BX - 0.345, 0.12, BZ - 0.06), (BX - 0.352, 0.4, BZ - 0.045), (BX - 0.35, 0.72, BZ - 0.045), (BX - 0.30, 0.79, BZ - 0.045), (BX - 0.22, 0.79, BZ - 0.03)], 0.0085, seg=6, samples=48)
+    # the screen's own cable, from the small socket on the computer
+    x, yy = on_pi(-0.066, -0.115)
+    p.tube([(x, yy, PZ - 0.01), (x + 0.01, yy - 0.05, PZ - 0.02), (x + 0.08, yy - 0.085, PZ - 0.014), (x + 0.17, yy - 0.06, PZ + 0.0), (x + 0.21, yy + 0.02, PZ + 0.016)], 0.0075, seg=8)
+with still("graphite") as p:  # jumpers
+    # from three pins to the light at the belt's end
+    for j, i in enumerate((3, 4, 6)):
+        x, yy = on_pi(-0.143 + i * 0.0108, 0.0954)
+        p.tube([(x, yy, PZ - 0.03), (x + 0.015 + j * 0.008, yy + 0.03, PZ - 0.045 - j * 0.004), (BX + 0.335 - j * 0.009, yy - 0.02, PZ - 0.012), (BX + 0.352 - j * 0.009, 0.75, PZ + 0.0), (BX + 0.35 - j * 0.009, 0.52, PZ + 0.006), (BX + 0.2 - j * 0.004, 0.44 - j * 0.008, PZ + 0.0), (0.72, 0.44 - j * 0.008, PZ + 0.01), (0.672, 0.445 - j * 0.004, ZB - RAIL - 0.02)], 0.0036, seg=5, samples=44)
+with still("graphite") as p:  # ribbon
+    # the camera's flat cable, clipped to the mast and the far rail
+    x, yy = on_pi(0.012, -0.03)
+    p.strip([(x, yy, PZ - 0.008), (x, yy - 0.03, PZ - 0.045), (x, 0.93, PZ - 0.036), (x, 0.78, PZ - 0.006), (x, 0.60, PZ + 0.002), (x, 0.515, PZ + 0.002)], 0.034, 0.003, side=(1, 0, 0), samples=26)
+    p.strip([(x, 0.52, PZ), (0.62, 0.50, PZ), (0.50, 0.41, -0.13), (0.42, 0.365, -0.052), (0.30, 0.36, -0.045), (0.0, 0.36, -0.045), (-0.30, 0.36, -0.045), (CAM + 0.1, 0.37, -0.075), (CAM + 0.034, 0.42, -0.24), (CAM + 0.03, 0.50, -0.322), (CAM + 0.0, 0.66, -0.323), (CAM, 0.84, -0.325), (CAM, 0.93, -0.30)], 0.03, 0.003, side=(0.05, 1, 0.05), samples=70)
+
+with still("graphite") as p:  # sensor
     for s in (-1, 1):
-        p.box((0.008, 0.026, ln), (xs + s * w / 2, (y0 + y1) / 2, (z0 + z1) / 2), r=0.001, seg=1, rot=(a, 0, 0))
-        # a rail
-        p.tube([(xs + s * w / 2, y0, z0), (xs + s * w / 2, y0 + 0.13, z0 - 0.004), (xs + s * w / 2, y1 + 0.13, z1), (xs + s * w / 2, y1, z1)], 0.0045, seg=6, smooth=False)
-    n = 9
-    for i in range(1, n + 1):
-        t = i / (n + 0.6)
-        p.box((w, 0.007, 0.036), (xs, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t), r=0, seg=0)
+        z = ZB + s * (RAIL + 0.004)
+        p.box((0.03, 0.10, 0.02), (0.662, TOP + 0.045, z + s * 0.012), r=0.004, seg=2)
+        p.cyl(0.0085, 0.012, (0.662, TOP + 0.062, z - s * 0.001), axis="z", bevel=0.002, seg=16, tone=0.6)
+with k.part("ray", "ink_green") as p:
+    p.cyl(0.0022, 2 * RAIL - 0.01, (0.662, TOP + 0.062, ZB), axis="z", bevel=0, seg=8)
 
 # ---------------------------------------------------------------------------
-# the small displays (with the nine at the lines and the dashboard they are twenty)
+# how fast it runs
 # ---------------------------------------------------------------------------
-SMALL = [
-    # x, y, z, width, height, turned (degrees): what it hangs from or stands on
-    (0.655, 0.885, Z0 + 0.03, 0.17, 0.1, 0),  # control room: all nine lines
-    (0.83, 0.885, Z0 + 0.03, 0.1, 0.1, 0),
-    (0.762, 0.585, Z1 + 0.02, 0.094, 0.064, 0),  # under the gallery
-    (0.655, 0.585, Z1 + 0.02, 0.094, 0.064, 0),
-    (-0.6, 1.0, -0.1, 0.13, 0.088, 0),  # over the first lines
-    (-0.6, 0.89, -0.1, 0.13, 0.088, 0),
-    (SX - 0.045, 0.72, SZ + 0.131, 0.066, 0.05, -20),  # how full the silo is
-    (0.722, 0.4, 0.2, 0.078, 0.066, -14),  # what the camera makes of it
-    (-0.02, 0.33, BACK - 0.014, 0.1, 0.07, 180),  # at the gate
-    (0.36, 0.5, BACK - 0.014, 0.1, 0.07, 180),  # and over the back door
-]
-with k.part("mounts", "coal", smooth=36, flat=True) as p:
-    for x, y, z, w, h, turn in SMALL:
-        s, c = math.sin(math.radians(turn)), math.cos(math.radians(turn))
-        p.plate(rrect(w + 0.014, h + 0.014, 0.005, 2), 0.014, (x - 0.0074 * s, y, z - 0.0074 * c), axis="z", bevel=0.002, bseg=1, rot=(0, turn, 0))
-    p.box((0.012, 0.26, 0.012), (-0.6, 1.08, -0.118), r=0.001, seg=1)
-    for x in (0.655, 0.762):
-        p.box((0.01, 0.05, 0.01), (x, 0.63, Z1 + 0.006), r=0, seg=0)
-    # the camera's post
-    p.tube([(0.7, FLOOR, 0.19), (0.7, 0.44, 0.19)], 0.0072, seg=10, samples=2, smooth=False)
-    p.cyl(0.024, 0.008, (0.7, FLOOR + 0.004, 0.19), bevel=0.002, seg=18)
-    p.tube([(0.7, 0.335, 0.19), (0.7, 0.335, 0.27), (0.625, 0.335, 0.27)], 0.0062, seg=8, smooth=False)
-    # a pole for the display at the gate
-    p.box((0.012, 0.02, 0.02), (-0.02, 0.33, BACK - 0.01), r=0, seg=0)
-for i, (x, y, z, w, h, turn) in enumerate(SMALL):
-    with k.part(f"screen_{i}", "own", pivot=(x, y, z)) as p:
-        p.sheet(w, h, rot=(0, turn, 0), at=(0.0008 * math.sin(math.radians(turn)), 0, 0.0008 * math.cos(math.radians(turn))))
+k.pivot("panel", (LEVER, 0.318, ZB + RAIL + 0.045), rot=(-24, 0, 0))
+with k.part("plate", "coal", parent="panel") as p:
+    p.plate(rrect(0.31, 0.135, 0.018), 0.03, bevel=0.006)
+    p.box((0.05, 0.05, 0.05), (0, 0.02, -0.03), r=0.004, seg=1)
+with k.part("slot", "rubber", parent="panel") as p:
+    p.plate(rrect(0.25, 0.022, 0.011, 5), 0.006, at=(0, 0.028, 0.0155), bevel=0.001, bseg=1)
+with k.part("marks", "key", parent="panel") as p:
+    for i in range(9):
+        h = 0.02 if i % 4 == 0 else 0.011
+        p.box((0.0045, h, 0.004), (-0.112 + i * 0.028, 0.0 - (0.02 - h) / 2, 0.017), r=0)
+    p.text("SPEED", 0.044, 0.005, at=(0, -0.039, 0.0175), bevel=0, spacing=1.12, res=2)
+with k.part("lever", "nickel", pivot=(0, 0.028, 0.018), parent="panel") as p:
+    p.lathe([(0.0, 0.062), (0.016, 0.0605), (0.024, 0.054), (0.027, 0.044), (0.025, 0.034), (0.017, 0.027), (0.0, 0.026)], axis="z", seg=36)
+with k.part("stem", "steel", parent="lever") as p:
+    p.cyl(0.0075, 0.032, (0, 0, 0.014), axis="z", bevel=0.001, seg=16)
 
 # ---------------------------------------------------------------------------
-# the camera over the last line, and where it puts what isn't plastic
+# what comes down the line: each lies on the belt, its origin where it touches
 # ---------------------------------------------------------------------------
-CAM = (FIRST + PITCH * 8, 0.322, 0.27)
-with k.part("camera", "body", smooth=40) as p:
-    p.box((0.056, 0.044, 0.062), CAM, r=0.009, seg=3)
-    p.cyl(0.0205, 0.026, (CAM[0], CAM[1] - 0.031, CAM[2]), bevel=0.003, seg=22, tone="graphite")
-with k.part("eye", "own", smooth=60) as p:
-    p.lathe([(0.0, 0.0), (0.012, 0.0022), (0.0155, 0.007), (0.0155, 0.01)], (CAM[0], CAM[1] - 0.0525, CAM[2]), seg=20)
-with k.part("reject", "own", smooth=30, flat=True) as p:
-    p.tub(0.075, 0.075, 0.09, r=0.006, wall=0.005, taper=0.86, lip=0.004, at=(0.742, FLOOR, 0.31), n=2)
+place = [2.2]
+
+
+def item(name, look, **o):
+    place[0] += 0.3
+    return k.part(name, look, pivot=(place[0], 0.5, 0), **o)
+
+
+# a water bottle somebody has squeezed
+with item("item_bottle", "glass") as p:
+    prof = [(0.0, -0.085), (0.022, -0.085), (0.031, -0.078), (0.033, -0.066), (0.033, -0.046), (0.0305, -0.041), (0.033, -0.036), (0.033, -0.012), (0.0305, -0.007), (0.033, -0.002),
+            (0.033, 0.018), (0.028, 0.038), (0.016, 0.052), (0.0125, 0.056), (0.0125, 0.068), (0.0, 0.068)]
+    p.lathe(prof, axis="x", seg=30, step=0.009)
+
+    def squeeze(c):
+        t = math.exp(-((c.x + 0.012) / 0.035) ** 2)
+        a = math.atan2(c.z, c.y)
+        c.y *= 1 - 0.34 * t + 0.05 * math.sin(c.x * 120 + a * 2) * t
+        c.z *= 1 + 0.12 * t
+        return c
+
+    bend(p, squeeze)
+    bend(p, lambda c: c + type(c)((0, 0.031, 0)))
+with k.part("item_bottle_a", "graphite", parent="item_bottle") as p:
+    p.cyl(0.0155, 0.02, (0.077, 0.031, 0), axis="x", bevel=0.002, seg=24)
+    for i in range(16):
+        a = 2 * math.pi * i / 16
+        p.box((0.016, 0.002, 0.002), (0.077, 0.031 + 0.0155 * math.cos(a), 0.0155 * math.sin(a)), r=0)
+
+# a cap
+with item("item_cap", "key") as p:
+    p.lathe([(0.0, 0.026), (0.034, 0.026), (0.038, 0.022), (0.038, 0.0), (0.0345, 0.0), (0.0345, 0.02), (0.0, 0.021)], seg=40)
+    for i in range(26):
+        a = 2 * math.pi * i / 26
+        p.box((0.003, 0.018, 0.003), (0.0383 * math.cos(a), 0.011, 0.0383 * math.sin(a)), r=0, rot=(0, -math.degrees(a), 0))
+
+# a detergent jug, flat on its side
+with item("item_jug", "body") as p:
+    out = fillet([(-0.062, -0.075), (0.062, -0.075), (0.066, 0.02), (0.044, 0.062), (0.014, 0.075), (0.014, 0.088), (-0.016, 0.088), (-0.016, 0.075), (-0.062, 0.05)],
+                 [0.018, 0.018, 0.02, 0.016, 0.004, 0.002, 0.002, 0.004, 0.02], 5)
+    grip = fillet([(0.028, -0.03), (0.047, -0.03), (0.047, 0.018), (0.032, 0.036), (0.028, 0.034)], 0.008, 3)[::-1]
+    p.plate(out, 0.05, at=(0, 0.025, 0), axis="y", bevel=0.016, holes=[grip], bseg=3)
+with k.part("item_jug_a", "graphite", parent="item_jug") as p:
+    p.cyl(0.0205, 0.026, (-0.001, 0.025, -0.1), axis="z", bevel=0.003, seg=26)
+
+# a yogurt tub on its side
+with item("item_tub", "key") as p:
+    prof = [(0.0, 0.0), (0.031, 0.0), (0.0335, 0.003), (0.043, 0.074), (0.0475, 0.075), (0.0475, 0.08), (0.0405, 0.08), (0.031, 0.006), (0.0, 0.006)]
+    p.lathe(prof, seg=40)
+    bend(p, lambda c: type(c)((c.y - 0.04, 0.0445 - c.x, c.z)))
+
+# a toy brick
+with item("item_brick", "grey") as p:
+    p.box((0.094, 0.044, 0.064), (0, 0.022, 0), r=0.003, seg=1)
+    for x in (-0.031, 0.0, 0.031):
+        for z in (-0.0155, 0.0155):
+            p.cyl(0.0105, 0.011, (x, 0.0485, z), bevel=0.0015, seg=16, bseg=1)
+
+# a duck
+with item("item_duck", "key") as p:
+    prof = [(0.0, 0.0), (0.03, 0.001), (0.044, 0.012), (0.05, 0.03), (0.045, 0.046), (0.026, 0.056), (0.0, 0.058)]
+    p.lathe(prof, seg=28, step=0.009)
+
+    def body(c):
+        c.x *= 1.24
+        c.z *= 0.86
+        # the tail goes up
+        if c.x < -0.03:
+            c.y += (-0.03 - c.x) * 0.9 * min(1, c.y / 0.03)
+        return c
+
+    bend(p, body)
+    p.ball(0.031, (0.03, 0.082, 0), seg=22)
+    for s in (-1, 1):
+        p.ball(0.022, (-0.008, 0.036, s * 0.039), seg=14, squash=(1.35, 0.8, 0.4))
+        p.ball(0.0042, (0.054, 0.09, s * 0.0155), seg=8, tone=0.05)
+with k.part("item_duck_a", "graphite", parent="item_duck") as p:
+    p.ball(0.014, (0.063, 0.077, 0), seg=18, squash=(1.25, 0.42, 1.0))
+
+# not plastic: a drinks can that has been stepped on
+with item("item_can", "steel") as p:
+    prof = [(0.0, -0.056), (0.026, -0.058), (0.03, -0.062), (0.0375, -0.05), (0.0375, 0.047), (0.031, 0.058), (0.031, 0.062), (0.028, 0.062), (0.027, 0.056), (0.0, 0.056)]
+    p.lathe(prof, axis="x", seg=32, step=0.009)
+
+    def crush(c):
+        a = math.atan2(c.z, c.y)
+        t = math.exp(-((c.x - 0.004) / 0.022) ** 2)
+        kk = 1 - t * (0.2 + 0.16 * math.cos(3 * a + 0.6)) - 0.02 * math.sin(c.x * 160 + 2 * a) * t
+        return type(c)((c.x * (0.94 - 0.1 * t), c.y * kk + 0.035 - 0.05 * c.x * t, c.z * kk))
+
+    bend(p, crush)
+    p.box((0.002, 0.012, 0.02), (0.0555, 0.043, 0.0), r=0.0008, seg=1, tone=0.45)
+
+# a nut
+with item("item_nut", "steel") as p:
+    hexa = [(0.052 * math.cos(math.radians(60 * i)), 0.052 * math.sin(math.radians(60 * i))) for i in range(6)]
+    p.plate(hexa, 0.036, at=(0, 0.018, 0), axis="y", bevel=0.005, holes=[[(0.026 * math.cos(2 * math.pi * i / 28), 0.026 * math.sin(2 * math.pi * i / 28)) for i in range(28)][::-1]])
+    for i in range(5):
+        p.ring(0.026, 0.0022, at=(0, 0.007 + i * 0.0055, 0), seg=20, rseg=4, tone=0.6)
+
+# a battery
+with item("item_battery", "rubber") as p:
+    p.cyl(0.0235, 0.078, (-0.012, 0.0235, 0), axis="x", bevel=0.002, seg=32)
+with k.part("item_battery_a", "steel", parent="item_battery") as p:
+    p.cyl(0.0236, 0.026, (0.04, 0.0235, 0), axis="x", bevel=0.003, seg=32)
+    p.cyl(0.009, 0.008, (0.056, 0.0235, 0), axis="x", bevel=0.002, seg=18)
 
 # ---------------------------------------------------------------------------
-# people, turned and painted
+# what the pointer meets
 # ---------------------------------------------------------------------------
-with k.part("person", "own", smooth=60) as p:
-    # one for all of them; the runtime paints the vest, the face and the helmet by height
-    p.lathe([(0.0, 0.0), (0.024, 0.0), (0.0265, 0.003), (0.027, 0.012), (0.0255, 0.05), (0.02, 0.076), (0.0125, 0.0865), (0.011, 0.09), (0.0155, 0.0945), (0.0205, 0.103), (0.0218, 0.112), (0.0225, 0.1155),
-             (0.0285, 0.1165), (0.0285, 0.1195), (0.0225, 0.1215), (0.0215, 0.129), (0.0165, 0.1375), (0.008, 0.142), (0.0, 0.143)], seg=24)
+with k.part("hit_hopper", "stand") as p:
+    p.box((0.36, 0.52, 0.36), (HX, 0.79, ZB), r=0)
+with k.part("hit_cam", "stand", parent="head") as p:
+    p.box((0.28, 0.2, 0.42), (0, 0, 0.0), r=0)
+with k.part("hit_lever", "stand", parent="panel") as p:
+    p.box((0.32, 0.15, 0.1), (0, 0, 0.03), r=0)
+with k.part("hit_board", "stand") as p:
+    p.box((0.84, 0.66, 0.2), (BX, 0.98, BZ + 0.06), r=0)
 
-# finished goods, by the stairs
-with k.part("pallet", "own", smooth=30, flat=True) as p:
-    x, z = 0.79, 0.44
-    for i in range(3):
-        p.box((0.17, 0.01, 0.026), (x, FLOOR + 0.022, z - 0.045 + i * 0.045), r=0.001, seg=1)
-        p.box((0.17, 0.016, 0.018), (x, FLOOR + 0.009, z - 0.045 + i * 0.045), r=0.001, seg=1)
-with k.part("goods", "own", smooth=30, flat=True) as p:
-    p.box((0.078, 0.07, 0.1), (x - 0.041, FLOOR + 0.062, z), r=0.003, seg=1)
-    p.box((0.078, 0.07, 0.1), (x + 0.041, FLOOR + 0.062, z), r=0.003, seg=1)
-    p.box((0.078, 0.07, 0.1), (x - 0.028, FLOOR + 0.133, z - 0.004), r=0.003, seg=1, rot=(0, 9, 0))
-
-# ---------------------------------------------------------------------------
-# the main switch: a red handle on yellow, as on every machine there is
-# ---------------------------------------------------------------------------
-QX, QY, QZ = -1.018, 0.245, 0.33
-with k.part("switchbox", "body", smooth=36, flat=True) as p:
-    p.box((0.264, 0.33, 0.12), (QX, QY, QZ), r=0.014, seg=3)
-    p.box((0.2, 0.03, 0.09), (QX, 0.072, QZ), r=0.004, seg=1, tone="graphite")
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            p.screw(0.0095, (QX + sx * 0.112, QY + sy * 0.145, QZ + 0.06))
-    # where its cable leaves
-    p.cyl(0.016, 0.03, (QX + 0.135, 0.15, QZ - 0.01), axis="x", bevel=0.003, seg=16, tone="graphite")
-with k.part("plate", "own", smooth=30) as p:
-    p.sheet(0.212, 0.212, at=(QX, QY + 0.025, QZ + 0.0612))
-with k.part("handle", "own", pivot=(QX, QY + 0.013, QZ + 0.0615), smooth=40) as p:
-    # it points up when it is on
-    p.cyl(0.058, 0.02, (0, 0, 0.01), axis="z", bevel=0.004, seg=44)
-    grip = fillet([(-0.026, -0.05), (0.026, -0.05), (0.021, 0.066), (0.0, 0.078), (-0.021, 0.066)], [0.012, 0.012, 0.008, 0.008, 0.008], 4)
-    p.plate(grip, 0.034, (0, 0, 0.034), bevel=0.006, bseg=3)
-with k.part("mark", "own", parent="handle", smooth=30) as p:
-    p.box((0.007, 0.034, 0.002), (0, 0.046, 0.0516), r=0, seg=0)
-with k.part("switchlamp", "own", pivot=(QX + 0.0, QY - 0.128, QZ + 0.0612), smooth=60) as p:
-    p.lathe([(0.0145, -0.002), (0.0145, 0.004), (0.011, 0.012), (0.0, 0.0165)], axis="z", seg=22)
-
-apart = (LINE, ("person",), ("handle",))
-k.export(rays=22, dist=0.18, skip=("glow", "lights"), apart=apart)
+for part in STILL.values():
+    k.finish(part)
+k.export(dist=0.12)

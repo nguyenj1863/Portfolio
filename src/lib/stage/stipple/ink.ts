@@ -102,7 +102,7 @@ export interface InkOpts {
   mapped?: boolean;
   /** the thing stands this much larger than it was made: its dots don't */
   scale?: number;
-  /** a line of light can run over it: uBeam is its plane (in the camera's frame), uBeamK how bright it is */
+  /** a line of light can run over it: uBeam is its plane (in the camera's frame), uBeamK how bright it is, uBeamColor its colour */
   beam?: boolean;
   /** it ends at a plane (uCut, in the camera's frame): what is on the side its normal points to isn't drawn */
   cut?: boolean;
@@ -200,6 +200,7 @@ float covered = 1.0;
 #ifdef BEAM
 uniform vec4 uBeam;
 uniform float uBeamK;
+uniform vec3 uBeamColor;
 #endif
 #ifdef CUT
 uniform vec4 uCut;
@@ -286,7 +287,7 @@ void main() {
   }
   #ifdef BEAM
   float off = abs(dot(vPv, uBeam.xyz) + uBeam.w);
-  col = mix(col, vec3(0.13, 0.69, 0.3), clamp(smoothstep(0.011, 0.004, off) + smoothstep(0.075, 0.0, off) * 0.3, 0.0, 1.0) * uBeamK);
+  col = mix(col, uBeamColor, clamp(smoothstep(0.011, 0.004, off) + smoothstep(0.075, 0.0, off) * 0.3, 0.0, 1.0) * uBeamK);
   #endif
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
@@ -342,6 +343,7 @@ export function createInkMaterial(o: InkOpts, own: Record<string, THREE.IUniform
     defines.BEAM = '';
     uniforms.uBeam ??= { value: new THREE.Vector4() };
     uniforms.uBeamK ??= { value: 0 };
+    uniforms.uBeamColor ??= { value: new THREE.Color('#65D994') };
   }
   if (o.cut) {
     defines.CUT = '';

@@ -19,7 +19,6 @@ gears that drive it are on its back.
   display, screen         what is being asked; screen has uv
   slope, tray             where the answer comes out
   console                 the sloping front; button and key_* move along its y
-  note                    a sticky note on the back
   pocket, folders         on the left end: what is still to be read
   crank                   on the right end, geared to the rest (it turns about x)
 """
@@ -285,13 +284,6 @@ for i in range(4):
         else:  # lines of text, one marked
             for j, w in enumerate((0.036, 0.03, 0.036, 0.02)):
                 p.box((w, 0.003, 0.004), (-(0.036 - w) / 2, y, -0.0135 + j * 0.009), r=0.0005, seg=1, tone=0.15)
-
-# a note somebody left on the back
-with k.part("note", "own") as p:
-    def curl(u, v, x, y):
-        return (x, y, 0.03 * max(0.0, 0.45 - v) ** 2)
-
-    p.sheet(0.17, 0.17, at=(0.34, 0.80, BACK - 0.004), nx=1, ny=8, bend=curl, rot=(0, 180, 5))
 
 # ---------------------------------------------------------------------------
 # the two ends
