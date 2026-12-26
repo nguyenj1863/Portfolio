@@ -1,9 +1,10 @@
 import { backOut, clamp01, inOut, smooth, win } from './motion.ts';
 
 /**
- * The one thing that happens on Aasha's landscape: somebody at home writes a
- * message, it goes over the hills and the river as a thread, a light goes on
- * in the clinic, and an answer comes back along the same thread.
+ * The one thing that happens on Aasha's landscape: a woman beside the houses
+ * writes a message, it goes over the hills and the river as a thread, a light
+ * goes on in the clinic, and an answer comes back along the same thread. When
+ * she has read it, she lets go a little.
  *
  * All of it is a function of the time since it began, so that any moment can
  * be shown directly.
@@ -58,6 +59,15 @@ export const reply = (t: number) => (t > T.answered && t < T.home ? 1 - (0.6 * i
 
 /** the light in the clinic, 0..1 */
 export const light = (t: number) => smooth(win(t, T.there, T.lit)) * (1 - 0.999 * smooth(win(t, T.over - 0.4, T.quiet)));
+
+/** how much the woman who wrote has let go: she stands over her phone (0) until she has read the answer (1) */
+export const ease = (t: number) => smooth(win(t, T.home + 0.45, T.home + 2.25)) * (1 - smooth(win(t, T.over, T.quiet)));
+
+/** how bright the phone in her hand is, 0..1: brighter as she writes, and when the answer is there */
+export const glow = (t: number) => {
+  const lit = (from: number, to: number) => smooth(win(t, from, from + 0.3)) * (1 - smooth(win(t, to, to + 0.9)));
+  return 0.35 + 0.65 * Math.max(lit(T.written - 0.3, T.sent + 0.35), lit(T.home - 0.1, T.read - 1));
+};
 
 /** the moment that says it all, for whoever wants nothing to move */
 export const STILL = (T.lit + T.answered) / 2;

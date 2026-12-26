@@ -64,7 +64,7 @@ The few long frames are first times: a stop's words being laid out, or the secon
 | Contact | 95 KB, and both models from Home | 61 | 183,000 |
 | The letters of the titles | 138 KB | | |
 
-Model sizes are what is downloaded. The files are compressed in the repository, so they don't depend on the host. A test holds them to 2.6 MB in all and 780 KB on a first visit (`tests/models.test.mjs`).
+Model sizes are what is downloaded. The files are compressed in the repository, so they don't depend on the host. A test holds them to 2.7 MB in all and 780 KB on a first visit (`tests/models.test.mjs`).
 
 ## Loading
 

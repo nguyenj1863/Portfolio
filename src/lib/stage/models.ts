@@ -15,7 +15,7 @@ export const MODELS: Record<SceneKey, string[]> = {
   codeninjas: ['codeninjas'],
   roblox: ['roblox', 'windmill'],
   studypet: ['studypet'],
-  aasha: ['aasha'],
+  aasha: ['aasha', 'woman'],
   chromaticity: ['chromaticity'],
   greenshift: ['greenshift'],
   process: ['dessert', 'website'],

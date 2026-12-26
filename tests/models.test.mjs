@@ -55,7 +55,7 @@ test('every model is packed, and small', () => {
     assert.equal(used.size, json.accessors.length, `${n} carries data that nothing uses`);
   }
   // (a visitor who goes to every section fetches them one after the other, ahead of time)
-  assert.ok(sum < 2.6 * 1024 * 1024, `all models together: ${Math.round(sum / 1024)} KB`);
+  assert.ok(sum < 2.7 * 1024 * 1024, `all models together: ${Math.round(sum / 1024)} KB`);
 });
 
 test('the server says that the models are gzipped', async () => {

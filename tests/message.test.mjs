@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { REST, STILL, T, along, answer, back, front, light, measure, message, reply } from '../src/lib/stage/scenes/aasha.message.ts';
+import { REST, STILL, T, along, answer, back, ease, front, glow, light, measure, message, reply } from '../src/lib/stage/scenes/aasha.message.ts';
 
 const FRAME = 1 / 60;
 const over = (f) => {
@@ -42,9 +42,25 @@ test('the answer runs all the way home', () => {
   assert.ok(last < 0.03);
 });
 
+test('the woman who wrote lets go once the answer is there, slowly, and bends over her phone again for the next round', () => {
+  let [last, most] = [0, 0];
+  over((t) => {
+    const e = ease(t);
+    if (e > 0) assert.ok(t > T.home && answer(t) + light(t) > 0, `she relaxes at ${t.toFixed(2)} s, before anybody has answered`);
+    assert.ok(Math.abs(e - last) < 0.03, 'never with a jerk');
+    last = e;
+    most = Math.max(most, e);
+    // her phone is never dark, and bright while she writes
+    assert.ok(glow(t) >= 0.35 && glow(t) <= 1);
+  });
+  assert.equal(most, 1);
+  assert.ok(glow((T.written + T.sent) / 2) > 0.99 && glow(T.home + 0.5) > 0.99);
+  assert.ok(glow((T.sent + T.home) / 2) < 0.4, 'and dimmed while she waits');
+});
+
 test('a round ends as the next one begins', () => {
   const end = T.quiet + REST;
-  for (const f of [message, answer, light]) assert.ok(Math.abs(f(end) - f(0)) < 0.002);
+  for (const f of [message, answer, light, ease]) assert.ok(Math.abs(f(end) - f(0)) < 0.002);
   assert.equal(reply(end), null);
   // nothing of the thread is left, and none has begun
   assert.equal(front(end) - back(end), front(0) - back(0));

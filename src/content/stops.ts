@@ -365,7 +365,7 @@ export const SECTIONS: Section[] = [
           best: { value: 'One weekend', says: 'from an empty repository to a working prototype, leading a team of four' },
         },
         brief: ['Team Lead, 2026', 'Maternal health check-ins over SMS'],
-        art: 'A large phone rests on a slim stand, tilted toward the viewer, and a landscape of layered white card rises out of its black glass: a few houses on one side of a river, a small clinic on the other, and a road that goes the long way round. A green thread carries a message from a house across the river, the windows of the clinic light up, and an answer comes back.',
+        art: 'A large phone rests on a slim stand, tilted toward the viewer, and a landscape of layered white card rises out of its black glass: a few houses on one side of a river, a small clinic on the other, and a road that goes the long way round. Beside the houses stands a pregnant woman, one hand resting on her belly, writing a message on her phone. A green thread carries it across the river, the windows of the clinic light up, and an answer comes back.',
       },
     ],
   },
