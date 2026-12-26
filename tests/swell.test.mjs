@@ -54,6 +54,31 @@ test('it also works for a click that comes before the finer surfaces are there',
   assert.ok(triangles(it.art.children[0]) > 100);
 });
 
+test('it says when a ring can run without a frame waiting: as soon as all that can be seen is there', () => {
+  const [near, hidden] = [wall('near'), wall('hidden')];
+  hidden.visible = false;
+  const it = set(near, hidden);
+  assert.ok(!it.swell.fit);
+  // (a little at a time: what can be seen comes first)
+  let before = 0;
+  while (!it.swell.fit) before += Number(!it.swell.ahead(it.art, 0.0001));
+  assert.ok(before > 0);
+  while (!it.swell.ahead(it.art, 2));
+  assert.ok(it.swell.fit);
+  it.swell.forget();
+  assert.ok(!it.swell.fit);
+});
+
+test('a ring that has not set off yet changes nothing', () => {
+  const m = wall();
+  const own = m.geometry;
+  const it = set(m);
+  it.ripple.hit(0, 0, 0, 1);
+  assert.ok(!it.ripple.still);
+  it.swell.update(it.ripple, it.art, new THREE.Matrix4());
+  assert.equal(m.geometry, own);
+});
+
 test('drawn lines stay as they are: each is one strip, and there are thousands of them', () => {
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));

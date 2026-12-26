@@ -140,6 +140,7 @@ export class Swell {
   private readonly dense = new Map<THREE.BufferGeometry, Dense | null>();
   private job: Generator<void, void> | null = null;
   private done = false;
+  private seen = false;
   /** the surfaces that are drawn with more points at the moment, and what they had before */
   private readonly worn = new Map<THREE.Mesh, { plain: THREE.BufferGeometry; dense: Dense }>();
 
@@ -169,6 +170,11 @@ export class Swell {
     });
   }
 
+  /** all that can be seen is there: a ring can run, and no frame has to wait for anything */
+  get fit() {
+    return this.seen;
+  }
+
   /** work out a little more of the finer surfaces (for so many ms). True: they are all there */
   ahead(art: THREE.Object3D, ms: number) {
     if (this.done) return true;
@@ -185,11 +191,13 @@ export class Swell {
 
   /** all of its surfaces, and first those that can be seen now */
   private *work(art: THREE.Object3D): Generator<void, void> {
-    const list = [...surfaces(art, true), ...surfaces(art, false)];
-    for (const m of list) {
-      if (this.dense.has(m.geometry)) continue;
-      yield* this.one(m);
-      yield;
+    for (const shown of [true, false]) {
+      for (const m of surfaces(art, shown)) {
+        if (this.dense.has(m.geometry)) continue;
+        yield* this.one(m);
+        yield;
+      }
+      this.seen = true;
     }
   }
 
@@ -227,7 +235,8 @@ export class Swell {
   /** once a frame, after the sculpture has moved: where its rings are now (`frame`: the sculpture's own) */
   update(ripple: Ripple, art: THREE.Object3D, frame: THREE.Matrix4) {
     const { uRings, uPush } = this.uniforms;
-    if (ripple.still) {
+    // (one that hasn't set off yet moves nothing either)
+    if (ripple.rings.every((r) => !r.push)) {
       if (this.worn.size) this.rest();
       uPush.value.fill(0);
       return;
@@ -282,7 +291,7 @@ export class Swell {
     this.rest();
     this.uniforms.uPush.value.fill(0);
     this.job = null;
-    this.done = false;
+    this.done = this.seen = false;
     for (const d of this.dense.values()) {
       if (!d) continue;
       // (what it shares with the first one stays with that)

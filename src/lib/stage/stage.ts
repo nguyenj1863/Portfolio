@@ -151,8 +151,9 @@ const B = new THREE.Vector3();
 const N = new THREE.Vector3();
 /** how far inside the sculpture a ring begins (m) */
 const INSIDE = 0.12;
-/** for how long in a frame its finer surfaces are worked out ahead (ms) */
+/** for how long in a frame its finer surfaces are worked out ahead, and when a ring is waiting for them (ms) */
 const FINER_MS = 2;
+const FINER_NOW = 8;
 const PLANE = new THREE.Plane();
 const INV = new THREE.Matrix4();
 const UNSEEN = new THREE.MeshBasicMaterial({ visible: false });
@@ -1066,7 +1067,9 @@ export class Stage {
     else if (c.made < 1 && scene) c.made = Math.min(1, c.made + this.engine.wall / GATHER);
     c.dress();
     turn.update(real);
-    c.ripple.update(real);
+    // (clicked the moment somebody got here: the ring sets off once its surfaces are there, so no frame has to wait for them)
+    if (scene && !c.ripple.still && !c.swell.fit) c.swell.ahead(scene.art, FINER_NOW);
+    if (c.ripple.still || c.swell.fit) c.ripple.update(real);
     const { pointer: hand } = this;
     const watched = wanted && c.here && hand.there && !this.intro && !this.share && !this.reduced;
     c.follow.update(real, watched ? hand.at : null, !hand.inside, hand.holding);
