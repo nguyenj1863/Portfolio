@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { Spring } from '../../motion/spring';
-import { Kit, Sculpture, toward } from './kit';
+import { Kit, Sculpture, toward, type Look } from './kit';
 import { backOut, clamp01, sight, smooth, win } from './motion';
 import { Cave } from './chromaticity.cave';
 import { GEMS, Gem } from './chromaticity.gem';
+import { Player } from './chromaticity.player';
 import { OVER, Runner } from './chromaticity.run';
+import { Wire } from './chromaticity.wire';
 import type { EnterMode, Motion, Part, SceneContext, ShadowPen, StageScene } from './types';
 
 /**
@@ -12,8 +14,12 @@ import type { EnterMode, Motion, Part, SceneContext, ShadowPen, StageScene } fro
  *
  * The controller points wherever the visitor does. A click fires: it kicks a
  * little, the crystal breaks into pieces of its own colour, which light up the
- * cave, and the next one takes its place. Whoever plays moves: lift the
- * controller and the runner in the game jumps the gap.
+ * cave, and the next one takes its place.
+ *
+ * Whoever plays moves. A figure of wire stands in front of the camera, bent
+ * through the points the game finds on a body: when it jumps, the lamp beside
+ * the lens goes on and the runner in the game jumps the gap; while the runner
+ * runs, it runs on the spot.
  */
 
 /** the window, and how deep the cave behind it is (build_chromaticity.py) */
@@ -34,11 +40,17 @@ const NEAR = 0.15;
 /** how long a shot is on its way (s) */
 const FLIGHT = 0.075;
 /** where the lens is, from the point the controller turns about */
-const MUZZLE = new THREE.Vector3(0, 0.0124, 0.55);
+const MUZZLE = new THREE.Vector3(0, 0.0116, 0.515);
+/** which way the player looks: at the set (rad) */
+const FACING = (-124 * Math.PI) / 180;
+/** the runner follows a jump after this long (s), and how long nobody jumps by themselves */
+const FOLLOWS = 0.13;
+const PAUSE = 6.5;
 
 const DARK = new THREE.Color('#2B302D');
 const GLASS = new THREE.Color('#1A1F1D');
 const WHITE = new THREE.Color('#FFFFFF');
+const LIT = new THREE.Color('#65D994');
 
 const V = new THREE.Vector3();
 const W = new THREE.Vector3();
@@ -60,6 +72,11 @@ class Chromaticity extends Sculpture {
   private cave!: Cave;
   private readonly gem = new Gem();
   private readonly runner = new Runner();
+  private readonly player = new Player();
+  private wire!: Wire;
+  private readonly catcher = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.68, 12), new THREE.MeshBasicMaterial({ visible: false }));
+  /** how long nobody has jumped (s) */
+  private idle = 0;
   private readonly toArt = new THREE.Matrix4();
   private window!: Part;
   private pips!: THREE.MeshBasicMaterial[];
@@ -73,7 +90,6 @@ class Chromaticity extends Sculpture {
   /** the crystal can be hit */
   private live = false;
   private flash = 0;
-  private watched = 0;
   /** the visitor points into the window, and where (its frame) */
   private pointing = false;
   private readonly aim = new THREE.Vector3(SPOTS[0][0], SPOTS[0][1], BACK);
@@ -95,7 +111,17 @@ class Chromaticity extends Sculpture {
   private readonly home = new THREE.Vector3();
 
   async build() {
-    const kit = await Kit.load(this.ctx, 'chromaticity');
+    // smooth shades with few dots: they are looked at from close by
+    const calm: Partial<Look> = { soft: 0.85, pale: 0.72, scale: 1.75 };
+    const kit = await Kit.load(this.ctx, 'chromaticity', {
+      gun_body: { ...calm, light: ['#E6E8E3', '#F6F6F2'], dark: ['#343A37', '#59605B'], from: 0.66, to: -0.34, gloss: 0.45, edge: 0.25, ao: 0.7 } as Partial<Look>,
+      shell: { ...calm, light: ['#E2E4DF', '#F6F6F2'], dark: ['#343A37', '#59605B'], from: 0.6, to: -0.3, edge: 0.25 } as Partial<Look>,
+      cup: { ...calm, dark: ['#4E2C14', '#4A2A12'], from: 0.66, to: -0.4, ao: 0.4, gloss: 0.7 } as Partial<Look>,
+      grip: { ...calm, night: false, light: ['#4A504C', '#5B615D'], dark: ['#121513', '#1B1F1D'], from: 0.75, to: -0.2 } as Partial<Look>,
+      rim: { ...calm, night: false, light: ['#3E4440', '#4A504C'], dark: ['#121513', '#1B1F1D'], from: 0.75, to: -0.2 } as Partial<Look>,
+      trigger: { plain: true, ao: 0.4 } as Partial<Look>,
+      pad: { plain: true, ao: 0.3 } as Partial<Look>,
+    });
     this.use(kit);
     const set = kit.get('set');
     this.view3.position.set(0, CY, 0);
@@ -119,6 +145,14 @@ class Chromaticity extends Sculpture {
     this.bolt = new THREE.Mesh(new THREE.CapsuleGeometry(0.0075, 0.15, 4, 10).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial());
     this.bolt.visible = false;
     this.art.add(this.bolt);
+
+    this.wire = new Wire(kit);
+    this.wire.group.position.set(0, 0.026, 0);
+    this.wire.group.rotation.y = FACING;
+    this.wire.group.scale.setScalar(1.1);
+    this.catcher.position.y = 0.34;
+    kit.get('pad').add(this.wire.group, this.catcher);
+    this.parts.push({ meshes: [this.catcher, kit.get('pad')], cursor: 'pointer', click: () => this.jump() });
 
     kit.root.updateMatrixWorld(true);
     this.toArt.copy(this.view3.matrixWorld);
@@ -269,14 +303,20 @@ class Chromaticity extends Sculpture {
     });
   }
 
-  private jump() {
-    if (!this.runner.jump()) return;
-    this.watched = 1.1;
-    this.ctx.say('The runner jumps the gap.');
-    if (!this.reduced) return;
-    // without the way there: over the gap for a moment, then back where they wait
+  /** somebody jumps in front of the camera, and so whoever is in the game does */
+  private jump(aloud = true) {
+    if (this.runner.state !== 'wait' || this.tasks.has('follow') || !this.player.jump()) return;
+    this.idle = 0;
+    if (aloud) this.ctx.say('The player jumps, and the runner in the game jumps the gap.');
+    if (!this.reduced) return void this.tasks.after('follow', FOLLOWS, () => this.runner.jump());
+    // without the way there: both in the air for a moment, then back where they wait
+    this.runner.jump();
     this.runner.step(OVER);
-    this.tasks.after('land', this.watched, () => this.runner.ready());
+    this.player.step(FOLLOWS + OVER, false);
+    this.tasks.after('land', 1.1, () => {
+      this.runner.ready();
+      this.player.step(2, false);
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -294,13 +334,16 @@ class Chromaticity extends Sculpture {
     this.bolt.visible = false;
     this.gem.broken = 9;
     this.hits = 0;
-    this.flash = this.watched = 0;
+    this.flash = 0;
+    this.idle = 0;
+    this.player.step(9, false);
     this.kind = this.spot = 0;
     this.arrange();
     if (mode !== 'first') return;
     // the runner comes in, and the first shot is fired by itself
     this.runner.enter();
     this.tasks.after('first', 1.35, () => this.fire());
+    this.idle = PAUSE - 3.1;
   }
 
   protected tick(dt: number, _m: Motion) {
@@ -331,10 +374,15 @@ class Chromaticity extends Sculpture {
           this.shot = null;
         }
       }
-      if (!this.reduced) this.runner.step(dt);
+      if (!this.reduced) {
+        this.runner.step(dt);
+        const runs = this.runner.state === 'away' || this.runner.state === 'in' || this.runner.state === 'gone';
+        this.player.step(dt, runs, this.t);
+        // now and then somebody jumps without being asked to
+        if (this.here && this.runner.state === 'wait' && !this.held && (this.idle += dt) > PAUSE) this.jump(false);
+      }
     }
     this.flash = Math.max(0, this.flash - dt * 1.9);
-    this.watched = Math.max(0, this.watched - dt);
     this.eager = toward(this.eager, this.onRunner ? 1 : 0, 14, dt);
     this.pose(dt);
   }
@@ -385,8 +433,10 @@ class Chromaticity extends Sculpture {
       if (i < this.hits) m.color.set(GEMS[i].color);
       else m.color.copy(DARK);
     });
-    this.lamp.color.copy(DARK);
-    if (this.watched > 0) this.lamp.color.set('#65D994');
+    const seen = this.player.seen;
+    this.lamp.color.copy(DARK).lerp(LIT, seen);
+    this.wire.bend(this.player, seen);
+    this.wire.glow.uTint.value = seen;
     this.cave.pose(this.runner, this.t, this.eager);
 
     // the shot
@@ -402,12 +452,16 @@ class Chromaticity extends Sculpture {
   shadows(pen: ShadowPen) {
     pen(-0.44, -0.23, 0.76, 0.27, 0.17, 1, 1);
     const [x, y, z] = this.off;
-    pen(this.home.x + x.value - 0.03, this.home.z + z.value, 0.33, 0.12, this.yaw.value - Math.PI / 2, 0.42 - y.value * 0.5);
+    pen(this.home.x + x.value - 0.03, this.home.z + z.value, 0.33, 0.12, this.yaw.value - Math.PI / 2, 0.36 - y.value * 0.5);
+    pen(0.62, 0.06, 0.18, 0.18, 0, 0.9);
   }
 
   dispose() {
     super.dispose();
     this.cave.dispose();
+    this.wire.dispose();
+    this.catcher.geometry.dispose();
+    this.catcher.material.dispose();
     this.gem.dispose();
     this.bolt.geometry.dispose();
     this.bolt.material.dispose();

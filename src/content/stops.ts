@@ -378,7 +378,7 @@ export const SECTIONS: Section[] = [
           points: ['The browser game, in Three.js and TypeScript.', 'The computer vision that turns a real jump into a jump in the game.', 'My teammate built the ESP32 controller that tracks running and aim.'],
         },
         tech: ['threejs', 'tensorflow', 'nextjs', 'typescript', 'espressif'],
-        spots: [{ at: [1.12, 1.44, -0.1] }, { at: [-1.24, 1.38, 0] }, { at: [1.4, 1.04, 0] }, { at: [-1.4, 0.98, 0] }, { at: [1.28, 0.56, 0.1] }],
+        spots: [{ at: [0.86, 1.62, 0] }, { at: [-1.02, 1.6, 0] }, { at: [1.32, 1.46, 0] }, { at: [-1.3, 1.26, 0] }, { at: [1.22, 0.42, 0.1] }],
         links: [
           { label: 'Devpost', href: 'https://devpost.com/software/chromaticity-zh8tyc', preview: 'chromaticity-devpost' },
           { label: 'GitHub', href: 'https://github.com/nguyenj1863/Chromaticity', preview: 'repo-chromaticity' },
@@ -389,7 +389,7 @@ export const SECTIONS: Section[] = [
           best: { value: '3rd place', says: 'in Interactive & Entertainment Game Design at DandyHacks 2025' },
         },
         brief: ['3rd Place, DandyHacks 2025', 'A game you play by moving'],
-        art: 'A handheld controller pointed at a screen. Behind the screen is a cave from the real game, with a runner, a gap to jump and a crystal to shoot. A small bronze cup stands on top.',
+        art: 'A handheld controller is pointed at a screen. Behind the screen is a cave from the real game, with a runner, a gap to jump and a crystal to shoot. In front of its camera stands a small figure of wire, bent through the points the game finds on a body: when it jumps, the runner jumps the gap. A small bronze cup stands on top of the screen.',
       },
     ],
   },

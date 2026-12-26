@@ -25,8 +25,9 @@ DEEP = 0.5
 MID = FOOT + H / 2
 CY = FOOT + CHIN + OH / 2
 
-GUN = (0.98, 0.8, 0.22)
-LARGE = 1.24  # the controller is drawn in the numbers below, and stands this much larger
+GUN = (0.955, 0.985, 0.14)
+LARGE = 1.16  # the controller is drawn in the numbers below, and stands this much larger
+SMALL = 0.84  # and the cup this much smaller
 
 k = Kit("chromaticity")
 
@@ -34,6 +35,12 @@ k = Kit("chromaticity")
 def inner(w, h, r, n=6):
     """the outline of a hole, in the frame of the plate it is cut from"""
     return list(reversed(rrect(w, h, r, n, at=(0, CY - MID))))
+
+
+def grown(p, by=LARGE):
+    """what a part has so far, as large as it is to stand there"""
+    for bm, _ in p.pieces:
+        lib.xform(bm, Matrix.Scale(by, 4))
 
 
 # ---------------------------------------------------------------------------
@@ -68,23 +75,25 @@ with k.part("glass", "stand", pivot=(0, CY, 0), parent="set") as p:
 # ---------------------------------------------------------------------------
 # the cup
 # ---------------------------------------------------------------------------
-k.pivot("prize", at=(-0.44, FOOT + H, -0.2), parent="set", rot=(4, -6, 0))
+k.pivot("prize", at=(-0.3, FOOT + H, -0.2), parent="set", rot=(4, -6, 0))
 with k.part("cup", "bronze", parent="prize", smooth=50) as p:
     p.lathe([(0, 0), (0.074, 0), (0.079, 0.006), (0.079, 0.02), (0.072, 0.028), (0.046, 0.036), (0.026, 0.05), (0.017, 0.07), (0.0165, 0.09), (0.026, 0.1), (0.027, 0.108), (0.02, 0.116),
              (0.046, 0.13), (0.076, 0.158), (0.092, 0.2), (0.097, 0.25), (0.103, 0.262), (0.1, 0.268), (0.093, 0.265), (0.086, 0.21), (0.068, 0.168), (0.034, 0.145), (0, 0.14)], seg=64)
     for s in (-1, 1):
         p.tube([(s * 0.093, 0.236, 0), (s * 0.128, 0.246, 0), (s * 0.148, 0.218, 0), (s * 0.13, 0.176, 0), (s * 0.078, 0.158, 0)], 0.0095, seg=14, samples=26)
     p.text("3", 0.105, 0.022, at=(0, 0.206, 0.084), bevel=0.003, tone="rubber", res=6)
+    grown(p, SMALL)
+
+# ---------------------------------------------------------------------------
+# what the player stands on (the player is made of wire, by the runtime)
+# ---------------------------------------------------------------------------
+PAD = (0.62, 0, 0.06)
+with k.part("pad", "silver", pivot=PAD, smooth=36) as p:
+    p.lathe([(0.0, 0.026), (0.147, 0.026), (0.1535, 0.0235), (0.156, 0.018), (0.156, 0.0)], seg=80)
 
 # ---------------------------------------------------------------------------
 # the controller: it points along z, and its left side (x) is what one sees
 # ---------------------------------------------------------------------------
-
-
-def grown(p):
-    """what a part has so far, as large as the controller is"""
-    for bm, _ in p.pieces:
-        lib.xform(bm, Matrix.Scale(LARGE, 4))
 
 
 def big(x, y, z):
