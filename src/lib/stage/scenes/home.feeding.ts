@@ -204,6 +204,18 @@ export function feeding(): Feeding {
   };
 }
 
+/** how the arm is folded up while it sleeps under the dome of the opening (rad): all of it within that, and beside the ramekin */
+export const FOLDED: Joints = [0.58, 0.48, 0.96, -0.53, 1.9, 1.74];
+
+/** from there to where it rests: 0 folded, 1 awake; the wrist follows the elbow, and that the shoulder */
+export function unfold(u: number, rest: Joints, out: Joints) {
+  for (let i = 0; i < 6; i++) {
+    const from = [0.1, 0, 0.06, 0.2, 0.2, 0.2][i];
+    out[i] = FOLDED[i] + (rest[i] - FOLDED[i]) * THREE.MathUtils.smootherstep(u, from, from + 0.8);
+  }
+  return out;
+}
+
 /** where the hand is with these angles, in the sculpture's frame */
 export function handAt(q: Joints, g: Grasp, wrist?: THREE.Vector3, elbow?: THREE.Vector3) {
   stand(q, g, wrist, elbow);

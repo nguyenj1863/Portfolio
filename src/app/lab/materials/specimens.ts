@@ -1,8 +1,6 @@
 import * as THREE from 'three';
 import type { SceneContext } from '@/lib/stage/scenes/types';
-import { Seal, type MoodName } from '@/lib/stage/cast/seal';
 import { Kit } from '@/lib/stage/scenes/kit';
-import { Opening } from '@/lib/stage/opening';
 import { createOil } from '@/lib/stage/stipple/oil';
 import { createFelt, coat } from '@/lib/stage/stipple/felt';
 import { createInkMaterial } from '@/lib/stage/stipple/ink';
@@ -12,28 +10,12 @@ export const CTX = { reduced: () => false, compact: () => false, prepare() {}, p
 
 /** what the materials' test page can show */
 export const SPECIMENS: Record<string, (args: Record<string, string>) => Promise<THREE.Object3D>> = {
-  async seal(q) {
-    const s = await Seal.load(CTX);
-    s.feels((q.mood as MoodName) ?? 'rest', true);
-    if (q.look) s.look(...(q.look.split(',').map(Number) as [number, number]));
-    for (const k of [s.turn, s.nod]) k.snap(k.target);
-    s.step(0, 0);
-    return s.group;
-  },
   /** one part of a model, or all of it: ?show=kit&name=home&parts=arm&at=0,0,0 */
   async kit(q) {
     const kit = await Kit.load(CTX, q.name);
     const g = new THREE.Group();
     for (const n of q.parts ? q.parts.split(',') : kit.root.children.map((c) => c.name)) g.add(kit.get(n));
     g.scale.setScalar(Number(q.size ?? 1));
-    return g;
-  },
-  /** the opening's restaurant: &t=1.2 */
-  async restaurant(q) {
-    const o = await Opening.load(CTX);
-    o.at(Number(q.t ?? 1.2));
-    const g = new THREE.Group();
-    g.add(...o.scene.children.slice(1));
     return g;
   },
   /** the same shapes in every material */
@@ -60,18 +42,5 @@ export const SPECIMENS: Record<string, (args: Record<string, string>) => Promise
       }),
     );
     return g;
-  },
-  /** all of its moods side by side */
-  async moods() {
-    const row = new THREE.Group();
-    const all: MoodName[] = ['rest', 'curious', 'focus', 'surprised', 'glad', 'proud'];
-    for (const [i, m] of all.entries()) {
-      const s = await Seal.load(CTX);
-      s.feels(m, true);
-      s.step(0, 0);
-      s.group.position.x = (i - 2.5) * 0.92;
-      row.add(s.group);
-    }
-    return row;
   },
 };

@@ -84,12 +84,12 @@ html {
 }
 
 /*
- * The opening (lib/stage/opening.ts): a warm white table, and nothing to read
- * until the view has gone in through the restaurant's window. The words are
- * there all the same for whoever has the page read to them.
+ * The opening (lib/stage/opening.ts): a warm white studio, and nothing to read
+ * until the dome is off the plate and the lights are down. The words are there
+ * all the same for whoever has the page read to them.
  */
 html[data-gl='on'][data-intro] {
-  background: #f7f0e4;
+  background: #f4f3ef;
 }
 html[data-gl='on'][data-intro] :is(.topbar, .stage-main, .timeline, .dock) {
   opacity: 0;

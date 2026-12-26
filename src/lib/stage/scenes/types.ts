@@ -111,6 +111,8 @@ export interface StageScene {
   tech?(id: TechId): void;
   /** how much of it is there: 1 whole, 0 nothing yet (it arrived late, or the opening puts it together) */
   assemble(k: number): void;
+  /** it stands under the dome of the opening: how it is to be found there (homepage only; then comes enter('intro')) */
+  doze?(): void;
   enter(mode: EnterMode): void;
   leave?(): void;
   update(dt: number, t: number, motion: Motion): void;

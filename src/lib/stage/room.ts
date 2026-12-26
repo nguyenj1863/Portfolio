@@ -11,12 +11,15 @@ import { PLATE } from './platform';
  * corners are drawn a little stronger than the rest, and everything fades
  * toward the edges of the window, where the words are.
  *
+ * During the opening it is a photographer's studio: no lines and no corners,
+ * until the lights go down (`drawn`).
+ *
  * The colours come from the shared theme and its halftone front.
  */
 
 /** the side of a square, and the room in squares: half its width, how far back it goes; its ceiling (m) */
 const CELL = 0.76;
-export const ROOM = { half: CELL * 3, back: -CELL * 5, floor: FLOOR, ceil: FLOOR + CELL * 2.6, high: FLOOR + CELL * 5, front: 9 };
+export const ROOM = { half: CELL * 3, back: -CELL * 5, floor: FLOOR, ceil: FLOOR + CELL * 2.6, high: FLOOR + CELL * 5, front: 24 };
 
 /** how much of a colour the room takes on */
 const TINT = 0.013;
@@ -42,7 +45,7 @@ uniform vec2 uRes;
 uniform float uCeil;
 uniform vec3 uTint;
 uniform vec2 uMid;
-uniform float uSize;
+uniform float uDrawn;
 varying vec3 vWorld;
 varying vec3 vSide;
 
@@ -76,7 +79,7 @@ void main() {
   float corner = flat_ ? max(cornerX, cornerZ) : wall ? max(cornerY, cornerZ) : max(cornerX, cornerY);
 
   // how far this is from the middle of the picture, in heights of the window
-  vec2 at = (gl_FragCoord.xy - uMid) / (uRes.y * uSize);
+  vec2 at = (gl_FragCoord.xy - uMid) / uRes.y;
   float r = length(at * vec2(0.62, 0.9));
   float near = 1.0 - smoothstep(0.16, 0.66, r);
   // a pool of light round whatever stands in the middle; the room falls off toward its ends
@@ -84,14 +87,15 @@ void main() {
   // something colourful stands in the light, and the dark around it takes a little of that
   bg += uTint * near * near * (1.0 - th);
   // each wall has a light of its own, and they meet in a soft shade
-  float shade = flat_ ? (vSide.y > 0.0 ? 1.0 : 0.94) : wall ? 0.955 : 0.975;
+  float shade = mix(1.0, flat_ ? (vSide.y > 0.0 ? 1.0 : 0.94) : wall ? 0.955 : 0.975, uDrawn);
   bg *= mix(mix(1.0, shade, 0.9), shade * 0.35 + 0.65, th);
   // under the plate
   if (vSide.y > 0.5) {
     float out_ = length(vWorld.xz) - ${(PLATE.radius - 0.24).toFixed(3)};
     bg *= 1.0 - (1.0 - smoothstep(-0.1, 0.62, out_)) * mix(0.62, 0.26, th);
   }
-  float ink = max(line * 0.62, corner);
+  // (its lines are drawn from the middle outward)
+  float ink = max(line * 0.62, corner) * (uDrawn < 1.0 ? smoothstep(0.0, 0.3, uDrawn * 1.5 - r) * step(0.001, uDrawn) : 1.0);
   gl_FragColor = vec4(mix(bg, grid, ink * mix(0.12, 1.0, near)), 1.0);
   #include <colorspace_fragment>
 }
@@ -116,11 +120,13 @@ export class Room {
         uRes: SHARED.uRes,
         uTint: { value: this.glow },
         uMid: { value: this.mid },
-        uSize: { value: 1 },
+        uDrawn: { value: 1 },
         uCeil: { value: ROOM.ceil },
       },
       vertexShader: VERT,
       fragmentShader: FRAG,
+      // it is behind everything, even what comes down through its ceiling
+      depthWrite: false,
     });
     const { floor: f, ceil: c, back: b, front: d, half: w } = ROOM;
     // floor, back wall, ceiling, left and right
@@ -159,10 +165,14 @@ export class Room {
     pos.needsUpdate = true;
   }
 
-  /** where on the window the picture is (NDC), and how large: the room is lightest there, and its lines are strongest */
-  middle(x: number, y: number, size = 1) {
+  /** how much of its lines is there: 1 all, 0 an empty studio */
+  set drawn(k: number) {
+    this.material.uniforms.uDrawn.value = k;
+  }
+
+  /** where on the window the picture is (NDC): the room is lightest there, and its lines are strongest */
+  middle(x: number, y: number) {
     this.mid.set((x * 0.5 + 0.5) * SHARED.uRes.value.x, (y * 0.5 + 0.5) * SHARED.uRes.value.y);
-    this.material.uniforms.uSize.value = size;
   }
 
   /** the dark of the room takes on a little of this colour (null: none) */

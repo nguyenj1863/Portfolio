@@ -39,11 +39,10 @@ const PAUSED_KEY = 'paused';
 // this script starts, rather than each when the one before it has arrived, saves the visitor on a
 // slow connection seconds.
 if (typeof document !== 'undefined' && document.documentElement.dataset.gl === 'on') {
-  const opens = document.documentElement.dataset.intro !== undefined;
   import('@/lib/stage/stage').catch(() => {});
-  if (opens) import('@/lib/stage/opening').catch(() => {});
+  if (document.documentElement.dataset.intro !== undefined) import('@/lib/stage/opening').catch(() => {});
   const here = locate(location.pathname);
-  if (here) askFor(here.entry.scene, opens);
+  if (here) askFor(here.entry.scene);
 }
 
 export type Go = (path: string) => void;

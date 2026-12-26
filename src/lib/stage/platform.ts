@@ -10,8 +10,8 @@ import { FLOOR } from './letters';
  * or white with the room.
  *
  * The titles stand on it in a circle, and when the visitor travels it is this
- * plate that turns them (`turned`): a scale engraved near its edge goes round
- * with them.
+ * plate that turns them. Its face is bare, but for the fine seam of the
+ * turntable in its middle.
  *
  * Whatever stands on it or hangs over it leaves a contact shadow: a soft blob
  * drawn as a halftone in the plate's own space, so it stays put while the
@@ -47,7 +47,6 @@ uniform vec3 uInkL;
 uniform vec3 uKeyV;
 uniform vec3 uFillV;
 uniform vec3 uRimV;
-uniform float uTurned;
 uniform float uPx;
 varying vec3 vNo;
 varying vec3 vPo;
@@ -83,15 +82,6 @@ void main() {
     // where the turntable ends: a fine seam
     float seam = hair(abs(r - ${PLATE.table.toFixed(3)}) / px, 1.1);
     col = mix(col, mix(vec3(0.0), ink, th), seam * mix(0.55, 0.13, th));
-    // the scale: a mark every three degrees, a longer one every fifteen
-    float a = atan(vPo.x, vPo.z) - uTurned;
-    float every = a / radians(3.0);
-    float n5 = abs(fract(every / 5.0 + 0.5) - 0.5) * 5.0;
-    float off = abs(fract(every + 0.5) - 0.5) * radians(3.0) * r;
-    float along = max(length(fwidth(vPo.xz)) * 0.5, 1e-5);
-    float mark = hair(off / along, 1.0) * step(r, 1.722) * step(n5 < 0.5 ? 1.668 : 1.697, r);
-    mark *= 1.0 - smoothstep(0.012, 0.03, along);
-    col = mix(col, ink, mark * mix(0.3, 0.26, th));
   }
   // the bead round the edge catches the light
   float bead = smoothstep(0.0015, 0.0075, vPo.y) * (0.45 + 0.55 * key);
@@ -262,7 +252,6 @@ export class Platform {
         uKeyV: SHARED.uKeyV,
         uFillV: SHARED.uFillV,
         uRimV: SHARED.uRimV,
-        uTurned: { value: 0 },
         uPx: SHARED.uPx,
       },
       vertexShader: VERT,
@@ -274,11 +263,6 @@ export class Platform {
     this.under = new Shadows({ value: 99 }, FLOOR);
     this.group.name = 'plate';
     this.group.add(this.mesh, this.shadows.mesh, this.under.mesh);
-  }
-
-  /** how far it has turned with the titles (rad) */
-  set turned(a: number) {
-    this.mat.uniforms.uTurned.value = a % (Math.PI * 2);
   }
 
   dispose() {

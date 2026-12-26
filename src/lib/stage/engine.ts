@@ -94,8 +94,6 @@ export class Engine {
   /** how long the last frame really took (s), whatever the time scale */
   wall = 0;
   onBeforeRender: ((dt: number) => void) | null = null;
-  /** drawn over the picture (the opening); it is given the way to turn the lights into its own camera's frame */
-  over: ((r: THREE.WebGLRenderer, light: (view: THREE.Matrix4) => void) => void) | null = null;
 
   /** `beats`: when the browser called back, ms, still being added to by the page; the first frames wait for enough of them */
   constructor(
@@ -205,12 +203,12 @@ export class Engine {
    * drawn into one pixel that the frame paints over. (In a target of its own
    * it would need other programs than on the page, and wait for each.)
    */
-  upload(scene: THREE.Scene, camera: THREE.Camera = this.cam.camera) {
+  upload(scene: THREE.Scene) {
     const r = this.renderer;
     r.setScissorTest(true);
     r.setScissor(0, 0, 1, 1);
     r.setViewport(0, 0, 1, 1);
-    r.render(scene, camera);
+    r.render(scene, this.cam.camera);
     r.setScissorTest(false);
     r.setViewport(0, 0, this.w, this.h);
   }
@@ -242,7 +240,6 @@ export class Engine {
     this.onBeforeRender?.(dt);
     this.renderer.render(this.scene, cam);
     if (this.veil.on) this.veil.draw(this.renderer, this.scene, cam, SHARED.uPx.value);
-    this.over?.(this.renderer, this.light);
     this.measure(dtIn);
   }
 

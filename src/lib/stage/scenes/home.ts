@@ -3,7 +3,8 @@ import { Kit, Sculpture, type Look } from './kit';
 import { Arm } from './arm';
 import { Seal } from './seal';
 import { createSugar } from './dessert.sugar';
-import { ARM, DISH, FRUIT, SIZE, STANDS, STORY, SUGAR, TAKE, WHEN, feeding, handAt, handed, type Cue } from './home.feeding';
+import { ARM, DISH, FRUIT, SIZE, STANDS, STORY, SUGAR, TAKE, WHEN, feeding, handAt, handed, unfold, type Cue } from './home.feeding';
+import { WHEN as OPENING } from '../opening.times';
 import { Cable } from '../stipple/cable';
 import { toward } from './kit';
 import { clamp01, easeOut, smooth, win } from './motion';
@@ -18,10 +19,15 @@ import type { EnterMode, Motion, SceneContext, ShadowPen, StageScene } from './t
  * It does so once, by itself, when a visitor comes to this page for the first
  * time (home.feeding.ts has the way of it and the times). After that the seal
  * sits there and is content, until somebody touches the strawberry or the arm.
+ *
+ * In the opening all of it is under a silver dome first: the seal asleep, the
+ * arm folded up beside it. It wakes when the dome has gone.
  */
 
 /** nobody who has just arrived should miss the beginning (s) */
 const SOON = 0.7;
+/** how long the arm takes to unfold (s) */
+const UNFOLDS = 1.25;
 
 /** what is left of a strawberry where somebody has bitten into it */
 const FLESH = /* glsl */ `
@@ -68,6 +74,8 @@ class Home extends Sculpture {
   /** the strawberry has been bitten into */
   private bitten = false;
   private near = false;
+  /** how far the arm is out of its sleep */
+  private up = 1;
   /** how brightly the lamps are lit, and where that is going */
   private glow = 0;
   private lit = 0;
@@ -218,6 +226,7 @@ void deform(inout vec3 p, inout vec3 n) {
     this.whole(false);
     this.carry(Infinity);
     this.lit = this.glow = 0;
+    this.up = 1;
     this.seal.rest('happy');
     this.seal.nextBlink = 2;
     this.settle();
@@ -225,10 +234,37 @@ void deform(inout vec3 p, inout vec3 n) {
 
   // --- coming and going ---------------------------------------------------------
 
+  doze() {
+    this.tasks.clear();
+    this.up = 0;
+    this.seal.rest('asleep');
+    this.seal.nod.snap(0.1);
+    this.seal.nod.target = 0.1;
+    this.seal.step(0, this.t);
+    this.settle();
+  }
+
   protected begin(mode: EnterMode) {
     if (mode === 'still') return this.finish();
-    if (this.done) return;
-    this.tasks.after('soon', mode === 'intro' ? 0.1 : SOON, () => this.play(0));
+    if (mode === 'intro') {
+      // the dome is on its way up
+      const from = OPENING.lifts;
+      this.tasks.run('unfold', UNFOLDS, (u) => (this.up = u), undefined, OPENING.unfolds - from);
+      this.tasks.after('wake', OPENING.wakes - from, () => {
+        this.seal.feel('happy');
+        this.seal.nod.target = 0;
+        this.seal.tall.velocity += 0.24;
+        this.seal.nextBlink = 0.55;
+      });
+      this.tasks.after('soon', OPENING.done + 0.1 - from, () => this.play(0));
+      return;
+    }
+    if (this.up < 1) {
+      // (the opening was cut short)
+      this.up = 1;
+      this.seal.rest('happy');
+    }
+    if (!this.done) this.tasks.after('soon', SOON, () => this.play(0));
   }
 
   leave() {
@@ -258,7 +294,7 @@ void deform(inout vec3 p, inout vec3 n) {
   private settle() {
     const { arm, seal, cable, plan, hand, q } = this;
     const t = Math.min(this.clock, plan.path.end);
-    const open = this.clock < Infinity ? plan.path.at(t, q) : (q.splice(0, 6, ...plan.rest), plan.idle);
+    const open = this.clock < Infinity ? plan.path.at(t, q) : (unfold(this.up, plan.rest, q), plan.idle);
     // (somebody is about to touch it: its fingers know)
     arm.set(q, open);
     handAt(q, hand);

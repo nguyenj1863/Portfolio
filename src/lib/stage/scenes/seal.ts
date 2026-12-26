@@ -175,6 +175,7 @@ export const FEELS = {
   unmoved: { ...plain, open: 0.56, flat: 1, low: 0.1, smile: -0.16, ask: 0.5 },
   hungry: { ...plain, open: 1, smile: 0.2, aja: 1 },
   proud: { ...plain, open: 0, joy: 1, smile: 1 },
+  asleep: { ...plain, open: 0, smile: 0.35 },
   /** nearly asleep */
   dozing: { ...plain, open: 0.66, smile: 0.5 },
 } satisfies Record<string, Face>;

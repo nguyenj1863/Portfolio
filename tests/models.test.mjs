@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { LATER, LETTERS, MODELS, RESTAURANT, modelUrl } from '../src/lib/stage/models.ts';
+import { LATER, LETTERS, MODELS, modelUrl } from '../src/lib/stage/models.ts';
 import config from '../next.config.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -17,9 +17,9 @@ function read(name) {
   return { size: fs.statSync(file).size, json: JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString()) };
 }
 
-/** a scene and what it borrows: from its neighbours, and from the cast that plays in several of them */
+/** a scene and what it borrows from its neighbours */
 function loads(file) {
-  const parts = [...code(file).matchAll(/from '\.\/([\w.]+)'|from '(\.\.\/cast\/\w+)'/g)].map((m) => m[1] ?? m[2]);
+  const parts = [...code(file).matchAll(/from '\.\/([\w.]+)'/g)].map((m) => m[1]);
   const text = [file, ...parts].filter((f) => fs.existsSync(path.join(SCENES, `${f}.ts`))).map(code).join('\n');
   return [...new Set([...text.matchAll(/(?:Kit\.load\((?:this\.)?ctx,\s*|loadGLB\()'(\w+)'/g)].map((m) => m[1]))].sort();
 }
@@ -33,17 +33,17 @@ test('the list of models says what each scene really loads', () => {
   }
 });
 
-test('the opening is there soon: what it is made of belongs to the homepage, but for the restaurant itself', () => {
-  assert.match(code('../opening'), /Kit\.load\(ctx, RESTAURANT,/);
-  const others = [...code('../opening').matchAll(/from '\.\/(cast\/\w+)'/g)].flatMap((m) => loads(`../${m[1]}`));
-  for (const name of others) assert.ok(MODELS.home.includes(name), name);
-  const first = [RESTAURANT, LETTERS, ...MODELS.home].reduce((sum, n) => sum + read(n).size, 0);
+test('the opening is there soon: it is made of nothing that the homepage does not need anyway', () => {
+  const own = [...code('../opening').matchAll(/Kit\.load\((?:this\.)?ctx,\s*'(\w+)'/g)].map((m) => m[1]);
+  assert.ok(own.length);
+  for (const name of own) assert.ok(MODELS.home.includes(name), name);
+  const first = [LETTERS, ...MODELS.home].reduce((sum, n) => sum + read(n).size, 0);
   assert.ok(first < 780 * 1024, `the first visit fetches ${Math.round(first / 1024)} KB of models`);
 });
 
 test('every model is packed, and small', () => {
   const dir = path.join(ROOT, 'public/models/stage');
-  const names = new Set([LETTERS, RESTAURANT, ...Object.values(MODELS).flat(), ...Object.values(LATER).flat()]);
+  const names = new Set([LETTERS, ...Object.values(MODELS).flat(), ...Object.values(LATER).flat()]);
   assert.deepEqual(fs.readdirSync(dir).sort(), [...names].map((n) => `${n}.glb.gz`).sort(), 'npm run models packs what Blender exports');
   let sum = 0;
   for (const n of names) {

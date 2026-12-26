@@ -9,7 +9,7 @@ import { SPECIMENS } from './specimens';
 
 /**
  * One thing at a time, from several sides, in the stage's own light and on its
- * own ground: ?show=seal&theme=light&yaws=0,40,90,180&zoom=1.4&y=0.5
+ * own ground: ?show=kit&name=dessert&theme=light&yaws=0,40,90,180&zoom=1.4&y=0.5
  */
 export function Lab() {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -53,7 +53,7 @@ export function Lab() {
     const turn = new THREE.Group();
     scene.add(turn);
     let gone = false;
-    void SPECIMENS[q.get('show') ?? 'seal'](args).then((o) => {
+    void SPECIMENS[q.get('show') ?? 'compare'](args).then((o) => {
       if (gone) return;
       turn.add(o);
       r.setScissorTest(true);

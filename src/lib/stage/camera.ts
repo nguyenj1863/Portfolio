@@ -45,13 +45,6 @@ export interface Stand {
   shift: number;
 }
 
-/** a smaller place on the window for the whole picture: how large (1: all of it), and its middle (NDC) */
-export interface Within {
-  s: number;
-  x: number;
-  y: number;
-}
-
 const DEG = Math.PI / 180;
 /** the view turns about this point over the middle of the plate */
 export const PIVOT = 0.62;
@@ -65,8 +58,6 @@ export class CameraRig {
   tip = 0;
   back = 1;
   parallax = 1;
-  /** during the opening the picture is as small as the window one sees it through (opening.ts) */
-  within: Within | null = null;
   /** where it stands now */
   readonly stand: Stand = { distance: 5, height: 1, shift: 0 };
   private readonly hand = new SpringVec(2, { frequency: 1.1, damping: 0.95 });
@@ -136,13 +127,6 @@ export class CameraRig {
     const e = cam.projectionMatrix.elements;
     e[8] -= f.x;
     e[9] -= shift + this.shake.value * 0.003;
-    if (this.within) {
-      const { s, x, y } = this.within;
-      for (let i = 0; i < 16; i += 4) {
-        e[i] = e[i] * s + e[i + 3] * x;
-        e[i + 1] = e[i + 1] * s + e[i + 3] * y;
-      }
-    }
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     cam.updateMatrixWorld();
   }

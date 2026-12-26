@@ -3,7 +3,7 @@ import { Engine } from './engine';
 import { Room, ROOM } from './room';
 import { SHARED } from './shared';
 import { ENV } from './palette';
-import { VIEW, VIEW_COMPACT, blendFrames, blendViews, type Frame, type Stand, type View, type Within } from './camera';
+import { VIEW, VIEW_COMPACT, blendFrames, blendViews, type Frame, type Stand, type View } from './camera';
 import { PLATE, Platform } from './platform';
 import { Word, type GlyphSet, type Letter } from './letters';
 import { grainTexture, setGrain } from './stipple/ink';
@@ -14,9 +14,10 @@ import { Pointer, rayAt, shown, type Grab, type PointerState, type Target } from
 import { FRONT_X, FRONT_Y, type Drive } from './drive.ts';
 import { loadGlyphs } from './assets';
 import type { Opening } from './opening';
+import { DOME, WHEN, coming, lights, lines, settles } from './opening.times.ts';
 import { SCENE_LOADERS, emptyScene } from './scenes';
 import type { Action, EnterMode, Hand, Motion, Part, SceneContext, StageScene } from './scenes/types';
-import { clamp01, easeOut, smooth } from './scenes/motion';
+import { clamp01, easeOut, lerp, smooth } from './scenes/motion';
 import { onTick } from '../motion/ticker';
 import type { SceneKey } from '@/content/stops';
 import type { TechId } from '@/content/tech';
@@ -80,8 +81,6 @@ export interface StageOptions {
 }
 
 const DEG = Math.PI / 180;
-const WHOLE_WINDOW: Within = { s: 1, x: 0, y: 0 };
-const BEHIND: Within = { ...WHOLE_WINDOW };
 /** from one title to the next round the circle; at speed they stand closer together, or a long journey would only be a blur (rad) */
 const STEP = 150 * DEG;
 const TIGHT = 104 * DEG;
@@ -107,14 +106,14 @@ const LABELS_GAP = 0.13;
 const LABELS_TOP = 1.7;
 /** seconds a scene takes to gather when it arrives after the visitor did */
 const GATHER = 0.7;
-/**
- * The opening goes in through the window of a restaurant (opening.ts). On its
- * clock (s): the sculpture gathers, the title comes round to the front from
- * this far away (rad), the words may be read, and the visitor has the site.
- */
-const OPEN = { light: 0.14, gather: 1.9, from: 1.66, round: 0.98, angle: 2.05, words: 2.2, done: 2.65 };
-/** the rest of the homepage may come this much later than the restaurant (s): there is time while it plays */
+/** the opening (opening.ts): the picture comes out of the white of the page this fast (s) */
+const LIT = 0.24;
+/** the dome waits this long for the rest of the homepage before the hand comes down (s), and this long altogether before it goes up without */
 const REST = 0.6;
+const PATIENT = 3;
+/** where the plate and its dome are on the window meanwhile: in the middle of it */
+const ALONE: Frame = { low: -0.72, high: 0.74, x: 0, reach: 0.62, centre: 1 };
+const ALONE_COMPACT: Frame = { low: -0.7, high: 0.7, x: 0, reach: 0.94, centre: 1 };
 /** reduced motion: seconds to fade out and in (the words' fades in globals.css match), and to wait in between */
 const FADE_OUT = 0.14;
 const FADE_IN = 0.22;
@@ -246,16 +245,13 @@ export class Stage {
   /** and where the camera has to stand for that */
   private readonly stand: Stand = { distance: 5, height: 1, shift: 0 };
   private readonly view: View = { ...VIEW };
-  /** how far the plate has turned with the titles since the visitor came (rad), and where the visitor was then */
-  private turned = 0;
-  private lastX: number;
   private queue: Cell[] = [];
   private loading: Cell | null = null;
   private warming: { cell: Cell; items: { geo: THREE.BufferGeometry; mat: THREE.Material; bytes: number }[]; maps: THREE.Texture[] } | null = null;
   private readonly warmScene = new THREE.Scene();
   /** clouds whose dots still have to be found */
   private readonly grinding: Dust[] = [];
-  private intro: { t: number; held: number; begun: boolean; failed: boolean; words: boolean; house: Opening | null } | null = null;
+  private intro: { t: number; held: number; begun: boolean; failed: boolean; words: boolean; it: Opening | null } | null = null;
   private fade: { phase: 'out' | 'wait' | 'in'; alpha: number; waited: number; limit: number; then: (() => void) | null } | null = null;
   /** the letter in the visitor's hand */
   private carrying: Letter | null = null;
@@ -273,7 +269,6 @@ export class Stage {
     private readonly opts: StageOptions,
   ) {
     this.drive = opts.drive;
-    this.lastX = this.drive.row.x;
     this.reduced = opts.reduced;
     this.engine = new Engine(canvas, undefined, opts.beats);
     this.engine.scene.add(this.room.mesh, this.plate.group);
@@ -289,7 +284,7 @@ export class Stage {
       page: opts.page,
     });
     if (opts.intro && !opts.reduced) {
-      this.intro = { t: 0, held: 0, begun: false, failed: false, words: false, house: null };
+      this.intro = { t: 0, held: 0, begun: false, failed: false, words: false, it: null };
       canvas.style.opacity = '0';
       this.build();
     } else if (opts.reduced) this.fade = { phase: 'wait', alpha: 0, waited: 0, limit: FADE_WAIT_FIRST, then: null };
@@ -478,7 +473,6 @@ export class Stage {
       }
     }
     this.setBeside();
-    this.intro?.house?.resize(w, h);
     this.room.ceiling = this.rowed ? ROOM.high : ROOM.ceil;
     Object.assign(this.view, compact ? VIEW_COMPACT : VIEW);
     // on a narrow screen the labels stand above the artwork, and the picture leaves room for them
@@ -637,6 +631,7 @@ export class Stage {
         throw new Error('a shader did not build');
       }
       c.scene = scene;
+      if (this.intro && c === this.current && this.intro.t < WHEN.lifts) scene.doze?.();
       c.labels = labels;
       c.table.add(scene.art);
       c.table.scale.setScalar(scene.scale ?? 1);
@@ -772,21 +767,20 @@ export class Stage {
   // the opening
   // -------------------------------------------------------------------------
 
-  /** the restaurant, ready to be shown */
+  /** the dome on the plate, ready to be shown; the hand that lifts it may be a moment later */
   private async build() {
     const it = this.intro!;
     try {
       const { Opening } = await import('./opening');
-      const house = await Opening.load(this.context(this.cells[0]));
-      const built = await this.engine.precompile([house.scene]);
+      const opening = new Opening(this.context(this.cells[0]));
+      const built = await this.engine.precompile([opening.group, this.room.mesh, this.plate.group]);
       if (!this.alive || this.intro !== it || !built) {
         it.failed = true;
-        return house.dispose();
+        return opening.dispose();
       }
-      const { w, h } = this.engine.size;
-      house.resize(w, h);
-      this.engine.upload(house.scene, house.camera);
-      it.house = house;
+      this.engine.scene.add(opening.group);
+      it.it = opening;
+      await opening.hand();
     } catch (e) {
       it.failed = true;
       if (process.env.NODE_ENV !== 'production') console.error('the opening', e);
@@ -795,43 +789,33 @@ export class Stage {
 
   private updateIntro(real: number) {
     const it = this.intro!;
-    const { house } = it;
     const c = this.current;
     if (!it.begun) {
       // where it takes too long the page shows itself without (app/layout.tsx), and so does the stage
       if (it.failed || document.documentElement.dataset.intro === undefined) return this.endIntro();
-      if (!house) return;
-      it.held += real;
-      const rest = (c.word || this.glyphsFailed) && (c.state === 'ready' || c.state === 'failed');
-      if (!rest && it.held < REST) return;
+      if (!it.it) return;
       it.begun = true;
-      this.engine.over = house.draw;
       this.opts.onIntro?.('on');
     }
-    it.t += real;
-    const { t } = it;
-    this.canvas.style.opacity = t < OPEN.light ? easeOut(t / OPEN.light).toFixed(3) : '';
-    if (house && t < house.through) {
-      house.at(t);
-      this.engine.cam.within = house.behind(BEHIND, this.own.x, (this.own.high + this.own.low) / 2);
-    } else {
-      this.engine.over = null;
-      this.engine.cam.within = null;
-    }
-    if (t >= OPEN.gather && c.scene && !c.here) this.enter(c, 'intro');
-    if (t >= OPEN.words && !it.words) {
+    // what it needs may still be on its way. A dome that just stands there is a good place to wait
+    // for the hand; with the hand on it, for what is under it
+    const { armed } = it.it!;
+    const rest = (c.word || this.glyphsFailed) && (c.state === 'ready' || c.state === 'failed');
+    const stop = (armed && rest) || it.held > PATIENT ? Infinity : it.held < REST ? 0 : armed ? WHEN.lifts : WHEN.comes;
+    const t = Math.min(it.t + real, Math.max(it.t, stop));
+    it.held += real - (t - it.t);
+    it.t = t;
+    const seen = it.held + t;
+    this.canvas.style.opacity = seen < LIT ? easeOut(seen / LIT).toFixed(3) : '';
+    // (the upper edge of the window, over the middle of the plate)
+    const { distance, height, shift } = this.engine.cam.stand;
+    it.it!.at(t, height + (1 - shift) * distance * Math.tan((this.view.fov * DEG) / 2));
+    if (t >= WHEN.lifts && c.scene && !c.here) this.enter(c, 'intro');
+    if (t >= WHEN.words && !it.words) {
       it.words = true;
       this.opts.onIntro?.('words');
     }
-    if (t >= OPEN.done) this.endIntro();
-  }
-
-  /** how far the title still is from its place in front, during the opening (rad) */
-  private get coming() {
-    const it = this.intro;
-    if (!it) return 0;
-    const k = clamp01((it.t - OPEN.from) / OPEN.round);
-    return OPEN.angle * Math.pow(1 - k, 3.4);
+    if (t >= WHEN.done) this.endIntro();
   }
 
   /** the opening has run its course, or something ended it */
@@ -839,12 +823,13 @@ export class Stage {
     const it = this.intro;
     if (!it) return;
     this.intro = null;
-    this.engine.over = null;
-    this.engine.cam.within = null;
     this.canvas.style.opacity = '';
     if (!it.begun) this.enqueue();
-    // (a moment later, when nothing moves)
-    if (it.house) setTimeout(() => it.house!.dispose(), 1500);
+    if (it.it) {
+      it.it.group.removeFromParent();
+      // (a moment later, when nothing moves)
+      setTimeout(() => it.it!.dispose(), 1500);
+    }
     this.opts.onIntro?.('done');
   }
 
@@ -899,18 +884,14 @@ export class Stage {
 
     // from one title to the next: closer together the faster they go by
     const step = STEP + (TIGHT - STEP) * smooth(clamp01((Math.abs(row.v) - FAST[0]) / (FAST[1] - FAST[0])));
-    const moved = row.x - this.lastX;
-    this.lastX = row.x;
-    // (a cut to another entry turns nothing)
-    if (Math.abs(moved) < 0.9) this.turned -= moved * step;
-    this.plate.turned = this.turned + this.coming;
+    const late = this.intro ? coming(this.intro.t) : 0;
 
     const { shadows, under } = this.plate;
     shadows.begin();
     under.begin();
     for (const c of this.cells) {
       c.d = c.index - row.x;
-      const angle = c.d * step + (c.d === 0 ? this.coming : 0);
+      const angle = c.d * step + (c.d === 0 ? late : 0);
       // (what is further round than this has sunk into the plate, title and all)
       if (c.far >= 0.999 && Math.abs(angle) > 2.6) {
         this.away(c, real);
@@ -984,10 +965,10 @@ export class Stage {
 
     // the sculpture turns along and falls apart into its dots, or gathers
     c.whole = this.reduced ? 1 : 1 - smooth(clamp01((c.far - WHOLE) / (GONE - WHOLE)));
-    if (c.made < 1 && scene && (!this.intro || this.intro.t > OPEN.gather)) {
-      // (however slow everything else is: behind an open panel time stands still)
-      c.made = Math.min(1, c.made + this.engine.wall / GATHER);
-    }
+    // (what is under the dome is simply there)
+    if (c.made < 1 && scene && this.intro && this.intro.t < WHEN.lifts) c.made = 1;
+    // (however slow everything else is: behind an open panel time stands still)
+    else if (c.made < 1 && scene) c.made = Math.min(1, c.made + this.engine.wall / GATHER);
     c.dress();
     turn.update(real);
     const yaw = turn.yaw + c.d * STEP * ALONG;
@@ -1088,7 +1069,11 @@ export class Stage {
     SHARED.uWave.value.set(W, 0, at, band);
     SHARED.uWaveDir.value.set(FRONT_X, FRONT_Y).normalize();
     SHARED.uWaveCell.value = 21 * SHARED.uPx.value;
-    this.engine.renderer.setClearColor(d.a > 0.5 ? ENV.light.bg : ENV.dark.bg);
+    // the opening begins with the lights up, and they go down all at once
+    const { intro } = this;
+    if (intro) SHARED.uThemeA.value = SHARED.uThemeB.value = lights(intro.t);
+    this.room.drawn = intro ? lines(intro.t) : 1;
+    this.engine.renderer.setClearColor(SHARED.uThemeA.value > 0.5 ? ENV.light.bg : ENV.dark.bg);
   }
 
   /** the camera for this moment */
@@ -1099,6 +1084,12 @@ export class Stage {
     const base = this.compact ? VIEW_COMPACT : VIEW;
     blendViews(this.view, { ...base, top: this.rowed && c.entry.tech.length ? Math.max(base.top, c.tall) : base.top }, real ? paced(real, 5) : 1, this.view);
     blendFrames(this.own, this.beside, this.aside, this.frame);
+    if (this.intro) {
+      // from the middle of the window to where the site has its plate
+      const k = settles(this.intro.t);
+      blendFrames(this.compact ? ALONE_COMPACT : ALONE, this.own, k, this.frame);
+      this.view.top = lerp(DOME.knob + 0.1, base.top, k);
+    }
     cam.tip = c.turn.tip * Math.max(0, 1 - c.far * 2);
     // it steps in a little while the plate turns, and out again
     const f = Math.abs(row.x - Math.round(row.x)) * 2;
@@ -1108,8 +1099,7 @@ export class Stage {
     cam.setPointer(looks ? p.x : 0, looks ? p.y : 0);
     cam.solve(this.view, this.own, PLATE.radius, PLATE.height, this.stand);
     cam.update(real, this.view, this.frame, PLATE.radius, PLATE.height);
-    const { s, x, y } = cam.within ?? WHOLE_WINDOW;
-    this.room.middle(this.frame.x * s + x, (this.compact ? (this.own.high + this.own.low) / 2 : 0.18) * s + y, s);
+    this.room.middle(this.frame.x, this.compact ? (this.own.high + this.own.low) / 2 : 0.18);
   }
 
   // -------------------------------------------------------------------------

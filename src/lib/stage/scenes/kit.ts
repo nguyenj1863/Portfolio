@@ -165,8 +165,9 @@ export class Kit {
     return kit;
   }
 
-  /** give a mesh its look (also one that a scene makes itself) */
-  dress(m: THREE.Mesh, look: Look) {
+  /** give a mesh its look (also one that a scene makes itself), or one of those they all share by its name */
+  dress(m: THREE.Mesh, as: Look | keyof typeof LOOKS) {
+    const look = typeof as === 'string' ? LOOKS[as] : as;
     const drawn = () => ({ baked: !!m.geometry.getAttribute('color'), paints: hasPaint(m.geometry) ? PAINTS : undefined });
     if (look.as === 'solid') {
       const { as: _, tone, ...o } = look;
