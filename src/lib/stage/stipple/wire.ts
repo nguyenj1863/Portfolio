@@ -210,5 +210,7 @@ export function createWire(e: Edges, o: WireOpts = {}): Wire {
   mesh.frustumCulled = false;
   mesh.renderOrder = 3;
   mesh.raycast = () => {};
+  // its four points are the corners of a strip and not places in the room (swell.ts)
+  mesh.userData.strips = true;
   return mesh;
 }

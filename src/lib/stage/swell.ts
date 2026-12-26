@@ -13,7 +13,9 @@ import { RINGS, WIDE, type Ripple } from './ripple.ts';
  *
  * A wall has points only at its corners. For as long as a ring runs, every
  * surface is therefore drawn with more of them (fine.ts), which are worked out
- * in the meantime, a little in every frame.
+ * in the meantime, a little in every frame. Only drawn lines stay as they are
+ * (`userData.strips`): each is one strip with a point at either end, laid there
+ * by its shader, and there are thousands.
  */
 
 /** how much of a ring is drawn as light and shade on the surface it runs over: less than its true slope would be */
@@ -141,8 +143,12 @@ export class Swell {
   /** the surfaces that are drawn with more points at the moment, and what they had before */
   private readonly worn = new Map<THREE.Mesh, { plain: THREE.BufferGeometry; dense: Dense }>();
 
+  private readonly most: number;
+
   /** `most`: how long the side of a triangle may be while a ring runs (m) */
-  constructor(private readonly most: number) {}
+  constructor(most: number) {
+    this.most = most;
+  }
 
   /** from now on a ring can run through this, too. Before its shaders are built */
   let(art: THREE.Object3D) {
@@ -189,6 +195,10 @@ export class Swell {
 
   private *one(m: THREE.Mesh): Generator<void, void> {
     const g = m.geometry;
+    if (m.userData.strips) {
+      this.dense.set(g, null);
+      return;
+    }
     const names = Object.keys(g.attributes).sort((a, b) => Number(b === 'position') - Number(a === 'position'));
     const shared = names.filter((n) => (g.getAttribute(n) as THREE.InstancedBufferAttribute).isInstancedBufferAttribute);
     const own = names.filter((n) => !shared.includes(n));
