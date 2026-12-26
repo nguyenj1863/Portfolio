@@ -1,327 +1,306 @@
 """
-Code Ninjas: a small mechanical classroom. A chalkboard with a machine that
-holds the chalk, three school desks, and on each of them something a student
-made: a car, a rocket, a robot.
+Code Ninjas: a ninja folded from paper, in a long low step.
 
   blender --background --factory-startup --python assets-src/blender/stage/build_codeninjas.py
 
-One shaft runs through all three desks. A belt from the chalkboard turns it once,
-and each toy follows a cam of its own: a drum with a groove pushes the car, two
-discs lift the rocket and the robot's arm. The cams are cut from the same
-functions that move the toys at runtime (scenes/codeninjas.loop.ts).
-
-`easel` is the chalkboard's frame: x to the right, y up the board, z out of it,
-its origin on the floor. The desks are modelled once, in the middle.
+It is made in its own frame, in which it faces +z and its left hand is at +x,
+and then stands turned (TURN), so that the visitor sees it from the front and
+from its right side. Every piece is a node of its own whose pivot lies on the
+crease it is folded along; the scene opens them (codeninjas.fold.ts).
 """
-
 import math
 import os
 import sys
 
+from mathutils import Matrix, Vector
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kit import Kit, fillet, rrect  # noqa: E402
+from kit import Kit  # noqa: E402
+from paper import fold, hull, kite, pleats  # noqa: E402
 
-# --- one turn of the shaft (codeninjas.loop.ts) ------------------------------
-
-
-def win(u, a, b):
-    return min(1.0, max(0.0, (u - a) / (b - a)))
-
-
-def smooth(x):
-    return x * x * (3 - 2 * x)
-
-
-def car(u):
-    return smooth(win(u, 0.02, 0.34)) * (1 - smooth(win(u, 0.56, 0.95)))
-
-
-def rocket(u):
-    return smooth(win(u, 0.28, 0.42)) * (1 - smooth(win(u, 0.56, 0.72)))
-
-
-def arm(u):
-    return smooth(win(u, 0.46, 0.56)) * (1 - smooth(win(u, 0.86, 0.97))) - 0.2 * (0.5 - 0.5 * math.cos(6 * math.pi * win(u, 0.56, 0.86)))
-
-
-# --- where things are (codeninjas.ts) ----------------------------------------
-F = 0.15  # the floor
-DESKS = (-0.63, 0.0, 0.63)
-DZ = 0.17
-TOP = F + 0.43  # of the desks
-SHAFT = F + 0.302
-DRIVE = 0.18  # the car's way
-LIFT, WAVE = 0.066, 0.04  # the followers' ways: the rocket, the robot's arm
-BASE = 0.027  # of the two discs
-BOARD = (1.36, 0.56, 0.955)  # the slate: width, height, its middle over the floor
-BACK = -0.42
-
+V = Vector
+TURN = 55
 k = Kit("codeninjas")
+k.pivot("ninja", rot=(0, TURN, 0))
+ABS = {"ninja": V((0, 0, 0))}
+
+
+def rot(y=0.0, x=0.0, z=0.0):
+    return (Matrix.Rotation(math.radians(y), 3, "Y") @ Matrix.Rotation(math.radians(x), 3, "X") @ Matrix.Rotation(math.radians(z), 3, "Z"))
+
+
+def piece(name, look, at, parent="ninja", axis=None, smooth=16, **extras):
+    """`at`: its pivot, in the ninja's frame like everything else here; `axis`: which way the crease runs that it turns about."""
+    at = V(at)
+    ABS[name] = at
+    if axis is not None:
+        extras["axis"] = [round(c, 4) for c in V(axis).normalized()]
+    return k.part(name, look, pivot=tuple(at - ABS[parent]), parent=parent, smooth=smooth, **extras)
+
+
+WAIST = V((0, 0.665, 0))
+_T = rot(y=-22, x=5)
+NECK = WAIST + _T @ V((0, 0.418, 0))
+_H = rot(y=-38, x=3)
+
+
+def T(x, y, z):
+    """a point of the trunk: from the middle of the belt"""
+    return WAIST + _T @ V((x, y, z))
+
+
+def H(x, y, z):
+    """a point of the head: from the neck"""
+    return NECK + _H @ V((x, y, z))
+
+
+def both(make):
+    return [f for s in (-1, 1) for f in make(s)]
+
+
+def oriented(faces, centre):
+    """turn every face so that it looks away from a point"""
+    out = []
+    c = V(centre)
+    for f in faces:
+        f = [V(q) for q in f]
+        n = sum(((f[i] - f[0]).cross(f[i + 1] - f[0]) for i in range(1, len(f) - 1)), V((0, 0, 0)))
+        out.append(f if n.dot(sum(f, V((0, 0, 0))) / len(f) - c) > 0 else list(reversed(f)))
+    return out
+
 
 # ---------------------------------------------------------------------------
-# the floor
+# the legs: pleated trousers, shins wound in dark paper, pointed feet
 # ---------------------------------------------------------------------------
-with k.part("base", "own", smooth=40) as p:
-    p.plate(rrect(1.94, 1.14, 0.1, 8), 0.112, (0, 0.056, 0), axis="y", bevel=0.004)
-with k.part("floor", "own", smooth=40) as p:
-    p.plate(rrect(2.0, 1.2, 0.12, 8), 0.04, (0, F - 0.02, 0), axis="y", bevel=0.006)
-with k.part("rug", "own", smooth=60) as p:
-    p.plate(rrect(1.84, 0.62, 0.1, 8), 0.014, (0, F + 0.006, DZ + 0.02), axis="y", bevel=0.005)
+def across(n):
+    """for a ring whose axis goes down along n: its two directions, the second one to the front"""
+    n = V(n).normalized()
+    e2 = (V((0, 0, 1)) - n * n.z).normalized()
+    return e2.cross(n), e2
+
+
+LEGS = {
+    # the right one, stretched back: it is the one that is seen
+    "r": dict(hip=(-0.06, 0.69, -0.005), knee=(-0.165, 0.395, -0.325), ankle=(-0.215, 0.085, -0.665), toe=(-0.62, 0, 0.78), n1=(-0.195, -0.56, -0.80), hem=(-0.198, 0.232, -0.505), n2=(-0.10, -0.76, -0.64), r1=(0.112, 0.125), r2=(0.138, 0.155)),
+    # the left one, bent, in front
+    "l": dict(hip=(0.06, 0.69, 0.005), knee=(0.150, 0.485, 0.375), ankle=(0.150, 0.085, 0.375), toe=(0.06, 0, 1), n1=(0.10, -0.80, 0.58), hem=(0.150, 0.265, 0.372), n2=(0, -0.985, -0.17), r1=(0.112, 0.122), r2=(0.132, 0.150)),
+}
+for s, g in LEGS.items():
+    rings = [
+        (g["hip"], (1, 0, 0), (0, 0, 1), 0.070, 0.088, 0.05),
+        (g["knee"], *across(g["n1"]), *g["r1"], 0.10),
+        (g["hem"], *across(g["n2"]), *g["r2"], 0.13),
+    ]
+    with piece(f"trouser_{s}", "porcelain", g["hip"], bone=[round(c, 4) for q in (g["knee"], g["hem"]) for c in V(q) - V(g["hip"])], ankle=[round(c, 4) for c in V(g["ankle"]) - V(g["hip"])]) as p:
+        fold(p, pleats(rings, 9, start=0.2 if s == "r" else -0.1, lap=0.34), outward=True, origin=g["hip"], grain=0.045)
+    knee, ankle, hem = V(g["knee"]), V(g["ankle"]), V(g["hem"])
+    d = (ankle - hem).normalized()
+    a1, a2 = across(d)
+    top = hem - d * 0.05
+    with piece(f"shin_{s}", "slate", top, parent=f"trouser_{s}") as p:
+        ring = lambda c, r, m=6, o=0.3: [c + a1 * math.cos(o + 2 * math.pi * i / m) * r + a2 * math.sin(o + 2 * math.pi * i / m) * r for i in range(m)]
+        fold(p, hull(ring(top, 0.064) + ring(ankle, 0.037)), t=0, outward=True, origin=top)
+        for u in (0.40, 0.60, 0.80):
+            c = top.lerp(ankle, u)
+            r = 0.064 + (0.037 - 0.064) * u + 0.0035
+            q = top.lerp(ankle, u + 0.085)
+            r2 = 0.064 + (0.037 - 0.064) * (u + 0.085) + 0.0035
+            A, B = ring(c, r), ring(q, r2)
+            fold(p, [[A[i], B[i], B[(i + 1) % 6], A[(i + 1) % 6]] for i in range(6)], t=0.0035, outward=True, origin=top, crease=0.0008)
+    t = V(g["toe"]).normalized()
+    w = t.cross(V((0, 1, 0))).normalized()
+    a = V((ankle.x, 0, ankle.z))
+    with piece(f"foot_{s}", "porcelain", ankle, parent=f"trouser_{s}") as p:
+        pts = [a - t * 0.062 - w * 0.026, a - t * 0.062 + w * 0.026, a + t * 0.085 - w * 0.050, a + t * 0.085 + w * 0.050, a + t * 0.200 + V((0, 0.014, 0)),
+               a - t * 0.050 - w * 0.034 + V((0, 0.10, 0)), a - t * 0.050 + w * 0.034 + V((0, 0.10, 0)), a + t * 0.040 - w * 0.036 + V((0, 0.098, 0)), a + t * 0.040 + w * 0.036 + V((0, 0.098, 0)),
+               a + t * 0.105 + V((0, 0.062, 0))]
+        fold(p, hull(pts), t=0, outward=True, origin=ankle)
 
 # ---------------------------------------------------------------------------
-# a desk: an open box on cast legs, closed on both sides of the opening
+# the trunk: a jacket that is crossed in front, its collar, the shoulders, the belt
 # ---------------------------------------------------------------------------
-W, D = 0.5, 0.34
-LOW, HIGH = F + 0.186, TOP - 0.022
-MID = (LOW + HIGH) / 2
-with k.part("desk", "own", smooth=40) as p:
-    # its lid, a groove for the pencils, and the box
-    p.box((W + 0.02, 0.022, D + 0.024), (0, TOP - 0.011, DZ), r=0.006, seg=2)
-    p.box((W, 0.013, D), (0, LOW + 0.0065, DZ), r=0.003, seg=1)
-    p.box((W, HIGH - LOW - 0.013, 0.012), (0, (HIGH + LOW + 0.013) / 2, DZ - D / 2 + 0.006), r=0.002, seg=1)
+with piece("jacket", "porcelain", WAIST) as p:
+    pts = [T(x, y, z) for x, y, z in (
+        (-0.086, 0, 0.050), (0.086, 0, 0.050), (-0.092, 0, -0.045), (0.092, 0, -0.045), (0, 0, 0.076), (0, 0, -0.074),
+        (-0.148, 0.232, 0.056), (0.148, 0.232, 0.056), (-0.156, 0.240, -0.052), (0.156, 0.240, -0.052), (0, 0.245, 0.106), (0, 0.262, -0.104),
+        (-0.198, 0.362, -0.004), (0.198, 0.362, -0.004), (-0.058, 0.412, 0.012), (0.058, 0.412, 0.012), (0, 0.412, -0.058))]
+    fold(p, hull(pts), t=0, outward=True, origin=WAIST, print_=(T(0.15, 0.325, -0.1), _T @ V((-1, 0.14, 0)), _T @ V((0.14, 1, 0)), lambda n: n.dot(_T @ V((0, 0, -1))) > 0.6))
+# the left side goes over the right one
+over = [(0.070, 0.418, 0.026), (0.156, 0.360, 0.036), (0.160, 0.232, 0.066), (0.094, -0.012, 0.060), (0.0, -0.012, 0.088), (-0.068, -0.012, 0.070), (-0.006, 0.232, 0.121)]
+with piece("over", "porcelain", T(0.094, 0, 0.060), parent="jacket", axis=tuple(T(0.160, 0.232, 0.066) - T(0.094, -0.012, 0.060))) as p:
+    q = [T(*c) for c in over]
+    fold(p, [[q[0], q[6], q[2], q[1]], [q[6], q[4], q[3], q[2]], [q[6], q[5], q[4]]], origin=T(0.094, 0, 0.060), t=0.006)
+under = [(-0.070, 0.418, 0.026), (-0.156, 0.360, 0.036), (-0.158, 0.232, 0.064), (-0.094, -0.012, 0.058), (-0.05, -0.012, 0.076), (0.02, 0.232, 0.113)]
+with piece("under", "porcelain", T(-0.094, 0, 0.058), parent="jacket", axis=tuple(T(-0.158, 0.232, 0.064) - T(-0.094, -0.012, 0.058))) as p:
+    q = [T(*c) for c in under]
+    fold(p, [[q[0], q[1], q[2], q[5]], [q[5], q[2], q[3], q[4]]], origin=T(-0.094, 0, 0.058), t=0.005)
+# the collar: a dark band round the neck that follows the two edges
+with piece("collar", "slate", T(0, 0.418, -0.056), parent="jacket") as p:
+    o = T(0, 0.418, -0.056)
+    l = [(0.004, 0.436, -0.072), (0.058, 0.436, -0.028), (0.066, 0.428, 0.030), (0.001, 0.236, 0.1265), (-0.066, 0.004, 0.077)]
+    l2 = [(0.004, 0.400, -0.080), (0.080, 0.400, -0.034), (0.096, 0.390, 0.035), (0.036, 0.228, 0.1230), (-0.026, -0.008, 0.088)]
+    fold(p, oriented([[T(*l[i]), T(*l2[i]), T(*l2[i + 1]), T(*l[i + 1])] for i in range(4)], T(0, 0.3, 0)), origin=o, t=0.006)
+    r = [(-0.004, 0.436, -0.072), (-0.058, 0.436, -0.028), (-0.066, 0.428, 0.030), (0.016, 0.228, 0.1170)]
+    r2 = [(-0.004, 0.400, -0.080), (-0.080, 0.400, -0.034), (-0.096, 0.390, 0.035), (-0.022, 0.224, 0.1160)]
+    fold(p, oriented([[T(*r[i]), T(*r2[i]), T(*r2[i + 1]), T(*r[i + 1])] for i in range(3)], T(0, 0.3, 0)), origin=o, t=0.005)
+for s, n in ((-1, "r"), (1, "l")):
+    root = T(s * 0.054, 0.415, 0.0)
+    with piece(f"wing_{n}", "porcelain", root, parent="jacket", axis=tuple(_T @ V((0, 0, 1)))) as p:
+        q = lambda x, y, z: T(s * x, y, z)
+        ridge, tip = [q(0.054, 0.426, -0.004), q(0.160, 0.411, -0.004)], q(0.284, 0.336, -0.012)
+        front = [q(0.074, 0.406, 0.056), q(0.172, 0.340, 0.080)]
+        back = [q(0.074, 0.406, -0.064), q(0.172, 0.344, -0.090)]
+        fold(p, oriented([[ridge[0], front[0], front[1], ridge[1]], [ridge[1], front[1], tip], [ridge[0], ridge[1], back[1], back[0]], [ridge[1], tip, back[1]]], T(s * 0.15, 0.25, 0)), origin=root, t=0.006)
+with piece("belt", "slate", WAIST, parent="jacket") as p:
+    ring = [(0, 0.092), (0.070, 0.078), (0.108, 0.030), (0.110, -0.036), (0.064, -0.080), (0, -0.086), (-0.064, -0.080), (-0.110, -0.036), (-0.108, 0.030), (-0.070, 0.078)]
+    rows = [[T(x * f, y, z * f) for x, z in ring] for y, f in ((-0.032, 1.0), (0.0, 1.06), (0.034, 1.0))]
+    fold(p, [[a[i], b[i], b[(i + 1) % 10], a[(i + 1) % 10]] for a, b in zip(rows, rows[1:]) for i in range(10)], outward=True, origin=WAIST, t=0.005)
+    # its knot, at the side that is seen
+    c = T(-0.056, 0.002, 0.093)
+    n = (_T @ V((-0.40, 0, 0.92))).normalized()
+    s = V((0, 1, 0)).cross(n).normalized()
+    u = n.cross(s)
+    fold(p, oriented([[c + u * 0.032, c + s * 0.034, c + n * 0.016], [c + s * 0.034, c - u * 0.032, c + n * 0.016], [c - u * 0.032, c - s * 0.034, c + n * 0.016], [c - s * 0.034, c + u * 0.032, c + n * 0.016]], c - n), origin=WAIST, t=0.004)
+    for dx, long in ((-0.42, 0.165), (0.30, 0.135)):
+        fold(p, kite(c - u * 0.012 + n * 0.004, c - u * long + s * dx * 0.12 + n * 0.020, s, 0.030, at=0.72, lift=0.005, up=n, narrow=0.72), origin=WAIST, t=0.004)
+
+# the skirts of the jacket
+FLAPS = {
+    # name: root, tip, side, how wide, where it looks, the print
+    "front": (T(0.02, -0.02, 0.080), V((0.085, 0.395, 0.440)), (1, 0, 0), 0.190, (0, 0.8, 0.6)),
+    "right": (T(-0.094, -0.02, 0.018), V((-0.330, 0.365, 0.045)), (0, 0, 1), 0.200, (-1, 0.55, 0.1)),
+    "back": (T(-0.02, -0.02, -0.076), V((-0.125, 0.385, -0.430)), (-1, 0, 0), 0.190, (-0.1, 0.8, -0.6)),
+    "left": (T(0.096, -0.02, -0.004), V((0.300, 0.360, -0.050)), (0, 0, 1), 0.190, (1, 0.55, 0)),
+}
+for name, (root, tip, side, wide, up) in FLAPS.items():
+    with piece(f"skirt_{name}", "porcelain", root, axis=side) as p:
+        d = (tip - root).normalized()
+        across_ = V(side).normalized()
+        fold(p, kite(root, tip, side, wide, at=0.42, lift=0.018, up=up), origin=root, t=0.006, print_=(root - across_ * 0.080 + d * 0.030, across_, -d, None))
+
+# ---------------------------------------------------------------------------
+# the arms. The right one is stretched back; the left hand makes a sign before the chest
+# ---------------------------------------------------------------------------
+SR, ER, WR = T(-0.198, 0.358, -0.006), V((-0.340, 0.905, -0.205)), V((-0.452, 0.800, -0.392))
+with piece("sleeve_r", "porcelain", SR, parent="jacket") as p:
+    pit = T(-0.142, 0.215, -0.004)
+    hang = V((-0.470, 0.545, -0.380))
+    inn = V((0.052, 0.0, -0.030))
+    arm = (WR - SR).normalized()
+    outer = [[SR, ER, pit], [ER, hang, pit], [ER, WR, hang]]
+    fold(p, oriented(outer, (0.2, 0.8, -0.2)), origin=SR, t=0.006, print_=(WR + V((0, -0.028, 0)) + arm * 0.02, -arm, V((0, 1, 0)) - arm * arm.y, None))
+    fold(p, oriented([[q + inn if q is hang else q for q in f] for f in outer], (-2, 0.8, -0.2)), origin=SR, t=0.005)
+
+
+def round_arm(c, e, r0, r1, m=6):
+    d = (V(e) - V(c)).normalized()
+    a1, a2 = across(d)
+    ring = lambda q, r: [q + a1 * math.cos(2 * math.pi * i / m) * r + a2 * math.sin(2 * math.pi * i / m) * r for i in range(m)]
+    return hull(ring(V(c), r0) + ring(V(e), r1)), d, a1, a2
+
+
+def fist(b, d, s, u):
+    """a closed hand, folded as small as that: from the wrist along d; s is across the knuckles, u the back of the hand"""
+    return hull([b + s * 0.024 + u * 0.014, b - s * 0.024 + u * 0.014, b + s * 0.022 - u * 0.016, b - s * 0.022 - u * 0.016,
+                 b + d * 0.046 + s * 0.034 + u * 0.022, b + d * 0.046 - s * 0.030 + u * 0.022, b + d * 0.074 + s * 0.028 + u * 0.004, b + d * 0.074 - s * 0.026 + u * 0.004,
+                 b + d * 0.060 + s * 0.030 - u * 0.026, b + d * 0.056 - s * 0.028 - u * 0.026])
+
+
+with piece("wrist_r", "slate", ER, parent="sleeve_r") as p:
+    c, e = ER.lerp(WR, 0.45) + V((0.018, -0.045, 0)), WR + (WR - ER).normalized() * 0.050 + V((0.010, -0.040, 0))
+    faces, d, a1, a2 = round_arm(c, e, 0.036, 0.027)
+    fold(p, faces, t=0, outward=True, origin=ER)
+with piece("hand_r", "porcelain", WR, parent="sleeve_r") as p:
+    fold(p, fist(e, d, V((0, 1, 0)) - d * d.y, V((-0.95, 0, 0.3))), t=0, outward=True, origin=WR)
+
+SL, EL, WL = T(0.198, 0.358, -0.006), V((0.241, 0.840, 0.344)), V((0.030, 0.975, 0.322))
+with piece("sleeve_l", "porcelain", SL, parent="jacket") as p:
+    pit = T(0.142, 0.212, 0.012)
+    low = V((0.262, 0.700, 0.352))
+    hang = V((0.095, 0.655, 0.352))
+    fold(p, oriented([[SL, EL, pit], [pit, EL, low]], T(0.6, 0.2, 0.9)), origin=SL, t=0.006)
+    fold(p, oriented([[EL, WL, hang], [EL, hang, low]], (0.5, 0.8, 0.0)), origin=SL, t=0.006)
+    far = V((0.030, 0.0, -0.050))
+    fold(p, oriented([[EL, WL + far * 0.3, hang + far], [EL, hang + far, low + far * 0.4]], (-0.6, 0.8, 0.9)), origin=SL, t=0.006)
+    fold(p, oriented([[SL, EL, low + far * 0.4, pit + V((0.02, -0.01, -0.03))]], T(-0.6, 0.2, 0.3)), origin=SL, t=0.006)
+with piece("wrist_l", "slate", WL, parent="sleeve_l") as p:
+    e2 = WL + (WL - EL).normalized() * 0.040 + V((0.0, -0.012, 0.0))
+    faces, d, a1, a2 = round_arm(EL.lerp(WL, 0.55) + V((0.01, -0.050, -0.01)), e2, 0.036, 0.027)
+    fold(p, faces, t=0, outward=True, origin=WL)
+with piece("hand_l", "porcelain", WL, parent="sleeve_l") as p:
+    # open and flat, held up before the chest
+    face = V((-0.70, 0, 0.71))
+    s = V((0, 1, 0)).cross(face).normalized()
+    b = e2 - d * 0.004
+    up_ = V((-0.10, 1, 0.03)).normalized()
+    fold(p, hull([b + s * 0.020, b - s * 0.020, b + up_ * 0.056 + s * 0.030, b + up_ * 0.050 - s * 0.030, b + up_ * 0.142 + s * 0.012, b + up_ * 0.134 - s * 0.013, b + up_ * 0.150,
+                  b + up_ * 0.050 + face * 0.014, b + up_ * 0.050 - face * 0.012]), t=0, outward=True, origin=WL)
+    # the thumb lies close to it
+    q = b + up_ * 0.022 - s * 0.024
+    fold(p, hull([q, q + up_ * 0.030 + s * 0.006, q + up_ * 0.020 - s * 0.016, q + up_ * 0.066 - s * 0.016, q + up_ * 0.026 + face * 0.012 - s * 0.006, q + up_ * 0.026 - face * 0.008 - s * 0.006]), t=0, outward=True, origin=WL, crease=0.001)
+
+# ---------------------------------------------------------------------------
+# the head: a hood, a mask, and nothing but shade between them
+# ---------------------------------------------------------------------------
+F1, F2, F3, F4, F5, F6, F7 = (0, 0.212, 0.106), (0, 0.268, 0.060), (0, 0.290, -0.014), (0, 0.262, -0.088), (0, 0.192, -0.124), (0, 0.100, -0.114), (0, -0.004, -0.072)
+side = lambda s: dict(S1=(s * 0.080, 0.206, 0.062), S2=(s * 0.066, 0.258, 0.026), S3=(s * 0.074, 0.250, -0.050), S4=(s * 0.092, 0.192, -0.046), S5=(s * 0.097, 0.138, 0.026), S6=(s * 0.092, 0.100, -0.052), S7=(s * 0.056, -0.004, -0.044), S8=(s * 0.066, 0.006, 0.026))
+with piece("hood", "porcelain", NECK, parent="jacket") as p:
+    faces = []
     for s in (-1, 1):
-        p.box((0.013, HIGH - LOW - 0.013, D - 0.012), (s * (W / 2 - 0.0065), (HIGH + LOW + 0.013) / 2, DZ + 0.006), r=0.002, seg=1)
-        p.box((0.01, HIGH - LOW - 0.013, D - 0.03), (s * 0.163, (HIGH + LOW + 0.013) / 2, DZ + 0.003), r=0.002, seg=1)
-with k.part("groove", "coal", smooth=40) as p:
-    p.box((0.26, 0.0016, 0.011), (0, TOP + 0.0002, DZ - D / 2 + 0.032), r=0.0006, seg=1)
-with k.part("drawers", "own", smooth=40) as p:
-    # to the left the desk's number, to the right a small drawer
+        q = side(s)
+        S1, S2, S3, S4, S5, S6, S7, S8 = (q[f"S{i}"] for i in range(1, 9))
+        faces += [[F1, S1, S2, F2], [F2, S2, F3], [S2, S3, F3], [F3, S3, F4], [S3, S4, F5, F4], [S1, S4, S3, S2], [S1, S5, S6, S4], [S4, S6, F6, F5], [S5, S8, S7, S6], [S6, S7, F7, F6]]
+    fold(p, oriented([[H(*c) for c in f] for f in faces], H(0, 0.14, 0)), origin=NECK, t=0.005)
+with piece("shade", "slate", NECK, parent="hood") as p:
+    fold(p, oriented([[H(*c) for c in f] for f in both(lambda s: [[(0, 0.205, 0.096), (s * 0.076, 0.202, 0.044), (s * 0.084, 0.110, 0.030), (0, 0.110, 0.092)]])], H(0, 0.15, 0)), origin=NECK, t=0)
+with piece("mask", "porcelain", H(0, 0.0, 0.05), parent="hood", axis=tuple(_H @ V((1, 0, 0)))) as p:
+    NR, MC, CH = (0, 0.140, 0.138), (0, 0.066, 0.128), (0, -0.020, 0.086)
+    faces = []
     for s in (-1, 1):
-        p.box((0.07, HIGH - LOW - 0.024, 0.014), (s * 0.2055, MID + 0.0005, DZ + D / 2 - 0.006), r=0.004, seg=2)
-with k.part("knobs", "nickel", smooth=50) as p:
-    p.lathe([(0.0, 0.0), (0.0042, 0.0), (0.0042, 0.006), (0.0095, 0.009), (0.0105, 0.013), (0.007, 0.0168), (0.0, 0.0176)], (0.2055, MID + 0.002, DZ + D / 2 + 0.001), axis="z", seg=22)
-with k.part("legs", "coal", smooth=36, flat=True) as p:
-    # cast iron, one on either side: two feet, a waist, and an arch between them
-    out = fillet([(-0.15, 0.0), (-0.105, 0.0), (-0.085, 0.045), (0.085, 0.045), (0.105, 0.0), (0.15, 0.0), (0.142, 0.03), (0.062, 0.1), (0.115, 0.186), (-0.115, 0.186), (-0.062, 0.1), (-0.142, 0.03)],
-                 [0.004, 0.004, 0.045, 0.045, 0.004, 0.004, 0.02, 0.05, 0.004, 0.004, 0.05, 0.02], 5)
-    hole = fillet([(-0.034, 0.098), (0.034, 0.098), (0.07, 0.164), (-0.07, 0.164)], [0.012, 0.012, 0.014, 0.014], 4)
-    for s in (-1, 1):
-        p.plate(out, 0.013, (s * 0.2, F, DZ), axis="x", bevel=0.003, holes=[hole], bseg=1)
-    p.cyl(0.006, 0.4, (0, F + 0.07, DZ), axis="x", bevel=0, seg=14)
-with k.part("bushes", "bronze", smooth=50) as p:
-    for s in (-1, 1):
-        p.ring(0.0145, 0.0055, (s * (W / 2 + 0.001), SHAFT, DZ), axis="x", seg=24, rseg=8)
-
-for i, x in enumerate(DESKS):
-    with k.part(f"no_{i}", "own", smooth=30) as p:
-        p.text(str(i), 0.098, 0.006, (x - 0.2055, MID, DZ + D / 2 + 0.0025), bevel=0.0012, res=5)
-
-# what is cut into the lids: the car's slot, and the holes of the two rods
-with k.part("cuts", "coal", smooth=40) as p:
-    p.box((DRIVE + 0.03, 0.0016, 0.012), (DESKS[0], TOP + 0.0002, DZ), r=0.0007, seg=1)
+        CK, JM = (s * 0.1005, 0.139, 0.032), (s * 0.071, -0.002, 0.030)
+        faces += [[NR, CK, MC], [CK, JM, MC], [MC, JM, CH]]
+    fold(p, oriented([[H(*c) for c in f] for f in faces], H(0, 0.08, 0)), origin=H(0, 0.0, 0.05), t=0.005)
+with piece("scarf", "slate", NECK, parent="hood") as p:
+    up_ = [(0, 0.004, 0.070), (0.062, 0.018, 0.026), (0.054, 0.010, -0.050), (0, 0.006, -0.076), (-0.054, 0.010, -0.050), (-0.062, 0.018, 0.026)]
+    lo_ = [(0, -0.056, 0.090), (0.086, -0.026, 0.032), (0.072, -0.022, -0.060), (0, -0.034, -0.094), (-0.072, -0.022, -0.060), (-0.086, -0.026, 0.032)]
+    fold(p, [[H(*up_[i]), H(*lo_[i]), H(*lo_[(i + 1) % 6]), H(*up_[(i + 1) % 6])] for i in range(6)], outward=True, origin=NECK, t=0.005)
 
 # ---------------------------------------------------------------------------
-# the shaft and what is on it; it turns about x
+# the headband
 # ---------------------------------------------------------------------------
-with k.part("shaft", "nickel", pivot=(0, SHAFT, DZ), smooth=50) as p:
-    p.cyl(0.0088, 1.82, axis="x", bevel=0.002, seg=20)
-    for x in (-0.91, 0.91):
-        p.cyl(0.0135, 0.016, (x, 0, 0), axis="x", bevel=0.003, seg=6)
-with k.part("cams", "bronze", parent="shaft", smooth=36) as p:
-    # the drum: its groove takes the car's pin along
-    R, DEEP, WID, L = 0.057, 0.0125, 0.0165, 0.272
-    n = 80
-    ang = [2 * math.pi * j / n for j in range(n)]
-    way = [DRIVE * (car((-a / (2 * math.pi)) % 1.0) - 0.5) for a in ang]
+with piece("band", "ink_green", NECK, parent="hood") as p:
+    top = [(0, 0.226, 0.120), (0.088, 0.220, 0.064), (0.101, 0.204, -0.050), (0, 0.202, -0.137), (-0.101, 0.204, -0.050), (-0.088, 0.220, 0.064)]
+    low = [(0, 0.176, 0.128), (0.098, 0.172, 0.058), (0.105, 0.154, -0.052), (0, 0.150, -0.135), (-0.105, 0.154, -0.052), (-0.098, 0.172, 0.058)]
+    fold(p, [[H(*top[i]), H(*low[i]), H(*low[(i + 1) % 6]), H(*top[(i + 1) % 6])] for i in range(6)], outward=True, origin=NECK, t=0.005)
+KNOT = H(0, 0.177, -0.142)
+with piece("knot", "ink_green", KNOT, parent="hood") as p:
+    n = _H @ V((0, 0, -1))
+    s, u = _H @ V((1, 0, 0)), V((0, 1, 0))
+    fold(p, oriented([[KNOT + u * 0.034, KNOT + s * 0.032, KNOT + n * 0.026], [KNOT + s * 0.032, KNOT - u * 0.034, KNOT + n * 0.026], [KNOT - u * 0.034, KNOT - s * 0.032, KNOT + n * 0.026], [KNOT - s * 0.032, KNOT + u * 0.034, KNOT + n * 0.026]], KNOT - n), origin=KNOT, t=0.004)
 
-    def loop(x, r, along):
-        return [(DESKS[0] + x + along * g, r * math.cos(a), r * math.sin(a)) for a, g in zip(ang, way)]
 
-    p.loft([loop(-L / 2, R - 0.004, 0), loop(-L / 2 + 0.004, R, 0), loop(-WID / 2, R, 1), loop(-WID / 2 + 0.0005, R - DEEP, 1),
-            loop(WID / 2 - 0.0005, R - DEEP, 1), loop(WID / 2, R, 1), loop(L / 2 - 0.004, R, 0), loop(L / 2, R - 0.004, 0)],
-           tone=lambda v: 0.12 if math.hypot(v[1], v[2]) < R - DEEP / 2 and abs(v[0] - DESKS[0]) < L / 2 - 0.02 else 1.0)
-    # the two discs
-    for x, f, way in ((DESKS[1], rocket, LIFT), (DESKS[2], arm, WAVE)):
-        m = 132
-        pts = []
-        for j in range(m):
-            a = 2 * math.pi * j / m
-            r = BASE + way * f((-a / (2 * math.pi)) % 1.0)
-            # (the plate's own x and y become -z and y)
-            pts.append((-r * math.sin(a), r * math.cos(a)))
-        p.plate(pts, 0.02, (x, 0, 0), axis="x", bevel=0.002, bseg=1)
-        p.cyl(0.0175, 0.05, (x, 0, 0), axis="x", bevel=0.003, seg=24)
-    # the belt's wheel, between two desks
-    p.lathe([(0.009, -0.011), (0.044, -0.011), (0.046, -0.008), (0.039, 0.0), (0.046, 0.008), (0.044, 0.011), (0.009, 0.011)], (0.315, 0, 0), axis="x", seg=40)
-    for x in (-0.315, 0.27, 0.36):
-        p.cyl(0.0145, 0.014, (x, 0, 0), axis="x", bevel=0.002, seg=20)
-with k.part("screws", "coal", parent="shaft", smooth=36) as p:
-    # one can see by these that it turns
-    for x, r in ((-0.315, 0.0145), (0.27, 0.0145), (0.36, 0.0145), (DESKS[1] + 0.019, 0.0175), (DESKS[2] + 0.019, 0.0175)):
-        p.cyl(0.0034, 0.004, (x, r, 0), bevel=0, seg=8)
+def ribbon(pts, wide):
+    """[(point, how far its width leans)] -> the faces of a creased band"""
+    rows = []
+    for i, (q, lean) in enumerate(pts):
+        a, b = V(pts[max(0, i - 1)][0]), V(pts[min(len(pts) - 1, i + 1)][0])
+        d = (b - a).normalized()
+        s = d.cross(V((0, 1, 0))).normalized()
+        u = s.cross(d)
+        w = (u * math.cos(math.radians(lean)) + s * math.sin(math.radians(lean))) * wide(i / (len(pts) - 1)) / 2
+        rows.append((V(q) + w, V(q) - w))
+    return [[a[0], a[1], b[1], b[0]] for a, b in zip(rows, rows[1:])]
 
-# what follows them
-with k.part("pin", "nickel", pivot=(DESKS[0], SHAFT, DZ), smooth=50) as p:
-    p.cyl(0.0058, TOP - SHAFT - 0.03, (0, (TOP - SHAFT + 0.05) / 2 + 0.008, 0), bevel=0.001, seg=14)
-with k.part("push", "nickel", pivot=(DESKS[1], SHAFT + BASE + 0.0095, DZ), smooth=50) as p:
-    p.cyl(0.0095, 0.016, axis="x", bevel=0.002, seg=24)
-    p.cyl(0.0052, 0.142, (0, 0.077, 0), bevel=0.001, seg=14)
-    p.box((0.022, 0.02, 0.008), (0, 0.008, 0), r=0.003, seg=1)
-with k.part("lift", "nickel", pivot=(DESKS[2], SHAFT + BASE + 0.0095, DZ), smooth=50) as p:
-    p.cyl(0.0095, 0.016, axis="x", bevel=0.002, seg=24)
-    p.cyl(0.0052, 0.142, (0, 0.077, 0), bevel=0.001, seg=14)
-    p.box((0.022, 0.02, 0.008), (0, 0.008, 0), r=0.003, seg=1)
 
-# ---------------------------------------------------------------------------
-# what the students made
-# ---------------------------------------------------------------------------
-# a car, out of one block of wood; it stands on y = 0, and drives to the right
-with k.part("car", "own", pivot=(DESKS[0], TOP, DZ), smooth=46) as p:
-    side = fillet([(-0.108, 0.026), (0.108, 0.026), (0.11, 0.058), (0.058, 0.066), (0.03, 0.105), (-0.05, 0.105), (-0.082, 0.068), (-0.11, 0.062)], [0.012, 0.012, 0.016, 0.03, 0.024, 0.024, 0.03, 0.014], 5)
-    p.plate(side, 0.092, bevel=0.009, bseg=3)
-with k.part("panes", "own", parent="car", smooth=40) as p:
-    for z in (-1, 1):
-        for x0, x1, x2, x3 in ((-0.062, -0.018, -0.018, -0.047), (-0.007, 0.043, 0.026, -0.007)):
-            p.plate(fillet([(x0, 0.071), (x1, 0.071), (x2, 0.096), (x3, 0.096)], 0.005, 3), 0.003, (0, 0, z * 0.0462), bevel=0.0008, bseg=1)
-    p.box((0.003, 0.02, 0.062), (0.0475, 0.0835, 0), r=0.001, seg=1, rot=(0, 0, 35))
-with k.part("lights", "own", parent="car", smooth=50) as p:
-    for z in (-0.029, 0.029):
-        p.ball(0.0085, (0.108, 0.05, z), seg=16)
-with k.part("fender", "nickel", parent="car", smooth=50) as p:
-    p.tube([(0.106, 0.033, -0.047), (0.118, 0.033, -0.03), (0.121, 0.033, 0.0), (0.118, 0.033, 0.03), (0.106, 0.033, 0.047)], 0.0038, seg=8, samples=16)
-for i, x in enumerate((-0.062, 0.064)):
-    with k.part(f"wheel_{i}", "own", pivot=(x, 0.0265, 0), parent="car", smooth=46) as p:
-        for z in (-0.051, 0.051):
-            p.cyl(0.0265, 0.017, (0, 0, z), axis="z", bevel=0.004, seg=34)
-            for j in range(4):
-                a = j * math.pi / 2
-                p.cyl(0.0042, 0.0178, (0.0148 * math.cos(a), 0.0148 * math.sin(a), z), axis="z", bevel=0, seg=10, tone=0.3)
-    with k.part(f"hub_{i}", "nickel", parent=f"wheel_{i}", smooth=50) as p:
-        p.cyl(0.0056, 0.124, axis="z", bevel=0.002, seg=16)
+TAILS = {
+    "a": [((0, 0, 0), 10), ((-0.045, 0.030, -0.110), -38), ((-0.020, 0.052, -0.235), 34), ((-0.085, 0.020, -0.350), -36), ((-0.060, 0.045, -0.475), 32), ((-0.120, 0.012, -0.580), -20)],
+    "b": [((0, -0.010, 0), -14), ((-0.075, -0.035, -0.085), 36), ((-0.070, -0.085, -0.190), -34), ((-0.130, -0.110, -0.285), 32), ((-0.125, -0.165, -0.380), -18)],
+}
+for n, pts in TAILS.items():
+    for i in range(len(pts) - 1):
+        q0 = KNOT + V(pts[i][0])
+        with piece(f"tail_{n}{i}", "ink_green", q0, parent="hood" if i == 0 else f"tail_{n}{i - 1}") as p:
+            f = ribbon([(KNOT + V(q), a) for q, a in pts], lambda t: 0.050 + 0.030 * t)[i]
+            fold(p, [f], origin=q0, t=0.005)
 
-# a rocket: turned wood, three fins, a round window
-with k.part("rocket", "own", pivot=(DESKS[1], TOP, DZ), smooth=60) as p:
-    p.lathe([(0.0, 0.052), (0.026, 0.052), (0.03, 0.055), (0.037, 0.08), (0.0435, 0.115), (0.045, 0.15), (0.0425, 0.19), (0.0365, 0.222)], seg=48)
-with k.part("nose", "own", parent="rocket", smooth=60) as p:
-    p.lathe([(0.0375, 0.221), (0.0382, 0.2245), (0.036, 0.23), (0.028, 0.258), (0.0165, 0.287), (0.007, 0.304), (0.0, 0.309)], seg=44)
-    p.ball(0.0062, (0, 0.311, 0), seg=14)
-    for i in range(3):
-        # its fins, one of them toward the viewer's left
-        a = math.radians(28 + 120 * i)
-        fin = fillet([(0.026, 0.066), (0.04, 0.122), (0.058, 0.096), (0.079, 0.03), (0.078, 0.0), (0.064, 0.0), (0.05, 0.036)], [0.002, 0.004, 0.03, 0.02, 0.003, 0.003, 0.02], 4)
-        p.plate(fin, 0.0095, (0, 0, 0), bevel=0.0028, rot=(0, math.degrees(a), 0), bseg=2)
-with k.part("porthole", "nickel", parent="rocket", smooth=60) as p:
-    p.ring(0.0165, 0.0036, (0, 0.166, 0.0438), axis="z", seg=32, rseg=8, rot=(-2, 0, 0))
-with k.part("pane", "own", parent="rocket", smooth=60) as p:
-    p.lathe([(0.0155, 0.0), (0.012, 0.0036), (0.006, 0.0058), (0.0, 0.0064)], (0, 0.166, 0.0422), axis="z", seg=26)
-with k.part("flame", "own", pivot=(0, 0.056, 0), parent="rocket", smooth=180) as p:
-    # wool, and only to be seen when it is up
-    p.lathe([(0.0, 0.0), (0.016, 0.0), (0.0205, -0.012), (0.0195, -0.024), (0.0125, -0.041), (0.0045, -0.054), (0.0, -0.058)], seg=28)
-with k.part("pad", "own", pivot=(DESKS[1], TOP, DZ), smooth=60) as p:
-    p.lathe([(0.0, 0.0), (0.098, 0.0), (0.101, 0.003), (0.1, 0.0055), (0.096, 0.0065), (0.012, 0.0065), (0.0, 0.0065)], seg=52)
-
-# a robot: blocks, dowels and a wire
-with k.part("robot", "own", pivot=(DESKS[2], TOP, DZ), smooth=44) as p:
-    for x in (-0.028, 0.028):
-        p.cyl(0.0125, 0.045, (x, 0.036, 0), bevel=0.002, seg=22, tone=0.86)
-    p.box((0.118, 0.105, 0.078), (0, 0.106, 0), r=0.013, seg=3)
-with k.part("feet", "own", parent="robot", smooth=44) as p:
-    for x in (-0.031, 0.031):
-        p.box((0.044, 0.02, 0.064), (x, 0.01, 0.006), r=0.007, seg=2)
-with k.part("chest", "own", parent="robot", smooth=44) as p:
-    # a dial, and two buttons
-    p.cyl(0.0215, 0.006, (-0.0225, 0.114, 0.0395), axis="z", bevel=0.0015, seg=30)
-    for y in (0.098, 0.122):
-        p.cyl(0.0062, 0.007, (0.033, y, 0.0398), axis="z", bevel=0.002, seg=16, tone=0.9)
-with k.part("needle", "coal", pivot=(-0.0225, 0.108, 0.0432), parent="robot", smooth=40) as p:
-    p.box((0.0024, 0.0205, 0.0016), (0, 0.0072, 0), r=0.0004, seg=1)
-with k.part("neck", "nickel", parent="robot", smooth=50) as p:
-    p.cyl(0.0105, 0.026, (0, 0.166, 0), bevel=0.002, seg=20)
-    p.cyl(0.0052, 0.152, (0, 0.133, 0), axis="x", bevel=0.0015, seg=16)
-    # the arm that hangs
-    p.tube([(-0.072, 0.133, 0), (-0.079, 0.126, 0.001), (-0.0815, 0.105, 0.004), (-0.081, 0.081, 0.009)], 0.0048, seg=10, samples=14)
-with k.part("hand_l", "own", parent="robot", smooth=60) as p:
-    p.ball(0.0142, (-0.081, 0.071, 0.011), seg=22)
-with k.part("head", "own", pivot=(0, 0.177, 0), parent="robot", smooth=44) as p:
-    p.box((0.098, 0.07, 0.072), (0, 0.037, 0), r=0.014, seg=3)
-with k.part("ears", "nickel", parent="head", smooth=50) as p:
-    p.cyl(0.0115, 0.112, (0, 0.037, 0), axis="x", bevel=0.003, seg=22)
-    p.cyl(0.0024, 0.034, (0, 0.088, 0), bevel=0, seg=10)
-with k.part("antenna", "own", parent="head", smooth=60) as p:
-    p.ball(0.0098, (0, 0.108, 0), seg=20)
-with k.part("eyes", "bead", parent="head", smooth=60) as p:
-    for x in (-0.0215, 0.0215):
-        p.ball(0.0088, (x, 0.044, 0.034), seg=22)
-with k.part("smile", "bead", parent="head", smooth=60) as p:
-    p.tube([(-0.0165, 0.0235, 0.0362), (-0.009, 0.0185, 0.0366), (0, 0.0168, 0.0367), (0.009, 0.0185, 0.0366), (0.0165, 0.0235, 0.0362)], 0.0017, seg=8, samples=16)
-with k.part("arm", "nickel", pivot=(0.072, 0.133, 0), parent="robot", smooth=50) as p:
-    # it hangs; turned about z it goes up and waves
-    p.tube([(0, 0, 0), (0.007, -0.007, 0.001), (0.0095, -0.028, 0.003), (0.009, -0.054, 0.005)], 0.0048, seg=10, samples=14)
-with k.part("hand_r", "own", parent="arm", smooth=60) as p:
-    p.ball(0.0142, (0.009, -0.064, 0.006), seg=22)
-
-# ---------------------------------------------------------------------------
-# the chalkboard
-# ---------------------------------------------------------------------------
-BW, BH, BY = BOARD
-k.pivot("easel", at=(0, F, BACK), rot=(-5, 0, 0))
-with k.part("frame", "own", parent="easel", smooth=40) as p:
-    X, Y = BW / 2, BH / 2
-    A, C = X + 0.068, Y + 0.068
-    # four mitred pieces
-    for pts in ([(-A, C), (A, C), (X, Y), (-X, Y)], [(-A, -C), (-X, -Y), (X, -Y), (A, -C)], [(-A, -C), (-A, C), (-X, Y), (-X, -Y)], [(A, -C), (X, -Y), (X, Y), (A, C)]):
-        p.plate(pts, 0.04, (0, BY, 0), bevel=0.005, bseg=2)
-with k.part("slate", "own", parent="easel") as p:
-    p.sheet(BW + 0.006, BH + 0.006, (0, BY, 0.004))
-with k.part("back", "own", parent="easel", smooth=40) as p:
-    p.box((BW + 0.05, BH + 0.05, 0.012), (0, BY, -0.014), r=0.003, seg=1)
-with k.part("posts", "own", parent="easel", smooth=40) as p:
-    for s in (-1, 1):
-        p.box((0.05, BY + BH / 2 + 0.02, 0.036), (s * 0.6, (BY + BH / 2 + 0.02) / 2 + 0.012, -0.038), r=0.006, seg=2)
-        # its foot, and what holds it upright
-        foot = fillet([(-0.17, 0.0), (0.17, 0.0), (0.165, 0.026), (0.04, 0.05), (-0.04, 0.05), (-0.165, 0.026)], [0.006, 0.006, 0.018, 0.03, 0.03, 0.018], 4)
-        p.loft([[(s * 0.6 + dx, y, -0.02 + z) for z, y in foot] for dx in (-0.02, 0.02)])
-    p.box((1.16, 0.034, 0.022), (0, 0.36, -0.038), r=0.005, seg=2)
-with k.part("ledge", "own", parent="easel", smooth=40) as p:
-    p.box((BW + 0.04, 0.014, 0.074), (0, BY - BH / 2 - 0.068, 0.046), r=0.004, seg=2)
-    p.box((BW + 0.04, 0.02, 0.01), (0, BY - BH / 2 - 0.06, 0.08), r=0.003, seg=1)
-LEDGE = BY - BH / 2 - 0.061
-with k.part("sticks", "own", parent="easel", smooth=50) as p:
-    p.cyl(0.0085, 0.066, (0.2, LEDGE + 0.0085, 0.05), axis=(1, 0, 0.12), bevel=0.0015, seg=16)
-    p.cyl(0.0085, 0.042, (0.285, LEDGE + 0.0085, 0.056), axis=(1, 0, -0.3), bevel=0.0015, seg=16)
-with k.part("stick_y", "own", parent="easel", smooth=50) as p:
-    p.cyl(0.0085, 0.056, (0.375, LEDGE + 0.0085, 0.052), axis=(1, 0, 0.05), bevel=0.0015, seg=16)
-with k.part("block", "own", parent="easel", smooth=40) as p:
-    p.box((0.115, 0.018, 0.046), (-0.42, LEDGE + 0.0265, 0.05), r=0.005, seg=2)
-with k.part("pad_felt", "own", parent="easel", smooth=60) as p:
-    p.box((0.115, 0.018, 0.046), (-0.42, LEDGE + 0.009, 0.05), r=0.005, seg=2)
-
-# the machine that holds the chalk: two rails, a bar between them, a block on the bar
-RAIL = BH / 2 + 0.034
-with k.part("rails", "nickel", parent="easel", smooth=50) as p:
-    for y in (BY - RAIL, BY + RAIL):
-        p.cyl(0.0058, BW + 0.09, (0, y, 0.05), axis="x", bevel=0.001, seg=14)
-with k.part("ends", "bronze", parent="easel", smooth=40) as p:
-    for y in (BY - RAIL, BY + RAIL):
-        for s in (-1, 1):
-            p.box((0.022, 0.026, 0.042), (s * (BW / 2 + 0.046), y, 0.036), r=0.005, seg=2)
-with k.part("bar", "coal", pivot=(0, BY, 0.05), parent="easel", smooth=40) as p:
-    p.box((0.0125, 2 * RAIL, 0.008), (0, 0, 0.006), r=0.002, seg=1)
-with k.part("shoes", "bronze", parent="bar", smooth=40) as p:
-    for s in (-1, 1):
-        p.box((0.044, 0.028, 0.026), (0, s * RAIL, 0), r=0.006, seg=2)
-with k.part("wiper", "own", pivot=(0.0, 0, -0.012), parent="bar", smooth=60) as p:
-    # felt all along the bar: pressed against the slate it wipes it
-    p.box((0.026, BH - 0.02, 0.019), (0, 0, 0), r=0.006, seg=2)
-with k.part("holder", "bronze", pivot=(0, 0, 0.006), parent="bar", smooth=40) as p:
-    p.box((0.036, 0.046, 0.024), (0, 0, 0.004), r=0.005, seg=2)
-    p.cyl(0.0125, 0.03, (-0.024, 0.0, 0.004), axis=(-0.8, 0, -0.6), bevel=0.002, seg=20)
-    p.cyl(0.0075, 0.012, (0.0, 0.0, 0.02), axis="z", bevel=0.002, seg=16)
-with k.part("chalk", "own", pivot=(0, 0, 0), parent="holder", smooth=50) as p:
-    # its tip is where it writes: to the left of the bar, on the slate
-    p.cyl(0.0088, 0.05, (-0.042, 0, -0.0165), axis=(-0.8, 0, -0.6), bevel=0.002, seg=18)
-
-# the belt's upper wheel hangs under the board; what turns it is in the box
-with k.part("motor", "own", parent="easel", smooth=40) as p:
-    p.box((0.075, 0.07, 0.05), (0.37, BY - BH / 2 - 0.115, -0.012), r=0.009, seg=3)
-    p.cyl(0.006, 0.05, (0.325, BY - BH / 2 - 0.115, -0.012), axis="x", bevel=0.001, seg=14, tone=0.4)
-with k.part("pulley", "bronze", pivot=(0.315, BY - BH / 2 - 0.115, -0.012), parent="easel", smooth=40) as p:
-    p.lathe([(0.0, -0.011), (0.034, -0.011), (0.036, -0.008), (0.029, 0.0), (0.036, 0.008), (0.034, 0.011), (0.0, 0.011)], axis="x", seg=36)
-    for i in range(3):
-        a = i * 2 * math.pi / 3
-        p.cyl(0.005, 0.0235, (0, 0.0185 * math.cos(a), 0.0185 * math.sin(a)), axis="x", bevel=0, seg=10, tone=0.35)
-
-k.export(rays=24, dist=0.17,
-         skip=("bar", "shoes", "wiper", "holder", "chalk", "arm", "hand_r", "flame", "shaft", "screws", "pin", "push", "lift", "needle"),
-         apart=(("shaft", "cams", "screws"), ("bar", "shoes", "wiper", "holder", "chalk"), ("arm", "hand_r"), ("car", "panes", "lights", "fender", "wheel_0", "wheel_1", "hub_0", "hub_1"),
-                ("rocket", "nose", "porthole", "pane", "flame"), ("robot", "feet", "chest", "neck", "hand_l", "head", "ears", "antenna", "eyes", "smile")))
+k.export(rays=30, dist=0.30, floor=True, strength=1.0)
