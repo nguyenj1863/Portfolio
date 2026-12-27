@@ -13,6 +13,7 @@ npm install
 npm run dev          # http://localhost:3000
 npm run typecheck    # tsc --noEmit
 npm test             # travel, physics, gestures, the shipped models, the wording
+npm run test:touch   # swipes, taps and drags in Chrome, with the site running (BASE=http://…)
 npm run build        # production build
 npm start            # serve the production build
 ```
