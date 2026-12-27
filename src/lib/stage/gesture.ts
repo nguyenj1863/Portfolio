@@ -184,38 +184,82 @@ export function wheelPixels(e: { deltaY: number; deltaMode: number; wheelDeltaY?
   return notches >= 1 && Number.isInteger(notches) && Math.abs(px) >= 30 * notches ? Math.sign(px) * Math.max(Math.abs(px), NOTCH * notches) : px;
 }
 
+/** less than this left to scroll is nothing to a finger (px) */
+const SPARE = { end: 8, top: 8 };
+
 /** words whose box they fit in have nothing to scroll, whatever else sticks out of it */
-const canScroll = (el: HTMLElement, d: number) =>
-  el.dataset.fits === undefined && (d > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0);
+const canScroll = (el: HTMLElement, d: number, finger: boolean) =>
+  el.dataset.fits === undefined &&
+  (d > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - (finger ? SPARE.end : 1) : el.scrollTop > (finger ? SPARE.top : 0));
 
 /**
  * Whether the words under the hand can still scroll that way (+1 on, -1 back):
  * the list it is on, or the column that list stands in. Only when neither can
  * does a wheel, a key or a finger move the row.
  */
-export function wordsScroll(on: EventTarget | null, d: number) {
+export const wordsScroll = (on: EventTarget | null, d: number, finger = false) => !!scroller(on, d, finger);
+
+/** the box of those words that scrolls */
+export function scroller(on: EventTarget | null, d: number, finger = false) {
   let el = (on as Element | null)?.closest?.<HTMLElement>('[data-scroll]') ?? null;
-  while (el && !canScroll(el, d)) el = el.parentElement?.closest<HTMLElement>('[data-scroll]') ?? null;
-  return el !== null;
+  while (el && !canScroll(el, d, finger)) el = el.parentElement?.closest<HTMLElement>('[data-scroll]') ?? null;
+  return el;
 }
 
-/** what a touch has turned out to be, from how far (px) and how long (ms) the finger has moved */
+/**
+ * What a touch has turned out to be, from how far the finger has moved (px).
+ *
+ * Up and down turns the page, so it is recognised at once. A thumb moves in an
+ * arc: many a swipe upward sets off sideways, and only shows after a while
+ * where it is going. So sideways takes a longer and a clearer movement.
+ */
+const SIDEWAYS = { least: 18, ratio: 1.4, sure: 36 };
 export type TouchKind = 'undecided' | 'vertical' | 'horizontal';
 export function touchKind(dx: number, dy: number, slop = 9): TouchKind {
   const ax = Math.abs(dx);
   const ay = Math.abs(dy);
-  if (Math.max(ax, ay) < slop) return 'undecided';
-  return ay >= ax * 0.9 ? 'vertical' : 'horizontal';
+  if (ay >= slop && ay >= ax * 0.9) return 'vertical';
+  return ax >= SIDEWAYS.least && (ax >= ay * SIDEWAYS.ratio || ax >= SIDEWAYS.sure) ? 'horizontal' : 'undecided';
 }
+
+/** where a finger was, and when (ms) */
+export interface Trace {
+  t: number;
+  x: number;
+  y: number;
+}
+/** ms the speed of a release is measured over */
+export const WINDOW = 80;
+
+/** add a place to a finger's trail, and forget those that no longer count */
+export function trace(trail: Trace[], t: number, x: number, y: number) {
+  trail.push({ t, x, y });
+  while (trail.length > 2 && t - trail[0].t > WINDOW) trail.shift();
+}
+
+/** its speed when it lifts at time t, px/ms: a hand that stopped before letting go throws nothing */
+export function releaseSpeed(trail: readonly Trace[], t: number) {
+  const from = trail.find((s) => t - s.t <= WINDOW);
+  const last = trail[trail.length - 1];
+  const ms = from ? last.t - from.t : 0;
+  return ms > 4 ? { x: (last.x - from!.x) / ms, y: (last.y - from!.y) / ms } : { x: 0, y: 0 };
+}
+
+/** how far a slow swipe has to go: this share of the window's height, within limits (px) */
+const REACH = { share: 0.08, least: 32, most: 64 };
+/** a flick: this fast (px/ms) and at least this far (px) */
+const FLICK = { v: 0.25, least: 24 };
 
 /**
  * A finger that lifts after a vertical drag: +1 (up, the next stop), -1 (down,
  * the previous one) or 0 (let it spring back). `v` is its speed at the end in
- * px/ms; a quick flick needs less distance than a slow drag.
+ * px/ms; a quick flick needs less distance than a slow drag. `dx`: one that
+ * ended up going across rather than along was not meant for the page.
  */
-export function swipeStep(dy: number, v: number, height: number) {
-  const far = Math.abs(dy) > height * 0.13;
-  const flick = Math.abs(v) > 0.32 && Math.sign(v) === Math.sign(dy) && Math.abs(dy) > 22;
+export function swipeStep(dy: number, v: number, height: number, dx = 0) {
+  if (Math.abs(dy) < Math.abs(dx) * 0.8) return 0;
+  const far = Math.abs(dy) > Math.min(REACH.most, Math.max(REACH.least, height * REACH.share));
+  const flick = Math.abs(v) > FLICK.v && Math.sign(v) === Math.sign(dy) && Math.abs(dy) > FLICK.least;
   if (!far && !flick) return 0;
   // a finger that came back before it lifted has changed its mind
   if (Math.abs(v) > 0.25 && Math.sign(v) !== Math.sign(dy)) return 0;

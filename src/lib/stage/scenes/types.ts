@@ -113,6 +113,8 @@ export interface StageScene {
   /** how high it reaches (m), where that is more than the plate's usual 1.5: on a narrow screen the labels stand above it */
   readonly tall?: number;
   readonly actions?: Action[];
+  /** a finger swiped it across: the next of several exhibits (1), or the one before (-1) */
+  swipe?(d: 1 | -1): void;
   /** the way it is looked at now, where the page offers several (an entry's `choices`), and another one */
   readonly chosen?: string;
   choose?(id: string): void;

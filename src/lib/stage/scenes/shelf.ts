@@ -148,6 +148,11 @@ class Shelf extends Sculpture {
     return !this.ring.still;
   }
 
+  /** the one on that side comes to the front */
+  swipe(d: 1 | -1) {
+    shelf.show(KINDS[(KINDS.indexOf(this.front) + d + KINDS.length) % KINDS.length]);
+  }
+
   private live(kind: Kind) {
     return this.here && this.ring.still && this.front === kind;
   }

@@ -1,7 +1,7 @@
 // node --test tests/   (Node 22.18+ strips the TypeScript types of the modules under test)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { WheelGesture, swipeStep, touchKind, wheelPixels, wordsScroll } from '../src/lib/stage/gesture.ts';
+import { WheelGesture, releaseSpeed, swipeStep, touchKind, trace, wheelPixels, wordsScroll } from '../src/lib/stage/gesture.ts';
 
 /** feed a list of [dy, t] events; return the steps that fired */
 function run(g, events) {
@@ -204,6 +204,29 @@ test('a touch declares itself after a few pixels', () => {
   assert.equal(touchKind(30, 8), 'horizontal');
 });
 
+/** what a finger that passes through these places (px from where it began) is taken for */
+const path = (...places) => places.map(([x, y]) => touchKind(x, y)).find((k) => k !== 'undecided') ?? 'undecided';
+
+test("a thumb's arc is a swipe upward, although it sets off sideways", () => {
+  assert.equal(path([-9, -2], [-14, -11], [-19, -30], [-24, -90]), 'vertical');
+  assert.equal(path([10, -4], [17, -13], [22, -22], [30, -80]), 'vertical');
+});
+
+test('sideways has to be meant', () => {
+  assert.equal(path([-10, 1], [-15, 2]), 'undecided', 'too little to tell');
+  assert.equal(path([-10, 1], [-22, 4]), 'horizontal');
+  assert.equal(path([20, 16]), 'undecided', 'neither one nor the other yet');
+  assert.equal(path([20, 16], [40, 30]), 'horizontal', 'long enough to be sure');
+});
+
+test('the speed of a release is that of the last moment', () => {
+  const trail = [];
+  for (let t = 0; t <= 200; t += 16) trace(trail, t, 0, t < 100 ? 0 : -(t - 100));
+  assert.ok(Math.abs(releaseSpeed(trail, 200).y + 1) < 0.1);
+  assert.equal(releaseSpeed(trail, 400).y, 0, 'it had stopped before it lifted');
+  assert.deepEqual(releaseSpeed([], 0), { x: 0, y: 0 });
+});
+
 test('a finger: far enough or quick enough is a step, anything else springs back', () => {
   assert.equal(swipeStep(-160, 0, 800), 1);
   assert.equal(swipeStep(160, 0, 800), -1);
@@ -211,6 +234,20 @@ test('a finger: far enough or quick enough is a step, anything else springs back
   assert.equal(swipeStep(-40, -0.05, 800), 0, 'a small slow drag');
   assert.equal(swipeStep(-10, -0.9, 800), 0, 'a twitch');
   assert.equal(swipeStep(-160, 0.6, 800), 0, 'it came back before it lifted');
+  assert.equal(swipeStep(-66, 0, 800), 1, 'slow, but as far as a thumb goes comfortably');
+});
+
+test('how far a slow swipe goes is a share of the window, within what a thumb can do', () => {
+  assert.equal(swipeStep(-30, 0, 320), 0);
+  assert.equal(swipeStep(-34, 0, 320), 1, 'a phone on its side');
+  assert.equal(swipeStep(-52, 0, 695), 0);
+  assert.equal(swipeStep(-58, 0, 695), 1);
+  assert.equal(swipeStep(-66, 0, 1366), 1, 'a tablet');
+});
+
+test('one that ended up going across was not meant for the page', () => {
+  assert.equal(swipeStep(-60, -0.1, 695, 90), 0);
+  assert.equal(swipeStep(-90, -0.1, 695, 60), 1);
 });
 
 /** a box of words `tall` high, of which 200 show, scrolled to `at`, in another one */
@@ -228,6 +265,13 @@ test('the words under the hand scroll first, and then the column they stand in',
   assert.equal(wordsScroll(box(900, 700, box(500)), 1), true, 'the list is at its end, the column is not');
   assert.equal(wordsScroll(box(900, 700, box(500, 300)), 1), false);
   assert.equal(wordsScroll(box(200, 0, box(500, 120)), -1), true, 'a list that is all there leaves it to the column');
+});
+
+test('to a finger, a hair that is left to scroll is nothing', () => {
+  assert.equal(wordsScroll(box(900, 694), 1, true), false);
+  assert.equal(wordsScroll(box(900, 694), 1), true, 'a wheel goes to the very end');
+  assert.equal(wordsScroll(box(900, 5), -1, true), false);
+  assert.equal(wordsScroll(box(900, 600), 1, true), true);
 });
 
 test('words that fit do not hold the wheel, even when something sticks out of their box', () => {

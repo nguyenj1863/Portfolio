@@ -83,7 +83,7 @@ export interface StageOptions {
   /** a scene could not be built: the page should show its still instead */
   onSceneError?: (entry: string) => void;
   /** a finger or a sideways wheel wants to turn the page */
-  page: { start(): void; move(dy: number): void; end(dy: number, v: number): void };
+  page: { start(): void; move(dy: number): void; end(dy: number, v: number, dx: number): void };
   /** letters lie about where the visitor has left them, or all of them are home again */
   onStray?: (stray: boolean) => void;
   /** the visitor has taken a letter by the hand, or has been shown that it can be done: that is known now */
@@ -116,6 +116,8 @@ const LABELS_GAP = 0.13;
 const LABELS_TOP = 1.7;
 /** seconds a scene takes to gather when it arrives after the visitor did */
 const GATHER = 0.7;
+/** a finger that swipes exhibits across, and doesn't turn the one in front: this far (px), this fast (px/ms) */
+const ACROSS = { least: 40, v: 0.25 };
 /** the opening (opening.ts): the picture comes out of the white of the page this fast (s) */
 const LIT = 0.24;
 /** the dome waits this long for the rest of the homepage before the hand comes down (s), and this long altogether before it goes up without */
@@ -344,7 +346,7 @@ export class Stage {
       // (while the opening plays there is nothing to take hold of, but a finger may still turn the page)
       down: () => this.guide?.stop(),
       find: (p) => (this.intro ? null : this.find(p)),
-      turn: () => (this.intro ? STILL : this.turning()),
+      turn: (p) => (this.intro ? STILL : this.turning(p)),
       page: opts.page,
     });
     if (opts.intro && !opts.reduced) {
@@ -1415,16 +1417,23 @@ export class Stage {
   }
 
   /** a drag nobody else wanted turns the sculpture */
-  private turning(): Grab {
+  private turning(at: PointerState): Grab {
     const c = this.current;
     const { turn } = c;
     turn.hold();
     // dragging across the plate is half a turn
     const wide = this.pixels(A.set(0, 0.4, 0)) * PLATE.radius * 2;
     const k = Math.PI / Math.max(120, wide * 0.75);
+    const t0 = at.t;
+    let went = 0;
     return {
-      move: (q) => turn.move(q.dx * k, q.touch ? 0 : q.dy * 0.13),
+      move: (q) => {
+        went += q.dx;
+        turn.move(q.dx * k, q.touch ? 0 : q.dy * 0.13);
+      },
       release: (q) => {
+        // a finger that swipes a row of exhibits across asks for the next one of them (all of its way counts: many a thumb stops before it lifts)
+        if (q.touch && c.scene?.swipe && Math.abs(went) > ACROSS.least && Math.abs(went) > ACROSS.v * (q.t - t0) && q.vx * went >= 0) c.scene.swipe(went < 0 ? 1 : -1);
         // (what the pointer had turned it by is part of what the visitor sees, and keeps; where only a part is turned, the rest goes on following it)
         if (!c.scene?.turnsOne) turn.yaw += c.follow.hand(q);
         turn.release(q.vx * k, q.touch ? 0 : q.vy * 0.05);

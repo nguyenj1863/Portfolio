@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { touchKind } from './gesture';
+import { zoomed } from '../view.ts';
+import { releaseSpeed, touchKind, trace, type Trace } from './gesture';
 
 /**
  * One pointer, one owner. Whatever the visitor presses is asked, in order,
@@ -11,7 +12,11 @@ import { touchKind } from './gesture';
  *   belongs to one thing until it ends, even when the pointer leaves it, the
  *   canvas or the window (pointer capture).
  * - On a touch screen a finger that sets off up or down turns the page. A
- *   letter or a label can still be lifted by resting on it for a moment.
+ *   letter or a label comes along with it instead, whichever way it goes, and
+ *   the page keeps still. Only a flick turns the page from there, once it is
+ *   over.
+ * - A second finger is for the browser (zooming in): whatever the first one
+ *   was doing is let go. In a page that is zoomed in, a finger moves the view.
  */
 
 export interface PointerState {
@@ -28,6 +33,8 @@ export interface PointerState {
   vx: number;
   vy: number;
   touch: boolean;
+  /** when it was there (ms): not when the page got round to it */
+  t: number;
 }
 
 export interface Grab {
@@ -61,20 +68,25 @@ export interface PointerHost {
   /** the turntable takes a drag that nothing else wanted */
   turn(p: PointerState): Grab;
   /** a finger on its way to another stop (px up is negative) */
-  page: { start(): void; move(dy: number): void; end(dy: number, v: number): void };
+  page: { start(): void; move(dy: number): void; end(dy: number, v: number, dx: number): void };
 }
 
 const SLOP_MOUSE = 5;
 const SLOP_TOUCH = 9;
-/** ms a finger must rest on a liftable thing before it comes along */
-const LIFT = 150;
-/** ms the release speed is measured over */
-const WINDOW = 80;
+/** ms a finger must rest on a liftable thing before it comes along: on a phone 3 of 255 swipes set off that late, and most hands that wanted the thing */
+const LIFT = 250;
+/**
+ * From a letter or a label only a flick turns the page: down, straight along
+ * (`straight` times as far as across) and up again within so long (ms). On a
+ * phone every swipe that began on one took at most 121 ms, and no drag less
+ * than 171.
+ */
+const FLICK = { ms: 140, straight: 1.4 };
 /** ms after which a press that never moved is no longer a click */
 const LONG = 800;
 
 export class Pointer {
-  readonly at: PointerState = { x: 0, y: 0, px: 0, py: 0, dx: 0, dy: 0, vx: 0, vy: 0, touch: false };
+  readonly at: PointerState = { x: 0, y: 0, px: 0, py: 0, dx: 0, dy: 0, vx: 0, vy: 0, touch: false, t: 0 };
   /** a mouse or pen is over the stage itself, not over the page's words */
   inside = false;
   /** and it is somewhere over the window at all */
@@ -82,8 +94,10 @@ export class Pointer {
   private stirred = false;
   private count = 0;
   private hovered: Target | null = null;
-  private press: { id: number; x: number; y: number; t: number; target: Target | null; grab: Grab | null; paging: boolean; lx: number; ly: number } | null = null;
-  private trail: { t: number; x: number; y: number }[] = [];
+  private press: { id: number; x: number; y: number; t: number; target: Target | null; grab: Grab | null; paging: boolean; strayed: boolean; lx: number; ly: number } | null = null;
+  private trail: Trace[] = [];
+  /** a finger rests on something that can be lifted */
+  private resting: ReturnType<typeof setTimeout> | undefined;
   private off: (() => void)[] = [];
   enabled = true;
 
@@ -136,28 +150,27 @@ export class Pointer {
     a.x = ((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1;
     a.y = -(((e.clientY - r.top) / Math.max(1, r.height)) * 2 - 1);
     a.touch = e.pointerType === 'touch';
-    this.trail.push({ t: e.timeStamp, x: e.clientX, y: e.clientY });
-    while (this.trail.length > 2 && e.timeStamp - this.trail[0].t > WINDOW) this.trail.shift();
+    a.t = e.timeStamp;
+    trace(this.trail, e.timeStamp, e.clientX, e.clientY);
   }
 
   /** release speed: a hand that stopped before letting go throws nothing */
   private speed(now: number) {
-    const a = this.at;
-    const from = this.trail.find((s) => now - s.t <= WINDOW);
-    const last = this.trail[this.trail.length - 1];
-    const ms = last && from ? last.t - from.t : 0;
-    a.vx = ms > 4 ? ((last.x - from!.x) / ms) * 1000 : 0;
-    a.vy = ms > 4 ? ((last.y - from!.y) / ms) * 1000 : 0;
+    const v = releaseSpeed(this.trail, now);
+    this.at.vx = v.x * 1000;
+    this.at.vy = v.y * 1000;
   }
 
   private down(e: PointerEvent) {
+    if (this.press && this.at.touch && e.pointerType === 'touch') return this.cancel();
     if (!this.enabled || e.button !== 0 || this.press || !e.isPrimary) return;
     this.trail.length = 0;
     this.read(e);
     this.inside = true;
     this.host.down?.();
-    this.press = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, target: this.host.find(this.at), grab: null, paging: false, lx: e.clientX, ly: e.clientY };
+    this.press = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, target: this.host.find(this.at), grab: null, paging: false, strayed: false, lx: e.clientX, ly: e.clientY };
     this.press.target?.press?.(true);
+    if (this.at.touch && this.press.target?.liftable && !zoomed()) this.wait(LIFT);
     try {
       this.canvas.setPointerCapture(e.pointerId);
     } catch {
@@ -177,23 +190,21 @@ export class Pointer {
     }
     const dx = e.clientX - p.x;
     const dy = e.clientY - p.y;
+    if (this.at.touch && !p.strayed && Math.hypot(dx, dy) >= SLOP_TOUCH) {
+      p.strayed = true;
+      if (!p.grab && p.target?.liftable && !zoomed()) this.wait(Math.max(0, FLICK.ms - (e.timeStamp - p.t)));
+    }
     if (!p.grab && !p.paging) {
       if (this.at.touch) {
         const kind = touchKind(dx, dy, SLOP_TOUCH);
-        if (kind === 'undecided') return;
-        const lifted = p.target?.liftable && (kind === 'horizontal' || e.timeStamp - p.t > LIFT);
-        if (kind === 'vertical' && !lifted) {
+        if (kind === 'undecided' || zoomed()) return;
+        if (kind === 'vertical') {
+          if (p.target?.liftable) return;
           p.paging = true;
           this.host.page.start();
         }
       } else if (Math.hypot(dx, dy) < SLOP_MOUSE) return;
-      if (!p.paging) {
-        this.at.dx = this.at.dy = 0;
-        this.hoverTo(null);
-        p.grab = p.target?.grab?.(this.at) ?? this.host.turn(this.at);
-        this.canvas.style.cursor = 'grabbing';
-        document.documentElement.dataset.grabbing = '';
-      }
+      if (!p.paging) this.take(p);
     }
     this.at.dx = e.clientX - p.lx;
     this.at.dy = e.clientY - p.ly;
@@ -203,7 +214,24 @@ export class Pointer {
     else p.grab?.move(this.at);
   }
 
+  /** what is under the finger comes along after so long (ms), unless it lifts before */
+  private wait(ms: number) {
+    clearTimeout(this.resting);
+    this.resting = setTimeout(() => this.press && !this.press.grab && this.take(this.press), ms);
+  }
+
+  /** the press becomes a drag: of what is under it, or of the turntable */
+  private take(p: NonNullable<typeof this.press>) {
+    clearTimeout(this.resting);
+    this.at.dx = this.at.dy = 0;
+    this.hoverTo(null);
+    p.grab = p.target?.grab?.(this.at) ?? this.host.turn(this.at);
+    this.canvas.style.cursor = 'grabbing';
+    document.documentElement.dataset.grabbing = '';
+  }
+
   private finish() {
+    clearTimeout(this.resting);
     this.press?.target?.press?.(false);
     this.press = null;
     this.stirred = true;
@@ -218,11 +246,16 @@ export class Pointer {
     this.read(e);
     this.speed(e.timeStamp);
     const moved = Math.hypot(e.clientX - p.x, e.clientY - p.y);
-    if (p.paging) this.host.page.end(e.clientY - p.y, this.at.vy / 1000);
-    else if (p.grab) p.grab.release(this.at);
-    else if (e.timeStamp - p.t < LONG && moved <= (this.at.touch ? SLOP_TOUCH : SLOP_MOUSE) + 1) {
-      p.target?.click?.();
+    // a flick from a letter turns the page (a busy page may hear of its end late, and have taken the letter along already)
+    if (this.at.touch && !p.paging && p.target?.liftable && !zoomed() && p.strayed && e.timeStamp - p.t <= FLICK.ms && Math.abs(e.clientY - p.y) >= FLICK.straight * Math.abs(e.clientX - p.x)) {
+      p.grab?.release(Object.assign({}, this.at, { vx: 0, vy: 0 }));
+      p.paging = true;
     }
+    if (p.paging) this.host.page.end(e.clientY - p.y, this.at.vy / 1000, e.clientX - p.x);
+    else p.grab?.release(this.at);
+    // (a slow tap has already picked it up, and is a tap all the same)
+    const tap = this.at.touch ? !p.strayed : !p.grab && moved <= SLOP_MOUSE + 1;
+    if (!p.paging && tap && moved <= SLOP_TOUCH + 1 && e.timeStamp - p.t < LONG) p.target?.click?.();
     this.finish();
     if (this.at.touch) this.inside = false;
   }
@@ -232,7 +265,7 @@ export class Pointer {
     const p = this.press;
     if (!p || (e && e.pointerId !== p.id)) return;
     this.at.vx = this.at.vy = 0;
-    if (p.paging) this.host.page.end(0, 0);
+    if (p.paging) this.host.page.end(0, 0, 0);
     else p.grab?.release(this.at);
     this.finish();
   }

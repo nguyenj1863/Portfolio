@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ENTRIES, SECTIONS, locate, nameOf, studyOf } from '@/content/stops';
 import { GROUND, SITE } from '@/content/site';
 import { Drive } from '@/lib/stage/drive.ts';
-import { WheelGesture, swipeStep, touchKind, wheelPixels, wordsScroll } from '@/lib/stage/gesture';
+import { WheelGesture, releaseSpeed, scroller, swipeStep, touchKind, trace, wheelPixels, wordsScroll, type Trace } from '@/lib/stage/gesture';
+import { zoomed } from '@/lib/view';
 import { askFor } from '@/lib/stage/models';
 import { onTick } from '@/lib/motion/ticker';
 import type { Stage, StageEntry } from '@/lib/stage/stage';
@@ -235,10 +236,10 @@ export function Experience({ initialPath, photo }: { initialPath: string; photo:
             page: {
               start: () => (fingers.current = true),
               move: (dy) => !opening() && driveRef.current.row.drag(-dy / (innerHeight * 0.72)),
-              end: (dy, v) => {
+              end: (dy, v, dx) => {
                 fingers.current = false;
                 driveRef.current.row.drag(0);
-                const d = swipeStep(dy, v, innerHeight);
+                const d = swipeStep(dy, v, innerHeight, dx);
                 if (d && !opening()) step(d);
               },
             },
@@ -370,38 +371,42 @@ export function Experience({ initialPath, photo }: { initialPath: string; photo:
       step(d);
     };
     // a finger on the words: they scroll while they can, then the row moves (the canvas has its own pointer handling)
-    let touch: { x: number; y: number; on: EventTarget | null; kind: ReturnType<typeof touchKind> | 'words'; t: number; ly: number; v: number } | null = null;
-    const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length !== 1 || e.target === canvasRef.current || overlaid(e.target) || covered() || opening()) {
-        touch = null;
-        return;
+    let touch: { x: number; y: number; on: EventTarget | null; kind: ReturnType<typeof touchKind> | 'words'; trail: Trace[]; t: number; box: HTMLElement | null; top: number; byHand: boolean } | null = null;
+    const letGo = () => {
+      if (touch?.kind === 'vertical') {
+        fingers.current = false;
+        row.drag(0);
       }
+      touch = null;
+    };
+    const onTouchStart = (e: TouchEvent) => {
+      // (a second finger, or a page that is zoomed in: that is the browser's)
+      if (e.touches.length !== 1 || zoomed() || e.target === canvasRef.current || overlaid(e.target) || covered() || opening()) return letGo();
       const t = e.touches[0];
-      touch = { x: t.clientX, y: t.clientY, on: e.target, kind: 'undecided', t: e.timeStamp, ly: t.clientY, v: 0 };
+      touch = { x: t.clientX, y: t.clientY, on: e.target, kind: 'undecided', trail: [{ t: e.timeStamp, x: t.clientX, y: t.clientY }], t: e.timeStamp, box: null, top: 0, byHand: false };
     };
     const onTouchMove = (e: TouchEvent) => {
       if (!touch) return;
       const t = e.touches[0];
       const dy = t.clientY - touch.y;
+      trace(touch.trail, e.timeStamp, t.clientX, t.clientY);
       if (touch.kind === 'undecided') {
         touch.kind = touchKind(t.clientX - touch.x, dy);
-        if (touch.kind === 'vertical' && wordsScroll(touch.on, dy < 0 ? 1 : -1)) touch.kind = 'words';
+        const box = touch.kind === 'vertical' ? scroller(touch.on, dy < 0 ? 1 : -1, true) : null;
+        if (box) Object.assign(touch, { kind: 'words', box, top: box.scrollTop });
         if (touch.kind === 'vertical') fingers.current = true;
       }
-      if (touch.kind !== 'vertical') return;
-      const ms = Math.max(1, e.timeStamp - touch.t);
-      touch.v += ((t.clientY - touch.ly) / ms - touch.v) * Math.min(1, ms / 60);
-      touch.t = e.timeStamp;
-      touch.ly = t.clientY;
-      row.drag(-dy / (innerHeight * 0.72));
+      if (touch.kind === 'vertical') row.drag(-dy / (innerHeight * 0.72));
+      // Safari on a phone at times leaves words alone that have only just become longer than their box: then they are moved from here
+      if (touch.box && !touch.byHand) touch.byHand = touch.box.scrollTop === touch.top && Math.abs(dy) > 24 && e.timeStamp - touch.t > 100;
+      if (touch.box && touch.byHand) touch.box.scrollTop = touch.top - dy;
     };
     const onTouchEnd = (e: TouchEvent) => {
       const s = touch;
-      touch = null;
-      if (s?.kind !== 'vertical') return;
-      fingers.current = false;
-      row.drag(0);
-      const d = e.type === 'touchend' ? swipeStep(s.ly - s.y, e.timeStamp - s.t > 90 ? 0 : s.v, innerHeight) : 0;
+      letGo();
+      if (s?.kind !== 'vertical' || e.type !== 'touchend') return;
+      const { x, y } = s.trail[s.trail.length - 1];
+      const d = swipeStep(y - s.y, releaseSpeed(s.trail, e.timeStamp).y, innerHeight, x - s.x);
       if (d) step(d);
     };
     const onPop = () => go(location.pathname, 'pop');
@@ -412,6 +417,8 @@ export function Experience({ initialPath, photo }: { initialPath: string; photo:
     window.addEventListener('touchend', onTouchEnd, { passive: true });
     window.addEventListener('touchcancel', onTouchEnd, { passive: true });
     window.addEventListener('popstate', onPop);
+    const onZoom = () => document.documentElement.toggleAttribute('data-zoomed', zoomed());
+    visualViewport?.addEventListener('resize', onZoom);
     return () => {
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('keydown', onKey);
@@ -420,6 +427,7 @@ export function Experience({ initialPath, photo }: { initialPath: string; photo:
       window.removeEventListener('touchend', onTouchEnd);
       window.removeEventListener('touchcancel', onTouchEnd);
       window.removeEventListener('popstate', onPop);
+      visualViewport?.removeEventListener('resize', onZoom);
     };
   }, [go, step, opening]);
 
