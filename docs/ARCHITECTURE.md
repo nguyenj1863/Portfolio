@@ -141,6 +141,7 @@ Numbers that a model and its scene share, like the size of a screen or the radiu
 | `Albums.tsx` | All albums, in a panel like the case studies |
 | `Receipt.tsx`, `lib/receipt.ts` | The open receipt. The paper is on the stage, the real links lie exactly over its print |
 | `Interests.tsx`, `lib/shelf.ts` | The words beside what stands in front at Off the Clock. Either side can pick, both follow |
+| `lib/analytics` | Microsoft Clarity, on the live address only. `events.ts` has every name that is ever sent, `attention.ts` decides what counts as seen or read, `clarity.ts` is the only file that talks to Clarity. The stage says what a hand has done through `onUse`; what moves by itself is never told. `?analytics=off` keeps a browser out of it, `=on` lets it back in |
 
 The case studies of the projects have the same parts in the same order (`content/studies.ts`) and one figure. A figure either shows a real screen or runs the project's own rule: the jump in Chromaticity's is decided by the two versions of the code that the game had (`lib/study/jump.ts`), and the ball in Behind the Site's is shaded by the stage's own dots.
 
