@@ -249,6 +249,7 @@ class Contact extends Sculpture {
     this.parts.push({ ...same, meshes: Arm.MESHES.map((n) => this.tools.get(n)) });
     this.parts.push({
       meshes: [this.seal.body, this.sweet.get('helm'), ...BERRY.map((n) => this.sweet.get(n))],
+      name: 'seal',
       cursor: 'pointer',
       rings: true,
       click: () => {

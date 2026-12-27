@@ -1,3 +1,4 @@
+import { analytics } from './analytics/clarity';
 import { openAt } from '@/content/receipt';
 import { viewSize } from './view';
 import { useSyncExternalStore } from 'react';
@@ -28,7 +29,9 @@ export const receipt = {
     return now;
   },
   open() {
-    if (!now.open) set({ open: true, copied: 0 });
+    if (now.open) return;
+    set({ open: true, copied: 0 });
+    analytics.track('receipt_opened');
   },
   close() {
     hand.on = false;
@@ -37,6 +40,7 @@ export const receipt = {
   },
   copied() {
     set({ copied: now.copied + 1 });
+    analytics.track('email_copied');
   },
 };
 

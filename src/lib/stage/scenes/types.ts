@@ -86,6 +86,8 @@ export interface Part {
   grab?(hand: Hand, p: PointerState): { move(hand: Hand, p: PointerState): void; release(hand: Hand, p: PointerState): void } | null;
   /** on a touch screen it comes along with a finger that rests on it, instead of turning the page */
   liftable?: boolean;
+  /** what it is to somebody who asks what visitors play with (StageOptions.onUse); without a name, the model */
+  name?: 'seal' | 'strawberry';
 }
 
 /** the same things as controls for keyboards and assistive technology */

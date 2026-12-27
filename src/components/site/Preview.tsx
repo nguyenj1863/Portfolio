@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { still } from '@/components/study/hooks';
 import { previewOf, type Preview as Card, type Repo } from '@/content/previews';
 import type { Theme } from '@/content/stops';
+import { analytics } from '@/lib/analytics/clarity';
 import { Spring } from '@/lib/motion/spring';
 import { onTick } from '@/lib/motion/ticker';
 import { viewSize } from '@/lib/view';
@@ -343,6 +344,7 @@ export function Preview({ where, photo, say }: { where: string; photo: boolean; 
   // in hand, the card is something of its own: it has the focus, and its link says that it is open
   useEffect(() => {
     if (!at || !turned || out) return;
+    analytics.track('email_postcard_opened');
     const { link } = at;
     link.setAttribute('aria-expanded', 'true');
     (at.keyed ? box.current?.querySelector<HTMLElement>('.mail-way') : box.current)?.focus({ preventScroll: true });

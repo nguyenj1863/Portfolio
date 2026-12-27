@@ -35,6 +35,8 @@ export interface PointerState {
   touch: boolean;
   /** when it was there (ms): not when the page got round to it */
   t: number;
+  /** the hand turned out to want something else: this was never meant */
+  void?: boolean;
 }
 
 export interface Grab {
@@ -248,7 +250,7 @@ export class Pointer {
     const moved = Math.hypot(e.clientX - p.x, e.clientY - p.y);
     // a flick from a letter turns the page (a busy page may hear of its end late, and have taken the letter along already)
     if (this.at.touch && !p.paging && p.target?.liftable && !zoomed() && p.strayed && e.timeStamp - p.t <= FLICK.ms && Math.abs(e.clientY - p.y) >= FLICK.straight * Math.abs(e.clientX - p.x)) {
-      p.grab?.release(Object.assign({}, this.at, { vx: 0, vy: 0 }));
+      p.grab?.release(Object.assign({}, this.at, { vx: 0, vy: 0, void: true }));
       p.paging = true;
     }
     if (p.paging) this.host.page.end(e.clientY - p.y, this.at.vy / 1000, e.clientX - p.x);

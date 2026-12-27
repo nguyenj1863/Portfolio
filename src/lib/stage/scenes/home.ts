@@ -90,10 +90,10 @@ class Home extends Sculpture {
     this.art.add(this.cable.mesh);
     this.ctx.prepare(this.cable.mesh);
 
-    const again = { cursor: 'pointer', click: () => this.again() };
+    const again = { name: 'strawberry' as const, cursor: 'pointer', click: () => this.again() };
     this.parts.push({ ...again, meshes: Arm.MESHES.map((n) => tools.get(n)) });
     this.part(BERRY, again);
-    this.part(['seal', 'helm'], { rings: true, click: () => this.seal.blink() });
+    this.part(['seal', 'helm'], { name: 'seal', rings: true, click: () => this.seal.blink() });
     this.actions.push({ id: 'feed', label: 'Feed the seal the strawberry', run: () => this.again() });
     this.berry.whole(true);
     this.settle();

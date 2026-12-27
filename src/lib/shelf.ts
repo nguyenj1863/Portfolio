@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from 'react';
+import { analytics } from '@/lib/analytics/clarity';
+import { INTEREST } from '@/lib/analytics/events';
 import { FEATURED, FIRST } from '@/content/albums';
 
 /**
@@ -31,9 +33,11 @@ export const shelf = {
     const album = ((i % n) + n) % n;
     if (album !== state.album) change({ album });
   },
-  /** bring this onto the plate */
+  /** bring this onto the plate (only a visitor does) */
   show(kind: Interest) {
-    if (kind !== state.kind) change({ kind });
+    if (kind === state.kind) return;
+    change({ kind });
+    analytics.track(INTEREST[kind]);
   },
 };
 

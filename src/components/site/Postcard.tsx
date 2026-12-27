@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { EMAIL, WAYS } from '@/content/mail';
 import { SITE } from '@/content/site';
+import { analytics } from '@/lib/analytics/clarity';
 import { copyText } from '@/lib/copy';
 import { clamp, Spring } from '@/lib/motion/spring';
 import { onTick } from '@/lib/motion/ticker';
@@ -126,6 +127,7 @@ function Back({ over, say }: { over: () => void; say: (text: string) => void }) 
   const copy = async () => {
     const ok = await copyText(EMAIL, button.current?.parentElement ?? null);
     setCopied(ok);
+    if (ok) analytics.track('email_copied');
     say(ok ? 'Email address copied.' : `Copying is not allowed here. The address is ${EMAIL}.`);
   };
 

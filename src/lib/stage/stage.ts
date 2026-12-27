@@ -26,6 +26,7 @@ import { SCENE_LOADERS, emptyScene } from './scenes';
 import type { Action, EnterMode, Hand, Motion, Part, SceneContext, StageScene } from './scenes/types';
 import { clamp01, easeOut, lerp, smooth } from './scenes/motion';
 import { onTick } from '../motion/ticker';
+import type { Drag } from '@/lib/analytics/attention.ts';
 import type { SceneKey } from '@/content/stops';
 import type { TechId } from '@/content/tech';
 
@@ -68,6 +69,8 @@ export interface StageEntry {
   spots?: readonly LabelSpot[];
 }
 
+/** what a visitor's hand has been on */
+export type Use = 'letter' | 'technology' | 'model' | 'seal' | 'strawberry';
 export interface StageOptions {
   drive: Drive;
   entries: StageEntry[];
@@ -88,6 +91,8 @@ export interface StageOptions {
   onStray?: (stray: boolean) => void;
   /** the visitor has taken a letter by the hand, or has been shown that it can be done: that is known now */
   onLetter?: () => void;
+  /** the visitor has done something with what stands here, by hand and to the end: what moves by itself is never told */
+  onUse?: (what: Use, drag?: Drag) => void;
   /** something happened that a visitor who can't see the stage should hear */
   onSay?: (text: string) => void;
   /** what can be done with the current artwork changed */
@@ -118,6 +123,8 @@ const LABELS_TOP = 1.7;
 const GATHER = 0.7;
 /** a finger that swipes exhibits across, and doesn't turn the one in front: this far (px), this fast (px/ms) */
 const ACROSS = { least: 40, v: 0.25 };
+/** what was only picked up, or turned by a hair, hasn't been used (px) */
+const USED = 24;
 /** the opening (opening.ts): the picture comes out of the white of the page this fast (s) */
 const LIT = 0.24;
 /** the dome waits this long for the rest of the homepage before the hand comes down (s), and this long altogether before it goes up without */
@@ -1366,22 +1373,31 @@ export class Stage {
     // the rest: a drag turns the sculpture wherever it begins, and shows so where the sculpture and the plate are.
     // (whether a click has landed on the sculpture is only looked at then: its shapes are too fine to ask in every frame)
     const on = ray.intersectObjects([this.plate.mesh, c.hull], false).length > 0;
-    return { key: on ? c : null, cursor: on ? 'grab' : '', click: () => this.touch(c) };
+    return { key: on ? c : null, cursor: on ? 'grab' : '', click: () => this.touch(c) && this.opts.onUse?.('model') };
   }
 
   /** a click that nothing else has an answer to: if it landed on the sculpture, a ring runs through that from there */
   private touch(c: Cell) {
-    if (!c.scene || !c.here || this.reduced) return;
+    if (!c.scene || !c.here || this.reduced) return false;
     const { x, y } = this.pointer.at;
     const ray = rayAt(x, y, this.engine.cam.camera);
     const hit = ray.intersectObjects(solids(c.scene.art), false).find((h) => shown(h.object));
-    if (!hit) return;
+    if (!hit) return false;
     // (it begins a little inside, so what is in front of it swells toward the viewer)
     const { x: X, y: Y, z: Z } = A.copy(hit.point).addScaledVector(ray.ray.direction, INSIDE);
     const { scale, position } = c.hull;
     const far = Math.hypot(Math.hypot(X, Z) + scale.x, Math.max(Y, position.y + scale.y / 2 - Y));
     const at = c.table.worldToLocal(A);
     c.ripple.hit(at.x, at.y, at.z, far);
+    return true;
+  }
+
+  /** a drag has begun; the returned function says when it is over whether it was one */
+  private using(what: Use, { px, py, t }: PointerState) {
+    return (p: PointerState) => {
+      const [dx, dy] = [p.px - px, p.py - py];
+      if (!p.void && Math.hypot(dx, dy) >= USED) this.opts.onUse?.(what, { dx, dy, ms: p.t - t, touch: p.touch });
+    };
   }
 
   /** a letter: it can be carried off, and nothing else happens to it (what it does under the pointer: feel) */
@@ -1392,7 +1408,8 @@ export class Stage {
       cursor: 'grab',
       letter: true,
       liftable: true,
-      grab: () => {
+      grab: (p) => {
+        const used = this.using('letter', p);
         word.grab(l, at);
         this.carrying = l;
         this.ring = null;
@@ -1400,9 +1417,10 @@ export class Stage {
         return {
           // (it follows in feel(), once a frame)
           move() {},
-          release: () => {
+          release: (q) => {
             this.carrying = null;
             word.release(l);
+            used(q);
           },
         };
       },
@@ -1418,12 +1436,22 @@ export class Stage {
       rest: () => labels.hover(body, at),
       hover: (on) => labels.hover(on ? body : null, at),
       press: (on) => labels.press(body, on),
-      click: () => labels.flip(body, this.reduced),
-      grab: () => {
+      click: () => {
+        labels.flip(body, this.reduced);
+        this.opts.onUse?.('technology');
+      },
+      grab: (p) => {
+        const used = this.using('technology', p);
         const g = labels.grab(body, at);
         if (!g) return null;
         const to = new THREE.Vector3();
-        return { move: (p) => g.move(this.reach(p, at, 0, to)), release: () => g.release() };
+        return {
+          move: (q) => g.move(this.reach(q, at, 0, to)),
+          release: (q) => {
+            g.release();
+            used(q);
+          },
+        };
       },
     };
   }
@@ -1448,11 +1476,21 @@ export class Stage {
       click: () => {
         part.click?.(local);
         if (!part.click || part.rings) this.touch(c);
+        this.opts.onUse?.(part.name ?? 'model');
       },
       grab: part.grab
         ? (p) => {
+            const used = this.using(part.name ?? 'model', p);
             const g = part.grab!(read(p), p);
-            return g ? { move: (q) => g.move(read(q), q), release: (q) => g.release(read(q, true), q) } : null;
+            return g
+              ? {
+                  move: (q) => g.move(read(q), q),
+                  release: (q) => {
+                    g.release(read(q, true), q);
+                    used(q);
+                  },
+                }
+              : null;
           }
         : undefined,
     };
@@ -1468,6 +1506,7 @@ export class Stage {
     const k = Math.PI / Math.max(120, wide * 0.75);
     const t0 = at.t;
     let went = 0;
+    const used = this.using('model', at);
     return {
       move: (q) => {
         went += q.dx;
@@ -1479,6 +1518,7 @@ export class Stage {
         // (what the pointer had turned it by is part of what the visitor sees, and keeps; where only a part is turned, the rest goes on following it)
         if (!c.scene?.turnsOne) turn.yaw += c.follow.hand(q);
         turn.release(q.vx * k, q.touch ? 0 : q.vy * 0.05);
+        used(q);
       },
     };
   }

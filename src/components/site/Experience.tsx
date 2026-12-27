@@ -6,9 +6,13 @@ import { GROUND, SITE } from '@/content/site';
 import { Drive } from '@/lib/stage/drive.ts';
 import { WheelGesture, releaseSpeed, scroller, swipeStep, touchKind, trace, wheelPixels, wordsScroll, type Trace } from '@/lib/stage/gesture';
 import { zoomed } from '@/lib/view';
+import { analytics } from '@/lib/analytics/clarity';
+import { INTEREST } from '@/lib/analytics/events';
+import { shelf } from '@/lib/shelf';
 import { askFor } from '@/lib/stage/models';
 import { onTick } from '@/lib/motion/ticker';
-import type { Stage, StageEntry } from '@/lib/stage/stage';
+import type { Drag } from '@/lib/analytics/attention';
+import type { Stage, StageEntry, Use } from '@/lib/stage/stage';
 import type { Action } from '@/lib/stage/scenes/types';
 import { Sync } from './sync';
 import { TopBar } from './TopBar';
@@ -52,6 +56,18 @@ const stageEntries = (): StageEntry[] => ENTRIES.map((e) => ({ id: e.id, scene: 
 
 /** something in front of the stage with a life of its own: an index, a case study, the receipt */
 const overlaid = (t: EventTarget | null) => t instanceof Element && !!t.closest('[data-overlay]');
+
+/** what somebody has done with the artwork, in a word (lib/analytics) */
+function used(what: Use, drag?: Drag) {
+  if (what === 'letter') analytics.track('letter_dragged');
+  else if (what === 'technology') analytics.track(drag ? 'technology_dragged' : 'technology_clicked');
+  else if (what !== 'model') analytics.track(`${what}_interacted`);
+  else {
+    analytics.track('model_interacted');
+    if (locate(location.pathname)?.entry.id === 'off-the-clock') analytics.track(INTEREST[shelf.kind]);
+  }
+  if (drag && (what === 'letter' || what === 'technology')) analytics.drag(drag);
+}
 
 export function Experience({ initialPath, photo }: { initialPath: string; photo: boolean }) {
   const [path, setPath] = useState(initialPath);
@@ -138,7 +154,22 @@ export function Experience({ initialPath, photo }: { initialPath: string; photo:
     [go],
   );
 
-  const choose = useCallback((id: string) => stageRef.current?.choose(id), []);
+  const choose = useCallback((id: string) => {
+    stageRef.current?.choose(id);
+    analytics.track('model_interacted');
+  }, []);
+
+  /** a finger has let go of the row: on to the next entry, or back where it was */
+  const swiped = useCallback(
+    (d: number, dy: number) => {
+      if (opening()) return;
+      const { at } = driveRef.current.row;
+      // (there is nothing beyond the first and the last)
+      if (ENTRIES[at - Math.sign(dy)]) analytics.swipe(d !== 0, dy);
+      if (d) step(d);
+    },
+    [step, opening],
+  );
 
   const togglePause = useCallback(() => {
     const html = document.documentElement;
@@ -154,6 +185,18 @@ export function Experience({ initialPath, photo }: { initialPath: string; photo:
     stageRef.current?.setPaused(next);
     setPaused(next);
   }, []);
+
+  // what visitors look at, where that may be measured (lib/analytics)
+  useEffect(() => {
+    const html = document.documentElement;
+    const end = analytics.begin({
+      moving: () => driveRef.current.row.travelling || opening(),
+      covered: () => html.dataset.overlay !== undefined || html.dataset.menu !== undefined,
+    });
+    if (html.dataset.intro === undefined) analytics.ready();
+    return end;
+  }, [opening]);
+  useEffect(() => analytics.at(loc.entry.id, loc.study), [loc.entry.id, loc.study]);
 
   // everything that moves, once a frame: the drive, then the page's parts (the stage draws after them)
   useEffect(() => {
@@ -185,6 +228,8 @@ export function Experience({ initialPath, photo }: { initialPath: string; photo:
     const html = document.documentElement;
     const fallback = () => {
       html.dataset.gl = 'off';
+      analytics.track('rendering_fallback_used');
+      analytics.ready();
       syncRef.current?.measure();
     };
     const mq = matchMedia('(prefers-reduced-motion: reduce)');
@@ -215,7 +260,9 @@ export function Experience({ initialPath, photo }: { initialPath: string; photo:
                 html.dataset.intro = phase;
                 return;
               }
+              if (html.dataset.intro === 'words') analytics.track('intro_completed');
               delete html.dataset.intro;
+              analytics.ready();
               hints.current?.begin();
               // momentum from scrolling during the opening must not turn the page afterwards
               gesture.current.hold(performance.now());
@@ -232,19 +279,22 @@ export function Experience({ initialPath, photo }: { initialPath: string; photo:
                 fallback();
               });
             },
-            onSceneError: (id) => setFailed((f) => new Set(f).add(id)),
+            onSceneError: (id) => {
+              setFailed((f) => new Set(f).add(id));
+              analytics.track('rendering_fallback_used');
+            },
             page: {
               start: () => (fingers.current = true),
               move: (dy) => !opening() && driveRef.current.row.drag(-dy / (innerHeight * 0.72)),
               end: (dy, v, dx) => {
                 fingers.current = false;
                 driveRef.current.row.drag(0);
-                const d = swipeStep(dy, v, innerHeight, dx);
-                if (d && !opening()) step(d);
+                swiped(swipeStep(dy, v, innerHeight, dx), dy);
               },
             },
             onStray: setStray,
             onLetter: () => hints.current?.done('letter'),
+            onUse: used,
             onSay: (text) => setSaid(text),
             onActions: () => {
               setActions([...(stageRef.current?.actions ?? [])]);
@@ -273,7 +323,12 @@ export function Experience({ initialPath, photo }: { initialPath: string; photo:
     const canvas = canvasRef.current!;
     let gone: ReturnType<typeof setTimeout> | undefined;
     const onLost = () => {
-      gone = setTimeout(() => (html.dataset.gl = 'off'), LOST);
+      // (in the background a phone takes it back as a matter of course)
+      if (!document.hidden) analytics.track('webgl_context_lost');
+      gone = setTimeout(() => {
+        html.dataset.gl = 'off';
+        if (!document.hidden) analytics.track('rendering_fallback_used');
+      }, LOST);
     };
     const onRestored = () => {
       clearTimeout(gone);
@@ -293,7 +348,7 @@ export function Experience({ initialPath, photo }: { initialPath: string; photo:
       stageRef.current = null;
       delete html.dataset.stage;
     };
-  }, [step, go, opening]);
+  }, [swiped, go, opening]);
 
   // the stage makes room for a case study
   useEffect(() => {
@@ -406,8 +461,7 @@ export function Experience({ initialPath, photo }: { initialPath: string; photo:
       letGo();
       if (s?.kind !== 'vertical' || e.type !== 'touchend') return;
       const { x, y } = s.trail[s.trail.length - 1];
-      const d = swipeStep(y - s.y, releaseSpeed(s.trail, e.timeStamp).y, innerHeight, x - s.x);
-      if (d) step(d);
+      swiped(swipeStep(y - s.y, releaseSpeed(s.trail, e.timeStamp).y, innerHeight, x - s.x), y - s.y);
     };
     const onPop = () => go(location.pathname, 'pop');
     window.addEventListener('wheel', onWheel, { passive: false });
@@ -429,7 +483,7 @@ export function Experience({ initialPath, photo }: { initialPath: string; photo:
       window.removeEventListener('popstate', onPop);
       visualViewport?.removeEventListener('resize', onZoom);
     };
-  }, [go, step, opening]);
+  }, [go, step, swiped, opening]);
 
   /** links inside the site travel instead of loading a page */
   const onClick = useCallback(

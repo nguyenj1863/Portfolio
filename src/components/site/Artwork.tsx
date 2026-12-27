@@ -1,4 +1,5 @@
 import type { RefObject } from 'react';
+import { analytics } from '@/lib/analytics/clarity';
 import type { Stage } from '@/lib/stage/stage';
 import type { Action } from '@/lib/stage/scenes/types';
 
@@ -7,16 +8,27 @@ import type { Action } from '@/lib/stage/scenes/types';
  * themselves when a keyboard reaches them.
  */
 export function Controls({ stage, actions }: { stage: RefObject<Stage | null>; actions: readonly Action[] }) {
+  const turn = (v: number) => {
+    stage.current?.spin(v);
+    analytics.track('model_interacted');
+  };
   return (
     <section className="controls" aria-label="Artwork controls">
-      <button type="button" onClick={() => stage.current?.spin(-5)}>
+      <button type="button" onClick={() => turn(-5)}>
         Turn left
       </button>
-      <button type="button" onClick={() => stage.current?.spin(5)}>
+      <button type="button" onClick={() => turn(5)}>
         Turn right
       </button>
       {actions.map((a) => (
-        <button key={a.id} type="button" onClick={() => a.run()}>
+        <button
+          key={a.id}
+          type="button"
+          onClick={() => {
+            a.run();
+            analytics.track(a.id === 'feed' ? 'strawberry_interacted' : 'model_interacted');
+          }}
+        >
           {a.label}
         </button>
       ))}
