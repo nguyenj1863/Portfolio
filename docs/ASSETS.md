@@ -40,7 +40,7 @@ Everything on the stage that is not listed here was made for this site: the mode
 ## Link previews (`public/images/previews`)
 
 - Small versions of the projects' own screens, listed in `src/content/previews.ts`. The cards for GitHub show what the repositories hold and are written by hand: a test checks that they match their links, not that the numbers are still current.
-- `avatar.webp` is the picture of John's own GitHub profile.
+- `avatar.webp` is the picture of John's own GitHub profile, and `linkedin.webp` the photograph from his LinkedIn profile, both supplied by him. `npm run photo -- <picture>` makes the second one: cut, made smaller and slightly sharpened, not retouched.
 
 ## Off the Clock
 
