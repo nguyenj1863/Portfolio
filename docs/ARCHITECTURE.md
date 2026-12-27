@@ -42,7 +42,7 @@ Each frame runs in this order (`src/lib/motion/ticker.ts`): the drive, then the 
 
 ### What the visitor can take hold of
 
-`pointer.ts` gives every press one owner. It asks, in order: a letter, a technology piece, a part of the sculpture, and last the turntable. A press that hardly moves is a click. A press that moves belongs to its owner until it ends, even outside the window. On a touch screen a finger that sets off up or down turns the page. What can be picked up comes along with a finger that sets off sideways, or that has rested on it for 150 ms.
+`pointer.ts` gives every press one owner. It asks, in order: a letter, a technology piece, a part of the sculpture, and last the turntable. A press that hardly moves is a click. A press that moves belongs to its owner until it ends, even outside the window. On a touch screen a finger that sets off up or down turns the page. A letter, a technology or anything else that can be picked up comes along instead, whichever way the finger goes, and the page keeps still. From there only a flick turns the page: straight, and over within 140 ms (`FLICK`). Recordings on an iPhone showed that every swipe from such a thing was that short and no drag was, and that a page which leans first and gives way later feels wrong. While the page is zoomed in, Safari reports a smaller window: ask `viewSize` in `lib/view.ts`. A thumb moves in an arc, so `touchKind` takes up and down after 9 px and sideways only after 18. A second finger zooms, and in a page that is zoomed in a finger moves the view.
 
 | | What it does | Where |
 | --- | --- | --- |
@@ -169,7 +169,9 @@ Most treatments are in `src/lib/stage/stipple/`. The [art direction](ART_DIRECTI
 
 ## Loading
 
-As the page's first script runs, it asks for the stage's code and the models of the scene that is wanted first (`models.ts`). After that the stage builds one scene at a time, nearest first, and only while nothing moves: no journey, no hand on the turntable, no ring, no technology on its way. A build that is under way when something begins to move waits at its next break (`quiet` in `stage.ts`: before a model is dressed, before its shaders and before its outline). The scene that somebody has arrived at waits for nothing. A computer builds all of them. A small device builds two on either side of the visitor, and the others when somebody gets there (`ahead` in `engine.ts`). Every scene stays once it is built, so coming back is instant.
+As the page's first script runs, it asks for the stage's code and the models of the scene that is wanted first (`models.ts`). After that the stage builds one scene at a time, nearest first, and only while nothing moves: no journey, no hand on the turntable, no ring, no technology on its way. A build that is under way when something begins to move waits at its next break (`quiet` in `stage.ts`: before a model is dressed, before its shaders and before its outline). The scene that somebody has arrived at waits for nothing, and neither does the one that is under way before it. Every device builds all of them, about 2.8 MB of models: the neighbours first, then Contact, which people jump to from anywhere, then the rest (`enqueue`). Every scene stays once it is built, so coming back is instant.
+
+On a phone the shaders are built one after another, a few milliseconds a frame (`precompile` in `engine.ts`). An iPhone says that it can build them in parallel, but twenty at once stopped its picture for 0.8 s. A scene that somebody waits for also gets its pictures and surfaces drawn a few per frame before it shows (`piecemeal`). A recording of the final version still has one frame of 1.2 s on an iPhone, some eight seconds after the page opened, while scenes are being built; the version before had one as well.
 
 A scene that is built ahead is also handed to the graphics card ahead, a little per frame (`Stage.warm`): its pictures, its buffers, and a draw of each of its shapes into a single pixel. Without that its first appearance would stall.
 
@@ -198,7 +200,8 @@ Models are compressed twice, with meshopt and with gzip, because hosts compress 
 | How long a journey takes | `journeyTime` in `travel.ts` |
 | How far a partial scroll moves, how it follows and springs back | `GIVE`, `FOLLOW`, `RETURN` in `travel.ts` |
 | How much scrolling makes a step | `NOTCH` in `gesture.ts`, and `quiet` and `minGap` in its constructor; a new swipe inside an old one: `FLOW` |
-| How far a finger swipes for a step | `swipeStep` in `gesture.ts` |
+| How far a finger swipes for a step, and what counts as a flick | `REACH`, `FLICK` in `gesture.ts` |
+| When a finger is taken to go sideways | `SIDEWAYS` in `gesture.ts` |
 | How far apart the titles stand on their circle, and how far the sculpture turns along | `STEP`, `TIGHT`, `ALONG` in `stage.ts` |
 | When the room turns over, and when the words go and come | `FAN_FROM`, `WORDS_GONE`, `WORDS_THERE` in `drive.ts` |
 | How far the sculpture runs on after a drag | `DRAG`, `FASTEST` in `turn.ts` |
@@ -214,7 +217,7 @@ Models are compressed twice, with meshopt and with gzip, because hosts compress 
 | Their colour in the hand | `TECH_ACTIVE` in `palette.ts`; how it comes and goes: `TURN_GREEN`, `TURN_BACK` in `labels.ts` |
 | Their shape | `CHIP`, `LEG` in `chip.ts` |
 | Where an entry's pieces float | `spots` of the entry in `stops.ts`; places to keep free for something that comes by: `sweeps.ts` |
-| When a press becomes a drag, or a rest lifts something | `SLOP_MOUSE`, `SLOP_TOUCH`, `LIFT` in `pointer.ts` |
+| When a press becomes a drag, or a rest lifts something | `SLOP_MOUSE`, `SLOP_TOUCH`, `LIFT`, `FLICK` in `pointer.ts` |
 | Camera angle, lens and height | `VIEW`, `VIEW_COMPACT` in `camera.ts`; one entry from further above: `RAISED`, or `raised` of its scene |
 | How wide the plate is in the window, and where it stands | `WIDE`, `FOOT` in `stage.ts`; on a portrait screen `WIDE_COMPACT`, and `--stage-share` in `globals.css` |
 | The opening | `WHEN` in `opening.times.ts` |

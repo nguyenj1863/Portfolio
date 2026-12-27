@@ -8,7 +8,7 @@ Every number here comes from one Windows laptop, with phones emulated on it. Rea
 - Turning from one stop to the next averages 59.5 to 59.8 on desktop and 59.2 on the phone profile.
 - The ring that a click sends through a sculpture costs no frame on desktop, not even the moment one arrives.
 - On desktop the first scene stands after 0.3 to 0.8 seconds, and by then 0.8 to 1.4 MB have been downloaded. All 13 scenes together take 3.9 MB, and the second Roblox island 0.2 more once somebody goes there.
-- On the phone profile the first scene takes 1.5 to 3.1 seconds, and only the scenes nearby are fetched: 1.8 to 2.3 MB.
+- On the phone profile the first scene takes 1.5 to 3.1 seconds, and fetched only the scenes nearby when this was measured: 1.8 to 2.3 MB. Now it fetches all of them, as a computer does.
 - Memory stops growing once every scene has been seen.
 
 ## How it was measured
@@ -104,7 +104,7 @@ Model sizes are what is downloaded. The files are compressed in the repository, 
 | Homepage, phone profile | 1.1 to 2.0 s | 1.5 to 2.5 s | 5.0 to 6.5 s |
 | Any other stop, phone profile | 0.3 to 0.6 s | 1.6 to 3.1 s | 2.6 to 5.4 s |
 
-Two visits each to the homepage, `/karbon-digital`, `/chromaticity`, `/greenshift` and `/off-the-clock`. On the homepage the scene is ready under the dome by then. On desktop everything ahead means all 13 scenes; a small device builds two stops on either side of the visitor, and the others when it gets closer to them.
+Two visits each to the homepage, `/karbon-digital`, `/chromaticity`, `/greenshift` and `/off-the-clock`. On the homepage the scene is ready under the dome by then. On desktop everything ahead means all 13 scenes. When the phone profile was measured it meant two stops on either side of the visitor; since then a phone builds all 13 as well, so its last column is out of date.
 
 **The opening.** On the homepage's first visit in a tab, the words come with the opening and not with the first paint. On desktop it begins after 0.3 to 0.5 seconds, the words stand at 2.4 to 2.7 and it is over at 2.8 to 3.1 (measured with the version before; its timing hasn't changed since). When it can't begin within 2.4 seconds, the page shows itself without it. That is why a slow line has its words on the homepage later than elsewhere:
 
@@ -154,7 +154,7 @@ While a case study is open the stage slows down, stops, and then isn't drawn at 
 
 Four rounds through all 13 scenes: 748 GPU geometries, 83 textures and 106 shader programs after the first and after the fourth, 930 elements on the page throughout, and a JavaScript heap of 66 to 67 MB. Scenes that have been built stay loaded, so coming back to one costs nothing. The finer surfaces for the ring are given back when a visitor leaves.
 
-With all 13 built, Chrome's graphics process holds about 940 MB, against 120 MB with an empty page. A small device builds fewer scenes at a time for that reason. What it comes to on a real phone hasn't been measured.
+With all 13 built, Chrome's graphics process holds about 940 MB, against 120 MB with an empty page. A small device used to build only the scenes nearby for that reason. It builds all of them now, because a jump to one that wasn't ready froze an iPhone's picture. An iPhone 15 Pro holds all 13 without losing the page; how much memory that takes, and how phones with less of it cope, hasn't been measured.
 
 ## Other browsers
 
@@ -162,7 +162,7 @@ Firefox 162 and WebKit 27.2, in the Windows builds that Playwright ships, were w
 
 ## Not measured
 
-- **Real phones and tablets.** The phone profile has a phone's screen and a slowed processor, but the laptop's graphics chip, memory and cooling.
+- **Real phones and tablets, but for one.** Swipes and journeys were recorded on an iPhone 15 Pro (journeys run at 60 frames a second); the tables here were not measured on it. The phone profile has a phone's screen and a slowed processor, but the laptop's graphics chip, memory and cooling.
 - **Safari itself,** on macOS or iOS.
 - **Other graphics chips,** and displays faster than 60 Hz.
 - **The deployed site.** Real networks and a CDN.
