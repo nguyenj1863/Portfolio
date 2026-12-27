@@ -76,8 +76,8 @@ export function drawLatte(g: Pen) {
   }
 }
 
-/** two thin wisps over the cup, always as broad to whoever looks at them */
-export function createSteam(wide = 0.34, high = 0.5) {
+/** two thin wisps over the cup, always as broad to whoever looks at them; `much`: how much of it there is */
+export function createSteam(wide = 0.34, high = 0.5, much = 1) {
   const material = new THREE.ShaderMaterial({
     name: 'stage:steam',
     transparent: true,
@@ -107,7 +107,7 @@ float wisp(float side, float pace, float lean) {
 void main() {
   float there = 0.62 * wisp(-0.03, 0.62, 0.03) + 0.5 * wisp(0.04, 0.47, -0.02);
   // (much finer dots than what stands there is drawn with, and they rise with it)
-  float a = 0.62 * inked(there, vec3(vAt.x, vAt.y - uTime * 0.03, 0.0) * 2.6) * uAppear;
+  float a = ${(0.62 * much).toFixed(3)} * inked(there, vec3(vAt.x, vAt.y - uTime * 0.03, 0.0) * 2.6) * uAppear;
   if (a < 0.004) discard;
   float th = envAt(gl_FragCoord.xy);
   gl_FragColor = vec4(mix(vec3(0.5, 0.53, 0.51), vec3(0.6, 0.63, 0.61), th), a);

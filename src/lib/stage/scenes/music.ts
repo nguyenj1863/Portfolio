@@ -9,7 +9,7 @@ import { CRATE, S, STAND, THICK, Way, inCrate, inFront } from './music.flight.ts
 import { clamp01, inOut } from './motion';
 import { createDisc, type Disc } from './music.disc';
 import { drawBack, drawMark } from './music.prints';
-import type { Exhibit } from './shelf';
+import { solid, type Exhibit } from './shelf';
 import type { EnterMode, Hand, Part, SceneContext, ShadowPen } from './types';
 
 /**
@@ -84,6 +84,12 @@ export async function loadRecords(ctx: SceneContext, size: number) {
 export class Records implements Exhibit {
   readonly group = new THREE.Group();
   readonly parts: Part[] = [];
+  /** the crate, what stands in it, the one in front with its record, and the gap between them, which nobody means */
+  readonly body = [
+    solid(new THREE.BoxGeometry(CRATE.w, 1.44, CRATE.d), CRATE.x, 0.72, CRATE.z).rotateY(CRATE.yaw),
+    solid(new THREE.BoxGeometry(S + PEEK, S + 0.06, 0.24), STAND.x + PEEK / 2, S / 2, STAND.z - 0.06).rotateY(STAND.yaw),
+    solid(new THREE.BoxGeometry(0.62, 0.8, 0.12), (CRATE.x + STAND.x) / 2, 0.4, (CRATE.z + STAND.z) / 2),
+  ];
   private readonly sleeves: Sleeve[] = [];
   private readonly disc: Disc;
   private readonly backs: Print;
@@ -106,7 +112,7 @@ export class Records implements Exhibit {
 
   constructor(
     private readonly ctx: SceneContext,
-    readonly kit: Kit,
+    private readonly kit: Kit,
     private readonly sheet: THREE.Texture,
     fonts: Fonts,
     /** how large all of this stands on the plate */
@@ -232,6 +238,10 @@ export class Records implements Exhibit {
     this.pulling = false;
   }
 
+  assemble(k: number) {
+    this.kit.assemble(k);
+  }
+
   begin(mode: EnterMode) {
     this.over = -1;
     this.near = false;
@@ -248,6 +258,11 @@ export class Records implements Exhibit {
   leave() {
     this.over = -1;
     this.near = this.pulling = false;
+  }
+
+  aside() {
+    this.leave();
+    this.home();
   }
 
   step(dt: number, _t: number, live: boolean) {

@@ -515,11 +515,11 @@ export const SECTIONS: Section[] = [
         interests: [
           { id: 'music', name: 'Music', head: 'Listening to' },
           { id: 'food', name: 'Baking & Lattes', head: 'In the kitchen', title: 'Baking & Lattes', text: 'I like baking, making lattes, and giving desserts unnecessarily strong personalities.' },
-          { id: 'making', name: 'Games and 3D', head: 'Building', title: 'Windmill Island', text: 'Part of the role-playing game I started on Roblox in 2017, modelled in Blender.', link: { label: 'See the game', href: '/roblox' } },
+          { id: 'making', name: 'Games and 3D', head: 'Building', title: 'Windmill Island', text: 'I started building games on Roblox before I was a teenager. This floating island is a recreation of one of the worlds I made, inspired by Gorillaz.', link: { label: 'See the game', href: '/roblox' } },
         ],
         study: { title: 'All albums', lead: 'Each cover opens the album on Spotify.', at: '/albums' },
         brief: ['Music, baking and games', 'What I do for fun'],
-        art: 'Three things take turns on the plate. A white wooden crate marked J. Nguyen, full of records with their covers in full colour, and one album in front of it with its record half out of the sleeve. A sponge cake in the shape of a turtle with a matcha shell and an extremely unimpressed face, and a small latte beside it. A small island with a windmill, from a Roblox game.',
+        art: 'Three small displays stand on the plate, the chosen one in front and the other two behind it on either side. A white wooden crate marked J. Nguyen, full of records with their covers in full colour, and one album in front of it with its record half out of the sleeve. A turtle made of cake, with a matcha shell and an extremely unimpressed face, sits on a layered sponge cake and fishes marshmallows out of a large latte. A floating island with a windmill, from a Roblox game, with clouds round it and a small black propeller plane that flies round it and leaves a long trail of cloud.',
       },
     ],
   },

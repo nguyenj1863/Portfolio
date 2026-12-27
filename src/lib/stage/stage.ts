@@ -663,8 +663,8 @@ export class Stage {
 
   /** something is moving that one long frame would show in: the other scenes wait */
   private get busy() {
-    const { ripple, labels } = this.current;
-    return !!this.intro || !!this.guide || !this.drive.still || this.pointer.dragging || this.engine.veil.on || !ripple.still || !!labels?.tipping;
+    const { ripple, labels, scene } = this.current;
+    return !!this.intro || !!this.guide || !this.drive.still || this.pointer.dragging || this.engine.veil.on || !ripple.still || !!labels?.tipping || !!scene?.moving;
   }
 
   /** a scene asks before every long piece of its building: the one in front goes on at once, the others when nothing moves */
@@ -1103,7 +1103,7 @@ export class Stage {
     const { pointer: hand } = this;
     const watched = wanted && c.here && hand.there && !this.intro && !this.share && !this.reduced;
     c.follow.update(real, watched ? hand.at : null, !hand.inside, hand.holding);
-    const table = turn.yaw + c.d * STEP * ALONG;
+    const table = (scene?.turnsOne ? 0 : turn.yaw) + c.d * STEP * ALONG;
     c.pose(table);
     scene?.art.updateWorldMatrix(false, false);
     // (how it stands on the plate, whatever turns it)
@@ -1425,8 +1425,8 @@ export class Stage {
     return {
       move: (q) => turn.move(q.dx * k, q.touch ? 0 : q.dy * 0.13),
       release: (q) => {
-        // (what the pointer had turned it by is part of what the visitor sees, and keeps)
-        turn.yaw += c.follow.hand(q);
+        // (what the pointer had turned it by is part of what the visitor sees, and keeps; where only a part is turned, the rest goes on following it)
+        if (!c.scene?.turnsOne) turn.yaw += c.follow.hand(q);
         turn.release(q.vx * k, q.touch ? 0 : q.vy * 0.05);
       },
     };

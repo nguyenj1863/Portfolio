@@ -25,6 +25,9 @@ export const onIsle = (s: number, t: number, out = new THREE.Vector3()) =>
     .addScaledVector(ACROSS, t + bend(s))
     .sub(TIPS);
 
+/** the clouds round it */
+export const COTTON: Look = { as: 'felt', light: ['#D9D9EA', '#F3F2FA'], dark: ['#55547A', '#A7A6CB'], nap: 0.018, ao: 0.7 };
+
 export const WINDMILL: Record<string, Look | string> = (() => {
   const wood: Look = { as: 'oil', light: ['#8F6340', '#9A6B44'], dark: ['#2A180D', '#4A2E1A'], second: ['#A87A52', '#B28357'], along: 'x', span: [0.3, 0.12], strokes: 0.5, gloss: 0.12 };
   const navy: Look = { as: 'oil', light: ['#2C4256', '#31485D'], dark: ['#0C141C', '#15222E'], second: ['#3A546B', '#3F5B73'], along: 'x', span: [0.4, 0.2], strokes: 0.45, gloss: 0.22 };

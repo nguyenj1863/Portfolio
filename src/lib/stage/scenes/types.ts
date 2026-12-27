@@ -106,6 +106,10 @@ export interface StageScene {
   readonly scale?: number;
   /** degrees: how much further from above it is seen at the moment, where that changes (camera.ts) */
   readonly raised?: number;
+  /** only a part of it is turned by the visitor's hand, and it sees to that itself (`Motion.yaw`) */
+  readonly turnsOne?: boolean;
+  /** it is rearranging itself, which a long frame would show in: the other scenes wait with their building */
+  readonly moving?: boolean;
   /** how high it reaches (m), where that is more than the plate's usual 1.5: on a narrow screen the labels stand above it */
   readonly tall?: number;
   readonly actions?: Action[];

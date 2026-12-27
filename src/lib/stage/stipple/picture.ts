@@ -33,6 +33,7 @@ uniform vec3 uKeyV;
 varying vec2 vUv;
 varying vec3 vNv;
 varying vec3 vPv;
+PAINT_GLSL
 void main() {
   gather(gl_FragCoord.xy);
   vec3 n = normalize(vNv);
@@ -40,6 +41,7 @@ void main() {
   vec4 tex = texture2D(uMap, uCrop.xy + vUv * uCrop.zw);
   if (tex.a < 0.01) discard;
   vec3 col = tex.rgb;
+  PAINT_IT
   float k = 0.5 + 0.5 * dot(n, uKeyV);
   col *= mix(1.0, 0.72 + 0.36 * k, uLit);
   // a paper label in a dark room is a little less than white
@@ -59,6 +61,9 @@ export interface PictureOpts {
   gloss?: number;
   twoSided?: boolean;
   transparent?: boolean;
+  /** GLSL with `void paint(vec2 at, inout vec3 col)`: something lies on the picture (at: its place on it, 0..1), and `uniforms` of the scene's own for that */
+  paint?: string;
+  uniforms?: Record<string, THREE.IUniform>;
 }
 
 export function createPicture(map: THREE.Texture, o: PictureOpts = {}) {
@@ -74,9 +79,10 @@ export function createPicture(map: THREE.Texture, o: PictureOpts = {}) {
       uFade: { value: 1 },
       uAppear: { value: 1 },
       uKeyV: SHARED.uKeyV,
+      ...o.uniforms,
     },
     vertexShader: VERT,
-    fragmentShader: FRAG,
+    fragmentShader: FRAG.replace('PAINT_GLSL', o.paint ?? '').replace('PAINT_IT', o.paint ? 'paint(vUv, col);' : ''),
     side: o.twoSided ? THREE.DoubleSide : THREE.FrontSide,
     transparent: !!o.transparent,
   });

@@ -355,6 +355,18 @@ class Kit:
         self._place(o, name, at, parent, rot, extras)
         return o
 
+    def move(self, name, at=(0, 0, 0), rot=None):
+        """Put a node of the sculpture's own frame, and all that hangs from it, somewhere else (when where that is comes out of what was made since)."""
+        was = self.world[name].inverted()
+        new = Matrix.Translation(Vector(at)) @ turn(rot)
+        kids = {name}
+        for n in self.order:
+            if self.objs[n].parent and self.objs[n].parent.name in kids:
+                kids.add(n)
+        for n in kids:
+            self.world[n] = new @ was @ self.world[n]
+        self.objs[name].matrix_basis = TO_BLENDER @ new @ TO_BLENDER.inverted()
+
     def _place(self, o, name, at, parent, rot, extras):
         local = Matrix.Translation(Vector(at)) @ turn(rot)
         if parent:

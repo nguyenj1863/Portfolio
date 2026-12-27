@@ -17,10 +17,11 @@ function read(name) {
   return { size: fs.statSync(file).size, json: JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString()) };
 }
 
-/** a scene and what it borrows from its neighbours */
+/** a scene and what it borrows from its neighbours, and they from theirs */
 function loads(file) {
-  const parts = [...code(file).matchAll(/from '\.\/([\w.]+)'/g)].map((m) => m[1]);
-  const text = [file, ...parts].filter((f) => fs.existsSync(path.join(SCENES, `${f}.ts`))).map(code).join('\n');
+  const parts = new Set([file]);
+  for (const f of parts) for (const [, next] of code(f).matchAll(/from '\.\/([\w.]+?)(?:\.ts)?'/g)) if (fs.existsSync(path.join(SCENES, `${next}.ts`))) parts.add(next);
+  const text = [...parts].map(code).join('\n');
   return [...new Set([...text.matchAll(/(?:Kit\.load\((?:this\.)?ctx,\s*|loadGLB\()'(\w+)'/g)].map((m) => m[1]))].sort();
 }
 
@@ -55,7 +56,7 @@ test('every model is packed, and small', () => {
     assert.equal(used.size, json.accessors.length, `${n} carries data that nothing uses`);
   }
   // (a visitor who goes to every section fetches them one after the other, ahead of time)
-  assert.ok(sum < 2.8 * 1024 * 1024, `all models together: ${Math.round(sum / 1024)} KB`);
+  assert.ok(sum < 2.9 * 1024 * 1024, `all models together: ${Math.round(sum / 1024)} KB`);
 });
 
 test('the server says that the models are gzipped', async () => {

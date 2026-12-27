@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Kit, Sculpture, type Look } from './kit';
 import { createLamp } from '../stipple/lamp';
 import { backOut, easeIn, easeOut, inOut, lerp, smooth, win } from './motion';
-import { BLOWS, MILL, WINDMILL, Windmill } from './roblox.windmill';
+import { BLOWS, COTTON, MILL, WINDMILL, Windmill } from './roblox.windmill';
 import { PLASTIC, Plastic } from './roblox.plastic';
 import type { World, WorldId } from './roblox.world';
 import type { EnterMode, SceneContext, ShadowPen, StageScene } from './types';
@@ -39,7 +39,6 @@ const CLOUDS: { shape: 'a' | 'b' | 'c'; turn: number; windmill: Place; plastic: 
   { shape: 'c', turn: 5.2, windmill: [0.78, 1.5, -0.42, 0.85], plastic: [0.3, 0.6, -0.3, 0], ring: [357, 1.06, 0.58] },
 ];
 
-const COTTON: Look = { as: 'felt', light: ['#D9D9EA', '#F3F2FA'], dark: ['#55547A', '#A7A6CB'], nap: 0.018, ao: 0.7 };
 const SHARED: Record<string, Look | string> = (() => {
   const black: Look = { as: 'oil', light: ['#3A3C43', '#3E4048'], dark: ['#0E0F12', '#1A1B20'], along: 'y', span: [0.2, 0.1], strokes: 0.25, gloss: 0.2 };
   const pale: Look = { as: 'oil', light: ['#E8E2D6', '#F1ECE1'], dark: ['#5F594D', '#8F887A'], along: 'y', span: [0.2, 0.1], strokes: 0.15 };

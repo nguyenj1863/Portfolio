@@ -1,6 +1,6 @@
 """
-Off the Clock, baking and lattes: a cake in the shape of a turtle that is not
-pleased about it, on a white plate, and a small latte.
+Off the Clock, baking and lattes: a turtle that is not pleased about it sits on
+a cake and fishes for marshmallows in a latte.
 
   blender --background --factory-startup --python assets-src/blender/stage/build_treats.py
 
@@ -10,21 +10,29 @@ piped along every seam; the belly is vanilla sponge in four layers with cream
 between them; the eyes, the nostrils and the mouth are chocolate. All soft parts
 are fields of distances (sdf.py), so whatever is laid on them lies on them.
 
-Everything is in the turtle's own frame: it faces +z and sits on y = 0. The
-scene puts it on its plate, and turns it (src/lib/stage/scenes/shelf.turtle.ts).
+Its parts are in the turtle's own frame (it faces +z and sits on y = 0), and
+everything stands where it does in the scene, in the turtle's measure: how large
+that is, the scene decides (src/lib/stage/scenes/shelf.ts). What moves, and how,
+is in src/lib/stage/scenes/shelf.fishing.ts.
 
   turtle
     shell, rim            matcha sponge
     piping                cream along the seams of the shell
     belly, layers         vanilla sponge, and the cream between its layers
-    limbs, soles          two flippers, two feet, a tail; what is cut flat of the feet
+    limbs                 its feet and its tail
     head                  pivot at the neck
       face                the head itself, with its brows
       eyes, nostrils, mouth
+    reach                 pivot: both shoulders
+      flippers            the two front ones, round the grip of the rod
+      rod                 pivot: where it is held; it points along +z and is bent by the scene
+  sponge, filling, cream  the cake: three layers, matcha and cream between them, cream on top
   plate                   and a few crumbs on it
   latte
     cup                   with its handle, on its saucer
     milk                  what is in it (uv: seen from above, its handle to the right)
+  mallow_0 .. 3           each round its own middle
+  hook                    a small loop, and what hangs on it is stuck on the bend below
 """
 import math
 import os
@@ -256,18 +264,86 @@ def limbs(p):
         # the sole: cut flat
         e = both(e, (p - b) @ ahead - 0.012, 0.030)
         d = np.minimum(d, e)
-    # flippers that hang down over the belly, broad at the end
-    for a, b, turn in (((-0.330, 0.505, -0.030), (-0.402, 0.338, 0.240), (34, 0, -22)), ((0.330, 0.505, -0.030), (0.436, 0.356, 0.205), (28, 0, 34))):
-        e = pill(p, a, b, 0.060, 0.062)
-        e = join(e, egg(p, b, (0.070, 0.088, 0.056), turn), 0.08)
-        d = np.minimum(d, e)
     d = np.minimum(d, egg(p, (0.05, 0.056, -0.590), (0.048, 0.042, 0.075)))
     return d - sdf.handmade(p, 0.004, 0.0022, 17)
 
 
 with k.part("limbs", "vanilla", parent="turtle", smooth=180) as p:
-    p.add(sdf.mesh(limbs, (-0.56, 0.0, -0.70), (0.56, 0.62, 0.60), 0.0215, floor=0.0))
-    p.drop(lambda c, n: c.y < 0.0015 or (c.z < 0.20 and trunk(np.array([c[:]]))[0] < -0.02))
+    p.add(sdf.mesh(limbs, (-0.56, 0.0, -0.70), (0.56, 0.30, 0.60), 0.0215, floor=0.0))
+    # (its feet leave the cake when it pulls)
+    p.drop(lambda c, n: (c.y < 0.0015 and c.z < 0.14) or (c.z < 0.20 and trunk(np.array([c[:]]))[0] < -0.02))
+
+# both shoulders lie on one axis: about it the flippers lift the rod
+SHOULDERS = V(0.0, 0.505, -0.030)
+# where they hold it, and how steep it rests there (degrees)
+GRIP = V(0.0, 0.398, 0.412)
+REST = 37
+
+
+def leaf(p, way, broad, thick, up):
+    """a flipper along points: this broad and this thick at each of them, and flat toward `up`"""
+    way, up = np.array(way, float), np.array(up, float)
+    s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(way, axis=0), axis=1))])
+    d = None
+    for t in np.linspace(0, s[-1], 15):
+        at = lambda a: np.array([np.interp(t, s, np.asarray(a, float)[:, j]) for j in range(3)])
+        c, n = at(way), at(up)
+        ahead = np.array([np.interp(t + 0.02, s, way[:, j]) - np.interp(t - 0.02, s, way[:, j]) for j in range(3)])
+        ahead /= np.linalg.norm(ahead)
+        n = n - ahead * (n @ ahead)
+        n /= np.linalg.norm(n)
+        side = np.cross(ahead, n)
+        q = p - c
+        e = egg(np.stack([q @ ahead, q @ side, q @ n], 1), (0, 0, 0), (0.052, float(np.interp(t, s, broad)), float(np.interp(t, s, thick))))
+        d = e if d is None else join(d, e, 0.030)
+    return d
+
+
+def flippers(p):
+    d = np.full(len(p), 9.0)
+    for s in (-1, 1):
+        # out from under the shell, round the belly, broadest where they close round the grip
+        way = [(s * 0.246, 0.572, -0.030), (s * 0.340, 0.506, 0.082), (s * 0.318, 0.424, 0.226), (s * 0.188, 0.374, 0.356), (s * 0.056, 0.386, 0.412)]
+        up = [(s, 0.45, -0.1), (s, 0.25, 0.35), (s * 0.8, 0.15, 0.7), (s * 0.55, 0.1, 1.0), (s * 0.95, 0.1, 0.55)]
+        e = leaf(p, way, [0.052, 0.062, 0.074, 0.086, 0.084], [0.052, 0.054, 0.054, 0.052, 0.050], up)
+        d = np.minimum(d, both(e, 0.0085 - s * p[:, 0], 0.012))
+    return d - sdf.handmade(p, 0.0035, 0.0020, 17)
+
+
+k.pivot("reach", at=tuple(SHOULDERS), parent="turtle")
+with k.part("flippers", "vanilla", parent="reach", smooth=180) as p:
+    bm = sdf.mesh(flippers, (-0.46, 0.25, -0.14), (0.46, 0.66, 0.50), 0.0190)
+    bmesh.ops.translate(bm, verts=bm.verts[:], vec=Vector(-SHOULDERS))
+    p.add(bm)
+    p.drop(lambda c, n: trunk(np.array([c[:]]) + SHOULDERS)[0] < -0.03)
+
+# the rod: a cork grip, a small reel under it, and a blank that thins out and hangs a little
+LONG, HANGS = 0.92, 0.062
+
+
+def blank(z):
+    return Vector((0, -HANGS * max(0.0, z / LONG) ** 2.2, z))
+
+
+with k.part("rod", "grip", parent="reach", pivot=tuple(GRIP - SHOULDERS), smooth=50, long=LONG) as p:
+    n = 26
+    way = [blank(0.05 + (LONG - 0.05) * i / n) for i in range(n + 1)]
+    # (dark green as far as the first ring, graphite from there)
+    p.tube(way, 0.0112, seg=9, smooth=False, taper=lambda u: 1 - 0.62 * u, tone=lambda c: ("green", 0.86) if c.z < 0.245 else 1.0)
+    p.cyl(0.0190, 0.112, (0, 0, -0.002), "z", bevel=0.006, seg=20, tone=("white", 0.80))
+    p.cyl(0.0165, 0.016, (0, 0, -0.062), "z", bevel=0.005, seg=18, tone="graphite")
+    p.cyl(0.0160, 0.016, (0, 0, 0.061), "z", bevel=0.003, seg=18, tone="steel")
+    p.cyl(0.0140, 0.010, (0, blank(0.25).y, 0.250), "z", bevel=0.002, seg=14, tone="steel")
+    # the reel
+    p.cyl(0.0065, 0.040, (0, -0.030, 0.088), "y", bevel=0, seg=8, tone="graphite")
+    p.cyl(0.0390, 0.012, (-0.017, -0.066, 0.088), "x", bevel=0.003, seg=26, tone="graphite")
+    p.cyl(0.0390, 0.012, (0.017, -0.066, 0.088), "x", bevel=0.003, seg=26, tone="graphite")
+    p.cyl(0.0270, 0.026, (0, -0.066, 0.088), "x", bevel=0, seg=20, tone=("white", 0.86))
+    p.cyl(0.0055, 0.022, (-0.032, -0.044, 0.088), "x", bevel=0.002, seg=8, tone="steel")
+    # the rings the line runs through
+    for z, r in ((0.34, 0.0130), (0.52, 0.0110), (0.70, 0.0092), (0.888, 0.0075)):
+        q = blank(z)
+        p.ring(r, 0.0024, (0, q.y - r - 0.004, z), "z", seg=14, rseg=5, tone="steel")
 
 
 # ---------------------------------------------------------------------------
@@ -365,19 +441,32 @@ with k.part("mouth", "chocolate", parent="head", smooth=180) as p:
 
 
 # ---------------------------------------------------------------------------
+# where everything stands
+# ---------------------------------------------------------------------------
+CAKE = V(-0.430, 0.0, -0.370)
+CUP_AT = V(0.480, 0.0, 0.430)
+_way = CUP_AT - CAKE
+TURN = math.degrees(math.atan2(_way[0], _way[2]))
+_way /= np.linalg.norm(_way)
+# (it sits a little nearer to the latte than the cake's middle, and a little in the cream)
+WELL, TOP_OF_CAKE = 0.020, 0.386
+k.move("turtle", at=tuple(CAKE + _way * 0.055 + V(0, TOP_OF_CAKE - 0.012, 0)), rot=(0, TURN, 0))
+
+
+# ---------------------------------------------------------------------------
 # the plate
 # ---------------------------------------------------------------------------
-R = 0.665
-with k.part("plate", "china", smooth=50) as p:
-    prof = [(0.0, 0.020), (0.480, 0.020), (0.498, 0.0215), (0.518, 0.0270), (0.560, 0.0380), (R - 0.024, 0.0530), (R - 0.009, 0.0555), (R - 0.002, 0.0540), (R, 0.0505), (R - 0.004, 0.0470), (0.570, 0.0280), (0.510, 0.0120), (0.470, 0.0060), (0.452, 0.0), (0.432, 0.0), (0.425, 0.006), (0.0, 0.006)]
-    p.lathe(lib.densify(prof[:4], 0.12) + prof[4:], seg=84)
-    p.drop(lambda c, n: n.y < -0.9 and math.hypot(c.x, c.z) < 0.42)
+R = 0.660
+with k.part("plate", "china", pivot=tuple(CAKE), smooth=50) as p:
+    prof = [(0.0, WELL), (0.470, WELL), (0.560, WELL), (0.575, 0.0215), (0.592, 0.0262), (0.618, 0.0360), (R - 0.024, 0.0455), (R - 0.009, 0.0485), (R - 0.002, 0.0470), (R, 0.0435), (R - 0.004, 0.0400), (0.590, 0.0195), (0.545, 0.0085), (0.515, 0.0050), (0.497, 0.0), (0.476, 0.0), (0.468, 0.006), (0.0, 0.006)]
+    p.lathe(prof, seg=88)
+    p.drop(lambda c, n: (n.y < -0.9 and math.hypot(c.x, c.z) < 0.46) or (n.y > 0.9 and math.hypot(c.x, c.z) < 0.30))
 
-with k.part("crumbs", "matcha", smooth=180) as p:
+with k.part("crumbs", "sponge", pivot=tuple(CAKE), smooth=180) as p:
     rnd = np.random.default_rng(4)
-    for a, r, s in ((58, 0.500, 0.0130), (64, 0.535, 0.0080), (51, 0.560, 0.0060), (118, 0.500, 0.0085), (126, 0.525, 0.0060), (70, 0.495, 0.0065), (-52, 0.520, 0.0095), (-58, 0.560, 0.0060)):
+    for a, r, s in ((18, 0.572, 0.0120), (24, 0.590, 0.0075), (9, 0.585, 0.0060), (-31, 0.580, 0.0095), (-37, 0.600, 0.0060), (96, 0.578, 0.0085), (-74, 0.584, 0.0070)):
         x, z = r * math.sin(math.radians(a)), r * math.cos(math.radians(a))
-        y = float(np.interp(r, [q[0] for q in prof[:6]], [q[1] for q in prof[:6]]))
+        y = float(np.interp(r, [q[0] for q in prof[:7]], [q[1] for q in prof[:7]]))
         bm = lib.uv_sphere(s, 9, 6)
         for v in bm.verts:
             v.co *= 1 + 0.35 * (rnd.random() - 0.5)
@@ -385,39 +474,148 @@ with k.part("crumbs", "matcha", smooth=180) as p:
 
 
 # ---------------------------------------------------------------------------
-# the latte: a wide cup on its saucer
+# the cake: three layers of sponge, with matcha and cream between them, and cream on top
 # ---------------------------------------------------------------------------
-k.pivot("latte")
-CUP, TALL = 0.200, 0.196
-BASE = 0.026
-with k.part("cup", "china", parent="latte", smooth=50) as p:
-    # the saucer, with the ring the cup stands in
-    p.lathe([(0.0, 0.0185), (0.112, 0.0185), (0.120, 0.0205), (0.132, 0.0215), (0.150, 0.0235), (0.240, 0.0440), (0.288, 0.0560), (0.296, 0.0560), (0.299, 0.0530), (0.296, 0.0495), (0.200, 0.0240), (0.140, 0.0060), (0.134, 0.0), (0.122, 0.0), (0.118, 0.005), (0.0, 0.005)], seg=64)
-    p.drop(lambda c, n: n.y < -0.9 and math.hypot(c.x, c.z) < 0.115)
-    wall = 0.011
-    out = [(0.092, 0.0), (0.098, 0.002), (0.101, 0.012), (0.122, 0.030), (0.150, 0.058), (0.174, 0.095), (0.190, 0.137), (0.198, 0.176), (CUP, TALL - 0.004)]
-    rim = [(CUP - 0.0015, TALL - 0.0005), (CUP - 0.0055, TALL + 0.0010), (CUP - 0.0095, TALL - 0.0005)]
-    inside = [(CUP - wall, TALL - 0.005), (0.198 - wall, 0.176), (0.189 - wall, 0.140)]
-    p.lathe([(0.0, 0.004), (0.080, 0.004), (0.084, 0.0), *lib.densify(out, 0.03), *rim, *inside], (0, BASE - 0.004, 0), seg=64)
-    p.drop(lambda c, n: n.y < -0.9 and c.y < BASE + 0.004)
-    # its handle: a strap, thicker where it joins, with a rest for a thumb
-    way = [(0.1885, BASE + 0.150, 0), (0.222, BASE + 0.166, 0), (0.272, BASE + 0.152, 0), (0.286, BASE + 0.108, 0), (0.256, BASE + 0.066, 0), (0.200, BASE + 0.049, 0), (0.144, BASE + 0.057, 0)]
-    pts = lib.catmull([Vector(q) for q in way], 34)
-    bm, _ = lib.sweep(pts, lib.rrect_profile(0.030, 0.0165, 0.0075, 3), up_fn=lambda i, q: (0, 0, 1), scales=[(1.0 + 0.55 * max(0, 1 - i / 5, 1 - (len(pts) - 1 - i) / 6) ** 2,) * 2 for i in range(len(pts))])
+WIDE = 0.540
+SPONGE, MATCHA, WHIPPED = 0.088, 0.020, 0.022
+SEG = 112
+
+
+def band(p, prof, seed, out, small=0.0018, long=5.0):
+    """something round, with an edge that comes out a little further here than there (`out`), as it was spread by hand"""
+    p.lathe(prof, seg=SEG)
+    bm = p.pieces[-1][0]
+    bm.normal_update()
+    co = np.array([v.co[:] for v in bm.verts])
+    r = np.hypot(co[:, 0], co[:, 2])
+    there = np.clip((r - WIDE + 0.03) / 0.03, 0, 1)
+    ring = np.stack([co[:, 0] / np.maximum(r, 1e-6), co[:, 1] * 0.4, co[:, 2] / np.maximum(r, 1e-6)], 1)
+    wave = sdf.noise(ring * long + seed, seed) * out + sdf.noise(co * 26.0 + seed, seed + 1) * small
+    for v, w, x, z, q in zip(bm.verts, wave * there, co[:, 0], co[:, 2], r):
+        if q > 1e-6:
+            v.co.x += x / q * float(w)
+            v.co.z += z / q * float(w)
+    return bm
+
+
+LEVELS = []
+y = WELL
+for i in range(3):
+    LEVELS.append(y)
+    y += SPONGE + (MATCHA + WHIPPED if i < 2 else 0)
+UPPER = LEVELS[2] + SPONGE
+
+with k.part("sponge", "sponge", pivot=tuple(CAKE), smooth=180, layers=[float(q) for q in (*LEVELS, SPONGE)]) as p:
+    for i, y0 in enumerate(LEVELS):
+        w = WIDE - (0.0, 0.004, 0.001)[i]
+        y1 = y0 + SPONGE
+        # (a knife cut them level: only their sides are baked)
+        band(p, [(w - 0.045, y0 + 0.001), (w - 0.010, y0 + 0.001), (w - 0.002, y0 + 0.009), (w + 0.003, y0 + 0.026), (w + 0.004, (y0 + y1) / 2), (w + 0.003, y1 - 0.026), (w - 0.002, y1 - 0.009), (w - 0.010, y1 - 0.001), (w - 0.045, y1 - 0.001)], 31 + i, 0.0055, 0.0034)
+
+with k.part("filling", "matcha", pivot=tuple(CAKE), smooth=180) as p:
+    for i in (0, 1):
+        y0, w = LEVELS[i] + SPONGE, WIDE - 0.009
+        band(p, [(w - 0.05, y0), (w - 0.004, y0 + 0.001), (w + 0.003, y0 + 0.006), (w + 0.003, y0 + 0.014), (w - 0.004, y0 + MATCHA), (w - 0.05, y0 + MATCHA)], 41 + i, 0.0050)
+
+with k.part("cream", "cream", pivot=tuple(CAKE), smooth=180) as p:
+    for i in (0, 1):
+        y0, w = LEVELS[i] + SPONGE + MATCHA, WIDE - 0.004
+        band(p, [(w - 0.05, y0), (w - 0.006, y0), (w + 0.006, y0 + 0.005), (w + 0.009, y0 + 0.012), (w + 0.005, y0 + 0.019), (w - 0.006, y0 + WHIPPED), (w - 0.05, y0 + WHIPPED)], 51 + i, 0.0090)
+    # what lies on top is soft: it has a round edge, and here and there it has begun to come down
+    bm = bmesh.new()
+    rows = []
+    turnings = np.linspace(0, 2 * math.pi, SEG, endpoint=False)
+    circle = np.stack([np.sin(turnings), np.zeros(SEG), np.cos(turnings)], 1)
+    slow = sdf.noise(circle * 1.9 + 7.0, 61)
+    fast = sdf.noise(circle * 5.2 + 3.0, 62)
+    drape = 0.022 + 0.030 * np.clip(slow + 0.55 * fast, 0, 1.2) ** 1.4
+    full = 0.012 + 0.004 * fast
+    T = TOP_OF_CAKE
+    # (radius, height) from the middle outward, then over the edge: `d` how far it comes down there, `f` how far it stands out
+    side = [lambda d, f: (WIDE - 0.150, T), lambda d, f: (WIDE - 0.085, T + 0.001), lambda d, f: (WIDE - 0.042, T), lambda d, f: (WIDE - 0.016, T - 0.004), lambda d, f: (WIDE + f * 0.55, T - 0.012), lambda d, f: (WIDE + f, T - 0.026), lambda d, f: (WIDE + f, UPPER - d * 0.45), lambda d, f: (WIDE + f * 0.92, UPPER - d * 0.80), lambda d, f: (WIDE + f * 0.55, UPPER - d), lambda d, f: (WIDE - 0.004, UPPER - d * 0.98)]
+    for r, h in ((0.0, T), (0.16, T), (0.29, T)):
+        rows.append([bm.verts.new((r * c[0], h, r * c[2])) for c in circle] if r else [bm.verts.new((0, h, 0))])
+    for g in side:
+        rows.append([bm.verts.new((g(d, f)[0] * c[0], g(d, f)[1], g(d, f)[0] * c[2])) for c, d, f in zip(circle, drape, full)])
+    for j in range(SEG):
+        j2 = (j + 1) % SEG
+        bm.faces.new((rows[0][0], rows[1][j], rows[1][j2]))
+        for a, b in zip(rows[1:], rows[2:]):
+            bm.faces.new((a[j], b[j], b[j2], a[j2]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bm.normal_update()
+    if sum(f.normal.y for f in bm.faces) < 0:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
+    # (a palette knife went round on it once)
+    co = np.array([v.co[:] for v in bm.verts])
+    r = np.hypot(co[:, 0], co[:, 2])
+    marks = 0.0034 * np.sin(r * 88.0 + np.arctan2(co[:, 0], co[:, 2]) * 1.0) * np.clip((WIDE - 0.02 - r) / 0.03, 0, 1) * (r > 0.3)
+    for v, h, q in zip(bm.verts, marks, sdf.handmade(co, 0.0035, 0.0018, 63)):
+        v.co += v.normal * float(q)
+        v.co.y += float(h)
     p.add(bm)
 
-LEVEL = BASE + 0.166
-with k.part("milk", "own", parent="latte", smooth=180, level=LEVEL, r=0.185) as p:
+
+# ---------------------------------------------------------------------------
+# the latte: a wide cup on its saucer, as large as a pond
+# ---------------------------------------------------------------------------
+HANDLE = -26
+k.pivot("latte", at=tuple(CUP_AT), rot=(0, HANDLE, 0))
+CUP, TALL = 0.430, 0.318
+BASE = 0.034
+SAUCER = 0.535
+with k.part("cup", "china", parent="latte", smooth=50) as p:
+    # the saucer, with the ring the cup stands in
+    p.lathe([(0.0, 0.0260), (0.196, 0.0260), (0.232, 0.0260), (0.242, 0.0290), (0.262, 0.0300), (0.300, 0.0330), (0.440, 0.0600), (SAUCER - 0.018, 0.0755), (SAUCER - 0.006, 0.0762), (SAUCER, 0.0725), (SAUCER - 0.005, 0.0675), (0.380, 0.0330), (0.290, 0.0090), (0.276, 0.0), (0.252, 0.0), (0.244, 0.007), (0.0, 0.007)], seg=80)
+    p.drop(lambda c, n: (n.y < -0.9 and math.hypot(c.x, c.z) < 0.24) or (n.y > 0.9 and math.hypot(c.x, c.z) < 0.12))
+    wall = 0.021
+    out = [(0.200, 0.0), (0.212, 0.003), (0.218, 0.020), (0.264, 0.050), (0.324, 0.096), (0.374, 0.156), (0.408, 0.222), (0.425, 0.286), (CUP, TALL - 0.007)]
+    rim = [(CUP - 0.0025, TALL - 0.0010), (CUP - 0.0105, TALL + 0.0018), (CUP - 0.0185, TALL - 0.0010)]
+    inside = [(CUP - wall, TALL - 0.009), (0.425 - wall, 0.286), (0.415 - wall, 0.246)]
+    p.lathe([(0.0, 0.006), (0.176, 0.006), (0.184, 0.0), *lib.densify(out, 0.05), *rim, *inside], (0, BASE - 0.006, 0), seg=80)
+    p.drop(lambda c, n: n.y < -0.9 and c.y < BASE + 0.006)
+    # its handle: a strap, thicker where it joins, with a rest for a thumb
+    way = [(0.408, BASE + 0.236, 0), (0.468, BASE + 0.264, 0), (0.552, BASE + 0.246, 0), (0.582, BASE + 0.176, 0), (0.534, BASE + 0.108, 0), (0.432, BASE + 0.080, 0), (0.322, BASE + 0.092, 0)]
+    pts = lib.catmull([Vector(q) for q in way], 38)
+    bm, _ = lib.sweep(pts, lib.rrect_profile(0.056, 0.030, 0.0135, 3), up_fn=lambda i, q: (0, 0, 1), scales=[(1.0 + 0.50 * max(0, 1 - i / 5, 1 - (len(pts) - 1 - i) / 6) ** 2,) * 2 for i in range(len(pts))])
+    p.add(bm)
+
+LEVEL, POND = BASE + 0.272, 0.4015
+with k.part("milk", "own", parent="latte", smooth=180, level=LEVEL, r=POND) as p:
     # it stands a little higher at the edge, where it clings to the cup
-    bm = lib.lathe([(0.0, 0.0), *[(0.185 * i / 9, 0.0006 * (i / 9) ** 2 + (0.0035 if i == 9 else 0.0012 if i == 8 else 0)) for i in range(1, 10)]], 48)
+    bm = lib.lathe([(0.0, 0.0), *[(POND * i / 9, 0.0012 * (i / 9) ** 2 + (0.0065 if i == 9 else 0.0022 if i == 8 else 0)) for i in range(1, 10)]], 64)
     uv = bm.loops.layers.uv.new("UVMap")
     for f in bm.faces:
         for lp in f.loops:
-            lp[uv].uv = (0.5 + lp.vert.co.x / 0.37, 0.5 + lp.vert.co.y / 0.37)
+            lp[uv].uv = (0.5 + lp.vert.co.x / (2 * POND), 0.5 + lp.vert.co.y / (2 * POND))
     bm.normal_update()
     if sum(f.normal.z for f in bm.faces) < 0:
         bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
     p.add(bm, (0, LEVEL, 0), None, 1.0, Matrix.Rotation(-math.pi / 2, 4, "X"))
 
+
+# ---------------------------------------------------------------------------
+# what it fishes for, and with
+# ---------------------------------------------------------------------------
+for i, (r, h, e, lean) in enumerate(((0.0600, 0.0780, 0.0230, 0.10), (0.0560, 0.0700, 0.0215, -0.08), (0.0585, 0.0660, 0.0225, 0.05), (0.0530, 0.0740, 0.0200, -0.12))):
+
+    def puff(p, r=r, h=h, e=e, lean=lean, i=i):
+        # cut a little askew, and no two of them quite round
+        q = p.copy()
+        q[:, 0] = q[:, 0] - lean * q[:, 1]
+        q[:, 2] = q[:, 2] * (1 + 0.05 * (i % 2)) + 0.05 * q[:, 1]
+        waist = 0.0022 * np.cos(q[:, 1] / h * 2 * math.pi)
+        return sdf.drum(q, (0, 0, 0), r, h, e) + waist - sdf.handmade(p * 2.4, 0.0026, 0.0012, 71 + i)
+
+    with k.part(f"mallow_{i}", "mallow", (CUP_AT[0] + 0.2 * math.cos(1.6 * i), LEVEL, CUP_AT[2] + 0.2 * math.sin(1.6 * i)), smooth=180, tall=h, wide=r) as p:
+        p.add(sdf.mesh(puff, (-0.09, -0.06, -0.09), (0.09, 0.06, 0.09), 0.0150))
+
+with k.part("hook", "slate", (CUP_AT[0], LEVEL + 0.3, CUP_AT[2]), smooth=180) as p:
+    p.ring(0.0165, 0.0046, (0, 0, 0), "z", seg=20, rseg=7)
+    bend = [(0, -0.018, 0), (0, -0.040, 0), (0, -0.062, 0), (0.007, -0.080, 0), (0.024, -0.086, 0), (0.038, -0.074, 0), (0.041, -0.056, 0)]
+    p.tube(bend, 0.0044, seg=7, samples=22)
+
 if __name__ == "__main__":
-    k.export(rays=40, dist=0.13, strength=1.1, apart=[["plate", "crumbs"], ["cup", "milk"]], skip=("crumbs", "milk"))
+    # (the flippers move: the shade they lay on the belly is the scene's)
+    loose = [f"mallow_{i}" for i in range(4)] + ["hook"]
+    k.export(rays=40, dist=0.13, strength=1.1, apart=[["cup"], ["flippers"]], skip=("crumbs", "milk", "rod", *loose))

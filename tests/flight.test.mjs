@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
 import { CRATE, S, SLOTS, STAND, THICK, Way, inCrate, inFront } from '../src/lib/stage/scenes/music.flight.ts';
-import { STANDS } from '../src/lib/stage/scenes/shelf.turns.ts';
+import { STANDS, WAY } from '../src/lib/stage/scenes/shelf.ring.ts';
 
 /** a box: its middle, its axes, half its sizes */
 const box = (p, q, h) => ({ p: p.clone(), a: [0, 1, 2].map((i) => new THREE.Vector3().setComponent(i, 1).applyQuaternion(q)), h });
@@ -82,7 +82,7 @@ test('crate and records turn on the table with the title round them, and even a 
   const deep = +src('letters.ts').match(/const DEPTH = ([\d.]+)/)[1];
   const [, radius, pulled] = src('scenes/music.ts').match(/const DISC = ([\d.]+)[^]*const PULLED = ([\d.]+)/).map(Number);
   const { size, x, z } = STANDS.music;
-  const far = (p) => Math.hypot(p.x + x, p.z + z) * size;
+  const far = (p) => Math.hypot((p.x - x) * size, (p.z - z) * size + WAY.front);
   const corners = (b) => [0, 1, 2, 3, 4, 5, 6, 7].map((n) => b.a.reduce((p, a, i) => p.addScaledVector(a, n & (1 << i) ? b.h[i] : -b.h[i]), b.p.clone()));
   for (const w of crate()) for (const c of corners(w)) assert.ok(far(c) < table, `the crate reaches ${far(c)}`);
   inFront(0, P, Q);
