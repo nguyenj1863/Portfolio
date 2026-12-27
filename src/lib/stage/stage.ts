@@ -1230,7 +1230,8 @@ export class Stage {
   private divide() {
     const { drive } = this;
     const { x: W, y: H } = SHARED.uRes.value;
-    const i = Math.floor(drive.row.x);
+    // (pulled back beyond the first entry, that is still the one that is seen)
+    const i = Math.max(0, Math.floor(drive.row.x));
     const [x, z] = wallAt(clamp01(drive.fan / Math.PI) * Math.PI);
     const at = drive.k <= 0 ? W : drive.k >= 1 ? 0 : Math.round(clamp01(A.set(x, PIVOT, z).project(this.engine.cam.camera).x * 0.5 + 0.5) * W);
     // (its middle is what counts for a shadow)
