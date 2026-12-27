@@ -22,15 +22,13 @@ export interface Tier {
   antialias: boolean;
   /** how many layers wool is made of (stipple/felt.ts) */
   wool: number;
-  /** how many entries on either side of the visitor are built ahead of time: a phone has less memory, and its data costs more */
-  ahead: number;
   /** how long the side of a triangle may be while a ring runs through a sculpture (swell.ts; m) */
   fine: number;
 }
 const TIERS: Record<TierName, Tier> = {
-  low: { name: 'low', maxDpr: 1.5, antialias: false, wool: 4, ahead: 2, fine: 0.09 },
-  medium: { name: 'medium', maxDpr: 1.75, antialias: true, wool: 6, ahead: Infinity, fine: 0.06 },
-  high: { name: 'high', maxDpr: 2, antialias: true, wool: 7, ahead: Infinity, fine: 0.045 },
+  low: { name: 'low', maxDpr: 1.5, antialias: false, wool: 4, fine: 0.09 },
+  medium: { name: 'medium', maxDpr: 1.75, antialias: true, wool: 6, fine: 0.06 },
+  high: { name: 'high', maxDpr: 2, antialias: true, wool: 7, fine: 0.045 },
 };
 
 function pickTier(): TierName {
@@ -165,12 +163,15 @@ export class Engine {
   /**
    * Compile the shaders `objs` will need before they are first drawn. A
    * program's first use otherwise stalls the page while the driver builds it.
-   * Says whether the driver accepted them all.
+   * Says whether the driver accepted them all. `calm` says when one may be
+   * built without anybody seeing a frame that takes longer.
    */
-  async precompile(objs: THREE.Object3D[]) {
+  async precompile(objs: THREE.Object3D[], calm?: () => boolean) {
     const r = this.renderer;
     const { camera } = this.cam;
-    if (r.extensions.has('KHR_parallel_shader_compile')) {
+    // (Safari on a phone has that too, but twenty at once stopped the picture for most of a second)
+    const gently = calm && this.tier.name === 'low';
+    if (!gently && r.extensions.has('KHR_parallel_shader_compile')) {
       await Promise.all(objs.map((o) => r.compileAsync(o, camera, this.scene)));
       return this.accepted(objs);
     }
@@ -180,6 +181,7 @@ export class Engine {
     for (const o of objs) o.traverse((m) => (m as THREE.Mesh).material && all.push(m as THREE.Mesh));
     let from = performance.now();
     for (const m of all) {
+      while (gently && !calm()) await new Promise(requestAnimationFrame);
       const { children } = m;
       m.children = [];
       r.compile(m, camera, this.scene);

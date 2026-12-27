@@ -134,6 +134,8 @@ const FADE_WAIT_FIRST = 1.5;
 /** what a waiting scene hands to the graphics card per frame: bytes of its shapes, or pictures for this long (ms) */
 const WARM_BYTES = 1.6e6;
 const WARM_MS = 2;
+/** surfaces of a scene somebody waits for that are drawn for the first time in one frame */
+const PIECES = 3;
 
 /** this many frames in a row that could not be drawn, and the stage gives up */
 const BROKEN = 30;
@@ -312,6 +314,8 @@ export class Stage {
   /** what is being built, and waits until nothing moves (`quiet`) */
   private waiting: (() => void)[] = [];
   private warming: { cell: Cell; items: (Shape & { bytes: number })[]; maps: THREE.Texture[] } | null = null;
+  /** the one that is about to show, and what waits for that */
+  private piece: { cell: Cell; items: Shape[]; maps: THREE.Texture[]; done(): void } | null = null;
   private readonly warmScene = new THREE.Scene();
   private intro: { t: number; held: number; begun: boolean; failed: boolean; words: boolean; it: Opening | null } | null = null;
   private fade: { phase: 'out' | 'wait' | 'in'; alpha: number; waited: number; limit: number; then: (() => void) | null } | null = null;
@@ -652,12 +656,13 @@ export class Stage {
   // loading
   // -------------------------------------------------------------------------
 
-  /** what to build next: here, then next door, then the rest while nothing is happening (on a small device only what is near) */
+  /** what to build next: here, then next door, then the rest while nothing is happening */
   private enqueue() {
     const { at } = this.drive.row;
     this.queue = this.cells
-      .filter((c) => c.state === 'empty' && Math.abs(c.index - at) <= this.engine.tier.ahead)
-      .map((c) => ({ c, cost: Math.abs(c.index - at) * 2 + (c.index < at ? 1 : 0) }))
+      .filter((c) => c.state === 'empty')
+      // (the last one is where a visitor jumps to from anywhere, to get in touch: it comes after those next door)
+      .map((c) => ({ c, cost: c.index === this.cells.length - 1 ? Math.min(3.5, Math.abs(c.index - at) * 2) : Math.abs(c.index - at) * 2 + (c.index < at ? 1 : 0) }))
       .sort((a, b) => a.cost - b.cost)
       .map((o) => o.c);
     this.pump();
@@ -669,14 +674,18 @@ export class Stage {
     return !!this.intro || !!this.guide || !this.drive.still || this.pointer.dragging || this.engine.veil.on || !ripple.still || !!labels?.tipping || !!scene?.moving;
   }
 
+  /** the others wait, but not while the one in front does: it can't begin before the one that is under way is done */
+  private get held() {
+    return this.busy && this.current.state === 'ready';
+  }
+
   /** a scene asks before every long piece of its building: the one in front goes on at once, the others when nothing moves */
   private quiet(c: Cell) {
     return c === this.current || !this.alive ? Promise.resolve() : new Promise<void>((go) => this.waiting.push(go));
   }
 
   private goOn() {
-    // (the one in front can't begin before the one that is under way is done)
-    if (!this.waiting.length || (this.busy && this.current.state === 'ready')) return;
+    if (!this.waiting.length || this.held) return;
     for (const go of this.waiting.splice(0)) go();
   }
 
@@ -708,7 +717,7 @@ export class Stage {
         c.swell.let(scene.art);
         const parts = [scene.art, ...(labels ? [labels.group] : [])];
         if (labels) labels.group.visible = true;
-        built = await this.engine.precompile(parts);
+        built = await this.engine.precompile(parts, this.intro ? undefined : () => !this.alive || !this.held);
         if (labels) labels.group.visible = false;
       } catch {
         // compiling up front is only an optimisation
@@ -720,6 +729,13 @@ export class Stage {
         release(scene);
         labels?.dispose();
         throw new Error('a shader did not build');
+      }
+      // (somebody who jumps to it on a phone would see its first frame take a second)
+      if (c === this.current && !this.intro && this.engine.tier.name === 'low') await this.piecemeal(c, [scene.art, labels?.group]);
+      if (!this.alive) {
+        release(scene);
+        labels?.dispose();
+        return;
       }
       c.scene = scene;
       if (this.intro && c === this.current && this.intro.t < WHEN.lifts) scene.doze?.();
@@ -753,10 +769,34 @@ export class Stage {
 
   /** hand a scene's buffers and pictures to the graphics card a little at a time, so its first frame doesn't stall */
   private warm(c: Cell) {
+    this.warming = { cell: c, ...this.pieces([c.table, c.labels?.group]) };
+  }
+
+  /** the same for the one that is wanted now, before it shows: a few pieces a frame, each surface once */
+  private piecemeal(c: Cell, from: (THREE.Object3D | undefined)[]) {
+    const { items, maps } = this.pieces(from);
+    const seen = new Set<THREE.Material>();
+    const first = items.filter((i) => !seen.has(i.material) && seen.add(i.material));
+    return new Promise<void>((done) => (this.piece = { cell: c, items: first, maps, done }));
+  }
+
+  private pieceSome() {
+    const p = this.piece;
+    if (!p) return;
+    if (p.cell !== this.current || (!p.items.length && !p.maps.length)) {
+      this.piece = null;
+      p.done();
+      return;
+    }
+    if (p.maps.length) this.engine.renderer.initTexture(p.maps.pop()!);
+    if (p.items.length) this.hand(p.items.splice(0, PIECES));
+  }
+
+  private pieces(from: (THREE.Object3D | undefined)[]) {
     const items: NonNullable<typeof this.warming>['items'] = [];
     const seen = new Set<THREE.BufferGeometry>();
     const maps = new Set<THREE.Texture>();
-    for (const g of [c.table, c.labels?.group])
+    for (const g of from)
       g?.traverse((o) => {
         const m = o as THREE.Mesh;
         if (m.material) for (const t of mapsOf(m.material)) maps.add(t);
@@ -767,7 +807,7 @@ export class Stage {
         for (const a of Object.values(m.geometry.attributes)) bytes += (a as THREE.BufferAttribute).array?.byteLength ?? 0;
         items.push({ geometry: m.geometry, material: m.material as THREE.Material, bytes });
       });
-    this.warming = { cell: c, items, maps: [...maps] };
+    return { items, maps: [...maps] };
   }
 
   private warmSome() {
@@ -1008,6 +1048,7 @@ export class Stage {
     this.feel();
     this.pointer.frame();
     this.goOn();
+    this.pieceSome();
     if (!this.busy) {
       const { current: c } = this;
       if (c.scene && c.here && !this.loading && !this.warming && !this.reduced) this.finer(c, FINER_MS);
@@ -1445,6 +1486,7 @@ export class Stage {
   dispose() {
     this.alive = false;
     for (const go of this.waiting.splice(0)) go();
+    this.piece?.done();
     this.guide?.end();
     this.pointer.dispose();
     this.disposers.forEach((d) => d());
