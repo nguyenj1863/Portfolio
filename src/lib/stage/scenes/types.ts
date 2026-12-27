@@ -45,6 +45,8 @@ export interface SceneContext {
   compact: () => boolean;
   /** have the shaders of something that will be shown soon built in the meantime */
   prepare(o: THREE.Object3D): void;
+  /** before a long piece of work: a scene that isn't in front goes on when nothing moves that it would show in */
+  quiet(): Promise<void>;
   /** the stage's camera, for things that turn to the viewer */
   camera: THREE.PerspectiveCamera;
   /** where the visitor's mouse is on the stage (-1..1, y up); null when it isn't */

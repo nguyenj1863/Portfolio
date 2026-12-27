@@ -167,7 +167,7 @@ Most treatments are in `src/lib/stage/stipple/`. The [art direction](ART_DIRECTI
 
 ## Loading
 
-As the page's first script runs, it asks for the stage's code and the models of the scene that is wanted first (`models.ts`). After that the stage builds one scene at a time, nearest first, and only while nothing moves. A computer builds all of them. A small device builds two on either side of the visitor, and the others when somebody gets there (`ahead` in `engine.ts`). Every scene stays once it is built, so coming back is instant.
+As the page's first script runs, it asks for the stage's code and the models of the scene that is wanted first (`models.ts`). After that the stage builds one scene at a time, nearest first, and only while nothing moves: no journey, no hand on the turntable, no ring, no technology on its way. A build that is under way when something begins to move waits at its next break (`quiet` in `stage.ts`: before a model is dressed, before its shaders and before its outline). The scene that somebody has arrived at waits for nothing. A computer builds all of them. A small device builds two on either side of the visitor, and the others when somebody gets there (`ahead` in `engine.ts`). Every scene stays once it is built, so coming back is instant.
 
 A scene that is built ahead is also handed to the graphics card ahead, a little per frame (`Stage.warm`): its pictures, its buffers, and a draw of each of its shapes into a single pixel. Without that its first appearance would stall.
 

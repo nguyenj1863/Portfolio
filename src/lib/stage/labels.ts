@@ -347,6 +347,11 @@ export class Labels {
     return this.items.some((it) => it.delay > 0 || it.out !== it.want);
   }
 
+  /** one has been clicked and isn't back yet */
+  get tipping() {
+    return this.items.some((it) => it.since < TIPPED);
+  }
+
   /** everything in its place at once, or gone (reduced motion) */
   settle(out: boolean, frame: THREE.Matrix4) {
     this.frame.copy(frame);

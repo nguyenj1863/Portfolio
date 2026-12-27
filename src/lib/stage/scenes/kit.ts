@@ -129,6 +129,7 @@ export class Kit {
    */
   static async load(ctx: SceneContext, name: string, over: Record<string, Partial<Look> | string> = {}, own?: (kit: Kit) => void) {
     const gltf = await loadGLB(name);
+    await ctx.quiet();
     const kit = new Kit();
     kit.root.name = `kit:${name}`;
     const tree = gltf.scene.clone(true);

@@ -307,6 +307,8 @@ export class Stage {
   private readonly view: View = { ...VIEW };
   private queue: Cell[] = [];
   private loading: Cell | null = null;
+  /** what is being built, and waits until nothing moves (`quiet`) */
+  private waiting: (() => void)[] = [];
   private warming: { cell: Cell; items: (Shape & { bytes: number })[]; maps: THREE.Texture[] } | null = null;
   private readonly warmScene = new THREE.Scene();
   private intro: { t: number; held: number; begun: boolean; failed: boolean; words: boolean; it: Opening | null } | null = null;
@@ -659,8 +661,21 @@ export class Stage {
     this.pump();
   }
 
+  /** something is moving that one long frame would show in: the other scenes wait */
   private get busy() {
-    return !!this.intro || !!this.guide || !this.drive.still || this.pointer.dragging || this.engine.veil.on;
+    const { ripple, labels } = this.current;
+    return !!this.intro || !!this.guide || !this.drive.still || this.pointer.dragging || this.engine.veil.on || !ripple.still || !!labels?.tipping;
+  }
+
+  /** a scene asks before every long piece of its building: the one in front goes on at once, the others when nothing moves */
+  private quiet(c: Cell) {
+    return c === this.current || !this.alive ? Promise.resolve() : new Promise<void>((go) => this.waiting.push(go));
+  }
+
+  private goOn() {
+    // (the one in front can't begin before the one that is under way is done)
+    if (!this.waiting.length || (this.busy && this.current.state === 'ready')) return;
+    for (const go of this.waiting.splice(0)) go();
   }
 
   private pump() {
@@ -680,6 +695,7 @@ export class Stage {
         c.entry.scene === 'empty' ? emptyScene() : SCENE_LOADERS[c.entry.scene](this.context(c)),
         c.entry.tech.length ? Labels.create(c.entry.tech, c.entry.spots) : null,
       ]);
+      await this.quiet(c);
       if (!this.alive) {
         release(scene);
         labels?.dispose();
@@ -695,6 +711,7 @@ export class Stage {
       } catch {
         // compiling up front is only an optimisation
       }
+      await this.quiet(c);
       if (!this.alive) return;
       // a driver that refuses a shader would leave a hole in the picture
       if (!built) {
@@ -822,6 +839,7 @@ export class Stage {
         c.swell.let(o);
         void this.engine.precompile([o]).catch(() => {});
       },
+      quiet: () => this.quiet(c),
       camera: this.engine.cam.camera,
       pointer: () => (c === this.current && !this.pointer.at.touch && (this.pointer.inside || this.pointer.holding) ? this.pointer.at : null),
       tint: (color) => {
@@ -987,6 +1005,7 @@ export class Stage {
     under.end();
     this.feel();
     this.pointer.frame();
+    this.goOn();
     if (!this.busy) {
       const { current: c } = this;
       if (c.scene && c.here && !this.loading && !this.warming && !this.reduced) this.finer(c, FINER_MS);
@@ -1415,6 +1434,7 @@ export class Stage {
 
   dispose() {
     this.alive = false;
+    for (const go of this.waiting.splice(0)) go();
     this.guide?.end();
     this.pointer.dispose();
     this.disposers.forEach((d) => d());
