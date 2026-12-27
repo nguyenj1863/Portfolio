@@ -193,9 +193,9 @@ export const STUDIES: Record<string, Words> = {
 
 /**
  * The case study about the site itself is about its design, so it goes from
- * one design question to the next and has no problem and no results. How it is
- * built comes last. The reasons are John's own; what it says about the site is
- * checked in tests/study.test.mjs.
+ * one design question to the next and has no problem and no results. The
+ * reasons are John's own; what it says about the site is checked in
+ * tests/study.test.mjs.
  */
 export interface Chapter {
   title: string;
@@ -204,7 +204,6 @@ export interface Chapter {
   points?: { what: string; why: string }[];
   /** what is shown after it (components/study/Site.tsx) */
   shows?: 'shade' | 'colour' | 'versions';
-  detail?: Note[];
 }
 
 export const SITE: Chapter[] = [
@@ -285,39 +284,6 @@ export const SITE: Chapter[] = [
       'One of them had wooden furniture, orange roofs, red levers and yellow switches. It looked like a box of toys, so I went back to black, white and silver and left the humour to the ideas.',
     ],
     shows: 'versions',
-  },
-  {
-    title: 'How it is made',
-    says: ['The design came first. These are the decisions that made it work in a browser.'],
-    points: [
-      {
-        what: 'The models are scripts',
-        why: 'Each sculpture is a Python script that Blender runs in the background. That is slower to start with than modelling by hand, but sizes are numbers in a file, so a change is an edit and not a new model.',
-      },
-      {
-        what: 'The shading is a pen drawing',
-        why: 'Custom shaders turn light into dots: few where it is bright, more and larger ones where it is dark. The dots belong to the object, so they turn with it instead of sliding over the screen.',
-      },
-      {
-        what: 'The letters have weight',
-        why: 'A letter hangs from the point where you took it and falls when you let go. The simulation only has to know about letters, so there is no physics engine to download.',
-      },
-      {
-        what: 'One number moves everything',
-        why: 'It says how far along the row of projects you are. Sculptures, letters, colours and timeline all follow it, so scrolling back undoes exactly what scrolling did.',
-      },
-      {
-        what: 'It works without 3D',
-        why: 'Pages are rendered on the server. Without WebGL a still picture takes the sculpture’s place, and anyone who asked for less motion sees everything at rest. Links, menus and case studies work with a keyboard.',
-      },
-    ],
-    detail: [
-      'One ray decides what you touch. It goes from the pointer into the scene, and the nearest thing it meets answers: a letter, a technology piece or a part of the sculpture. Only when there is none of these does a drag turn the whole model, so pulling a letter never moves what is behind it.',
-      'On a phone the words move below the sculpture, and the camera, the technology pieces and the letters have positions of their own.',
-      'The sculpture in view loads first. The others follow while nothing is moving, and a phone fetches only the ones nearby.',
-      'All models together are compressed to under 3 MB. The drawing resolution drops by itself on a slow graphics card.',
-      'The wireframe on this page shows the real mesh of the homepage’s seal, with every fourth line drawn. Automated tests check the words, the movement and the size of every model.',
-    ],
   },
 ];
 

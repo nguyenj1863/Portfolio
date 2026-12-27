@@ -62,27 +62,26 @@ test('every case study of a project says the same things in the same order, and 
   }
 });
 
-test('the one about this site goes through its design first, and how it is built comes last', () => {
+test('the one about this site is about its design from beginning to end', () => {
   assert.deepEqual(
     SITE.map((c) => c.title),
-    ['Finding a visual identity', 'Using colour to guide attention', 'Making it personal', 'Designing for curiosity', 'How the design changed', 'How it is made'],
+    ['Finding a visual identity', 'Using colour to guide attention', 'Making it personal', 'Designing for curiosity', 'How the design changed'],
   );
   assert.deepEqual(SITE.map((c) => c.shows).filter(Boolean), ['shade', 'colour', 'versions']);
   let shown = 0;
   for (const c of SITE) {
     for (const p of c.points ?? []) assert.ok(words(p.what) <= 9 && words(p.why) <= 42, `${c.title}: ${p.what}, ${words(p.why)} words`);
     shown += [c.title, ...c.says, ...(c.points ?? []).flatMap((p) => [p.what, p.why])].reduce((n, t) => n + words(t), 0);
-    assert.equal(!!c.detail, c === SITE.at(-1), 'only the last one has technical detail');
   }
   for (const v of VERSIONS) {
     assert.ok(words(v.what) <= 6 && words(v.why) <= 30, v.what);
     shown += words(v.what) + words(v.why);
   }
-  assert.ok(shown <= 940, `${shown} words`);
+  assert.ok(shown <= 740, `${shown} words`);
 });
 
 test('what the site says about itself is so', () => {
-  const said = SITE.flatMap((c) => [...c.says, ...(c.points ?? []).map((p) => p.why), ...(c.detail ?? [])]).join(' ');
+  const said = SITE.flatMap((c) => [...c.says, ...(c.points ?? []).map((p) => p.why)]).join(' ');
   const entry = STUDIED.find((e) => e.id === 'process');
   // thirteen of them, each with a page and a scene of its own
   assert.equal(ENTRIES.length, 13);
@@ -93,12 +92,7 @@ test('what the site says about itself is so', () => {
   const light = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0);
   assert.match(said, /white text can be read on it/);
   assert.ok(1.05 / (light(TECH_ACTIVE) + 0.05) > 4.5);
-  // no physics engine
-  assert.match(said, /no physics engine to download/);
-  const { dependencies } = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.ok(!Object.keys(dependencies).some((d) => /cannon|rapier|ammo|matter|planck|oimo|physx|box2d/i.test(d)));
   // what a pointer finds: the nearest, and the sculpture as a whole only when there is nothing else
-  assert.match(said, /the nearest thing it meets answers: a letter, a technology piece or a part of the sculpture/);
   const stage = fs.readFileSync(path.join(ROOT, 'src/lib/stage/stage.ts'), 'utf8');
   const find = stage.slice(stage.indexOf('private find('), stage.indexOf('private letterTarget('));
   assert.match(find, /l\.distance <= hit\.distance\)\) return this\.letterTarget[^]*return this\.partTarget[^]*return this\.labelTarget[^]*ray\.intersectObjects\(\[this\.plate\.mesh, c\.hull\]/);
@@ -106,15 +100,6 @@ test('what the site says about itself is so', () => {
   assert.match(said, /a ripple runs through the sculpture from the point you touched/);
   assert.match(find, /click: \(\) => this\.touch\(c\)/);
   assert.match(stage, /if \(!part\.click \|\| part\.rings\) this\.touch\(c\)/);
-  // the models
-  const dir = path.join(ROOT, 'public/models/stage');
-  assert.match(said, /under 3 MB/);
-  assert.ok(fs.readdirSync(dir).reduce((n, f) => n + fs.statSync(path.join(dir, f)).size, 0) < 3e6);
-  // the mesh in the wireframe: the cream was found along the squares of a cube, and every fourth line of those is drawn
-  const cuts = +fs.readFileSync(path.join(ROOT, 'assets-src/blender/stage/build_dessert.py'), 'utf8').match(/subdivide_edges\(bm, edges=bm\.edges\[:\], cuts=(\d+)/)[1];
-  const drawn = +fs.readFileSync(path.join(ROOT, 'src/lib/stage/scenes/website.ts'), 'utf8').match(/g = atan\(q\) \* ([\d.]+)/)[1];
-  assert.match(said, /every fourth line/);
-  assert.ok(Math.abs((drawn * Math.PI) / 4 - (cuts + 1) / 2 / 4) < 0.001);
 });
 
 test('a result says what kind of result it is, and the kind is the right one', () => {

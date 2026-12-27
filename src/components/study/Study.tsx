@@ -46,11 +46,11 @@ const FETCH_MORE: Record<string, () => Promise<unknown>> = {
 export const fetchFigure = (id: string) => FETCH[id]?.();
 
 export default function Study({ id }: { id: string }) {
-  return id === 'process' ? <Site id={id} /> : <Project id={id} />;
+  return id === 'process' ? <Site /> : <Project id={id} />;
 }
 
-function Site({ id }: { id: string }) {
-  return SITE.map(({ title, says, points, shows, detail }) => {
+function Site() {
+  return SITE.map(({ title, says, points, shows }) => {
     const Shown = shows && SHOWN[shows];
     return (
       <Fragment key={title}>
@@ -59,7 +59,6 @@ function Site({ id }: { id: string }) {
             <p key={text}>{text}</p>
           ))}
           {points && <Decisions of={points} />}
-          {detail && <Detail id={id} of={detail} />}
         </Part>
         {Shown && <Shown />}
       </Fragment>
