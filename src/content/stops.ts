@@ -343,13 +343,13 @@ export const SECTIONS: Section[] = [
         role: 'Team Lead',
         period: 'March 2026',
         place: ['GenAI Genesis 2026', 'Toronto, Ontario'],
-        lead: 'In rural communities, getting medical assistance during pregnancy can mean travelling long distances. We built an SMS-based prototype that lets expectant mothers check in with healthcare workers using a basic phone.',
+        lead: 'An AI-assisted maternal health platform that turns SMS check-ins into risk assessments, helping healthcare workers identify which pregnant women in rural communities may need urgent follow-up.',
         built: {
           head: 'What I built',
           points: [
-            'Led a four-person development team.',
-            'Built an SMS check-in system and health worker dashboard.',
-            'Grounded AI risk assessments in WHO maternal health guidelines and patient history using retrieval-augmented generation.',
+            'Led a four-person team building an SMS-based maternal health prototype.',
+            'Grounded AI risk assessments in WHO guidelines and patient history using retrieval-augmented generation.',
+            'Built a dashboard to help healthcare workers prioritize follow-up.',
           ],
         },
         tech: ['twilio', 'fastapi', 'claude', 'postgresql', 'react'],
@@ -423,7 +423,7 @@ export const SECTIONS: Section[] = [
         role: 'Developer, team of four',
         period: 'July 2025',
         place: ['Hack the 6ix 2025', 'Toronto, Ontario'],
-        lead: 'A prototype map of where new parks, rising rents and development could push Toronto residents out.',
+        lead: 'An interactive map that helps identify where Toronto can grow while minimizing environmental impact and the risk of displacing existing communities.',
         choices: {
           label: 'What the model shows',
           of: [
@@ -434,7 +434,11 @@ export const SECTIONS: Section[] = [
         },
         built: {
           head: 'What I built',
-          points: ['The Flask server that reads the city’s open data on parks, permits and housing.', 'The endpoint that gives the map a sustainability score for every neighbourhood.'],
+          points: [
+            'Integrated Toronto neighbourhood data covering green space, housing and development.',
+            'Built a Flask backend to process and compare neighbourhood indicators.',
+            'Connected it to an interactive map for exploring development and environmental tradeoffs.',
+          ],
         },
         tech: ['mapbox', 'flask', 'react', 'python', 'gemini'],
         spots: [{ at: [1.2, 1.44] }, { at: [-1.24, 1.42] }, { at: [1.42, 1.02] }, { at: [-1.42, 1.0] }, { at: [1.36, 0.6] }],
