@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://nguyenj1863s-projects.vercel.app/" title="Visit John Nguyen’s portfolio">
-    <img src="./docs/assets/marshmallow.svg" width="440" alt="A grumpy turtle fishes a marshmallow out of a latte while a seal watches under Windmill Island.">
+    <img src="./docs/assets/marshmallow.svg" width="420" alt="A grumpy turtle fishes a marshmallow out of a latte while a seal watches under Windmill Island.">
   </a>
 </p>
 
@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  I built this portfolio to show what I’ve worked on and how I solved problems along the way. I started coding by making worlds on Roblox, so I gave each project and job its own little 3D scene. You can <a href="https://nguyenj1863s-projects.vercel.app/kal-polymers">watch the sorting line at Kal-Polymers</a>, then <a href="https://nguyenj1863s-projects.vercel.app/kal-polymers/case-study">open the case study</a> to see how I built dashboards for the people running it.
+  I built this portfolio to show what I’ve worked on and how I solved problems along the way. I started coding by making worlds on Roblox, so I gave each project and job its own little 3D scene.
 </p>
 
 <p align="center">
