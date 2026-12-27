@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  I started coding by building little worlds on Roblox. Making this portfolio reminded me how much I still love that part of programming. I came here to show what I’ve worked on and ended up figuring out how a turtle could fish marshmallows out of a latte.
+  I built this portfolio to show what I’ve worked on and how I solved problems along the way. I started coding by making worlds on Roblox, so I gave each project and job its own little 3D scene. You can <a href="https://nguyenj1863s-projects.vercel.app/kal-polymers">watch the sorting line at Kal-Polymers</a>, then <a href="https://nguyenj1863s-projects.vercel.app/kal-polymers/case-study">open the case study</a> to see how I built dashboards for the people running it.
 </p>
 
 <p align="center">
