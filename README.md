@@ -1,19 +1,11 @@
-<pre align="center">
-        .-"""""""-.        
-      .'           '.      
-     /    o     o    \     
-    |  --    v    --  |    
-    |  --   \_/   --  |    
- .--'   __       __   '--. 
-(______(_ \_____/ _)______)
- \       \_)   (_/       / 
-  |  |  |  |  |  |  |  |  
-  |  |  |  |  |  |  |  |  
-   '-------------------'   
-</pre>
+<p align="center">
+  <a href="https://nguyenj1863s-projects.vercel.app/" title="Visit John Nguyen’s portfolio">
+    <img src="./docs/assets/seal-debug.svg" width="340" alt="Visit John Nguyen’s portfolio. A seal in round glasses types GET / on a strawberry computer, worries at HTTP 500, types a fix as smoke rises from the keyboard, then smiles at HTTP 200.">
+  </a>
+</p>
 
 <p align="center">
-  <strong>Next.js</strong> &nbsp;·&nbsp; <strong>React</strong> &nbsp;·&nbsp; <strong>TypeScript</strong> &nbsp;·&nbsp; <strong>Three.js</strong> &nbsp;·&nbsp; <strong>Blender</strong>
+  <img src="./docs/assets/stack/nextjs.svg" width="58" title="Next.js" alt="Next.js"><img src="./docs/assets/stack/react.svg" width="58" title="React" alt="React"><img src="./docs/assets/stack/typescript.svg" width="58" title="TypeScript" alt="TypeScript"><img src="./docs/assets/stack/threejs.svg" width="58" title="Three.js" alt="Three.js"><img src="./docs/assets/stack/blender.svg" width="58" title="Blender" alt="Blender">
 </p>
 
 <p align="center">
