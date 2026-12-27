@@ -21,11 +21,17 @@ const holding = () => page.evaluate(() => window.__stage.pointer.holding);
 for (const what of ['empty', 'sculpture', 'letter', 'technology'])
   test(`a swipe that begins on ${what} turns one page, and after a moment too where there is nothing to pick up`, async () => {
     for (const hold of /letter|technology/.test(what) ? [0] : [0, 170]) {
-      await go(page, '/karbon-digital');
-      const from = await spot(page, what);
-      assert.ok(from, `there is ${what}`);
-      await finger(page, from, UP, { hold, ms: 30 });
-      assert.equal(await at(page), '/kal-polymers', `after ${hold} ms`);
+      // (a technology may float in under the finger before it lands: then this wasn't the thing that was meant)
+      for (let tries = 0, other = true; other; tries++) {
+        assert.ok(tries < 6, `the finger lands on ${what}`);
+        await go(page, '/karbon-digital');
+        const from = await spot(page, what);
+        assert.ok(from, `there is ${what}`);
+        let lifts = false;
+        await finger(page, from, UP, { hold, ms: 30, before: async () => (lifts = await page.evaluate(() => !!window.__stage.pointer.press?.target?.liftable)) });
+        other = hold > 0 && lifts;
+        if (!other) assert.equal(await at(page), '/kal-polymers', `after ${hold} ms`);
+      }
     }
   });
 
