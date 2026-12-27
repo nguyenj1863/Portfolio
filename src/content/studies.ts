@@ -125,7 +125,6 @@ export const STUDIES: Record<string, Words> = {
     ],
     results: [
       ['Tested', '15 people studied for their exams with the test build.'],
-      ['Tested', '200+ automated tests run on Windows and macOS before every release.'],
       ['In beta', 'Feedback from the testers decides what I work on next.'],
     ],
   },

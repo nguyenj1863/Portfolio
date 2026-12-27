@@ -312,7 +312,7 @@ export const SECTIONS: Section[] = [
           points: [
             'A local AI model that writes the questions from your own notes, on your own computer.',
             'A review schedule that brings back what you missed sooner than what you know.',
-            'A native app in C++20 and Qt 6 with *200+* automated tests, tried by *15* users.',
+            'A native app in C++20 and Qt 6, tried by *15* users.',
           ],
         },
         tech: ['cpp20', 'qt', 'ollama', 'cmake'],
