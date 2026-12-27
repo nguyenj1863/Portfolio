@@ -1,48 +1,82 @@
-# john-website
+<h1 align="center">John Nguyen · Portfolio</h1>
 
-John Nguyen's portfolio: a small museum of odd machines. In the middle of the window stands one round plate, and on it one object at a time that shows what a job or a project was about. A machine reads documents and answers from them, a sorting line keeps its own score, a message crosses the country between a home and a clinic, a train runs round a small Toronto. Each can be turned all the way round, and the letters of every title can be picked up.
+<p align="center">
+  <a href="https://nguyenj1863s-projects.vercel.app/"><strong>Visit the portfolio ↗</strong></a> &nbsp; · &nbsp;
+  <a href="https://nguyenj1863s-projects.vercel.app/behind-the-site/case-study">Design case study</a> &nbsp; · &nbsp;
+  <a href="docs/ARCHITECTURE.md">Architecture</a> &nbsp; · &nbsp;
+  <a href="#run-locally">Run locally</a>
+</p>
 
-The words are plain, server-rendered HTML, and the site is complete without the 3D: where WebGL can't run, each entry shows a still of its scene.
+[![John Nguyen’s portfolio. A seal made of whipped cream uses a robotic arm to pick up a strawberry.](public/images/cards/home.jpg)](https://nguyenj1863s-projects.vercel.app/)
 
-## Quick start
+I built a rotating display for my work. Each project gets one object, and each object has a job. The camera at Kal-Polymers inspects plastic. The phone in Aasha carries a message across a river. The seal on the homepage just wants a strawberry.
 
-Node 22.18 or newer. (Next alone runs on 20; the tests and the scripts read TypeScript directly.)
+**Try it out.** Pick up a letter in my name and let go. Then give the scroll wheel a small nudge. The letters fall under gravity, but the whole display springs back into place.
 
-```bash
-npm install
-npm run dev          # http://localhost:3000
-npm run typecheck    # tsc --noEmit
-npm test             # travel, physics, gestures, the shipped models, the wording
-npm run test:touch   # swipes, taps and drags in Chrome, with the site running (BASE=http://…)
-npm run build        # production build
-npm start            # serve the production build
-```
+## Three stops on the tour
 
-No environment variables, keys or accounts are needed. No linter is configured: `npm run lint` only starts Next's set-up. While developing, Next's badge is off, but an error still shows itself in the lower left corner ("1 Issue").
+| [Karbon Digital](https://nguyenj1863s-projects.vercel.app/karbon-digital) | [Chromaticity](https://nguyenj1863s-projects.vercel.app/chromaticity) | [GreenShift](https://nguyenj1863s-projects.vercel.app/greenshift) |
+| :--- | :--- | :--- |
+| [![A document reader with a raised invoice](public/images/stills/karbon-700.webp)](https://nguyenj1863s-projects.vercel.app/karbon-digital) | [![A runner, game screen and handheld controller](public/images/stills/chromaticity-700.webp)](https://nguyenj1863s-projects.vercel.app/chromaticity) | [![A miniature Toronto skyline on a turntable](public/images/stills/greenshift-700.webp)](https://nguyenj1863s-projects.vercel.app/greenshift) |
+| Follow a document from scanned page to searchable evidence. | Run, jump and aim in a fitness game that pairs body movement with a controller. | Compare Toronto neighbourhoods to explore where development could pose less environmental risk. |
 
-## Getting around
+## How the stage works
+
+**Next.js 15 · React 19 · TypeScript · Three.js · Blender**
+
+- **One canvas, 13 scenes.** A single camera and renderer stay alive as you travel. One position value drives the plate, lettering, colour and text, so you can reverse a transition partway through.
+- **Ink made of light.** The [stipple shaders](src/lib/stage/stipple/) place more dots where a surface turns away from the light. The shadows follow the geometry as it moves.
+- **Letters with weight.** A small physics engine handles the title letters. Drop one and it lands where you left it.
+- **A readable fallback.** Next.js renders the text on the server. Without WebGL, [the same tour](https://nguyenj1863s-projects.vercel.app/?nogl) uses stills captured from the actual scenes.
+
+[Explore the rendering pipeline](docs/ARCHITECTURE.md) · [Performance measurements](docs/PERFORMANCE.md) · [Art direction](docs/ART_DIRECTION.md) · [Design references](docs/REFERENCE.md)
+
+<details>
+<summary><strong>All 11 sections, case studies and controls</strong></summary>
 
 One notch of the wheel, one swipe, an arrow key, Page Up or Down, or Space moves one step. A smaller movement only turns the plate a little and springs back. A click on a name in the timeline goes straight there, past everything on the way. Home and End go to the first and the last entry. Every entry and every case study has its own address, page title and link preview.
 
 | Section | Address | On the plate |
 | --- | --- | --- |
-| 01 Home | `/` | A crème brûlée and a seal of whipped cream, whose helmet steers a robot arm that feeds it a strawberry |
-| 02 Karbon Digital | `/karbon-digital` | A machine that reads documents and answers from them |
-| 03 Kal-Polymers | `/kal-polymers` | A sorting line with a camera, an arm and its own dashboard |
-| 04 Earlier Work | `/guelph` | A desktop computer with a hole in its screen: what doesn't work goes in, and comes out at the back put right |
-| | `/code-ninjas` | A ninja folded from paper that was printed with a first program |
-| | `/roblox` | Two floating islands from a game John began in 2017 |
-| 05 Study Pet | `/study-pet` | A laptop with notes, and the pet that asks about them |
-| 06 Aasha | `/aasha` | A phone, and on its glass a pregnant woman whose message reaches a clinic across the river |
-| 07 Chromaticity | `/chromaticity` | A window into the game, the controller that was built for it, and a wire figure that runs, shoots and jumps |
-| 08 GreenShift | `/greenshift` | Downtown Toronto, changed by green space, rent or development |
-| 09 Behind the Site | `/behind-the-site` | The homepage's sculpture in the four stages of its making |
-| 10 Off the Clock | `/off-the-clock` | A crate of records, a furious turtle that fishes marshmallows out of a latte, and a floating island with a plane round it, on a ring that turns to whichever is chosen; all forty albums are at `/off-the-clock/albums` |
-| 11 Contact | `/contact` | What is left of the dessert, and a receipt that is the contact page |
+| 01 Home | [/](https://nguyenj1863s-projects.vercel.app/) | A crème brûlée and a seal of whipped cream, whose helmet steers a robot arm that feeds it a strawberry |
+| 02 Karbon Digital | [/karbon-digital](https://nguyenj1863s-projects.vercel.app/karbon-digital) | A machine that reads documents and answers from them |
+| 03 Kal-Polymers | [/kal-polymers](https://nguyenj1863s-projects.vercel.app/kal-polymers) | A sorting line with a camera, an arm and its own dashboard |
+| 04 Earlier Work | [/guelph](https://nguyenj1863s-projects.vercel.app/guelph) | A desktop computer with a hole in its screen: what doesn't work goes in, and comes out at the back put right |
+| | [/code-ninjas](https://nguyenj1863s-projects.vercel.app/code-ninjas) | A ninja folded from paper that was printed with a first program |
+| | [/roblox](https://nguyenj1863s-projects.vercel.app/roblox) | Two floating islands from a game John began in 2017 |
+| 05 Study Pet | [/study-pet](https://nguyenj1863s-projects.vercel.app/study-pet) | A laptop with notes, and the pet that asks about them |
+| 06 Aasha | [/aasha](https://nguyenj1863s-projects.vercel.app/aasha) | A phone, and on its glass a pregnant woman whose message reaches a clinic across the river |
+| 07 Chromaticity | [/chromaticity](https://nguyenj1863s-projects.vercel.app/chromaticity) | A window into the game, the controller that was built for it, and a wire figure that runs, shoots and jumps |
+| 08 GreenShift | [/greenshift](https://nguyenj1863s-projects.vercel.app/greenshift) | Downtown Toronto, changed by green space, rent or development |
+| 09 Behind the Site | [/behind-the-site](https://nguyenj1863s-projects.vercel.app/behind-the-site) | The homepage's sculpture in the four stages of its making |
+| 10 Off the Clock | [/off-the-clock](https://nguyenj1863s-projects.vercel.app/off-the-clock) | A crate of records, a furious turtle that fishes marshmallows out of a latte, and a floating island with a plane round it, on a ring that turns to whichever is chosen; all forty albums are at `/off-the-clock/albums` |
+| 11 Contact | [/contact](https://nguyenj1863s-projects.vercel.app/contact) | What is left of the dessert, and a receipt that is the contact page |
 
-Karbon Digital, Kal-Polymers, Study Pet, Aasha, Chromaticity and Behind the Site have a case study at `<address>/case-study`. The one behind Behind the Site is about the design of this site.
+Karbon Digital, Kal-Polymers, Study Pet, Aasha, Chromaticity and Behind the Site have a case study at `<address>/case-study`.
 
-Flags for testing:
+</details>
+
+## Run locally
+
+Use **Node.js 22.18 or newer** so the scripts and tests can read TypeScript directly. No API keys are required for local development.
+
+```bash
+npm install
+npm run dev
+```
+
+Open [localhost:3000](http://localhost:3000). Try [skipping the intro](http://localhost:3000/?nointro) or [viewing the stills](http://localhost:3000/?nogl).
+
+<details>
+<summary><strong>Tests, production build and rendering flags</strong></summary>
+
+```bash
+npm run typecheck
+npm test
+npm run test:touch   # Requires Chrome and a running site. Set BASE for another URL.
+npm run build
+npm start
+```
 
 | Flag | Effect |
 | --- | --- |
@@ -50,20 +84,12 @@ Flags for testing:
 | `?nogl` | Don't start the stage: the HTML page with stills |
 | `?quality=low\|medium\|high` | Force a rendering tier; normally the device decides |
 
-## How it is built
+</details>
 
-Next.js 15 (App Router), React 19, TypeScript and three.js. The short version is below; [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the rest, with a table of [where to adjust what](docs/ARCHITECTURE.md#where-to-adjust-what).
+<details>
+<summary><strong>Repository map and editing guide</strong></summary>
 
-- **One number moves everything.** Where the visitor is along the line of entries is one value. The plate, its titles, the sculptures, the words and the colours follow it, so any journey can stop half way, turn round or go further.
-- **One stage for the whole visit.** A single canvas, one renderer and one camera sit behind the page. Nothing reloads between entries.
-- **Letters are solid things.** One tilts when the pointer is on it and moves only when it is picked up. Let go, it falls, lands and stays there, worked out by a small physics engine written for this site.
-- **Everything answers.** A sculpture turns a few degrees toward the pointer, ripples from the place where it is clicked, and can be turned all the way round and left that way. The technologies are small components that tip back when they are clicked. A thin ring shows once that the letters can be picked up; nothing says so in words.
-- **Drawn like ink.** Surfaces are calm where light falls on them. Dots gather where they turn away from it, so the dots only ever say how much light there is.
-- **It adapts.** The resolution drops only when fewer pixels really make frames quicker, and it comes back when it can. A phone builds only the scenes that are near.
-
-More to read: the [art direction](docs/ART_DIRECTION.md), the [analysis of the reference](docs/REFERENCE.md), the [measurements](docs/PERFORMANCE.md) and [where the assets come from](docs/ASSETS.md).
-
-## Where things are
+### Where things are
 
 ```
 src/app/                   the page (one catch-all route) and the script that runs before the first paint
@@ -80,7 +106,7 @@ public/models/stage/       the shipped models
 tests/                     plain Node tests for everything that needs no browser
 ```
 
-## Changing things
+### Changing things
 
 **Words.** Everything is in `src/content/`: the entries in `stops.ts`, the case studies in `studies.ts`. `npm test` guards the rules that matter: prototypes and projections are called that, no phone number, no résumé download, employers by their full names, no em dashes.
 
@@ -115,7 +141,10 @@ npm run cards -- --only karbon        # and the picture for shared links
 
 **A new entry.** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#adding-a-scene) walks through it.
 
-## Accessibility and fallbacks
+</details>
+
+<details>
+<summary><strong>Accessibility and fallbacks</strong></summary>
 
 - **Text first.** Each entry is a heading, one or two sentences and a few short lines in plain HTML, with a line describing its artwork for screen readers. Without JavaScript every entry and case study still reads as its own page.
 - **Keyboard and touch.** What the pointer can do with a sculpture is also a button that a keyboard reaches. Focus is always visible, and controls are at least 44 px high on touch screens.
@@ -126,6 +155,8 @@ npm run cards -- --only karbon        # and the picture for shared links
 
 Nothing plays sound, asks for the webcam or asks visitors to sign in.
 
-## Where the parts come from
+</details>
+
+## Assets and credits
 
 Models, scenes, shaders and illustrations were made for this site. The fonts are open source, the rents behind Toronto's blocks are the city's open data (Contains information licensed under the Open Government Licence – Toronto), and the album covers, logos and the pet's artwork belong to their owners. [docs/ASSETS.md](docs/ASSETS.md) has the whole list, and the notices are served with the site at `/licenses.txt`.
