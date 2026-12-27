@@ -12,7 +12,7 @@ import { Labels, type LabelSpot } from './labels';
 import { Outline } from './outline.ts';
 import { SWEEPS } from './sweeps.ts';
 import { solids } from './solid.ts';
-import { Swell } from './swell';
+import { Swell, type Shape } from './swell';
 import { Turn } from './turn';
 import { Follow } from './follow.ts';
 import { Ripple } from './ripple.ts';
@@ -151,9 +151,9 @@ const B = new THREE.Vector3();
 const N = new THREE.Vector3();
 /** how far inside the sculpture a ring begins (m) */
 const INSIDE = 0.12;
-/** for how long in a frame its finer surfaces are worked out ahead, and when a ring is waiting for them (ms) */
+/** for how long in a frame its finer surfaces are worked out ahead (ms); and at least, when a ring is waiting for them: then they get all the frame has to spare */
 const FINER_MS = 2;
-const FINER_NOW = 8;
+const FINER_NOW = 4;
 const PLANE = new THREE.Plane();
 const INV = new THREE.Matrix4();
 const UNSEEN = new THREE.MeshBasicMaterial({ visible: false });
@@ -307,7 +307,7 @@ export class Stage {
   private readonly view: View = { ...VIEW };
   private queue: Cell[] = [];
   private loading: Cell | null = null;
-  private warming: { cell: Cell; items: { geo: THREE.BufferGeometry; mat: THREE.Material; bytes: number }[]; maps: THREE.Texture[] } | null = null;
+  private warming: { cell: Cell; items: (Shape & { bytes: number })[]; maps: THREE.Texture[] } | null = null;
   private readonly warmScene = new THREE.Scene();
   private intro: { t: number; held: number; begun: boolean; failed: boolean; words: boolean; it: Opening | null } | null = null;
   private fade: { phase: 'out' | 'wait' | 'in'; alpha: number; waited: number; limit: number; then: (() => void) | null } | null = null;
@@ -746,7 +746,7 @@ export class Stage {
         seen.add(m.geometry);
         let bytes = 0;
         for (const a of Object.values(m.geometry.attributes)) bytes += (a as THREE.BufferAttribute).array?.byteLength ?? 0;
-        items.push({ geo: m.geometry, mat: m.material as THREE.Material, bytes });
+        items.push({ geometry: m.geometry, material: m.material as THREE.Material, bytes });
       });
     this.warming = { cell: c, items, maps: [...maps] };
   }
@@ -765,16 +765,27 @@ export class Stage {
       r.initTexture(w.maps.pop()!);
       if (performance.now() - t0 > WARM_MS || !w.maps.length) return;
     }
-    let bytes = 0;
-    while (w.items.length && bytes < WARM_BYTES) {
-      const it = w.items.shift()!;
-      bytes += it.bytes;
-      const o = new THREE.Mesh(it.geo, it.mat);
+    let n = 0;
+    for (let bytes = 0; n < w.items.length && bytes < WARM_BYTES; n++) bytes += w.items[n].bytes;
+    this.hand(w.items.splice(0, n));
+  }
+
+  /** the graphics card gets shapes before they are needed */
+  private readonly hand = (shapes: readonly Shape[]) => {
+    for (const { geometry, material } of shapes) {
+      const o = new THREE.Mesh(geometry, material);
       o.frustumCulled = false;
       this.warmScene.add(o);
     }
     this.engine.upload(this.warmScene);
     this.warmScene.clear();
+  };
+
+  /** the surfaces a ring needs: a little more of them, for so many ms */
+  private finer(c: Cell, ms: number) {
+    const t0 = performance.now();
+    c.swell.ahead(c.scene!.art, ms, this.hand);
+    this.engine.extra += performance.now() - t0;
   }
 
   private fetchLetters() {
@@ -977,8 +988,8 @@ export class Stage {
     this.feel();
     this.pointer.frame();
     if (!this.busy) {
-      const { scene, swell, here } = this.current;
-      if (scene && here && !this.loading && !this.warming && !this.reduced) swell.ahead(scene.art, FINER_MS);
+      const { current: c } = this;
+      if (c.scene && c.here && !this.loading && !this.warming && !this.reduced) this.finer(c, FINER_MS);
       this.warmSome();
       if (!this.loading && this.queue.length && !this.warming) this.pump();
     }
@@ -1068,7 +1079,7 @@ export class Stage {
     c.dress();
     turn.update(real);
     // (clicked the moment somebody got here: the ring sets off once its surfaces are there, so no frame has to wait for them)
-    if (scene && !c.ripple.still && !c.swell.fit) c.swell.ahead(scene.art, FINER_NOW);
+    if (scene && !c.ripple.still && !c.swell.fit) this.finer(c, Math.max(FINER_NOW, this.engine.spare));
     if (c.ripple.still || c.swell.fit) c.ripple.update(real);
     const { pointer: hand } = this;
     const watched = wanted && c.here && hand.there && !this.intro && !this.share && !this.reduced;

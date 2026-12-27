@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { refine } from '../src/lib/stage/fine.ts';
+import { Bench, refine } from '../src/lib/stage/fine.ts';
 
 const ONE = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 const all = (it) => {
@@ -78,6 +78,23 @@ test('how large it stands in the room counts, not how large it is made', () => {
   const long = [10, 0, 0, 0, 0.01, 0, 0, 0, 0.01];
   const { fine } = all(refine([{ size: 3, of: BOX }], FACES, long, 1));
   for (const t of triangles(fine)) for (let i = 0; i < 3; i++) assert.ok(Math.abs(place(fine, t[i])[0] - place(fine, t[(i + 1) % 3])[0]) * 10 <= 1.01);
+});
+
+test('one bench does for one surface after the other, larger or smaller: nothing of the last one is left on it', () => {
+  const bench = new Bench();
+  const of = Float32Array.from({ length: 16 }, (_, i) => i / 7);
+  const box = [[{ size: 3, of: BOX }, { size: 2, of }], FACES, ONE];
+  const flat = [[{ size: 3, of: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]) }], null, ONE];
+  for (const [[points, index, form], most] of [[box, 0.03], [flat, 0.1], [box, 0.2], [flat, 5], [flat, 0.02], [box, 0.05]]) {
+    const shared = all(refine(points, index, form, most, bench)).fine;
+    const own = all(refine(points, index, form, most)).fine;
+    assert.deepEqual(shared, own);
+  }
+  // and what came out of it is nobody else's
+  const first = all(refine(...box, 0.2, bench)).fine;
+  const was = [...first.index];
+  all(refine(...box, 0.03, bench));
+  assert.deepEqual([...first.index], was);
 });
 
 test('triangles without a list of corners work too, and long work lets a frame pass', () => {

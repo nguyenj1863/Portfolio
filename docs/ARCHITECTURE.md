@@ -96,7 +96,7 @@ A click on the sculpture sends a ripple through it from the place that was touch
 
 It is one step after every material's own shader, added while that shader is built, and it does nothing while no ripple runs. How far it pushes a point depends only on where that point is in the room, so what touches keeps touching: nothing opens at an edge, and a print stays on its wall.
 
-A flat wall has points only at its corners and couldn't bend. So while a ripple runs, surfaces are drawn with more triangles, none with a side longer than `fine` in `TIERS` (`engine.ts`). `fine.ts` works them out beforehand, for two milliseconds a frame, and they are thrown away when the visitor leaves the entry. Two things keep out of this: a world of its own (`userData.apart`, the game behind Chromaticity's window), and drawn lines (`userData.strips`), which are thousands of small strips and move at both ends anyway.
+A flat wall has points only at its corners and couldn't bend. So while a ripple runs, surfaces are drawn with more triangles, none with a side longer than `fine` in `TIERS` (`engine.ts`). `fine.ts` works them out beforehand, for two milliseconds a frame, and they go to the graphics card in portions. A click that comes sooner waits for them a moment, and meanwhile they get whatever a frame has to spare. They are thrown away when the visitor leaves the entry. Two things keep out of this: a world of its own (`userData.apart`, the game behind Chromaticity's window), and drawn lines (`userData.strips`), which are thousands of small strips and move at both ends anyway.
 
 A part with an action of its own does only that. `rings` on a part lets the ripple through as well. It is for parts whose answer is no more than a look, like the seal and the turtle cake.
 

@@ -51,6 +51,11 @@ export class Pace {
     this.best = rest || 1000 / 60;
   }
 
+  /** the time between two frames when nothing holds them up, ms */
+  get beat() {
+    return this.best;
+  }
+
   /** what the resolution is multiplied by */
   get scale() {
     return SCALES[this.at];

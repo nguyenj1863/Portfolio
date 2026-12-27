@@ -67,6 +67,9 @@ export interface Stats {
   triangles: number;
 }
 
+/** this much of the time between two frames may be used up */
+const FULL = 0.65;
+
 const V = new THREE.Vector3();
 
 export class Engine {
@@ -97,6 +100,9 @@ export class Engine {
   time = 0;
   /** how long the last frame really took (s), whatever the time scale */
   wall = 0;
+  /** what this frame has taken so far for work that could have waited (ms), and what the last one took for all the rest */
+  extra = 0;
+  private spent = 0;
   onBeforeRender: ((dt: number) => void) | null = null;
 
   /** `beats`: when the browser called back, ms, still being added to by the page; the first frames wait for enough of them */
@@ -233,6 +239,7 @@ export class Engine {
     const now = performance.now();
     const gap = now - this.lastAt;
     this.lastAt = now;
+    this.extra = 0;
     if (!this.fixedStep && gap < 2000 && this.pace?.push(gap)) this.resize();
     this.wall = this.fixedStep > 0 ? this.fixedStep : dtReal;
     const dtIn = this.fixedStep > 0 ? this.fixedStep : dtReal * this.timeScale;
@@ -245,6 +252,12 @@ export class Engine {
     this.renderer.render(this.scene, cam);
     if (this.veil.on) this.veil.draw(this.renderer, this.scene, cam, SHARED.uPx.value);
     this.measure(dtIn);
+    this.spent = performance.now() - now - this.extra;
+  }
+
+  /** what this frame has left for work that could wait (ms). The browser needs some of it, too */
+  get spare() {
+    return (this.pace?.beat ?? 1000 / 60) * FULL - this.spent - this.extra;
   }
 
   private readonly light = (view: THREE.Matrix4) => {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { refine, type Points } from './fine.ts';
+import { Bench, refine, type Points } from './fine.ts';
 import { RINGS, WIDE, type Ripple } from './ripple.ts';
 
 /**
@@ -12,16 +12,18 @@ import { RINGS, WIDE, type Ripple } from './ripple.ts';
  * none of them had to be changed. While nothing runs that step does nothing.
  *
  * A wall has points only at its corners. For as long as a ring runs, every
- * surface is therefore drawn with more of them (fine.ts), which are worked out
- * in the meantime, a little in every frame. Only drawn lines stay as they are
- * (`userData.strips`): each is one strip with a point at either end, laid there
- * by its shader, and there are thousands.
+ * surface is therefore drawn with more of them (fine.ts). They are worked out
+ * and handed to the graphics card in the meantime, a little in every frame.
+ * Only drawn lines stay as they are (`userData.strips`): each is one strip with
+ * a point at either end, laid there by its shader, and there are thousands.
  */
 
 /** how much of a ring is drawn as light and shade on the surface it runs over: less than its true slope would be */
 const RELIEF = 1.15;
 /** what is close to the plate isn't pushed into it */
 const FLOOR = 0.4;
+/** about so much is handed to the graphics card at a time (bytes) */
+const PORTION = 1e6;
 
 const RUN = /* glsl */ `
 uniform vec4 uRings[${RINGS}];
@@ -99,10 +101,14 @@ function surfaces(art: THREE.Object3D, shown: boolean) {
 
 /** the numbers of an attribute one after the other, as its shader reads them */
 function numbers(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): Points {
-  const size = a.itemSize;
-  if (!(a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute && a.array instanceof Float32Array && a.array.length === a.count * size) return { size, of: a.array };
-  const of = new Float32Array(a.count * size);
-  for (let i = 0; i < a.count; i++) for (let k = 0; k < size; k++) of[i * size + k] = a.getComponent(i, k);
+  const { array, count, itemSize: size } = a;
+  const { data, offset = 0 } = a as Partial<THREE.InterleavedBufferAttribute>;
+  if (!data && array instanceof Float32Array && array.length === count * size) return { size, of: array };
+  const stride = data?.stride ?? size;
+  // (whole numbers that stand for 0 to 1, or -1 to 1: `one` is what stands for 1)
+  const one = a.normalized && !(array instanceof Float32Array) ? Math.round(1 / THREE.MathUtils.denormalize(1, array as Int16Array)) : 0;
+  const of = new Float32Array(count * size);
+  for (let i = 0, k = 0; i < count; i++) for (let j = offset + i * stride, end = j + size; j < end; j++) of[k++] = one ? Math.max(array[j] / one, -1) : array[j];
   return { size, of };
 }
 
@@ -121,6 +127,12 @@ function form(m: THREE.Mesh) {
   return [e[0], e[1], e[2], e[4], e[5], e[6], e[8], e[9], e[10]];
 }
 
+/** a shape and what it is drawn with */
+export interface Shape {
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material;
+}
+
 interface Dense {
   geometry: THREE.BufferGeometry;
   /** the names of what belongs to its copies and not to its points: shared with the first one */
@@ -128,6 +140,7 @@ interface Dense {
   /** sheets that bend: which two points each new one is between, and what was last copied */
   moves: { name: string; from: THREE.BufferAttribute; to: THREE.BufferAttribute; version: number }[];
   parents: Uint32Array;
+  bytes: number;
 }
 
 export class Swell {
@@ -170,15 +183,15 @@ export class Swell {
     });
   }
 
-  /** all that can be seen is there: a ring can run, and no frame has to wait for anything */
+  /** all that can be seen is there, on the graphics card too: a ring can run, and no frame has to wait for anything */
   get fit() {
     return this.seen;
   }
 
-  /** work out a little more of the finer surfaces (for so many ms). True: they are all there */
-  ahead(art: THREE.Object3D, ms: number) {
+  /** work out a little more of the finer surfaces (for so many ms), and `hand` them over. True: they are all there */
+  ahead(art: THREE.Object3D, ms: number, hand?: (shapes: readonly Shape[]) => void) {
     if (this.done) return true;
-    this.job ??= this.work(art);
+    this.job ??= this.work(art, hand);
     const t0 = performance.now();
     while (performance.now() - t0 < ms)
       if (this.job.next().done) {
@@ -190,18 +203,34 @@ export class Swell {
   }
 
   /** all of its surfaces, and first those that can be seen now */
-  private *work(art: THREE.Object3D): Generator<void, void> {
+  private *work(art: THREE.Object3D, hand?: (shapes: readonly Shape[]) => void): Generator<void, void> {
+    const bench = new Bench();
     for (const shown of [true, false]) {
+      let ready: Shape[] = [];
+      let bytes = 0;
       for (const m of surfaces(art, shown)) {
         if (this.dense.has(m.geometry)) continue;
-        yield* this.one(m);
+        yield* this.one(m, bench);
+        yield;
+        const finer = this.dense.get(m.geometry);
+        // (what is hidden now is handed over if a ring ever meets it. So are copies, which have a shader of their own)
+        if (!hand || !shown || !finer || (m as unknown as THREE.InstancedMesh).isInstancedMesh) continue;
+        ready.push({ geometry: finer.geometry, material: m.material as THREE.Material });
+        bytes += finer.bytes;
+        if (bytes < PORTION) continue;
+        hand(ready);
+        [ready, bytes] = [[], 0];
+        yield;
+      }
+      if (ready.length) {
+        hand!(ready);
         yield;
       }
       this.seen = true;
     }
   }
 
-  private *one(m: THREE.Mesh): Generator<void, void> {
+  private *one(m: THREE.Mesh, bench?: Bench): Generator<void, void> {
     const g = m.geometry;
     if (m.userData.strips) {
       this.dense.set(g, null);
@@ -210,7 +239,12 @@ export class Swell {
     const names = Object.keys(g.attributes).sort((a, b) => Number(b === 'position') - Number(a === 'position'));
     const shared = names.filter((n) => (g.getAttribute(n) as THREE.InstancedBufferAttribute).isInstancedBufferAttribute);
     const own = names.filter((n) => !shared.includes(n));
-    const found = yield* refine(own.map((n) => numbers(g.getAttribute(n))), g.index?.array ?? null, form(m), this.most);
+    const points: Points[] = [];
+    for (const n of own) {
+      points.push(numbers(g.getAttribute(n)));
+      yield;
+    }
+    const found = yield* refine(points, g.index?.array ?? null, form(m), this.most, bench);
     this.dense.set(g, found && this.build(g, own, shared, found));
   }
 
@@ -229,7 +263,7 @@ export class Swell {
     geometry.setIndex(new THREE.BufferAttribute(fine.index, 1));
     geometry.boundingSphere = g.boundingSphere;
     geometry.boundingBox = g.boundingBox;
-    return { geometry, shared, moves, parents: fine.parents };
+    return { geometry, shared, moves, parents: fine.parents, bytes: fine.points.reduce((sum, p) => sum + p.of.byteLength, fine.index.byteLength) };
   }
 
   /** once a frame, after the sculpture has moved: where its rings are now (`frame`: the sculpture's own) */
