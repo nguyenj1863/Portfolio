@@ -1,15 +1,15 @@
 <p align="center">
   <a href="https://nguyenj1863s-projects.vercel.app/" title="Visit John Nguyen’s portfolio">
-    <img src="./docs/assets/seal-debug.svg" width="340" alt="Visit John Nguyen’s portfolio. A seal in round glasses types GET / on a strawberry computer, worries at HTTP 500, types a fix as smoke rises from the keyboard, then smiles at HTTP 200.">
+    <img src="./docs/assets/marshmallow.svg" width="440" alt="A grumpy turtle fishes a marshmallow out of a latte while a seal watches under Windmill Island.">
   </a>
 </p>
 
 <p align="center">
-  <img src="./docs/assets/stack/nextjs.svg" width="58" title="Next.js" alt="Next.js"><img src="./docs/assets/stack/react.svg" width="58" title="React" alt="React"><img src="./docs/assets/stack/typescript.svg" width="58" title="TypeScript" alt="TypeScript"><img src="./docs/assets/stack/threejs.svg" width="58" title="Three.js" alt="Three.js"><img src="./docs/assets/stack/blender.svg" width="58" title="Blender" alt="Blender">
+  <img src="./docs/assets/stack/nextjs.svg" height="21" title="Next.js" alt="Next.js"> <img src="./docs/assets/stack/react.svg" height="21" title="React" alt="React"> <img src="./docs/assets/stack/typescript.svg" height="21" title="TypeScript" alt="TypeScript"> <img src="./docs/assets/stack/threejs.svg" height="21" title="Three.js" alt="Three.js"> <img src="./docs/assets/stack/blender.svg" height="21" title="Blender" alt="Blender">
 </p>
 
 <p align="center">
-  My portfolio is a collection of interactive 3D miniatures. Turn the display to explore my projects and work experience, from a motion-controlled fitness game to a plastics sorting line.
+  I started coding by building little worlds on Roblox. Making this portfolio reminded me how much I still love that part of programming. I came here to show what I’ve worked on and ended up figuring out how a turtle could fish marshmallows out of a latte.
 </p>
 
 <p align="center">

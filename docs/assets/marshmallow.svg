@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 322" width="600" height="322" role="img">
+<title>Fishing for marshmallows</title>
+<desc>Under a floating windmill, a grumpy turtle reels a marshmallow out of a latte. A seal follows the catch with its eyes.</desc>
+<style>
+text{font:700 13px monospace;fill:#96755d}
+@keyframes turn{to{transform:rotate(360deg)}}
+@keyframes drift{50%{transform:translateY(-7px)}}
+@keyframes lift{0%,12%,93%,100%{transform:translateY(66px)}40%,70%{transform:translateY(0)}}
+@keyframes look{0%,12%,93%,100%{transform:translateY(3px)}40%,70%{transform:translateY(-4px)}}
+@keyframes tilt{0%,15%,92%,100%{transform:rotate(0)}40%,70%{transform:rotate(-7deg)}}
+@keyframes blink{0%,47%,51%,100%{transform:scaleY(1)}49%{transform:scaleY(.08)}}
+@media(prefers-reduced-motion:no-preference){
+#sails{animation:turn 13s linear infinite;transform-origin:354px 55px}
+#island,#steam{animation:drift 4s ease-in-out infinite}
+#catch{animation:lift 5s ease-in-out infinite}
+#eyes{animation:look 5s ease-in-out infinite}
+#seal{animation:tilt 5s ease-in-out infinite;transform-origin:461px 234px}
+#glare{animation:blink 4s infinite;transform-origin:135px 176px}
+}
+</style>
+<defs>
+<linearGradient id="cup"><stop stop-color="#114735"/><stop offset=".42" stop-color="#23845b"/><stop offset="1" stop-color="#0b513f"/></linearGradient>
+<radialGradient id="cream" cx=".35" cy=".24" r=".8"><stop stop-color="#fffefa"/><stop offset=".8" stop-color="#fff6e6"/><stop offset="1" stop-color="#efd5b9"/></radialGradient>
+<path id="blade" d="M354 55V15h10v29l-10 6" fill="#ffedbb" stroke="#724834" stroke-width="2.5"/>
+<path id="cloud" d="M0 0q0-11 13-10q8-24 27-5q15-3 19 15Z" fill="#d8e6df"/>
+<clipPath id="thread"><path d="M280 84h40v160h-40z"/></clipPath>
+</defs>
+<g stroke-linejoin="round" stroke-linecap="round">
+<g id="island">
+<use href="#cloud" x="395" y="67"/><use href="#cloud" x="236" y="48"/>
+<path fill="#574339" d="M295 92l33 12 21 30 11-8 8 13 20-31 17-15Z"/>
+<path fill="#866449" d="M326 97l24 35-9-31 22 16 7-18Z"/>
+<path fill="#84ac5d" d="M291 90q45-17 86-9l30 9q-29 24-116 0"/>
+<path fill="#367459" d="M374 87q-4-31 10-24q10-21 14 19l-4 7Z"/>
+<path fill="#ffedcd" stroke="#664735" stroke-width="2" d="M336 91l7-42h22l6 42Z"/>
+<path fill="#db5740" d="M339 68h28l2 10h-32ZM335 52l19-20 19 20Z"/>
+<path d="M350 91v-9q5-6 10 0v9" fill="#573938"/>
+<g id="sails"><use href="#blade" transform="rotate(0 354 55)"/><use href="#blade" transform="rotate(90 354 55)"/><use href="#blade" transform="rotate(180 354 55)"/><use href="#blade" transform="rotate(270 354 55)"/><circle cx="354" cy="55" r="5" fill="#59332b"/></g>
+<text x="321" y="116">..</text></g>
+<text x="82" y="88">+ .</text><text x="480" y="95">. +</text><text x="185" y="55">* </text>
+<ellipse cx="298" cy="283" rx="268" ry="19" fill="#836247" opacity=".16"/>
+<!-- Sponge cake -->
+<ellipse cx="132" cy="277" rx="106" ry="16" fill="#bfaa99"/>
+<ellipse cx="132" cy="273" rx="106" ry="16" fill="#fff5dc"/>
+<path d="M54 212v55c0 18 158 18 158 0v-55" fill="#e6a34e" stroke="#91552e" stroke-width="3"/>
+<path d="M54 237q80 17 158 0v13q-79 17-158 0" fill="#fff3d2"/>
+<ellipse cx="133" cy="213" rx="80" ry="15" fill="#ffe5a4"/>
+<text x="72" y="238">:. .:: .:. :. .</text><text x="85" y="273">. :.. . .:.</text>
+<!-- Turtle -->
+<path d="M65 200C29 88 155 86 176 158L153 205Z" fill="#8eac54" stroke="#485831" stroke-width="4"/>
+<path d="M58 172l35-14 8-39M93 158l18 38" fill="none" stroke="#657e40" stroke-width="5"/>
+<g fill="#f4d5a0" stroke="#80593e" stroke-width="3">
+<ellipse cx="126" cy="193" rx="51" ry="31"/>
+<ellipse cx="92" cy="209" rx="21" ry="15"/>
+<ellipse cx="162" cy="211" rx="19" ry="14"/>
+<ellipse cx="143" cy="166" rx="49" ry="39"/>
+</g>
+<g stroke="#392622" stroke-width="5" fill="none">
+<path id="glare" d="M119 161l14 6M173 161l-14 6M128 172v2m36-2v2"/>
+<path d="M136 190q12-13 24 0" stroke-width="3.5"/></g>
+<path d="M174 212Q223 69 297 86" fill="none" stroke="#8d5434" stroke-width="6"/>
+<path d="M177 203l7-25" stroke="#352825" stroke-width="9"/>
+<ellipse cx="179" cy="196" rx="14" ry="12" fill="#f4d5a0" stroke="#80593e" stroke-width="3"/>
+<!-- Seal -->
+<g id="seal">
+<path d="M400 272Q353 260 392 193C385 141 428 122 454 117L476 99L477 118Q537 129 533 199L548 246Q590 216 570 258Q576 285 524 271Q479 294 400 272Z" fill="url(#cream)" stroke="#946f59" stroke-width="3"/>
+<g id="eyes" fill="#33282a"><circle cx="417" cy="183" r="7"/><circle cx="473" cy="183" r="7"/></g>
+<path fill="#33282a" d="M437 191h16l-8 8Z"/>
+<path d="M445 197q-1 8-10 7m10-7q2 8 10 7" fill="none" stroke="#33282a" stroke-width="3"/>
+<path d="M410 196l-29-3m29 10-27 6m99-13 29-4m-29 11 27 5" stroke="#896e64" stroke-width="2"/>
+<ellipse cx="409" cy="201" rx="9" ry="4" fill="#ee9584" opacity=".6"/><ellipse cx="481" cy="201" rx="9" ry="4" fill="#ee9584" opacity=".6"/>
+</g>
+<!-- Latte and catch -->
+<path d="M369 224q66-20 44 18q-14 20-48 16" fill="none" stroke="#12523d" stroke-width="14"/>
+<path d="M210 212q6 70 53 78q32 7 69 0q47-10 51-78" fill="url(#cup)"/>
+<ellipse cx="296" cy="212" rx="87" ry="21" fill="#fff2cf" stroke="#174d3b" stroke-width="4"/>
+<ellipse cx="296" cy="214" rx="79" ry="16" fill="#bc703e"/>
+<path d="M252 214q17-19 46-1q28-20 42 1q-31 14-88 0" fill="#ffe7ba"/>
+<g id="steam" stroke="#ccb59e" stroke-width="3" fill="none"><path d="M250 187c-18-15 13-18 0-35M337 186c-15-14 14-17 1-29"/></g>
+<g clip-path="url(#thread)"><g id="catch">
+<path d="M297 9v122" stroke="#99806d" stroke-width="2"/>
+<g transform="rotate(12 297 137)"><rect x="282" y="126" width="30" height="28" rx="7" fill="#fff6ee" stroke="#92736a" stroke-width="2"/><ellipse cx="297" cy="130" rx="14" ry="5" fill="#f1d7cd"/></g>
+</g></g>
+<path d="M427 226q-34 8-30 26q13 15 44-11" fill="url(#cream)" stroke="#946f59" stroke-width="3"/>
+<text x="296" text-anchor="middle" y="266" style="fill:#ffecc1;font-size:16px">(&gt;w&lt;)</text>
+</g></svg>
