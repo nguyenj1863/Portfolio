@@ -98,7 +98,7 @@ It is one step after every material's own shader, added while that shader is bui
 
 A flat wall has points only at its corners and couldn't bend. So while a ripple runs, surfaces are drawn with more triangles, none with a side longer than `fine` in `TIERS` (`engine.ts`). `fine.ts` works them out beforehand, for two milliseconds a frame, and they go to the graphics card in portions. A click that comes sooner waits for them a moment, and meanwhile they get whatever a frame has to spare. They are thrown away when the visitor leaves the entry. Two things keep out of this: a world of its own (`userData.apart`, the game behind Chromaticity's window), and drawn lines (`userData.strips`), which are thousands of small strips and move at both ends anyway.
 
-A part with an action of its own does only that. `rings` on a part lets the ripple through as well. It is for parts whose answer is no more than a look, like the seal and the turtle cake.
+A part with an action of its own does only that. `rings` on a part lets the ripple through as well. It is for parts whose answer is no more than a look, like the seal and the turtle.
 
 ## Scenes
 
@@ -118,7 +118,9 @@ Two rules keep them dependable:
   | `guelph.mend.ts`, `aasha.message.ts`, `codeninjas.fold.ts`, `website.stages.ts` | One thing that happens, as a function of the time since it began, so any moment of it can be shown directly |
   | `contact.offer.ts`, `contact.strip.ts` | How the arm holds out the receipt, and how paper bends |
   | `music.flight.ts` | The way a record takes out of the crate and back without touching the ones beside it |
-  | `shelf.turns.ts` | Which of Off the Clock's three things has the plate, and how one gives way to the next, whatever is asked for and whenever |
+  | `shelf.ring.ts` | Where Off the Clock's three displays stand for each choice, the way each of them takes when another one is chosen, and what happens when somebody changes their mind on the way. A test follows every turn and looks whether they touch each other or the lettering |
+  | `shelf.fishing.ts` | One round of the turtle's fishing, as a function of time |
+  | `shelf.flight.ts` | Where the plane flies: what it does next, how fast it is, and where its trail lies. A test flies it for minutes and measures how close it comes to the sails, the island and the anchor |
 
 - **What moves by itself reads `this.t`.** That clock stands still for visitors who asked for less motion, so a breath, a train or a boat stops without any scene having to think of it.
 
@@ -138,7 +140,7 @@ Numbers that a model and its scene share, like the size of a screen or the radiu
 | `CaseStudy.tsx`, `components/study` | Case studies slide over the stage. `Stage.makeRoom` moves the picture over and slows it down, and the drawing stops once it stands still. The page behind is `inert` |
 | `Albums.tsx` | All albums, in a panel like the case studies |
 | `Receipt.tsx`, `lib/receipt.ts` | The open receipt. The paper is on the stage, the real links lie exactly over its print |
-| `Interests.tsx`, `lib/shelf.ts` | The words beside what is on Off the Clock's plate. Either side can pick, both follow |
+| `Interests.tsx`, `lib/shelf.ts` | The words beside what stands in front at Off the Clock. Either side can pick, both follow |
 
 The case studies of the projects have the same parts in the same order (`content/studies.ts`) and one figure. A figure either shows a real screen or runs the project's own rule: the jump in Chromaticity's is decided by the two versions of the code that the game had (`lib/study/jump.ts`), and the ball in Behind the Site's is shaded by the stage's own dots.
 
@@ -161,7 +163,7 @@ Most treatments are in `src/lib/stage/stipple/`. The [art direction](ART_DIRECTI
 - **Glass** (`glass.ts`): edges and reflections.
 - **Pictures in their own colours** (`picture.ts`, `sleeve.ts`): screens, print, album covers. No dots, no theme and no filter.
 - **Unfinished on purpose** (`draft.ts`, `wire.ts`): a sculpture as a line drawing or as its mesh, for Behind the Site.
-- **Felt and paint** (`felt.ts`, `oil.ts`): the Roblox islands, one of which stands small at Off the Clock as well. Nothing else is made of them.
+- **Felt and paint** (`felt.ts`, `oil.ts`): the Roblox islands, and the smaller one of them at Off the Clock with its clouds and its plane. Nothing else is made of them.
 
 `scenes/kit.ts` puts these on a model. Every part of a Blender model names its look (`LOOKS`), and `Kit.load` dresses it, so all machines, bowls and buildings belong to one world.
 
@@ -228,6 +230,9 @@ Models are compressed twice, with meshopt and with gzip, because hosts compress 
 | How china, metal, rubber and paper look | `INK`, `LOOKS` and `TONE` in `scenes/kit.ts` |
 | Resolution per device, and how many scenes are built ahead | `TIERS` in `engine.ts` |
 | Previews: how long before they appear | `WAIT`, `NEXT` in `Preview.tsx` |
+| Where Off the Clock's displays stand, how large, and how long the ring takes to turn | `STANDS`, `NARROW`, `WAY`, `TURNS` in `shelf.ring.ts` |
+| How the turtle fishes | the tracks at the top of `shelf.fishing.ts`: `LEANS`, `TALL`, `KICKS`, `MOODS` and the others |
+| What the plane does, how fast it is and how often, and its trail | `FIGURES`, `TURNS`, `SPEED`, `PACE`, `SMOKE` in `shelf.flight.ts` |
 | A scene's own timing and springs | the constants at the top of its file in `scenes/` |
 
 ## Models

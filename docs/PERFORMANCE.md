@@ -7,7 +7,7 @@ Every number here comes from one Windows laptop, with phones emulated on it. Rea
 - All 13 scenes run at 60 frames a second on the laptop's integrated graphics: in ordinary windows, at 2880 × 1800, and on an emulated phone with the processor slowed four times.
 - Turning from one stop to the next averages 59.5 to 59.8 on desktop and 59.2 on the phone profile.
 - The ring that a click sends through a sculpture costs no frame on desktop, not even the moment one arrives.
-- On desktop the first scene stands after 0.3 to 0.8 seconds, and by then 0.8 to 1.4 MB have been downloaded. All 13 scenes together take 3.8 MB, and the second Roblox island 0.2 more once somebody goes there.
+- On desktop the first scene stands after 0.3 to 0.8 seconds, and by then 0.8 to 1.4 MB have been downloaded. All 13 scenes together take 3.9 MB, and the second Roblox island 0.2 more once somebody goes there.
 - On the phone profile the first scene takes 1.5 to 3.1 seconds, and only the scenes nearby are fetched: 1.8 to 2.3 MB.
 - Memory stops growing once every scene has been seen.
 
@@ -21,7 +21,7 @@ Every number here comes from one Windows laptop, with phones emulated on it. Rea
 | Phone profile | 390 × 844, pixel ratio 3, touch, processor slowed 4×. The device gets the low tier and draws 585 × 1266 pixels |
 | Frames | The time between animation frames, 2.3 seconds on every scene |
 | Loading | First visits with an empty cache. Slow 4G is 1.6 Mbit/s with 150 ms of delay, 3G is 700 kbit/s with 300 ms |
-| Date | 26 December 2026 |
+| Date | 26 December 2026. Off the Clock was given its ring, the fishing and the plane a day later and measured again by itself (its own section below, its row in the table of scenes, and the sizes of the downloads) |
 
 What depends on the processor differs by up to 1.8 times between two runs of the same thing, as the laptop speeds up and slows down. Where there were several runs, the tables have their range or the slowest one.
 
@@ -63,6 +63,17 @@ What is left of the long frames on the slowed profiles isn't the ring: on the ph
 
 **Headroom.** A frame costs the main thread 0.7 to 2.3 ms on desktop and 2.7 to 5.3 ms on the slowed phone profile, of the 16.7 available. The ripple, the technologies' orbits and the sculptures that follow the pointer are about 0.15 ms of that (0.5 on the slowed processor), measured in turn with the version before them (`a6f130d`). In the same comparison journeys on the slowed laptop had 10 and 21 late frames before and 42 to 51 with them, and journeys on the phone profile 19 and 23 before and 20 to 23 with them.
 
+## Off the Clock with its ring
+
+Three displays are always there now instead of one, so this is the scene with the most separate things in it.
+
+| | At rest, longest frame | While the ring turns, longest frame | Frames over 20 ms | Main thread per frame |
+| --- | --- | --- | --- | --- |
+| 1440 × 900 | 17 ms | 17 ms | 0 of 1,050 | 1.8 ms |
+| Phone profile | 17 ms | 17 ms | 0 of 1,261 | 5.3 ms |
+
+The second row includes the island and its plane coming apart after a tap and going back together. Going to the next stop and back took 2 frames over 20 ms of 157 on the phone profile, the longest 50 ms. A first visit straight to the page has the scene in place after 1.1 to 1.5 seconds on desktop and 2.8 to 2.9 on the phone profile, assembling included; the version before took 1.1 to 1.5 and 2.7 to 2.8 when it was timed the same way on the same day.
+
 ## What each scene draws
 
 | Scene | Its models | Draw calls | Triangles |
@@ -78,11 +89,11 @@ What is left of the long frames on the slowed profiles isn't the ring: on the ph
 | Chromaticity | 81 KB | 51 | 78,000 |
 | GreenShift | 145 KB | 95 | 158,000 |
 | Behind the Site | 14 KB, and the dessert from Home | 40 | 190,000 |
-| Off the Clock | 198 KB, and the windmill from Roblox | 31 | 42,000 |
+| Off the Clock | 293 KB, and the windmill and the clouds from Roblox | 122 | 304,000 (241,000 on the phone profile) |
 | Contact | 95 KB, and both models from Home | 61 | 183,000 |
 | The letters of the titles | 138 KB | | |
 
-Model sizes are what is downloaded. The files are compressed in the repository, so they don't depend on the host. A test holds them to 2.8 MB in all and 780 KB on a first visit (`tests/models.test.mjs`).
+Model sizes are what is downloaded. The files are compressed in the repository, so they don't depend on the host. A test holds them to 2.9 MB in all and 780 KB on a first visit (`tests/models.test.mjs`).
 
 ## Loading
 
@@ -110,12 +121,12 @@ Two visits each to the homepage, `/karbon-digital`, `/chromaticity`, `/greenshif
 
 | Downloaded, all 13 scenes | |
 | --- | --- |
-| Models and HTML | 2,590 KB |
+| Models and HTML | 2,685 KB |
 | Pictures, most of it album covers | 560 KB |
 | JavaScript | 540 KB |
 | Fonts | 128 KB |
 | CSS | 15 KB |
-| **Total** | **3.8 MB** |
+| **Total** | **3.9 MB** |
 
 The page needs 166 KB of the JavaScript, by Next's count. The rest is three.js and the scenes, and isn't requested when the stage can't run.
 

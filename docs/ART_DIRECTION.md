@@ -121,7 +121,7 @@ It is answered where it lands and nowhere else.
 
 **09 Behind the Site.** The homepage's own sculpture four times over: as a line drawing, as its mesh, lit and shaded, and finished. A slim frame runs over it and turns one into the next, and can be held anywhere between two of them.
 
-**10 Off the Clock.** A crate of records, a cake in the shape of a turtle with a latte beside it, and an island out of a game. They take turns, and there is only ever one of them on the plate. The covers are the only strong colour in the room. The turtle is not pleased about being a cake, and does as good as nothing, which suits it.
+**10 Off the Clock.** Three small displays on one plate: a crate of records, a turtle that sits on a cake and fishes marshmallows out of a latte, and an island out of a game with a black plane flying round it. The chosen one stands in front, the other two small behind it on either side, and the plate's ring turns when another one is chosen. The two at the side only just move, so that the one in front has the stage. This is the one page where things may be exaggerated: the turtle takes its fishing far too seriously, and the plane shows off.
 
 **11 Contact.** What is left of the dessert, and the bill. The strawberry has a bite out of it, the arm has nothing else to do and holds out a receipt: one crème brûlée, and the same amount taken off again for the seal's approval. The receipt tears off, comes to the front and is the contact page, with working links and an address that can be copied.
 

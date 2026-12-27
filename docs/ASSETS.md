@@ -47,7 +47,8 @@ Everything on the stage that is not listed here was made for this site: the mode
 - `assets-src/albums` has one cover per album, and `public/images/albums` the two sheets made from them: the eight in the crate and all forty. **They are the original covers and belong to the labels and artists.** `scripts/albums.mjs` fetches them from Spotify's public embed service (no account or key) at 640 pixels and changes nothing but the size and the file format. The list in `src/content/albums.json` is John's own.
 - The backs of the sleeves and the record labels are drawn by this site from the album's name, artist and year and the colours of its cover. They don't copy the real ones.
 - Each album links to its page on Spotify. Nothing plays here.
-- The crate (`build_music.py`), the turtle cake and the latte (`build_treats.py`) are this site's own models. A photograph of a soft toy was the reference for how displeased the turtle looks. It is private and not in the repository, and nothing was traced or copied out of it.
+- The crate (`build_music.py`), the turtle, its cake and the latte (`build_treats.py`) are this site's own models. A photograph of a soft toy was the reference for how displeased the turtle looks. It is private and not in the repository, and nothing was traced or copied out of it.
+- The plane (`build_plane.py`) is this site's own model of a propeller plane of the 1940s with bent wings, in black, with a green tank and a white skull that is drawn in code. A picture of a toy after a plane in a Gorillaz video was the reference for its kind and its colours. That picture is private and not in the repository. There are no weapons on the model, no figure in it and none of the band's artwork on it.
 
 ## Contact
 

@@ -36,7 +36,7 @@ One notch of the wheel, one swipe, an arrow key, Page Up or Down, or Space moves
 | 07 Chromaticity | `/chromaticity` | A window into the game, the controller that was built for it, and a wire figure that runs, shoots and jumps |
 | 08 GreenShift | `/greenshift` | Downtown Toronto, changed by green space, rent or development |
 | 09 Behind the Site | `/behind-the-site` | The homepage's sculpture in the four stages of its making |
-| 10 Off the Clock | `/off-the-clock` | A crate of records, an unimpressed turtle cake with a latte, and an island, in turns; all forty albums are at `/off-the-clock/albums` |
+| 10 Off the Clock | `/off-the-clock` | A crate of records, a furious turtle that fishes marshmallows out of a latte, and a floating island with a plane round it, on a ring that turns to whichever is chosen; all forty albums are at `/off-the-clock/albums` |
 | 11 Contact | `/contact` | What is left of the dessert, and a receipt that is the contact page |
 
 Karbon Digital, Kal-Polymers, Study Pet, Aasha, Chromaticity and Behind the Site have a case study at `<address>/case-study`. The one behind Behind the Site is about the design of this site.
