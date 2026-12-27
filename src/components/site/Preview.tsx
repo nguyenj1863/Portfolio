@@ -6,6 +6,7 @@ import { previewOf, type Preview as Card, type Repo } from '@/content/previews';
 import type { Theme } from '@/content/stops';
 import { Spring } from '@/lib/motion/spring';
 import { onTick } from '@/lib/motion/ticker';
+import { viewSize } from '@/lib/view';
 import { CARDS } from './Cards';
 import { Postcard } from './Postcard';
 
@@ -61,7 +62,7 @@ const BY_RECEIPT: Side[] = ['right', 'left', 'below', 'above'];
 function spot(side: Side, link: DOMRect, row: DOMRect, w: number, h: number, px: number): [x: number, y: number] {
   const x = side === 'left' ? row.left - GAP - w : side === 'right' ? row.right + GAP : px - w / 2;
   const y = side === 'below' ? row.bottom + GAP : side === 'above' ? row.top - GAP - h : (link.top + link.bottom - h) / 2;
-  return [clamp(x, EDGE, innerWidth - EDGE - w), clamp(y, EDGE, innerHeight - EDGE - h)];
+  return [clamp(x, EDGE, viewSize().w - EDGE - w), clamp(y, EDGE, viewSize().h - EDGE - h)];
 }
 
 function freeSide(el: HTMLElement, w: number, h: number, px: number): Side {
@@ -372,8 +373,8 @@ export function Preview({ where, photo, say }: { where: string; photo: boolean; 
     const aim = () => {
       if (kept.current && side) {
         // (the window may have become smaller)
-        m.x.target = clamp(m.x.target, EDGE, Math.max(EDGE, innerWidth - EDGE - w));
-        m.y.target = clamp(m.y.target, EDGE, Math.max(EDGE, innerHeight - EDGE - h));
+        m.x.target = clamp(m.x.target, EDGE, Math.max(EDGE, viewSize().w - EDGE - w));
+        m.y.target = clamp(m.y.target, EDGE, Math.max(EDGE, viewSize().h - EDGE - h));
         return;
       }
       const r = at.link.getBoundingClientRect();

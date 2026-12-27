@@ -3,9 +3,10 @@
 import type { CSSProperties, PointerEvent as Press } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EMAIL } from '@/content/mail';
-import { LINES, RECEIPT, SPOTS, openAt } from '@/content/receipt';
+import { LINES, RECEIPT, SPOTS } from '@/content/receipt';
 import { copyText } from '@/lib/copy';
-import { hand, receipt, useReceipt } from '@/lib/receipt';
+import { hand, openHere, receipt, useReceipt } from '@/lib/receipt';
+import { viewSize } from '@/lib/view';
 
 /**
  * The open receipt, as a page. The paper and its print are on the stage; this
@@ -29,7 +30,7 @@ function Open({ say }: { say: (text: string) => void }) {
   const { copied } = useReceipt();
   const view = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState(() => openAt(innerWidth, innerHeight));
+  const [at, setAt] = useState(() => openHere());
   const press = useRef<{ id: number; x: number; y: number; drag: boolean } | null>(null);
   /** a drag that ends on a link doesn't follow it */
   const dragged = useRef(false);
@@ -42,7 +43,7 @@ function Open({ say }: { say: (text: string) => void }) {
     card.current?.focus({ preventScroll: true });
     if (site) site.inert = true;
     hand.scroll = 0;
-    const onResize = () => setAt(openAt(innerWidth, innerHeight));
+    const onResize = () => setAt(openHere());
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -118,7 +119,7 @@ function Open({ say }: { say: (text: string) => void }) {
 
   const k = at.w / RECEIPT.w;
   const place = ([x, y, w, h]: readonly number[]): CSSProperties => ({ left: x * k, top: y * k, width: w * k, height: h * k });
-  const low = at.full > innerHeight;
+  const low = at.full > viewSize().h;
   return (
     <div
       ref={view}
@@ -138,7 +139,7 @@ function Open({ say }: { say: (text: string) => void }) {
           ref={card}
           className="receipt"
           tabIndex={-1}
-          style={{ left: at.left, top: at.top, width: at.w, height: at.h, fontSize: 16 * k, touchAction: low ? 'pan-y' : 'none' }}
+          style={{ left: at.left, top: at.top, width: at.w, height: at.h, fontSize: 16 * k, touchAction: low ? 'pan-y pinch-zoom' : 'pinch-zoom' }}
           onPointerDown={down}
           onPointerMove={move}
           onPointerUp={up}

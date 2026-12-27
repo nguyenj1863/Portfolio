@@ -15,8 +15,9 @@ import { createPrint, printFonts, type Print } from '../stipple/picture';
 import { FRONT } from '../veil';
 import { Spring } from '../../motion/spring';
 import { clamp01, easeIn, easeOut, lerp, smooth, win } from './motion';
-import { hand, receipt } from '@/lib/receipt';
-import { RECEIPT, SPOTS, openAt } from '@/content/receipt';
+import { hand, openHere, receipt } from '@/lib/receipt';
+import { viewSize } from '@/lib/view';
+import { RECEIPT, SPOTS } from '@/content/receipt';
 import type { Grasp, Joints } from './arm.reach';
 import type { EnterMode, Hand, Motion, SceneContext, ShadowPen, StageScene } from './types';
 
@@ -186,7 +187,7 @@ class Contact extends Sculpture {
   private print(fonts: Awaited<ReturnType<typeof printFonts>>) {
     const { w, h } = RECEIPT;
     // as many dots as the open receipt can use on this screen
-    const fine = Math.max(2, Math.min(3, Math.ceil((openAt(innerWidth, innerHeight).w / w) * Math.min(3, devicePixelRatio || 1) * 1.2)));
+    const fine = Math.max(2, Math.min(3, Math.ceil((openHere().w / w) * Math.min(3, devicePixelRatio || 1) * 1.2)));
     const front = createPrint(w, h, fine);
     front.draw((g) => drawReceipt(g, w, h, fonts, new Date()));
     const back = createPrint(w, h, 1);
@@ -584,7 +585,7 @@ class Contact extends Sculpture {
   private read(own: number) {
     const still = this.reduced;
     // metres on the paper for a pixel of the hand
-    const k = this.held ? PW / openAt(innerWidth, innerHeight).w : 0;
+    const k = this.held ? PW / openHere().w : 0;
     const dx = hand.on ? hand.dx * k : 0;
     const dy = hand.on ? hand.dy * k : 0;
     const soft = (v: number, most: number) => most * Math.tanh(v / most);
@@ -711,9 +712,9 @@ class Contact extends Sculpture {
       const { art } = this;
       art.updateWorldMatrix(true, false);
       const size = art.matrixWorld.getMaxScaleOnAxis();
-      const o = openAt(innerWidth, innerHeight);
+      const o = openHere();
       const e = this.ctx.camera.projectionMatrix.elements;
-      const [vw, vh] = [innerWidth, innerHeight];
+      const { w: vw, h: vh } = viewSize();
       // seen from the window: it goes straight to its place there while it grows evenly
       const from = this.toView(W.copy(at).applyMatrix4(art.matrixWorld), W);
       const near = (PW * size * (vh / 2) * e[5]) / o.w;

@@ -1,3 +1,5 @@
+import { openAt } from '@/content/receipt';
+import { viewSize } from './view';
 import { useSyncExternalStore } from 'react';
 import type { SpotId } from '@/content/receipt';
 
@@ -60,3 +62,9 @@ const subscribe = (fn: () => void) => {
 };
 
 export const useReceipt = () => useSyncExternalStore(subscribe, () => now, () => START);
+
+/** where it hangs when it is open, in this window */
+export function openHere() {
+  const { w, h } = viewSize();
+  return openAt(w, h);
+}

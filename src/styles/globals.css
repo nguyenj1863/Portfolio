@@ -160,6 +160,8 @@ body {
   font-size: 0.85rem;
   border-radius: 4px;
   transform: translateY(-160%);
+  user-select: none;
+  -webkit-user-select: none;
 }
 .skip-link:focus {
   transform: none;
@@ -186,7 +188,7 @@ body {
   position: fixed;
   inset: 0;
   overflow: hidden;
-  touch-action: none;
+  touch-action: pinch-zoom;
 }
 
 .stage-canvas {
@@ -195,9 +197,14 @@ body {
   width: 100%;
   height: 100%;
   display: block;
-  touch-action: none;
+  touch-action: pinch-zoom;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+/* zoomed in, a finger moves the view */
+html[data-zoomed] :is(.site, .stage-canvas, .scroll, .receipt) {
+  touch-action: auto !important;
 }
 html:not([data-gl='on']) .stage-canvas {
   display: none;
@@ -294,7 +301,7 @@ html:not([data-gl='on']) .still,
   overscroll-behavior: contain;
   scrollbar-width: none;
   pointer-events: auto;
-  touch-action: none;
+  touch-action: pinch-zoom;
 }
 /* words that fit need no box at all (and must not cover what stands beside them) */
 .scroll[data-fits] {
@@ -305,7 +312,7 @@ html:not([data-gl='on']) .still,
   display: none;
 }
 .scroll[data-overflows] {
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   -webkit-mask-image: linear-gradient(transparent, #000 var(--gone), #000 calc(100% - 34px), transparent);
   mask-image: linear-gradient(transparent, #000 var(--gone), #000 calc(100% - 34px), transparent);
   padding-bottom: 30px;
@@ -1907,6 +1914,17 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
   .panel .col-right > .scroll > div {
     display: contents;
   }
+  /* A box that isn't there must not have a say either: Safari on a phone went by its touch-action, and nothing scrolled where the words are. */
+  .panel .col-left > .scroll,
+  .panel .col-right > .scroll {
+    touch-action: inherit;
+  }
+  /* at their end the words stay put while a finger moves the row. The box stays a box when they fit: Safari was slow to scroll one that had just become one */
+  .panel > .scroll {
+    overflow: hidden auto;
+    overscroll-behavior: none;
+    touch-action: pan-y pinch-zoom;
+  }
   /* little room for the words: the list scrolls with them */
   .dock {
     position: absolute;
@@ -1995,7 +2013,7 @@ html[data-overlay='receipt'] :is(.stage-main, .topbar, .timeline, .dock) {
     max-height: 92svh;
     overflow: hidden auto;
     overscroll-behavior: contain;
-    touch-action: pan-y;
+    touch-action: pan-y pinch-zoom;
     padding: 12px var(--pad) calc(14px + env(safe-area-inset-bottom));
     border-radius: 18px 18px 0 0;
     background: var(--surface);

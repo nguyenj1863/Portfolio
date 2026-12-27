@@ -1196,7 +1196,7 @@ html[data-theme='light'] .study-shade {
   display: block;
   width: 100%;
   height: clamp(9.5rem, 34cqi, 18rem);
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
 }
 .stipple-light {
   display: flex;

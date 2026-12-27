@@ -1,4 +1,5 @@
 import type { Drive } from '@/lib/stage/drive.ts';
+import { viewSize } from '@/lib/view';
 
 /**
  * Keeps the page's own parts in step with the drive, frame by frame and
@@ -56,6 +57,8 @@ export class Sync {
   private ground = '';
   private settled = false;
   private cuts = 0;
+
+  private readonly finger = matchMedia('(pointer: coarse)');
 
   constructor(
     private readonly root: HTMLElement,
@@ -122,14 +125,17 @@ export class Sync {
     if (still && this.settled && drive.cuts === this.cuts) return;
     this.settled = still;
     this.cuts = drive.cuts;
-    const w = innerWidth;
-    const h = innerHeight;
+    const { w, h } = viewSize();
     const x = drive.row.x;
 
     for (const it of this.words) {
       const o = drive.words(it.at);
       if (o <= 0.002) {
-        if (it.o !== 0) it.el.style.visibility = it.el.style.contentVisibility = 'hidden';
+        if (it.o !== 0) {
+          // to a finger these words are a page: whoever comes back finds its beginning, and goes on from there with one swipe
+          if (it.o > 0 && this.finger.matches) for (const el of it.el.querySelectorAll('.scroll[data-overflows]')) el.scrollTop = 0;
+          it.el.style.visibility = it.el.style.contentVisibility = 'hidden';
+        }
         it.o = 0;
         continue;
       }
