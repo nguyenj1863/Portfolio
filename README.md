@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="https://nguyenj1863s-projects.vercel.app/"><strong>Explore the portfolio ↗</strong></a> &nbsp;·&nbsp;
+  <a href="https://nguyenj1863s-projects.vercel.app/"><strong>Explore the portfolio</strong></a> &nbsp;·&nbsp;
   <a href="https://nguyenj1863s-projects.vercel.app/behind-the-site/case-study">Behind the site</a> &nbsp;·&nbsp;
   <a href="docs/ARCHITECTURE.md">Architecture</a>
 </p>
