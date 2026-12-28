@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  I built this portfolio to show what I’ve worked on and how I solved problems along the way. I started coding by making worlds on Roblox, so I gave each project and job its own little 3D scene.
+  This portfolio is a reflection of what I’ve worked on so far. Please feel free to click around!
 </p>
 
 <p align="center">
