@@ -4,6 +4,8 @@
   </a>
 </p>
 
+<h1 align="center">John Nguyen’s Portfolio</h1>
+
 <p align="center">
   <img src="./docs/assets/stack/nextjs.svg" height="21" title="Next.js" alt="Next.js"> <img src="./docs/assets/stack/react.svg" height="21" title="React" alt="React"> <img src="./docs/assets/stack/typescript.svg" height="21" title="TypeScript" alt="TypeScript"> <img src="./docs/assets/stack/threejs.svg" height="21" title="Three.js" alt="Three.js"> <img src="./docs/assets/stack/blender.svg" height="21" title="Blender" alt="Blender">
 </p>
