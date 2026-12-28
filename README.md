@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://nguyenj1863s-projects.vercel.app/" title="Visit John Nguyen’s portfolio">
-    <img src="./docs/assets/marshmallow.svg" width="420" alt="A grumpy turtle fishes a marshmallow out of a latte while a seal watches under Windmill Island.">
+    <img src="./docs/assets/marshmallow.svg" width="600" alt="A seal operates the Kal-Polymers sorting line while a grumpy turtle fishes for marshmallows beneath Windmill Island.">
   </a>
 </p>
 
