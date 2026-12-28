@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://nguyenj1863s-projects.vercel.app/" title="Visit John Nguyen’s portfolio">
-    <img src="./docs/assets/marshmallow.svg" width="600" alt="A seal operates the Kal-Polymers sorting line while a grumpy turtle fishes for marshmallows beneath Windmill Island.">
+    <img src="./docs/assets/seal-engineer.svg" width="600" alt="A seal wearing a yellow hard hat and an orange safety vest operates the Kal-Polymers sorting line while a grumpy turtle fishes for marshmallows beneath Windmill Island.">
   </a>
 </p>
 
